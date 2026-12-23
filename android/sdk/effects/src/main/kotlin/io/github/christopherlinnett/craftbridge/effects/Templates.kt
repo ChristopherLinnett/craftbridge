@@ -50,7 +50,9 @@ public suspend fun TemplatesCommands.open(
  * Export the template at [template], with [values] applied as it opens, through the engine's render
  * request [output] — the format and files the plan's table gives — and hear every progress report the
  * engine makes in [onProgress]. The coroutine's cancel token reaches the engine, so cancelling the call
- * winds the render down and clears what it had written.
+ * winds the render down and clears what it had written. The answer's `warnings` name the template's layers
+ * whose font the phone lacks and, where `allowMissingEffects` let the render leave effects out, those that
+ * lost one.
  *
  * @throws CraftException with whatever the engine answers the render request.
  */

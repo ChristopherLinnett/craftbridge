@@ -490,8 +490,8 @@ public enum Call: Decodable, Sendable {
     }
 }
 
-/// The value at a pointer (RFC 6901) in the JSON document a step printed equals `equals`, or holds `length`
-/// items.
+/// The value at a pointer (RFC 6901) in the JSON document a step printed equals `equals`, holds `length`
+/// items, or is a string that holds the text `contains`.
 public struct Expect: Decodable, Sendable {
     /// The step whose output is read, from 0.
     public let step: Int
@@ -503,8 +503,10 @@ public struct Expect: Decodable, Sendable {
     public let equals: JSONValue?
     /// How many items the value must hold, when the expectation names a count.
     public let length: Int?
+    /// The text the value, a string, must hold, when the expectation names one.
+    public let contains: String?
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case step, output, pointer, equals, length }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case step, output, pointer, equals, length, contains }
 
     /// Reads one expectation's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
@@ -514,6 +516,7 @@ public struct Expect: Decodable, Sendable {
         pointer = try table.decode(String.self, forKey: .pointer)
         equals = try table.decodeIfPresent(JSONValue.self, forKey: .equals)
         length = try table.decodeIfPresent(Int.self, forKey: .length)
+        contains = try table.decodeIfPresent(String.self, forKey: .contains)
     }
 }
 

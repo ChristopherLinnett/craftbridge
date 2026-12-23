@@ -72,8 +72,13 @@ const EXPORT: &str = "export";
 const QUEUE: &str = "queue";
 const HARDWARE: &str = "hardware";
 
+/// The two fields that let an export go on without what it needs. They say how the render runs and not
+/// what it writes, so a request for the project's own queue is read for them too.
+const ALLOW_MISSING: &str = "allowMissing";
+pub(crate) const ALLOW_MISSING_EFFECTS: &str = "allowMissingEffects";
+
 /// Every parameter `export` takes, one per flag of `render`; any other name is refused.
-pub(crate) const FIELDS: [Param; 27] = [
+pub(crate) const FIELDS: [Param; 29] = [
     COMP_PARAM,
     Param::new("output", Kind::Str),
     Param::new("format", Kind::Str),
@@ -100,6 +105,11 @@ pub(crate) const FIELDS: [Param; 27] = [
     Param::new("exrCompression", Kind::Str),
     Param::new("exrDepth", Kind::Str),
     Param::new(QUEUE, Kind::Bool),
+    Param::new(ALLOW_MISSING, Kind::Bool).with_doc(
+        "Render although footage is missing, or a movie or a vector gives no picture part way, without those pictures; left out, missing footage refuses the export, and a picture missing part way fails one that EffectCraft's encoders make.",
+    ),
+    Param::new(ALLOW_MISSING_EFFECTS, Kind::Bool)
+        .with_doc("Render although nothing provides an effect the export would run, without that effect; left out, the export is refused, naming the effects."),
     Param::new(HARDWARE, Kind::Bool),
 ];
 
@@ -227,11 +237,19 @@ pub struct RenderRequest {
     pub exr_compression: Option<String>,
     /// `--exr-depth`: `half` or `float`.
     pub exr_depth: Option<String>,
-    /// `--queue`: render the project's own queue; every other field is then left unread, as the
-    /// command line leaves its flags, so a value it would refuse is not refused either. The one it is
-    /// refused beside is a `hardware` of `true`, since a queued render encodes through the render
+    /// `--queue`: render the project's own queue; every field that says what to queue is then left
+    /// unread, as the command line leaves its flags, so a value it would refuse is not refused either.
+    /// `allowMissing` and `allowMissingEffects` say how the queue is rendered, and are read. The one it
+    /// is refused beside is a `hardware` of `true`, since a queued render encodes through the render
     /// queue's encoders.
     pub queue: bool,
+    /// `--allow-missing`: render although footage is missing, or a movie or a vector gives no picture part
+    /// way, without those pictures. Without it the engine refuses to render an item whose footage is
+    /// missing, naming the footage, and its exporter fails at the first picture it cannot have.
+    pub allow_missing: bool,
+    /// `--allow-missing-effects`: render although nothing provides an effect the render would run,
+    /// without that effect. Without it the export is refused, naming the effects.
+    pub allow_missing_effects: bool,
     /// CraftBridge's own option, no flag of the command line: encode an H.264 or HEVC movie with the
     /// device's hardware encoder where it has one (plan §18). Every other format, and a device without the
     /// encoder, export through EffectCraft's encoders as the command line does.
@@ -268,8 +286,11 @@ impl RenderRequest {
     /// [`RenderRequest::to_queue_params`] then refuses for naming no output.
     pub fn from_params(params: &Value) -> Result<Self> {
         let obj = Self::fields(params)?;
-        if bool_param(&obj, QUEUE, EXPORT)?.unwrap_or(false) {
-            return Ok(Self { queue: true, ..Self::default() });
+        let flag = |key: &str| -> Result<bool> { Ok(bool_param(&obj, key, EXPORT)?.unwrap_or(false)) };
+        let queue = flag(QUEUE)?;
+        let how = Self { queue, allow_missing: flag(ALLOW_MISSING)?, allow_missing_effects: flag(ALLOW_MISSING_EFFECTS)?, ..Self::default() };
+        if queue {
+            return Ok(how);
         }
         let text = |key: &str| -> Result<Option<String>> { Ok(string_param(&obj, key, EXPORT)?.map(str::to_string)) };
         let number = |key: &str| number_param(&obj, key, EXPORT);
@@ -279,7 +300,7 @@ impl RenderRequest {
             format: text("format")?,
             start: number("start")?,
             end: number("end")?,
-            work_area: bool_param(&obj, "workArea", EXPORT)?.unwrap_or(false),
+            work_area: flag("workArea")?,
             fps: number("fps")?,
             resolution: Resolution::param(&obj, "resolution")?,
             scale: Resolution::param(&obj, "scale")?,
@@ -299,8 +320,8 @@ impl RenderRequest {
             opus_app: text("opusApp")?,
             exr_compression: text("exrCompression")?,
             exr_depth: text("exrDepth")?,
-            queue: false,
-            hardware: bool_param(&obj, HARDWARE, EXPORT)?.unwrap_or(false),
+            hardware: flag(HARDWARE)?,
+            ..how
         })
     }
 
@@ -838,8 +859,8 @@ mod tests {
     }
 
     #[test]
-    fn a_queue_request_adds_nothing_and_leaves_every_other_field_unread() {
-        // The command line reads none of its other flags with `--queue`, so it refuses none of them.
+    fn a_queue_request_adds_nothing_and_leaves_what_it_would_queue_unread() {
+        // The command line reads no flag of the item it would queue with `--queue`, so it refuses none of them.
         let request = RenderRequest::from_params(&json!({"queue": true, "output": "/c/x", "bitrate": 1, "start": "soon"})).expect("reads");
         assert_eq!(request, RenderRequest { queue: true, ..RenderRequest::default() });
         assert_eq!(request.to_queue_params().expect("maps"), None);
@@ -849,6 +870,33 @@ mod tests {
             let error = RenderRequest::from_params(&request).expect_err("an unknown name");
             assert!(error.to_string().starts_with("`export`: unknown parameter(s) `widht`; it takes "), "{request}: {error}");
         }
+    }
+
+    /// Each field that lets an export go on without what it needs, false when left out, null or `false`, and
+    /// read of a request for the project's own queue as of one that adds its item, a value that is no bool
+    /// refused in both. Neither is a parameter of the item a request queues.
+    #[test]
+    fn what_an_export_may_go_on_without_is_read_of_every_request_and_queued_with_none() {
+        let read = |request: &Value| RenderRequest::from_params(request).map(|read| (read.allow_missing, read.allow_missing_effects));
+        for base in [json!({"output": "/c/x.mp4"}), json!({"queue": true})] {
+            let with = |key: &str, value: Value| {
+                let mut request = base.clone();
+                request.as_object_mut().expect("an object").insert(key.into(), value);
+                request
+            };
+            assert_eq!(read(&base), Ok((false, false)), "{base}");
+            assert_eq!(read(&with("allowMissing", json!(true))), Ok((true, false)), "{base}");
+            assert_eq!(read(&with("allowMissingEffects", json!(true))), Ok((false, true)), "{base}");
+            for key in ["allowMissing", "allowMissingEffects"] {
+                for off in [json!(false), Value::Null] {
+                    assert_eq!(read(&with(key, off)), Ok((false, false)), "{base}: {key}");
+                }
+                let refused = Err(CraftError::invalid_params(format!("`export`: `{key}` must be a bool")));
+                assert_eq!(read(&with(key, json!("yes"))), refused, "{base}");
+            }
+        }
+        let allowing = json!({"output": "/c/x.mp4", "allowMissing": true, "allowMissingEffects": true});
+        assert_eq!(params(allowing), params(json!({"output": "/c/x.mp4"})), "the queue item is the same either way");
     }
 
     #[test]
@@ -924,6 +972,8 @@ mod tests {
             ("exrCompression", json!("zip")),
             ("exrDepth", json!("half")),
             ("queue", json!(true)),
+            ("allowMissing", json!(true)),
+            ("allowMissingEffects", json!(true)),
             ("hardware", json!(true)),
         ];
         assert_eq!(values.iter().map(|(name, _)| *name).collect::<Vec<_>>(), names(&FIELDS), "a value for each accepted name");

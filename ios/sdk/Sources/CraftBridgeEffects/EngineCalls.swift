@@ -357,9 +357,11 @@ extension EffectsEngine {
     /// a word the render queue knows a format by, since the export renders through the queue. Leaving
     /// `format` out takes the word of `output`'s extension. `progress` hears what the export reports;
     /// `extra` carries the request's other fields the way `export` takes them — `start`, `end`, `fps`,
-    /// `bitrate`, `hardware`, and the rest — and the engine checks every key. The export runs under the
-    /// engine's ``background`` controller, which keeps it out of suspension and cancels it before the
-    /// system stops the app.
+    /// `bitrate`, `hardware`, and the rest — and the engine checks every key. An export whose footage is
+    /// missing, or that would leave an effect out because nothing provides it, is refused unless `extra`
+    /// says it may go on without, `allowMissing` for the footage and `allowMissingEffects` for the effects.
+    /// The export runs under the engine's ``background`` controller, which keeps it out of suspension and
+    /// cancels it before the system stops the app.
     public func export(
         _ comp: ItemReference? = nil,
         to output: URL,

@@ -44,8 +44,10 @@ extension EffectsEngine.TemplatesCommands {
     /// `format`, which is a word the render queue knows a format by, since the render goes through the
     /// queue; leaving `format` out takes the word of `output`'s extension. `values` sets the controls
     /// as the instance is made, `progress` hears what the render reports, and `extra` carries the
-    /// request's other fields the way `export` takes them; the engine checks every key. Unlike
-    /// ``open(_:values:)`` a render names no composition of the session: its instance is fresh.
+    /// request's other fields the way `export` takes them; the engine checks every key. The answer's
+    /// `warnings` name the template's layers whose font the phone lacks and, where `allowMissingEffects`
+    /// let the render leave effects out, those that lost one. Unlike ``open(_:values:)`` a render names
+    /// no composition of the session: its instance is fresh.
     public func render(
         _ template: URL,
         values: [String: JSONValue] = [:],

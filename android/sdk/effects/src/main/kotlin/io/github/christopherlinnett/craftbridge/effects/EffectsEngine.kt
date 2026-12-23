@@ -325,7 +325,10 @@ public class EffectsEngine internal constructor(
 
     /**
      * Export, watching it: [request] is the engine's render request as the plan's table gives it — the
-     * comp, the format, the files — and [onProgress] hears every report the engine makes as it goes.
+     * comp, the format, the files — and [onProgress] hears every report the engine makes as it goes. An
+     * export whose footage is missing, or that would leave an effect out because nothing provides it, is
+     * refused unless the request says it may go on without: `allowMissing` for the footage and
+     * `allowMissingEffects` for the effects.
      * Cancelling the coroutine this runs in stops the export the engine's own way, its half-written files
      * gone, and the call ends as a cancelled coroutine ends.
      *

@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use crate::methods::{RENDER, execute, execute_listed, lacks_capability, object};
 use crate::outputs;
-use crate::requests::RenderRequest;
+use crate::requests::{ALLOW_MISSING_EFFECTS, RenderRequest};
 
 /// The caller's progress listener: `(done, total, seconds left)`, answering `false` to stop.
 pub(crate) type Progress<'a> = &'a mut dyn FnMut(u64, u64, Option<f64>) -> bool;
@@ -129,15 +129,30 @@ pub(crate) fn export_request(params: &Value) -> Option<&Value> {
     Some(params)
 }
 
-/// `export`: queue the request (or take the project's own queue), list every file the render may
-/// write with `list_outputs`, render it in the background, report
-/// its progress every [`PROGRESS_INTERVAL`] and answer `{rendered: [{comp, output, seconds, timing, timingSummary}]}`, or
-/// stop the render as soon as `on_progress` answers `false`. A queue lists again the files of the items it
-/// finished however it ends, so the core keeps them when the call does not succeed.
+/// `export`: what [`render`] answers of the request the parameters are. The answer is the command line's
+/// own, which has no place for what the render left out.
+pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
+    render(backend, params, on_progress, list_outputs).map(|rendered| rendered.answer)
+}
+
+/// A render that ran to its end.
+pub(crate) struct Rendered {
+    /// `{rendered: [{comp, output, seconds, timing, timingSummary}]}`.
+    pub(crate) answer: Value,
+    /// The ids of the effects the render left out because nothing provides them, none unless the request
+    /// allowed it.
+    pub(crate) left_out: Vec<String>,
+}
+
+/// Queue the request (or take the project's own queue), refuse it where the render would leave an effect
+/// out that the request does not allow missing, list every file the render may write with `list_outputs`,
+/// render it in the background, report its progress every [`PROGRESS_INTERVAL`] and answer what it
+/// rendered, or stop the render as soon as `on_progress` answers `false`. A queue lists again the files of
+/// the items it finished however it ends, so the core keeps them when the call does not succeed.
 ///
 /// The progress is the current item's frames, as the command line's progress lines give it: a
 /// request renders one item, and a queue's items each count their own frames.
-pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
+pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Rendered> {
     let request = RenderRequest::from_params(params)?;
     // The undo history and the project as they stand before anything is added: every queue step a
     // refused export takes back — adding its item, unqueuing the project's own, removing the item
@@ -162,6 +177,14 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
         Some(queued) => Some(added_item(&execute(backend, None, "renderQueue.add", queued, None)?)?),
         None => None,
     };
+    // Looked at before anything is listed or written, so this refusal too has only the queue to put back.
+    let left_out = match unqueue_all_but(backend, added).and_then(|()| missing_effects(session(backend)?, request.allow_missing_effects)) {
+        Ok(left_out) => left_out,
+        Err(refused) => {
+            undo_the_add(backend, added, recorded, project);
+            return Err(refused);
+        }
+    };
     let attempted: Vec<u64> = match added {
         Some(item) => vec![item],
         None => session(backend)?.project.render_queue.iter().filter(|item| item.is_queued()).map(|item| item.id).collect(),
@@ -179,29 +202,13 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
         if on_progress(0, 0, None) { list_outputs(paths) } else { Err(CraftError::Cancelled) }
     });
     if let Err(refused) = listed {
-        // A refused export leaves the project's queue as it found it: the item it added is taken back,
-        // and nothing else of the queue has been touched yet.
         undo_the_add(backend, added, recorded, project);
         return Err(refused);
     }
-    if let Some(item) = added {
-        // The request is the only item the render may write, so every other item the project has is
-        // taken off, as the command line's `render` takes them off: only now that the export is listed,
-        // since a tick taken off cannot be put back as it was, its status lost with it. Should one of
-        // these refusals come, the queue goes back by the same rollback as every other refusal here,
-        // which takes back the added item along with the unqueues it already made.
-        let others: Vec<u64> = session(backend)?.project.render_queue.iter().map(|other| other.id).filter(|other| *other != item).collect();
-        for other in others {
-            let unticked = execute(backend, None, "renderQueue.setRender", object([("item", Value::from(other)), ("render", Value::Bool(false))]), None);
-            if let Err(refused) = unticked {
-                undo_the_add(backend, added, recorded, project);
-                return Err(refused);
-            }
-        }
-    }
     let end = WriterEnd::default();
     let writing = |own: &Option<Arc<dyn Exporter>>| own.clone().map(|exporter| Arc::new(Rendering { exporter, _end: end.clone() }) as Arc<dyn Exporter>);
-    if let Err(refused) = started_with(backend, |session| &mut session.exporter, writing, RENDER, object([("wait", Value::Bool(false))])) {
+    let how = object([("wait", Value::Bool(false)), ("allowMissing", Value::Bool(request.allow_missing))]);
+    if let Err(refused) = started_with(backend, |session| &mut session.exporter, writing, RENDER, how) {
         // The engine refuses a render whose every item is refused with a sentence about an empty
         // queue; the reason each item got is the one that says why. It is read out before the queue is
         // put back, since putting it back replaces the project whose item carried that reason; the
@@ -226,15 +233,43 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
         // with the rest, and the caller still hears the render's own end, which is what it needs.
         let _ = outputs::list_finished(session, &attempted, list_outputs);
     }
-    answer
+    answer.map(|answer| Rendered { answer, left_out })
+}
+
+/// Take every item of the project's queue but the one the request `added` off it, as the command line's
+/// `render` takes them off, since that item is the only one the render may write. The engine looks for
+/// missing effects through every item still queued, so an effect missing from one of the others would
+/// otherwise refuse this one's export. A request that added nothing renders the queue as it stands.
+fn unqueue_all_but(backend: &mut Backend, added: Option<u64>) -> Result<()> {
+    let Some(item) = added else { return Ok(()) };
+    let others: Vec<u64> = session(backend)?.project.render_queue.iter().map(|other| other.id).filter(|other| *other != item).collect();
+    for other in others {
+        execute(backend, None, "renderQueue.setRender", object([("item", Value::from(other)), ("render", Value::Bool(false))]), None)?;
+    }
+    Ok(())
+}
+
+/// The effects the queued render would leave out because nothing provides them, refused unless `allowed`.
+/// The engine leaves such an effect out without an error, so the look is the caller's to make before it
+/// renders, as the command line makes it. The refusal is the command line's up to the end of the list;
+/// after it the command line names a variable of its environment and a flag, and this the request's field.
+fn missing_effects(session: &Session, allowed: bool) -> Result<Vec<String>> {
+    let missing = session.queued_missing_effects();
+    if missing.is_empty() || allowed {
+        return Ok(missing);
+    }
+    let words = format!(
+        "the queued render would run effects that are not installed, so it would leave them out: {}. Effects that an After Effects import could not convert are listed here too. Set `{ALLOW_MISSING_EFFECTS}` to render without them",
+        missing.join(", ")
+    );
+    Err(CraftError::command_failed(RENDER, words, None))
 }
 
 /// The one step back of every export refused after it queued its item and before its render ran:
 /// the item this export added goes back with the engine's own removal, and where the engine took
 /// it, the record and the project the queue steps replaced go back with it, in the pair and for
-/// the reason at their capture in [`export`]. A queue refused at its listing has only to give
-/// back its own item; a queue refused at an unqueue or at the render's start had the project's
-/// other ticks taken off too, and those live in the project, which goes back whole. Where the
+/// the reason at their capture in [`render`]. The ticks of the project's other items, which the
+/// export took off, and their statuses live in the project, which goes back whole. Where the
 /// engine will not take the item back the queue still holds it and the record must stay the
 /// truth; the caller hears the refusal either way, which is what it needs.
 fn undo_the_add(backend: &mut Backend, added: Option<u64>, recorded: History, project: Arc<Project>) {
@@ -379,6 +414,7 @@ pub(crate) mod tests {
 
     use craftbridge_core::folders::Folders;
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice, JOURNAL_FILE};
+    use effectcraft_engine::project::{GroupKind, ItemId};
     use effectcraft_engine::render_queue::CANCELLED;
 
     use crate::outputs::tests::files_below;
@@ -1184,6 +1220,92 @@ pub(crate) mod tests {
             Vec::<(u64, bool, String)>::new(),
             "one edit.undo after an export refused at its render start found the export's own queueing instead of the user's"
         );
+    }
+
+    /// An effect id nothing provides, as a project made with a plug-in this build has not loaded names one.
+    const GONE: &str = "vendor.helper.gone";
+
+    /// Give the layer `layer` of the composition `comp` an effect nothing provides: one of the engine's own,
+    /// whose id is then changed, since the engine applies none it does not know.
+    fn lose_an_effect(backend: &mut Backend, comp: u64, layer: &str) {
+        let applied = backend.exec("effect.apply", serde_json::json!({"comp": comp, "layers": [layer], "effect": "fill"})).expect("the effect applies");
+        let id = applied["effects"][0].as_u64().expect("the effect is named");
+        let project = Arc::make_mut(&mut backend.session().expect("a session").project);
+        let comp = project.comp_mut(ItemId(comp)).expect("the composition is there");
+        let group = comp.layers.iter_mut().find_map(|layer| layer.props.find_group_mut(id)).expect("the effect is on the layer");
+        group.kind = GroupKind::Effect { effect: GONE.into() };
+    }
+
+    /// The refusal of an export that would leave the effect `id` out.
+    pub(crate) fn refused_without(id: &str) -> CraftError {
+        let words = format!(
+            "the queued render would run effects that are not installed, so it would leave them out: {id}. Effects that an After Effects import could not convert are listed here too. Set `allowMissingEffects` to render without them"
+        );
+        CraftError::command_failed("renderQueue.render", words, None)
+    }
+
+    /// An export that would leave an effect out is refused, naming it, before the journal is handed a file
+    /// and before the exporter is reached, and the session is the one it was: the very project it held, its
+    /// other item still ticked, and the same history. `queue` renders the project's own item the same way,
+    /// and has nothing to take back.
+    #[test]
+    fn an_export_that_would_leave_an_effect_out_is_refused_with_nothing_listed_and_nothing_changed() {
+        for queued in [false, true] {
+            let mut rig = rig(1);
+            user_edits_behind_a_short_history(&mut rig);
+            lose_an_effect(&mut rig.backend, 1, "Bg");
+            let before = queue(&mut rig);
+            let states = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed");
+            let project = rig.backend.session().expect("a session").project.clone();
+            let request = if queued { serde_json::json!({"queue": true}) } else { serde_json::json!({"output": out(&rig, "x.mp4"), "format": "h264"}) };
+            let mut listed = 0;
+            let refused = export(&mut rig.backend, &request, &mut |_, _, _| true, &mut |paths| {
+                listed += paths.len();
+                Ok(())
+            });
+            assert_eq!(refused, Err(refused_without(GONE)), "{request}");
+            assert_eq!((listed, rig.started.load(Ordering::SeqCst)), (0, 0), "{request}: a file was listed or the render started");
+            assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "{request}: the refused export wrote a file");
+            assert_eq!(queue(&mut rig), before, "{request}: the queue changed");
+            assert!(Arc::ptr_eq(&rig.backend.session().expect("a session").project, &project), "{request}: the session holds another project");
+            let after = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed after the refusal");
+            assert_eq!(after, states, "{request}: the history changed");
+        }
+    }
+
+    /// A request that allows missing effects renders without them, and answers what any export answers: the
+    /// answer has no place for what was left out.
+    #[test]
+    fn an_export_allowed_to_leave_effects_out_renders_and_answers_as_any_other() {
+        for queued in [false, true] {
+            let mut rig = rig(1);
+            lose_an_effect(&mut rig.backend, 1, "Bg");
+            let output = out(&rig, "x.mp4");
+            let item = serde_json::json!({"output": output, "format": "h264"});
+            let mut request = if queued { serde_json::json!({"queue": true}) } else { item.clone() };
+            if queued {
+                rig.backend.exec("renderQueue.add", item).expect("the item is queued");
+            }
+            request["allowMissingEffects"] = Value::Bool(true);
+            let answer = export(&mut rig.backend, &request, &mut |_, _, _| true, &mut unlisted).expect("the export renders without the effect");
+            assert_eq!(answer.as_object().map(|answer| answer.keys().map(String::as_str).collect::<Vec<_>>()), Some(vec!["rendered"]), "{request}");
+            assert_eq!(answer["rendered"][0]["output"], output.as_str(), "{request}");
+        }
+    }
+
+    /// A single export is held to the effects of its own composition: an item the project has ticked beside
+    /// it, whose composition has an effect nothing provides, is not rendered by it and refuses nothing.
+    #[test]
+    fn an_effect_missing_from_another_queued_item_does_not_refuse_an_export() {
+        let mut rig = rig(1);
+        let other = out(&rig, "other.mp4");
+        rig.backend.exec("renderQueue.add", serde_json::json!({"output": other, "format": "h264"})).expect("the project's own item is queued");
+        lose_an_effect(&mut rig.backend, 1, "Bg");
+        rig.backend.exec("comp.new", serde_json::json!({"name": "Whole", "width": 16, "height": 16, "duration": 1, "frameRate": 10})).expect("a second comp");
+        let request = serde_json::json!({"comp": "Whole", "output": out(&rig, "whole.mp4"), "format": "h264"});
+        let answer = export(&mut rig.backend, &request, &mut |_, _, _| true, &mut unlisted).expect("the export renders");
+        assert_eq!(answer["rendered"][0]["comp"], "Whole");
+        assert!(!Path::new(&other).exists(), "the project's own item was rendered");
     }
 
     #[test]

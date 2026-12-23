@@ -136,7 +136,10 @@ pub fn prepared(method: &str, scratch: &Scratch, made: &Made) -> Result<Prepared
             // The project's own queue is what `queue` renders: one item is waiting in it.
             exec(&mut app, "renderQueue.add", json!({"comp": 1, "output": out("queued.png"), "format": "png", "start": 0, "end": 0.1}))?;
             vec![
-                export("e1.png", json!({"format": "png", "resolution": 0.5, "quality": "best", "channels": "rgb", "workArea": true})),
+                export(
+                    "e1.png",
+                    json!({"format": "png", "resolution": 0.5, "quality": "best", "channels": "rgb", "workArea": true, "allowMissing": true, "allowMissingEffects": true}),
+                ),
                 export("e2.png", json!({"format": "png", "scale": "half", "fps": 10, "jpegQuality": 80})),
                 export(
                     "e3.mp4",
