@@ -8,7 +8,7 @@ import Testing
 @Suite struct MovieToWatchTests {
     @Test func theMovieToWatchFlashesOnTheFramesItsToneBeginsInAndOnNoOthers() async throws {
         let (engine, folder, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         let movie = try await exportTheMovieToWatch(engine, in: folder)
         try await shutDown()
 

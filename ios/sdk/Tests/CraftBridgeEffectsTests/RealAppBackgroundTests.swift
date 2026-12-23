@@ -16,7 +16,7 @@ import UIKit
         // The GPU, so the trip hands a real device over: the policy gives it up in the background and takes
         // it back on the return.
         let (engine, container, shutDown) = try await startedEngine(gpu: .preferred)
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer { removeRunFolder(container) }
         let before = try await adapter(of: engine)
         let trip = BackgroundTrip(seconds: 6)
         #expect(UIApplication.shared.applicationState == .active, "the app starts in the foreground")

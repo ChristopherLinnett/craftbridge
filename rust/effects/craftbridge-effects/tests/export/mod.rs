@@ -487,6 +487,89 @@ fn a_cancelled_export_answers_cancelled_and_leaves_no_output() {
     engine.close().expect("the engine closes");
 }
 
+/// `answer` is the refusal of an export into `folder` while the folder is locked: what the guides tell an app to
+/// expect (`docs/background-exports.md`).
+fn assert_refused_as_in_use(answer: &Result<Value, CraftError>, folder: &Path) {
+    let words = format!("another export is writing to {}; run these exports one at a time", folder.display());
+    assert!(
+        matches!(answer, Err(CraftError::CommandFailed { command, message, step: None }) if command == "renderQueue.render" && message.ends_with(&words)),
+        "an export into a folder in use is refused, naming the folder: {answer:?}"
+    );
+}
+
+/// An app with two documents open has two engines, whose exports may run at the same time. EffectCraft's
+/// exporter keeps a folder to one export: another export into it is refused, in words that name the folder,
+/// and writes nothing, and the one that was there goes on. It can go into a folder of its own at once, or into
+/// this one when the other export has answered. An export to the very file the other writes is refused as the
+/// journal words it, naming the file (`docs/background-exports.md`). The first export is hours of frames, so it is
+/// still rendering when the second engine's exports have answered, and only its cancel ends it.
+#[test]
+fn an_export_into_a_folder_another_engine_exports_into_is_refused_and_leaves_that_export_alone() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let engine = start_engine(&scratch).expect("the engine starts");
+    let other = start_engine(&scratch).expect("a second engine starts in the same folders");
+    let hours = json!({"command": "comp.new", "params": {"name": "Hours", "width": 64, "height": 64, "frameRate": 60, "duration": 7200}});
+    engine.request("exec", hours).expect("the long comp builds");
+    let (shared, own) = (scratch.path().join("shared"), scratch.path().join("own"));
+    let (begun, hears) = std::sync::mpsc::channel();
+    let (cancel, watched) = (CancelToken::new(), shared.clone());
+    let long = json!({"comp": "Hours", "output": shared.join("first.mp4").display().to_string(), "format": "h264"});
+    let started = engine.send_request_with_progress(
+        "export",
+        long,
+        move |_, _, _| {
+            if names_in(&watched) == ["first.mp4"] {
+                let _ = begun.send(());
+            }
+        },
+        &cancel,
+    );
+    let first = started.expect("the engine takes the first export");
+    hears.recv().expect("the first export ended before its movie was begun");
+
+    let onto = |movie: &Path| export(&other, request_of(&small(), movie), &CancelToken::new(), None).answer;
+    let second = |folder: &Path| onto(&folder.join("second.mp4"));
+    assert_refused_as_in_use(&second(&shared), &shared);
+    let same = onto(&shared.join("first.mp4"));
+    assert!(
+        matches!(&same, Err(CraftError::Io { message }) if message.contains("shared/first.mp4 is listed by an export that has not ended")),
+        "an export to the file the other writes is refused, naming the file: {same:?}"
+    );
+    assert_eq!(names_in(&shared), ["first.mp4"], "the refused export left a file, or took the other's");
+    let apart = second(&own);
+    assert!(apart.is_ok() && own.join("second.mp4").is_file(), "an export into a folder of its own runs beside the first: {apart:?}");
+
+    cancel.cancel();
+    assert_eq!(first.wait(), Err(CraftError::Cancelled), "the first export went on until its own cancel");
+    let after = second(&shared);
+    assert!(after.is_ok() && names_in(&shared) == ["second.mp4"], "the folder is free once the export there has answered: {after:?}");
+    engine.close().expect("the engine closes");
+    other.close().expect("the second engine closes");
+}
+
+/// The exporter keeps a folder by a lock on the folder itself, so a lock of the app's own there, shared or
+/// exclusive, has an export refused with no other running, and a lock on a file in it does not.
+#[test]
+fn an_export_into_a_folder_the_app_has_locked_is_refused_until_the_lock_goes() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let engine = start_engine(&scratch).expect("the engine starts");
+    let folder = scratch.path().join("out");
+    std::fs::create_dir(&folder).expect("the output folder");
+    let run = || export(&engine, request_of(&small(), &folder.join("movie.mp4")), &CancelToken::new(), None).answer;
+    for take in [std::fs::File::try_lock_shared, std::fs::File::try_lock] {
+        let lock = std::fs::File::open(&folder).expect("the folder opens");
+        take(&lock).expect("the lock is taken");
+        assert_refused_as_in_use(&run(), &folder);
+        assert!(names_in(&folder).is_empty(), "the refused export left a file");
+        lock.unlock().expect("the lock goes");
+    }
+    let file = std::fs::File::create(folder.join("the-apps.lock")).expect("the app's lock file");
+    file.try_lock().expect("the file is locked");
+    let answer = run();
+    assert!(answer.is_ok() && folder.join("movie.mp4").is_file(), "{answer:?}");
+    engine.close().expect("the engine closes");
+}
+
 /// The files of the acceptance's export: a sequence long enough that an app could not wait out its
 /// start, which is what makes the cancel during it worth testing.
 const MANY_FILES: u32 = 18_000;

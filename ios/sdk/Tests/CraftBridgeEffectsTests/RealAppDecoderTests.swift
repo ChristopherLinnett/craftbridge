@@ -150,7 +150,7 @@ private struct Playback {
         async throws
     {
         let playback = try await Playback(seconds: 20)
-        defer { try? FileManager.default.removeItem(at: playback.container) }
+        defer { removeRunFolder(playback.container) }
         let before = try await Decoding(of: playback.player)
         let trip = BackgroundTrip(seconds: 10)
         let away = playback.container.appending(path: "background")
@@ -180,7 +180,7 @@ private struct Playback {
     @Test(.needsTheDeviceRunner)
     func aSessionTheEngineKeptAcrossAStayInTheBackgroundFailsAndEveryPictureStillComesOutOnce() async throws {
         let playback = try await Playback(seconds: 4)
-        defer { try? FileManager.default.removeItem(at: playback.container) }
+        defer { removeRunFolder(playback.container) }
         let footage = playback.footage
         let middle = footage.frames / 2
 
