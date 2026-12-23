@@ -18,6 +18,7 @@ private typealias Edit = EffectsEngine.EditCommands
 private typealias File = EffectsEngine.FileCommands
 private typealias Layer = EffectsEngine.LayerCommands
 private typealias Essential = EffectsEngine.EssentialCommands
+private typealias Prop = EffectsEngine.PropCommands
 
 /// Every command the corpus's requests run, spelled as a call and as a step. The corpus names the commands:
 /// a command it gains and this table lacks fails the test that reads both.
@@ -27,9 +28,11 @@ private let spellings: [String: Spelling] = [
         { try await $0.comp.new(name: "T3", width: 640, height: 360, frameRate: 30, duration: 3) },
         Comp.newStep(name: "T3", width: 640, height: 360, frameRate: 30, duration: 3)
     ),
+    "comp.open": ({ try await $0.comp.open(comp: "First 2") }, Comp.openStep(comp: "First 2")),
     "edit.history.list": ({ try await $0.edit.history.list() }, EffectsEngine.EditHistoryCommands.listStep()),
     "edit.purgeUndo": ({ try await $0.edit.purgeUndo() }, Edit.purgeUndoStep()),
     "edit.undo": ({ try await $0.edit.undo(steps: 2) }, Edit.undoStep(steps: 2)),
+    "editor.state": ({ try await $0.editor.state() }, EffectsEngine.EditorCommands.stateStep()),
     "effect.apply": (
         { try await $0.effect.apply(effect: "Gaussian Blur", layers: "Title") },
         EffectsEngine.EffectCommands.applyStep(effect: "Gaussian Blur", layers: "Title")
@@ -64,6 +67,10 @@ private let spellings: [String: Spelling] = [
         { try await $0.layer.addItem(item: "photo.png", position: [76, 116]) },
         Layer.addItemStep(item: "photo.png", position: [76, 116])
     ),
+    "layer.addMask": (
+        { try await $0.layer.addMask(layer: "Plate", mode: "Subtract") },
+        Layer.addMaskStep(layer: "Plate", mode: "Subtract")
+    ),
     "layer.newSolid": (
         { try await $0.layer.newSolid(name: "Bg", width: 640) },
         Layer.newSolidStep(name: "Bg", width: 640)
@@ -72,9 +79,43 @@ private let spellings: [String: Spelling] = [
         { try await $0.layer.newText(text: "Hello", name: "Title", position: Vec2(10, 20)) },
         Layer.newTextStep(text: "Hello", name: "Title", position: Vec2(10, 20))
     ),
+    "layer.sceneEditDetection": (
+        { try await $0.layer.sceneEditDetection(layer: "Inner", mode: .split) },
+        Layer.sceneEditDetectionStep(layer: "Inner", mode: .split)
+    ),
+    "layer.setTrackMatte": (
+        { try await $0.layer.setTrackMatte(layer: "Plate", matte: "Matte", kind: .luma) },
+        Layer.setTrackMatteStep(layer: "Plate", matte: "Matte", kind: .luma)
+    ),
+    "layer.tree": (
+        { try await $0.layer.tree(layer: "Plate", depth: 2) }, Layer.treeStep(layer: "Plate", depth: 2)
+    ),
+    "mask.selectVertices": (
+        { try await $0.mask.selectVertices(vertices: [["layer": 28, "mask": 56, "index": 2]]) },
+        EffectsEngine.MaskCommands.selectVerticesStep(vertices: [["layer": 28, "mask": 56, "index": 2]])
+    ),
+    "project.duplicate": (
+        { try await $0.project.duplicate(items: [1]) }, EffectsEngine.ProjectCommands.duplicateStep(items: [1])
+    ),
+    "prop.addKey": (
+        { try await $0.prop.addKey(layer: "Plate", path: "transform/opacity", time: 3, value: 50) },
+        Prop.addKeyStep(layer: "Plate", path: "transform/opacity", time: 3, value: 50)
+    ),
+    "prop.get": (
+        { try await $0.prop.get(layer: "Plate", path: "transform/opacity") },
+        Prop.getStep(layer: "Plate", path: "transform/opacity")
+    ),
+    "prop.select": (
+        { try await $0.prop.select(layer: "Plate", path: "transform/opacity", selectKeys: true) },
+        Prop.selectStep(layer: "Plate", path: "transform/opacity", selectKeys: true)
+    ),
     "prop.set": (
         { try await $0.prop.set(layer: "Box", path: "transform/opacity", value: 50) },
-        EffectsEngine.PropCommands.setStep(layer: "Box", path: "transform/opacity", value: 50)
+        Prop.setStep(layer: "Box", path: "transform/opacity", value: 50)
+    ),
+    "prop.setExpression": (
+        { try await $0.prop.setExpression(layer: "Plate", path: "transform/rotation", expression: "nope") },
+        Prop.setExpressionStep(layer: "Plate", path: "transform/rotation", expression: "nope")
     ),
     "renderQueue.add": (
         { try await $0.renderQueue.add(comp: 1, format: .h264) },
@@ -83,6 +124,11 @@ private let spellings: [String: Spelling] = [
     "renderQueue.setRender": (
         { try await $0.renderQueue.setRender(item: 1, render: true) },
         EffectsEngine.RenderQueueCommands.setRenderStep(item: 1, render: true)
+    ),
+    "time.set": ({ try await $0.time.set(time: 1) }, EffectsEngine.TimeCommands.setStep(time: 1)),
+    "track.mask": (
+        { try await $0.track.mask(layer: "Inner 2", method: .position) },
+        EffectsEngine.TrackCommands.maskStep(layer: "Inner 2", method: .position)
     ),
     // The two the issue names beside `comp.open`, with an enum key and with a list of references.
     "edit.splitLayer": ({ try await $0.edit.splitLayer(layers: ["Bg"]) }, Edit.splitLayerStep(layers: ["Bg"])),
@@ -143,7 +189,7 @@ private func corpusCommands() throws -> Set<String> {
         let mixed = try await engine.run([
             Layer.newTextStep(text: "Hello", name: "Title"),
             RunStep("layer.newSolid", params: ["name": "Second"]),
-            EffectsEngine.PropCommands.setStep(layer: "Title", path: "transform/opacity", value: 40),
+            Prop.setStep(layer: "Title", path: "transform/opacity", value: 40),
         ])
         #expect(
             try ranCommands(mixed) == ["layer.newText", "layer.newSolid", "prop.set"],

@@ -22,8 +22,9 @@ use std::time::{Duration, Instant};
 
 /// The longest a held export waits for its stop. A stop that never reaches it is the plug-in's failure to
 /// stop the export (or a listener that never stops it), so the hold then ends the export itself and the
-/// step fails, naming where it was held, instead of hanging until the step's own timeout.
-const LIMIT: Duration = Duration::from_secs(60);
+/// step fails, naming where it was held, instead of hanging until the step's own timeout. A step's background
+/// tasks are held no longer than this either ([`crate::under_way`]).
+pub(crate) const LIMIT: Duration = Duration::from_secs(60);
 
 /// How long a held export waits before it asks again whether it has been stopped.
 const RECHECK: Duration = Duration::from_millis(5);

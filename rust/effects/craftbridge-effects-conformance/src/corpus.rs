@@ -111,6 +111,10 @@ pub(crate) struct Step {
     /// The plug-in's calls, in order, on one app; the step's output is the last call's.
     #[serde(default, rename = "call")]
     pub(crate) calls: Vec<Call>,
+    /// How many background tasks the plug-in's calls leave under way: the runner holds each so until the step's reads
+    /// are recorded ([`crate::under_way`]), so what they answer of a running task is the same on every run.
+    #[serde(default)]
+    pub(crate) under_way: usize,
 }
 
 /// What an app is given besides the container.
@@ -409,6 +413,9 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if !scenario.sides.runs_plugin() && (step.host.gpu || step.host.plugins.is_some()) {
             errors.push(format!("{id}: step {index} has a `host`, but the scenario runs on the oracle alone"));
         }
+        if !scenario.sides.runs_plugin() && step.under_way > 0 {
+            errors.push(format!("{id}: step {index} leaves tasks under way, but the scenario runs on the oracle alone"));
+        }
         if step.fails && !scenario.sides.runs_oracle() {
             errors.push(format!("{id}: step {index} says the command line fails, but the scenario does not run on it"));
         }
@@ -621,6 +628,8 @@ reference_frame = 0
             let hosted = callless.replace("args = [\"info\", \"--json\"]\n", &format!("args = [\"info\", \"--json\"]\n[scenario.step.host]\n{host}\n"));
             assert!(errors(&hosted).contains("step 0 has a `host`, but the scenario runs on the oracle alone"), "{host}: {}", errors(&hosted));
         }
+        let leaving = callless.replace("args = [\"info\", \"--json\"]\n", "args = [\"info\", \"--json\"]\nunder_way = 1\n");
+        assert!(errors(&leaving).contains("step 0 leaves tasks under way, but the scenario runs on the oracle alone"), "{}", errors(&leaving));
         let plugin_alone = GOOD.replace("title = \"an expression\"", "title = \"x\"\nsides = \"plugin\"");
         let found = errors(&plugin_alone);
         assert!(found.contains("runs on the plug-in alone") && found.contains("needs a scenario that runs on both"), "{found}");

@@ -6,10 +6,12 @@
 pub mod app;
 pub mod blit;
 pub mod cancel;
+mod config_file;
 pub mod engine;
 pub mod error;
 pub mod export;
 pub mod folders;
+pub mod former_roots;
 pub mod frames;
 pub mod gpu;
 mod gpu_lifecycle;
