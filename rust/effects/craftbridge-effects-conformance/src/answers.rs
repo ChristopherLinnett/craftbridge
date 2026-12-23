@@ -90,7 +90,7 @@ mod tests {
     /// What the plug-in side prints for `calls` made as one step over `folder`, as the corpus's runner has
     /// one made: the last call's answer, and a refusal as `{error, kind}`.
     fn plugged(host: &Host, calls: &[Call], folder: &Path) -> String {
-        let plan = serde_json::to_string(&Plan { host: host.clone(), calls: calls.to_vec(), reads: None }).expect("the plan is written");
+        let plan = serde_json::to_string(&Plan { host: host.clone(), calls: calls.to_vec(), under_way: 0, reads: None }).expect("the plan is written");
         host::run(&in_folder(&plan, folder), "", folder, config_folder(folder)).expect("the plug-in side makes the step")
     }
 
