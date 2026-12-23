@@ -1,6 +1,6 @@
-//! Putting an output `cargo xtask` writes in place: each generator's folder (`crate::generate`) and the
-//! XCFramework the Swift package links (`crate::xcframework`) go in through this one swap. This is the
-//! contract a stopped run leaves, in the order a run meets it.
+//! Putting the outputs `cargo xtask` writes in place: the generators' folders (`crate::generate`) and the
+//! XCFramework the Swift package links (`crate::xcframework`) go in through this one swap, all the outputs of
+//! one publish or none of them. This is the contract a stopped run leaves, in the order a run meets it.
 //!
 //! 1. [`Turn::take`] waits for the checkout's turn, under the checkout's one lock, the update's
 //!    (`crate::update::lock_of`), so no two runs write one checkout at once, and an update owns it from its
@@ -13,36 +13,45 @@
 //! 2. [`Turn::stage`] makes a fresh entry in [`FOLDER`] for one output, and the writer writes the new output
 //!    at [`Staged::tree`], a path no other run is given: a process a stopped run left behind, writing where
 //!    that run told it to, never writes into a later run's entry or into an output.
-//! 3. [`Turn::publish`] gives every staged file the present as its time where its caller asks
-//!    ([`Times::Now`]), so no build made from the old output while the new one was staged reads as newer than
-//!    the new one, then moves the output aside into an entry of its own, moves the staged tree into its place,
-//!    and only then removes the old one, or names it where it will not go (below). Each move is one rename, so
-//!    a stop at any moment leaves the new output in place, or the old one, which between the two moves stands
-//!    whole in its entry while the output's own path is empty. A publish whose second move fails moves the old
-//!    output back before it fails; where that move fails too, the old output stays whole in its entry for the
-//!    next turn to put back.
+//! 3. [`Turn::publish`] puts the staged outputs of a run in place together. It gives every staged file the
+//!    present as its time where its caller asks ([`Times::Now`]), so no build made from the old outputs while
+//!    the new ones were staged reads as newer than they are, and records in one new entry each output, whether
+//!    anything stood at its path, and what its new tree holds. Then, output by output, it moves the old tree
+//!    into that entry and the new one into its place, each a single rename. The old trees go only once the last
+//!    new one stands. A move that fails puts every output back as it was before the publish fails; one that
+//!    cannot go back is named, and the entry stays with its old tree for the next turn to put back.
 //! 4. [`Turn::write`] replaces a file whole: written in an entry of its own, as a staged output is, and renamed
 //!    over the file in one step ([`replaced`]), so the file stands as it was or as written, never cut short.
+//!
+//! A run stopped between two moves of a publish leaves the outputs before the stop new, the ones after it old,
+//! and the one it was at old, new, or with nothing at its path and its old tree whole in the entry. The next turn
+//! puts every one of them back as it was before that publish, so the outputs again come from one run; a run
+//! stopped once the last new one stood has replaced them all, and the next turn only removes the old trees. A
+//! `generate --check` takes no turn and repairs nothing: until the next run that writes, it fails on the files
+//! that are missing or differ.
 //!
 //! Everything a run keeps lies in [`FOLDER`], inside the checkout and outside Cargo's build folder
 //! `rust/target`, which `cargo clean` empties and which may sit on another filesystem. The root `.gitignore`
 //! ignores it, so a stopped run leaves nothing git would add and nothing the gate's rules read. Each move is
 //! a rename, which holds only within one filesystem: the swap assumes that [`FOLDER`] and every output lie on
 //! the checkout's own, as they do unless a folder inside the checkout is mounted from elsewhere. Where one
-//! is, the first move across fails (`EXDEV`), naming both paths, before the output has moved.
+//! is, the first move across fails (`EXDEV`), naming both paths, before that output has moved.
 //!
-//! An entry's name says what it is, and the `output` file in it names the output it belongs to, as a path
-//! from the root. Putting back reads only those, every output moved aside first: it goes back to its path when
-//! nothing stands there, and is removed otherwise; one where it cannot be read whether something stands there,
-//! at its path or in its entry, or which output its mark names, is kept as it is and the turn fails naming it.
-//! Then a staged entry, and one a run was removing, is removed. Such an entry holds nothing live, so one that
+//! An entry's name says what it is, and the `output` file in it what it is for: the output a staged tree is of,
+//! as a path from the root, or the record of a publish. Putting back reads only those and where each tree
+//! stands, and moves nothing on a guess. Where nothing stands at an output's path, its old tree goes back. Where
+//! the new tree stands there as the publish put it, that one goes and the old one, if there was one, goes back,
+//! every file of it with the present as its time where the publish gave its files that, so no build made from the
+//! new tree reads as newer. Anything else that stands there was written since, by git or by hand: it stays, is
+//! named, and the old tree goes. Where it cannot be read what stands at a path or in an entry, or what a record
+//! says, the entry is kept and the turn fails naming it. Then a staged entry, and one a run was removing, is removed. Such an entry holds nothing live, so one that
 //! will not go, as one holding a folder that takes no change, never stops a turn or a publish: it is named
-//! each time and left for the next turn. Any other name is left as it is and named. A `generate --check` repairs
-//! nothing: after a stop between the two moves it fails on the files missing until the next run that writes
-//! puts the output back.
+//! each time and left for the next turn. Any other name is left as it is and named.
 
 use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
+
+use serde_json::Value;
 
 /// The folder the swap keeps everything in, as a path from the root, which the root `.gitignore` ignores.
 pub(crate) const FOLDER: &str = "rust/.xtask-swap";
@@ -50,19 +59,26 @@ pub(crate) const FOLDER: &str = "rust/.xtask-swap";
 /// What a turn says before it waits for the lock another run holds, so the wait shows in the run's log.
 pub(crate) const WAITING: &str = "another run that writes this checkout, an update or a process it started among them, is still running: waiting for it to end";
 
-/// The file in an entry naming the output it belongs to.
+/// The file in an entry saying what it is for: the output a staged tree is of, or the record of a publish
+/// ([`Replacement`]).
 const MARK: &str = "output";
 
-/// The folder in an entry holding its tree, under the output's own name, which a tool writing it may
-/// need: `xcodebuild` names a framework after its folder.
+/// The folder in an entry holding its trees, each at its output's own path, so two outputs of one name lie
+/// apart and each keeps the name a tool writing it may need: `xcodebuild` names a framework after its folder.
 const TREE: &str = "tree";
+
+/// The folder in a publish's entry that takes the new trees moved out again as the old ones go back.
+const OUT: &str = "out";
+
+/// What a publish that failed says once every output stands as it was before it.
+const AS_IT_WAS: &str = "every output stands as it was";
 
 /// What an entry is, as the start of its name says it ([`crate::scratch::prefix`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
     /// A new output being written, never yet in place.
     Staged,
-    /// An output moved aside for a new one.
+    /// A publish under way: its record, and the old outputs it has moved aside.
     Previous,
     /// An entry being made or being removed, which no run reads.
     Discarded,
@@ -119,7 +135,7 @@ pub(crate) struct Staged {
 impl Staged {
     /// Where the writer writes the new output. Nothing stands there until it does.
     pub(crate) fn tree(&self) -> PathBuf {
-        tree_of(&self.entry, &self.output)
+        self.entry.join(TREE).join(&self.output)
     }
 }
 
@@ -127,6 +143,112 @@ impl Drop for Staged {
     /// No run puts a staged entry in place, so one left here, by a removal that fails, goes with the next turn.
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.entry);
+    }
+}
+
+/// One output of a publish, as its record holds it from before anything moves.
+struct Place {
+    /// The output, as a path from the root.
+    output: PathBuf,
+    /// Whether anything stood at its path.
+    stood: bool,
+    /// What its new tree holds ([`listing`]), none where its writer wrote no folder.
+    new: Option<String>,
+}
+
+impl Place {
+    /// The place a record names, when it names one inside the repository.
+    fn read(recorded: &Value) -> Option<Self> {
+        let output = PathBuf::from(recorded.get("output")?.as_str()?);
+        from_root(&output).then_some(())?;
+        Some(Self { output, stood: recorded.get("stood")?.as_bool()?, new: recorded.get("new")?.as_str().map(str::to_string) })
+    }
+}
+
+/// A publish under way: the outputs it puts in place together, and its entry, which records them and holds
+/// each old one moved aside. The entry's removal starts with one rename, which ends the publish.
+struct Replacement {
+    entry: PathBuf,
+    times: Times,
+    places: Vec<Place>,
+}
+
+/// What became of one output as a publish that did not end was put back.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Back {
+    /// Nothing: the publish had not reached the output, or it was back already.
+    Untouched,
+    /// The old tree is back at its path, which was empty.
+    Aside,
+    /// The old tree is back in place of the new one.
+    Replaced,
+    /// The new tree is gone from a path where nothing had stood.
+    Removed,
+    /// What stands there is neither tree: it was written since, and stays.
+    WrittenSince,
+}
+
+impl Back {
+    /// What the turn that put `output` back after a stopped run says of it, if anything.
+    fn line(self, output: &Path) -> Option<String> {
+        let output = output.display();
+        match self {
+            Back::Untouched => None,
+            Back::Aside => Some(format!("put back {output}, which a stopped run had moved aside")),
+            Back::Replaced => Some(format!("put back {output}, which a stopped run had replaced")),
+            Back::Removed => Some(format!("removed {output}, which a stopped run had put where nothing stood")),
+            Back::WrittenSince => Some(format!("left {output} as it is: it was written since the run replacing it stopped")),
+        }
+    }
+}
+
+impl Replacement {
+    /// What the entry's mark says of a publish of `places` with `times`.
+    fn record(times: Times, places: &[Place]) -> String {
+        // Built by hand: `json!` expands to an `unwrap`, which the never-crash rule refuses.
+        let output = |place: &Place| {
+            Value::from_iter([("output", Value::from(place.output.to_str())), ("stood", Value::from(place.stood)), ("new", Value::from(place.new.as_deref()))])
+        };
+        let outputs: Vec<Value> = places.iter().map(output).collect();
+        Value::from_iter([("stamped", Value::from(times == Times::Now)), ("outputs", Value::from(outputs))]).to_string()
+    }
+
+    /// The publish `entry`'s mark records. An entry with no mark, or one that is no record of outputs inside the
+    /// repository, is none the swap made; a mark that is there but cannot be read fails, so an old output is
+    /// never left aside on a guess.
+    fn read(entry: &Path) -> Result<Option<Self>, String> {
+        let mark = entry.join(MARK);
+        match fs::read_to_string(&mark) {
+            Ok(text) => Ok(Self::recorded(entry, &text)),
+            Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData | std::io::ErrorKind::IsADirectory) => Ok(None),
+            Err(error) => Err(format!("could not read {}: {error}", mark.display())),
+        }
+    }
+
+    fn recorded(entry: &Path, text: &str) -> Option<Self> {
+        let record: Value = serde_json::from_str(text).ok()?;
+        let times = if record.get("stamped")?.as_bool()? { Times::Now } else { Times::Kept };
+        let places = record.get("outputs")?.as_array()?.iter().map(Place::read).collect::<Option<Vec<_>>>()?;
+        Some(Self { entry: entry.to_path_buf(), times, places })
+    }
+
+    /// Where the entry holds the old tree of `place`.
+    fn old(&self, place: &Place) -> PathBuf {
+        self.entry.join(TREE).join(&place.output)
+    }
+
+    /// The renames that put `staged`, a tree for each place in turn, in place under `root`, in order, each with
+    /// the output it is for.
+    fn moves(&self, root: &Path, staged: &[Staged]) -> Vec<(&Path, PathBuf, PathBuf)> {
+        let mut moves = Vec::new();
+        for (place, new) in self.places.iter().zip(staged) {
+            let at = root.join(&place.output);
+            if place.stood {
+                moves.push((place.output.as_path(), at.clone(), self.old(place)));
+            }
+            moves.push((place.output.as_path(), new.tree(), at));
+        }
+        moves
     }
 }
 
@@ -177,53 +299,124 @@ impl<'a> Turn<'a> {
         replaced(&staged.tree(), &self.root.join(output), bytes)
     }
 
-    /// A fresh entry for `output`, a path from the root.
+    /// A fresh entry for `output`, a path from the root, with the folder its tree goes in.
     pub(crate) fn stage(&self, output: &Path) -> Result<Staged, String> {
-        Ok(Staged { entry: self.entry(Kind::Staged, output)?, output: output.to_path_buf() })
-    }
-
-    /// Put `staged`'s tree in place of its output, keeping the old output aside until the new one stands, its
-    /// files' times as `times` says.
-    pub(crate) fn publish(&self, staged: Staged, times: Times) -> Result<(), String> {
-        if times == Times::Now {
-            stamped_now(&staged.tree())?;
-        }
-        let previous = self.aside(&staged.output)?;
-        let at = self.root.join(&staged.output);
-        if let Err(failed) = moved(&staged.tree(), &at) {
-            // The new output did not go in, so the old one goes back; where it cannot, it stays whole in its
-            // entry, which the next turn puts back, and the output's path is empty until then.
-            return Err(match previous {
-                None => failed,
-                Some(previous) => match moved(&tree_of(&previous, &staged.output), &at) {
-                    Ok(()) => match self.discard(&previous) {
-                        Ok(()) => failed,
-                        Err(left) => format!("{failed}; {left}"),
-                    },
-                    Err(stuck) => format!("{failed}; the old output stays in {} for the next run to put back: {stuck}", previous.display()),
-                },
-            });
-        }
-        previous.map_or(Ok(()), |previous| self.discard(&previous))
-    }
-
-    /// Move whatever stands at `output` into a new entry marked as its previous one.
-    fn aside(&self, output: &Path) -> Result<Option<PathBuf>, String> {
-        let at = self.root.join(output);
-        if !stands(&at)? {
-            return Ok(None);
-        }
-        let entry = self.entry(Kind::Previous, output)?;
-        moved(&at, &tree_of(&entry, output))?;
-        Ok(Some(entry))
-    }
-
-    /// A new entry of `kind` for `output`, holding its mark and an empty folder for its tree. It is made
-    /// under a name no run reads and renamed to its kind's whole, so no entry is ever seen half made.
-    fn entry(&self, kind: Kind, output: &Path) -> Result<PathBuf, String> {
         let mark = output.to_str().filter(|_| from_root(output)).ok_or_else(|| format!("{} is no path inside the repository", output.display()))?;
+        let staged = Staged { entry: self.entry(Kind::Staged, mark)?, output: output.to_path_buf() };
+        folder_for(&staged.tree())?;
+        Ok(staged)
+    }
+
+    /// Put the tree of each of `staged` in place of its output, its files' times as `times` says: every one of
+    /// them, or, where one cannot go in, none, each old output kept aside until the last new one stands.
+    pub(crate) fn publish(&self, staged: Vec<Staged>, times: Times) -> Result<(), String> {
+        let replacement = self.begun(&staged, times).map_err(|error| format!("{error}; {AS_IT_WAS}"))?;
+        for (output, from, to) in replacement.moves(&self.root, &staged) {
+            if let Err(error) = moved(&from, &to) {
+                return Err(format!("{}: {error}; {}", output.display(), self.undone(&replacement)));
+            }
+        }
+        self.discard(&replacement.entry)
+    }
+
+    /// The publish of `staged`, recorded in an entry of its own with nothing moved yet.
+    fn begun(&self, staged: &[Staged], times: Times) -> Result<Replacement, String> {
+        let place = |new: &Staged| {
+            if times == Times::Now {
+                stamped_now(&new.tree())?;
+            }
+            Ok(Place { output: new.output.clone(), stood: stands(&self.root.join(&new.output))?, new: listing(&new.tree())? })
+        };
+        let places = staged.iter().map(place).collect::<Result<Vec<_>, String>>()?;
+        Ok(Replacement { entry: self.entry(Kind::Previous, &Replacement::record(times, &places))?, times, places })
+    }
+
+    /// Put each output of `replacement` back in the run that could not end it, and say where that leaves them.
+    fn undone(&self, replacement: &Replacement) -> String {
+        let (done, stuck) = self.put_back_each(replacement);
+        let meanwhile = done.iter().filter(|(_, back)| *back == Back::WrittenSince);
+        let mut left: Vec<String> = meanwhile.map(|(output, _)| format!("{} was written meanwhile and stays as it is", output.display())).collect();
+        let entry = if stuck.is_empty() { self.discard(&replacement.entry).err() } else { None };
+        left.extend(stuck);
+        if left.is_empty() {
+            left.push(AS_IT_WAS.to_string());
+        }
+        left.into_iter().chain(entry).collect::<Vec<_>>().join("; ")
+    }
+
+    /// Put back what a stopped run left of `replacement`, saying a line for each output it moved: nothing where
+    /// every new tree stands, since the run then only had the old ones left to remove.
+    fn recovered(&self, replacement: &Replacement) -> Result<(), String> {
+        if !self.whole(replacement)? {
+            let (done, stuck) = self.put_back_each(replacement);
+            for line in done.into_iter().filter_map(|(output, back)| back.line(output)) {
+                (self.said)(&line)?;
+            }
+            if !stuck.is_empty() {
+                return Err(stuck.join("; "));
+            }
+        }
+        self.discard(&replacement.entry)
+    }
+
+    /// Whether every new tree of `replacement` stands in its place.
+    fn whole(&self, replacement: &Replacement) -> Result<bool, String> {
+        for place in &replacement.places {
+            if !self.holds_new(place)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Whether what stands at `place`'s output is the new tree the publish put there, unchanged since.
+    fn holds_new(&self, place: &Place) -> Result<bool, String> {
+        Ok(place.new.is_some() && listing(&self.root.join(&place.output))? == place.new)
+    }
+
+    /// Put each output of `replacement` back that can go back, whatever stops another: what that did with each,
+    /// and a line for each that could not, whose old tree stays in the entry.
+    fn put_back_each<'r>(&self, replacement: &'r Replacement) -> (Vec<(&'r Path, Back)>, Vec<String>) {
+        let (mut done, mut stuck) = (Vec::new(), Vec::new());
+        for place in &replacement.places {
+            match self.back(replacement, place) {
+                Ok(back) => done.push((place.output.as_path(), back)),
+                Err(error) => stuck.push(format!(
+                    "{} could not be put back: {error}; {} stays for the next run to put it back from",
+                    place.output.display(),
+                    replacement.entry.display()
+                )),
+            }
+        }
+        (done, stuck)
+    }
+
+    /// Put the output of `place` back as it was before `replacement`, as the module's contract says. It reads
+    /// where each tree stands, never how far the publish came, so a put-back that is itself stopped is taken up
+    /// where it ended.
+    fn back(&self, replacement: &Replacement, place: &Place) -> Result<Back, String> {
+        let (at, old) = (self.root.join(&place.output), replacement.old(place));
+        let aside = stands(&old)?;
+        if place.stood && !aside {
+            return Ok(Back::Untouched);
+        }
+        if !stands(&at)? {
+            return if aside { moved(&old, &at).map(|()| Back::Aside) } else { Ok(Back::Untouched) };
+        }
+        if !self.holds_new(place)? {
+            return Ok(Back::WrittenSince);
+        }
+        if aside && replacement.times == Times::Now {
+            stamped_now(&old)?;
+        }
+        moved(&at, &replacement.entry.join(OUT).join(&place.output))?;
+        if aside { moved(&old, &at).map(|()| Back::Replaced) } else { Ok(Back::Removed) }
+    }
+
+    /// A new entry of `kind` holding `mark`. It is made under a name no run reads and renamed to its kind's
+    /// whole, so no entry is ever seen half made.
+    fn entry(&self, kind: Kind, mark: &str) -> Result<PathBuf, String> {
         let made = crate::scratch::create_in(&self.folder, Kind::Discarded.tag())?;
-        fs::create_dir(made.join(TREE)).map_err(|error| format!("could not create {}: {error}", made.join(TREE).display()))?;
         fs::write(made.join(MARK), mark).map_err(|error| format!("could not write {}: {error}", made.join(MARK).display()))?;
         self.renamed(&made, kind)
     }
@@ -258,15 +451,8 @@ impl<'a> Turn<'a> {
         let left = |entry: &Path| (self.said)(&format!("left {} as it is: no run of this swap made it", entry.display()));
         for (kind, entry) in entries {
             match kind {
-                Some(Kind::Previous) => match marked(&entry)? {
-                    Some(output) => {
-                        let (at, tree) = (self.root.join(&output), tree_of(&entry, &output));
-                        if !stands(&at)? && stands(&tree)? {
-                            moved(&tree, &at)?;
-                            (self.said)(&format!("put back {}, which a stopped run had moved aside", output.display()))?;
-                        }
-                        self.discard(&entry)?;
-                    }
+                Some(Kind::Previous) => match Replacement::read(&entry)? {
+                    Some(replacement) => self.recovered(&replacement)?,
                     None => left(&entry)?,
                 },
                 Some(Kind::Staged | Kind::Discarded) => self.removed(&entry)?,
@@ -305,33 +491,43 @@ fn stamped_now(tree: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Leave `output` as a publish stopped between its two moves leaves it: whole in an entry of its own, its path
-/// empty, for the next turn to put back.
+/// What `tree` holds, as a publish's record keeps it to know the tree again: the path, length and time of each
+/// file, bar the names no rule counts, which Finder adds to a folder it shows. None where no folder stands.
+fn listing(tree: &Path) -> Result<Option<String>, String> {
+    use std::os::unix::fs::MetadataExt;
+    if !stands(tree)? || !tree.is_dir() {
+        return Ok(None);
+    }
+    let line = |file: &PathBuf| {
+        let path = tree.join(file);
+        let found = fs::symlink_metadata(&path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
+        Ok(format!("{} {} {}:{}\n", file.display(), found.len(), found.mtime(), found.mtime_nsec()))
+    };
+    crate::bindings::files_under(tree)?.iter().filter(|file| !crate::layout::ignored(file)).map(line).collect::<Result<String, String>>().map(Some)
+}
+
+/// Leave the outputs of `staged` as a publish stopped after `moves` of its moves leaves them, answering its entry.
+/// Nothing of its own runs once it has stopped, so the staged entries stay too, for the next turn to remove.
 #[cfg(test)]
-pub(crate) fn left_aside(turn: &Turn, output: &Path) {
-    turn.aside(output).unwrap();
+pub(crate) fn stopped(turn: &Turn, staged: Vec<Staged>, times: Times, moves: usize) -> PathBuf {
+    let replacement = turn.begun(&staged, times).unwrap();
+    for (_, from, to) in replacement.moves(&turn.root, &staged).into_iter().take(moves) {
+        moved(&from, &to).unwrap();
+    }
+    std::mem::forget(staged);
+    replacement.entry
+}
+
+/// Leave `output` as a publish stopped once it has moved it aside leaves it: whole in the publish's entry, its
+/// path empty, for the next turn to put back.
+#[cfg(test)]
+pub(crate) fn left_aside(turn: &Turn, output: &Path) -> PathBuf {
+    stopped(turn, vec![turn.stage(output).unwrap()], Times::Now, 1)
 }
 
 /// Whether `path` names a place inside the repository: a path from the root that never climbs out of it.
 fn from_root(path: &Path) -> bool {
     path.file_name().is_some() && path.components().all(|part| matches!(part, Component::Normal(_)))
-}
-
-/// The output `entry`'s mark names, when it names one inside the repository. An entry with no mark, or one
-/// that is no text or no path inside the repository, is none the swap made; a mark that is there but cannot
-/// be read fails, so an old output is never left aside on a guess.
-fn marked(entry: &Path) -> Result<Option<PathBuf>, String> {
-    let mark = entry.join(MARK);
-    match fs::read_to_string(&mark) {
-        Ok(text) => Ok(Some(PathBuf::from(text)).filter(|output| from_root(output))),
-        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData | std::io::ErrorKind::IsADirectory) => Ok(None),
-        Err(error) => Err(format!("could not read {}: {error}", mark.display())),
-    }
-}
-
-/// Where `entry` holds the tree of `output`.
-fn tree_of(entry: &Path, output: &Path) -> PathBuf {
-    entry.join(TREE).join(output.file_name().unwrap_or(output.as_os_str()))
 }
 
 /// Write `bytes` whole at `beside`, a path on `path`'s filesystem that no other run writes, then rename it over
@@ -342,19 +538,22 @@ pub(crate) fn replaced(beside: &Path, path: &Path, bytes: &[u8]) -> Result<(), S
     moved(beside, path)
 }
 
+/// Make the folder `path` goes in, when it is missing.
+fn folder_for(path: &Path) -> Result<(), String> {
+    path.parent().map_or(Ok(()), |parent| fs::create_dir_all(parent).map_err(|error| format!("could not create {}: {error}", parent.display())))
+}
+
 /// Rename `from` to `to`, making `to`'s folder when it is missing: one step, so `to` then holds all of
 /// `from` and `from` is gone, or nothing changed.
 fn moved(from: &Path, to: &Path) -> Result<(), String> {
-    if let Some(parent) = to.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("could not create {}: {error}", parent.display()))?;
-    }
+    folder_for(to)?;
     fs::rename(from, to).map_err(|error| format!("could not move {} to {}: {error}", from.display(), to.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scratch::Scratch;
+    use crate::scratch::{Scratch, Withheld};
     use std::sync::{Mutex, mpsc};
     use std::time::Duration;
 
@@ -431,7 +630,8 @@ mod tests {
             "git would add what a run keeps"
         );
         for staged in [&first, &second] {
-            let entry = staged.tree().parent().and_then(Path::parent).unwrap().to_path_buf();
+            let entry = staged.entry.clone();
+            assert!(staged.tree().starts_with(&entry) && staged.tree().ends_with(OUTPUT), "{}", staged.tree().display());
             assert_eq!(entry.parent(), Some(root.0.join(FOLDER).as_path()), "{}", staged.tree().display());
             assert_eq!(fs::read_to_string(entry.join(MARK)).unwrap(), OUTPUT);
             assert_eq!(entry.file_name().and_then(|name| name.to_str()).and_then(Kind::of), Some(Kind::Staged));
@@ -439,7 +639,7 @@ mod tests {
         }
         assert_ne!(first.tree(), second.tree(), "two runs told to write at one path");
         drop(second);
-        turn.publish(first, Times::Now).unwrap();
+        turn.publish(vec![first], Times::Now).unwrap();
         assert_eq!(output_files(&root.0), new_files());
         assert_eq!(entries(&root.0), Vec::<String>::new());
     }
@@ -460,7 +660,7 @@ mod tests {
                 File::open(staged.tree().join(file)).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
             }
             let built = std::time::SystemTime::now();
-            turn.publish(staged, times).unwrap();
+            turn.publish(vec![staged], times).unwrap();
             let output = root.0.join(OUTPUT);
             for file in crate::bindings::files_under(&output).unwrap() {
                 let published = fs::metadata(output.join(&file)).unwrap().modified().unwrap();
@@ -477,75 +677,212 @@ mod tests {
         }
     }
 
-    /// Where a publish can be stopped: while the new output is written, once its files are stamped, once the
-    /// old one is moved aside, and once the new one is in place.
-    #[derive(Clone, Copy, Debug)]
-    enum Stop {
-        Writing,
-        Stamped,
-        Aside,
-        InPlace,
+    /// The outputs the tests of a publish of several put in place together: two whose old files stand, and between
+    /// them one at whose path nothing does.
+    const OUTPUTS: [&str; 3] = [OUTPUT, "docs/generated", "gen/other/generated"];
+
+    /// How many moves a publish of [`OUTPUTS`] makes: one for each new tree, and one for each old one.
+    const MOVES: usize = 5;
+
+    /// A root holding the old files of [`OUTPUTS`].
+    fn with_old_outputs(tag: &str) -> Scratch {
+        let root = with_old_output(tag);
+        root.write("gen/other/generated/a.txt", "other old a\n");
+        root
     }
 
-    /// A publish stopped at each of its moments leaves the old output or the new one: the next turn puts an
-    /// old one moved aside back where it was, byte for byte, keeps a new one in place, and leaves no entry.
-    /// A stop is a run that ends there: no drop of its own runs, and its lock goes as a process's does.
+    /// Every file of `root` outside the swap's folder, by path and text.
+    fn tree_files(root: &Path) -> Vec<(String, String)> {
+        let files = crate::bindings::files_under(root).unwrap();
+        let kept = files.iter().filter(|file| !file.starts_with(FOLDER));
+        kept.map(|file| (file.to_string_lossy().into_owned(), fs::read_to_string(root.join(file)).unwrap())).collect()
+    }
+
+    /// The new trees of [`OUTPUTS`], each with a file naming its output.
+    fn all_staged(turn: &Turn) -> Vec<Staged> {
+        let one = |output: &str| {
+            let staged = turn.stage(Path::new(output)).unwrap();
+            fs::create_dir_all(staged.tree()).unwrap();
+            fs::write(staged.tree().join("c.txt"), format!("new {output}\n")).unwrap();
+            staged
+        };
+        OUTPUTS.map(one).into()
+    }
+
+    /// What [`tree_files`] reads once every new tree of [`all_staged`] stands.
+    fn all_new() -> Vec<(String, String)> {
+        let mut files: Vec<_> = OUTPUTS.iter().map(|output| (format!("{output}/c.txt"), format!("new {output}\n"))).collect();
+        files.sort();
+        files
+    }
+
+    /// The time `file` of `root` was last written at.
+    fn time_of(root: &Scratch, file: &str) -> std::time::SystemTime {
+        fs::metadata(root.0.join(file)).unwrap().modified().unwrap()
+    }
+
+    /// A publish of several outputs stopped before any of its moves, after each one, and after the last: the next
+    /// turn leaves every output as it was before the publish, or, once the last new one stood, every new one,
+    /// says what it did with each it moved, and leaves no entry; and the turn after finds nothing to do. A stop is
+    /// a run that ends there: no drop of its own runs, and its lock goes as a process's does.
     #[test]
-    fn a_publish_stopped_at_any_moment_leaves_the_old_output_or_the_new_one() {
-        for (stop, kept, said) in [
-            (Stop::Writing, old_files(), vec![]),
-            (Stop::Stamped, old_files(), vec![]),
-            (Stop::Aside, old_files(), vec!["put back gen/generated, which a stopped run had moved aside".to_string()]),
-            (Stop::InPlace, new_files(), vec![]),
-        ] {
-            let root = with_old_output("swap-stopped");
+    fn a_publish_stopped_at_any_moment_leaves_every_output_as_it_was_or_every_new_one() {
+        let back = |output: &str, how: &str| format!("put back {output}, which a stopped run had {how}");
+        let removed = "removed docs/generated, which a stopped run had put where nothing stood".to_string();
+        let (first, last) = (OUTPUT, "gen/other/generated");
+        let said = [
+            vec![],
+            vec![back(first, "moved aside")],
+            vec![back(first, "replaced")],
+            vec![back(first, "replaced"), removed.clone()],
+            vec![back(first, "replaced"), removed, back(last, "moved aside")],
+            vec![],
+        ];
+        assert_eq!(said.len(), MOVES + 1, "a stop before the first move, and after each");
+        for (moves, said) in said.into_iter().enumerate() {
+            let root = with_old_outputs("swap-stopped");
+            let before = tree_files(&root.0);
             let (turn, _) = turn_saying(&root.0);
-            let staged = staged_new(&turn);
-            match stop {
-                Stop::Writing => {}
-                Stop::Stamped => stamped_now(&staged.tree()).unwrap(),
-                Stop::Aside => {
-                    turn.aside(Path::new(OUTPUT)).unwrap();
-                    assert_eq!(output_files(&root.0), vec![], "{stop:?}: the output's path is empty between the two moves");
-                }
-                Stop::InPlace => {
-                    turn.aside(Path::new(OUTPUT)).unwrap();
-                    moved(&staged.tree(), &root.0.join(OUTPUT)).unwrap();
-                }
-            }
-            std::mem::forget(staged);
+            stopped(&turn, all_staged(&turn), Times::Now, moves);
             drop(turn);
-            let (_next, lines) = turn_saying(&root.0);
-            assert_eq!(output_files(&root.0), kept, "{stop:?}");
-            assert_eq!(lines, said, "{stop:?}");
-            assert_eq!(entries(&root.0), Vec::<String>::new(), "{stop:?}: the next turn leaves no entry");
+            assert_eq!(tree_files(&root.0) == before, moves == 0, "stopped after {moves} moves: the tree the stop leaves");
+            let (next, lines) = turn_saying(&root.0);
+            assert_eq!(tree_files(&root.0), if moves == MOVES { all_new() } else { before }, "stopped after {moves} moves");
+            assert_eq!(lines, said, "stopped after {moves} moves");
+            assert_eq!(entries(&root.0), Vec::<String>::new(), "stopped after {moves} moves: the next turn leaves no entry");
+            drop(next);
+            assert_eq!(turn_saying(&root.0).1, Vec::<String>::new(), "stopped after {moves} moves: nothing is left to put back");
         }
     }
 
-    /// The next turn reads only what a run of the swap made: a name it never gives, an entry of a previous
-    /// output with no mark, and one whose mark climbs out of the repository are each left as they are and
-    /// named, never removed and never put in place, even where the output's path is empty.
+    /// A put-back that is itself stopped, with the first output back and the next one's new tree just taken out,
+    /// is taken up by the turn after it, which leaves every output as it was before the publish.
+    #[test]
+    fn a_put_back_stopped_on_the_way_is_taken_up_by_the_next_turn() {
+        let root = with_old_outputs("swap-stopped-twice");
+        let before = tree_files(&root.0);
+        let (turn, _) = turn_saying(&root.0);
+        // Of the five moves, all but the last: the last output is aside, with nothing at its path.
+        let entry = stopped(&turn, all_staged(&turn), Times::Now, MOVES - 1);
+        let replacement = Replacement::read(&entry).unwrap().unwrap();
+        assert_eq!(turn.back(&replacement, &replacement.places[0]), Ok(Back::Replaced));
+        moved(&root.0.join("docs/generated"), &entry.join(OUT).join("docs/generated")).unwrap();
+        drop(turn);
+        let (_next, lines) = turn_saying(&root.0);
+        assert_eq!(tree_files(&root.0), before);
+        assert_eq!(lines, ["put back gen/other/generated, which a stopped run had moved aside"]);
+        assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// An old output that goes back in place of a new one takes the present as its time where the publish gave its
+    /// files that, so a build made from the new one, however long after the stop, never reads as newer than the
+    /// files it was not made from. One that goes back to an empty path, from which nothing can have been built,
+    /// keeps its times, as does every one of a publish that kept them.
+    #[test]
+    fn an_old_output_that_goes_back_in_place_of_a_new_one_is_newer_than_a_build_from_the_new_one() {
+        for times in [Times::Now, Times::Kept] {
+            let root = with_old_outputs("swap-back-stamped");
+            let (replaced, aside) = ("gen/generated/nested/b.txt", "gen/other/generated/a.txt");
+            for file in [replaced, aside] {
+                File::open(root.0.join(file)).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+            }
+            let (turn, _) = turn_saying(&root.0);
+            stopped(&turn, all_staged(&turn), times, MOVES - 1);
+            drop(turn);
+            let built = std::time::SystemTime::now();
+            turn_saying(&root.0);
+            assert_eq!(time_of(&root, aside), std::time::SystemTime::UNIX_EPOCH, "{times:?}");
+            match times {
+                Times::Now => assert!(time_of(&root, replaced) >= built, "went back with the time it was written at"),
+                Times::Kept => assert_eq!(time_of(&root, replaced), std::time::SystemTime::UNIX_EPOCH),
+            }
+        }
+    }
+
+    /// A tree is known again by its files' paths, lengths and times: one file written again, longer or at another
+    /// time, one more or one fewer is another tree, and Finder's file is no difference. Where no folder stands
+    /// there is no tree to know.
+    #[test]
+    fn a_tree_is_known_again_by_its_files_paths_lengths_and_times() {
+        let root = with_old_output("swap-listing");
+        let output = root.0.join(OUTPUT);
+        let file = output.join("a.txt");
+        let written = |text: &str, time: std::time::SystemTime| {
+            fs::write(&file, text).unwrap();
+            File::open(&file).unwrap().set_modified(time).unwrap();
+            listing(&output).unwrap().unwrap()
+        };
+        let (epoch, later) = (std::time::SystemTime::UNIX_EPOCH, std::time::SystemTime::UNIX_EPOCH + Duration::from_nanos(1));
+        let first = written("old a\n", epoch);
+        assert_ne!(written("longer\n", epoch), first, "another length");
+        assert_ne!(written("old a\n", later), first, "another time");
+        assert_eq!(written("old a\n", epoch), first);
+        root.write("gen/generated/nested/.DS_Store", "Finder's\n");
+        assert_eq!(listing(&output).unwrap().as_ref(), Some(&first), "Finder's file");
+        root.write("gen/generated/nested/c.txt", "one more\n");
+        assert_ne!(listing(&output).unwrap().as_ref(), Some(&first), "one more file");
+        fs::remove_dir_all(output.join("nested")).unwrap();
+        assert_ne!(listing(&output).unwrap().as_ref(), Some(&first), "one fewer");
+        assert_eq!((listing(&file), listing(&root.0.join("none"))), (Ok(None), Ok(None)));
+    }
+
+    /// What stands at an output's path is taken out only while it is what the stopped publish put there. One
+    /// written since, here by hand, stays as it is and is named, and the outputs beside it go back; Finder's file
+    /// is no change.
+    #[test]
+    fn an_output_written_since_the_stop_stays_as_it_is_and_is_named() {
+        let root = with_old_outputs("swap-written-since");
+        let before = tree_files(&root.0);
+        let (turn, _) = turn_saying(&root.0);
+        stopped(&turn, all_staged(&turn), Times::Now, MOVES - 1);
+        drop(turn);
+        fs::remove_dir_all(root.0.join(OUTPUT)).unwrap();
+        root.write("gen/generated/a.txt", "restored by hand\n");
+        root.write("docs/generated/.DS_Store", "Finder's\n");
+        let (_next, lines) = turn_saying(&root.0);
+        let expected: Vec<_> = [("gen/generated/a.txt".to_string(), "restored by hand\n".to_string())]
+            .into_iter()
+            .chain(before.into_iter().filter(|(file, _)| !file.starts_with(OUTPUT)))
+            .collect();
+        assert_eq!(tree_files(&root.0), expected);
+        assert_eq!(
+            lines,
+            [
+                "left gen/generated as it is: it was written since the run replacing it stopped",
+                "removed docs/generated, which a stopped run had put where nothing stood",
+                "put back gen/other/generated, which a stopped run had moved aside",
+            ]
+        );
+        assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// The next turn reads only what a run of the swap made: a name it never gives, and an entry of a publish with
+    /// no mark, one whose mark is no record, and one whose record climbs out of the repository are each left as
+    /// they are and named, never removed and never put in place, even where the output's path is empty.
     #[test]
     fn a_turn_leaves_every_name_it_did_not_make_as_it_is() {
         let root = Scratch::new("swap-strangers");
-        let unmarked = format!("{FOLDER}/{}", crate::scratch::name(Kind::Previous.tag()));
-        let climbing = format!("{FOLDER}/{}", crate::scratch::name(Kind::Previous.tag()));
-        let strangers = [format!("{FOLDER}/someone-elses/a.txt"), format!("{unmarked}/{TREE}/generated/a.txt"), format!("{climbing}/{TREE}/generated/a.txt")];
+        let climbing = Replacement::record(Times::Now, &[Place { output: PathBuf::from("../gen/generated"), stood: true, new: None }]);
+        let marks = [None, Some(OUTPUT), Some(climbing.as_str())];
+        let mut left = vec![format!("{FOLDER}/someone-elses")];
+        for mark in marks {
+            let entry = format!("{FOLDER}/{}", crate::scratch::name(Kind::Previous.tag()));
+            if let Some(mark) = mark {
+                root.write(&format!("{entry}/{MARK}"), mark);
+            }
+            left.push(entry);
+        }
+        let strangers: Vec<String> = left.iter().map(|entry| format!("{entry}/{TREE}/{OUTPUT}/a.txt")).collect();
         for stranger in &strangers {
             root.write(stranger, "not the swap's\n");
         }
-        root.write(&format!("{climbing}/{MARK}"), "../gen/generated");
         let (_turn, lines) = turn_saying(&root.0);
         for stranger in &strangers {
             assert_eq!(fs::read_to_string(root.0.join(stranger)).unwrap(), "not the swap's\n", "{stranger}");
         }
-        let left: Vec<String> = [format!("{FOLDER}/someone-elses"), unmarked, climbing]
-            .iter()
-            .map(|entry| format!("left {} as it is: no run of this swap made it", root.0.join(entry).display()))
-            .collect();
+        let mut left: Vec<String> = left.iter().map(|entry| format!("left {} as it is: no run of this swap made it", root.0.join(entry).display())).collect();
         let mut lines = lines;
         lines.sort();
-        let mut left = left;
         left.sort();
         assert_eq!(lines, left);
         assert_eq!(output_files(&root.0), vec![], "nothing it did not make was put in place");
@@ -570,7 +907,7 @@ mod tests {
             .map(drop)
         });
         assert_eq!(hears.recv_timeout(Duration::from_secs(60)).as_deref(), Ok(WAITING), "the second run says it waits before it waits");
-        first.publish(staged, Times::Now).unwrap();
+        first.publish(vec![staged], Times::Now).unwrap();
         drop(first);
         second.join().unwrap().unwrap();
         assert_eq!(output_files(&root.0), new_files());
@@ -614,26 +951,6 @@ mod tests {
         assert_eq!(resolved(&made.0.join("not").join("yet")), real.join("not").join("yet"));
     }
 
-    /// `path` with its permissions set to `mode` until this is dropped, which gives back the ones it had, so
-    /// a test that fails still leaves a tree its scratch can remove. A folder at `0o600` cannot be searched;
-    /// a file at `0o000` cannot be read.
-    struct Withheld(PathBuf, fs::Permissions);
-
-    impl Withheld {
-        fn new(path: PathBuf, mode: u32) -> Self {
-            use std::os::unix::fs::PermissionsExt;
-            let had = fs::metadata(&path).unwrap().permissions();
-            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
-            Self(path, had)
-        }
-    }
-
-    impl Drop for Withheld {
-        fn drop(&mut self) {
-            let _ = fs::set_permissions(&self.0, self.1.clone());
-        }
-    }
-
     /// An old output moved aside is never put back or removed on a guess: where it cannot be read whether
     /// it stands in its entry, or whether anything stands at its path, the next turn fails naming what it
     /// could not read and keeps the entry as it is, and once both can be read the turn after puts it back.
@@ -641,17 +958,20 @@ mod tests {
     fn an_old_output_whose_state_cannot_be_read_is_kept_and_put_back_once_it_can() {
         let root = with_old_output("swap-unreadable-previous");
         let (turn, _) = turn_saying(&root.0);
-        let staged = staged_new(&turn);
-        let previous = turn.aside(Path::new(OUTPUT)).unwrap().unwrap();
-        std::mem::forget(staged);
+        let previous = stopped(&turn, vec![staged_new(&turn)], Times::Now, 1);
         drop(turn);
-        for (folder, unreadable) in [(previous.join(TREE), tree_of(&previous, Path::new(OUTPUT))), (root.0.join("gen"), root.0.join(OUTPUT))] {
+        let mark = fs::read_to_string(previous.join(MARK)).unwrap();
+        let old = previous.join(TREE).join(OUTPUT);
+        let stuck = |unread: String| format!("{OUTPUT} could not be put back: {unread}; {} stays for the next run to put it back from", previous.display());
+        for (folder, unreadable, said) in
+            [(previous.join(TREE), &old, &stuck as &dyn Fn(String) -> String), (root.0.join("gen"), &root.0.join(OUTPUT), &|unread| unread)]
+        {
             let hidden = Withheld::new(folder, 0o600);
-            let unread = fs::symlink_metadata(&unreadable).unwrap_err();
+            let unread = fs::symlink_metadata(unreadable).unwrap_err();
             let refused = Turn::take(&root.0, &|_| Ok(())).err();
             drop(hidden);
-            assert_eq!(refused, Some(format!("could not read {}: {unread}", unreadable.display())));
-            assert_eq!(fs::read_to_string(previous.join(MARK)).unwrap(), OUTPUT, "the entry was kept under its own name");
+            assert_eq!(refused, Some(said(format!("could not read {}: {unread}", unreadable.display()))));
+            assert_eq!(fs::read_to_string(previous.join(MARK)).unwrap(), mark, "the entry was kept under its own name");
         }
         let (_next, lines) = turn_saying(&root.0);
         assert_eq!(output_files(&root.0), old_files());
@@ -669,9 +989,9 @@ mod tests {
         let output = root.0.join(OUTPUT);
         let hidden = Withheld::new(root.0.join("gen"), 0o600);
         let unread = fs::symlink_metadata(&output).unwrap_err();
-        let refused = turn.publish(staged, Times::Now);
+        let refused = turn.publish(vec![staged], Times::Now);
         drop(hidden);
-        assert_eq!(refused, Err(format!("could not read {}: {unread}", output.display())));
+        assert_eq!(refused, Err(format!("could not read {}: {unread}; {AS_IT_WAS}", output.display())));
         assert_eq!(output_files(&root.0), old_files());
         assert_eq!(entries(&root.0), Vec::<String>::new());
     }
@@ -683,18 +1003,16 @@ mod tests {
     fn an_old_output_whose_mark_cannot_be_read_is_kept_and_put_back_once_it_can() {
         let root = with_old_output("swap-unreadable-mark");
         let (turn, _) = turn_saying(&root.0);
-        let staged = staged_new(&turn);
-        let previous = turn.aside(Path::new(OUTPUT)).unwrap().unwrap();
-        std::mem::forget(staged);
+        let mark = left_aside(&turn, Path::new(OUTPUT)).join(MARK);
         drop(turn);
-        let mark = previous.join(MARK);
+        let recorded = fs::read_to_string(&mark).unwrap();
         let hidden = Withheld::new(mark.clone(), 0o000);
         let unread = fs::read_to_string(&mark).unwrap_err();
         let refused = Turn::take(&root.0, &|_| Ok(())).err();
         drop(hidden);
         assert_eq!(refused, Some(format!("could not read {}: {unread}", mark.display())));
         assert_eq!(output_files(&root.0), vec![], "the old output was not put back on a guess");
-        assert_eq!(fs::read_to_string(&mark).unwrap(), OUTPUT, "the entry was kept under its own name");
+        assert_eq!(fs::read_to_string(&mark).unwrap(), recorded, "the entry was kept under its own name");
         let (_next, lines) = turn_saying(&root.0);
         assert_eq!(output_files(&root.0), old_files());
         assert_eq!(lines, ["put back gen/generated, which a stopped run had moved aside"]);
@@ -719,7 +1037,7 @@ mod tests {
         };
         let said = || heard.lock().unwrap().drain(..).filter(|line| line != WAITING).collect::<Vec<_>>();
         let turn = Turn::take(&root.0, &hear).unwrap();
-        assert_eq!(turn.publish(staged_new(&turn), Times::Now), Ok(()));
+        assert_eq!(turn.publish(vec![staged_new(&turn)], Times::Now), Ok(()));
         assert_eq!(output_files(&root.0), new_files());
         let stuck = root.0.join(FOLDER).join(entries(&root.0).first().unwrap());
         let named = |line: &String| line.starts_with(&format!("could not remove {}: ", stuck.display())) && line.ends_with(", left for the next turn");
@@ -731,9 +1049,9 @@ mod tests {
         assert_eq!(fs::read_to_string(root.0.join("other/generated/x.txt")).unwrap(), "other\n");
         let staged = next.stage(Path::new(OUTPUT)).unwrap();
         fs::create_dir_all(staged.tree()).unwrap();
-        assert_eq!(next.publish(staged, Times::Now), Ok(()));
+        assert_eq!(next.publish(vec![staged], Times::Now), Ok(()));
         assert_eq!(output_files(&root.0), Vec::new(), "the second publish put its own empty output in");
-        fs::set_permissions(tree_of(&stuck, Path::new(OUTPUT)).join("stuck"), fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(stuck.join(TREE).join(OUTPUT).join("stuck"), fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     /// A file is replaced whole, written in an entry of its own and renamed over it in one step. A run stopped
@@ -754,7 +1072,7 @@ mod tests {
         assert_eq!(fs::read_to_string(root.0.join(file)).unwrap(), "old\n", "a run stopped before the rename leaves the old file whole");
         let (turn, _) = turn_saying(&root.0);
         assert_eq!(entries(&root.0), Vec::<String>::new(), "the next turn removes what the stopped run wrote");
-        let closed = crate::scratch::Withheld::new(root.0.join("rust"), 0o500);
+        let closed = Withheld::new(root.0.join("rust"), 0o500);
         let refused = turn.write(file, b"new\n");
         drop(closed);
         assert!(refused.as_ref().is_err_and(|error| error.starts_with("could not move ")), "{refused:?}");
@@ -767,16 +1085,57 @@ mod tests {
         assert_eq!(entries(&root.0), Vec::<String>::new(), "a replacement leaves no entry");
     }
 
-    /// A publish whose new output cannot go in, here because the writer wrote nothing, fails and leaves the
-    /// old output where it was, with no entry behind.
+    /// A publish that fails at either of its last output's moves leaves every output as it was before it, the ones
+    /// already in place included, and no entry, and names the output that could not go in and says so. Where that
+    /// output's folder takes no change, its old tree cannot be moved aside; where its writer wrote nothing, its
+    /// new one cannot go in.
     #[test]
-    fn a_publish_whose_new_output_cannot_go_in_puts_the_old_one_back() {
-        let root = with_old_output("swap-not-in");
+    fn a_publish_that_fails_part_way_puts_every_output_back() {
+        for closed in [true, false] {
+            let root = with_old_outputs("swap-not-in");
+            let before = tree_files(&root.0);
+            let (turn, _) = turn_saying(&root.0);
+            let staged = all_staged(&turn);
+            let (last, at) = (staged.last().unwrap().tree(), root.0.join("gen/other/generated"));
+            let withheld = closed.then(|| Withheld::new(root.0.join("gen/other"), 0o500));
+            if !closed {
+                fs::remove_dir_all(&last).unwrap();
+            }
+            let failed = if closed { at } else { last };
+            let refused = turn.publish(staged, Times::Now).unwrap_err();
+            drop(withheld);
+            let named = format!("gen/other/generated: could not move {} to ", failed.display());
+            assert!(refused.starts_with(&named) && refused.ends_with(&format!("; {AS_IT_WAS}")), "{refused}");
+            assert_eq!(tree_files(&root.0), before);
+            assert_eq!(entries(&root.0), Vec::<String>::new());
+        }
+    }
+
+    /// Where an output cannot go back in the run that failed, the run names it and the entry that stays and never
+    /// says every output stands as it was; the others go back all the same, and the next turn puts it back. One
+    /// that was written meanwhile is named too, and stays.
+    #[test]
+    fn an_output_that_cannot_go_back_is_named_and_put_back_by_the_next_turn() {
+        let root = with_old_outputs("swap-not-back");
+        let before = tree_files(&root.0);
         let (turn, _) = turn_saying(&root.0);
-        let staged = turn.stage(Path::new(OUTPUT)).unwrap();
-        let refused = turn.publish(staged, Times::Now);
-        assert!(refused.as_ref().is_err_and(|failed| failed.starts_with("could not move ")), "{refused:?}");
-        assert_eq!(output_files(&root.0), old_files());
+        let entry = stopped(&turn, all_staged(&turn), Times::Now, MOVES);
+        let replacement = Replacement::read(&entry).unwrap().unwrap();
+        let closed = Withheld::new(root.0.join("gen"), 0o500);
+        root.write("docs/generated/c.txt", "written meanwhile\n");
+        let said = turn.undone(&replacement);
+        drop(closed);
+        let (meanwhile, stuck) = ("docs/generated was written meanwhile and stays as it is; ", "gen/generated could not be put back: could not move ");
+        assert!(said.starts_with(&format!("{meanwhile}{stuck}")), "{said}");
+        assert!(said.ends_with(&format!("; {} stays for the next run to put it back from", entry.display())), "{said}");
+        assert_eq!(fs::read_to_string(root.0.join("gen/other/generated/a.txt")).unwrap(), "other old a\n", "the one after it went back");
+        assert_eq!(output_files(&root.0), [("c.txt".to_string(), format!("new {OUTPUT}\n"))], "the one that could not go back stands new, whole");
+        drop(turn);
+        let (_next, lines) = turn_saying(&root.0);
+        let left = "left docs/generated as it is: it was written since the run replacing it stopped";
+        assert_eq!(lines, ["put back gen/generated, which a stopped run had replaced", left]);
+        let written = ("docs/generated/c.txt".to_string(), "written meanwhile\n".to_string());
+        assert_eq!(tree_files(&root.0), [vec![written], before].concat());
         assert_eq!(entries(&root.0), Vec::<String>::new());
     }
 }

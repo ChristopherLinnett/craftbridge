@@ -334,9 +334,9 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
 const UNFINISHED: &str = "the tree holds the new pin and the surface regenerated for it, and a run on the revision the tree holds stops as up to date: put back what this run changed (git status names it) before running it again";
 
 /// Everything steps 1 to 4 may write, as paths from the root: the files steps 1 and 2 write, and the folder of
-/// every generator step 4 runs, which `generate` puts in place one after another once every generator has
-/// succeeded, so a step 4 whose publishing stops midway, at a swap or a line it cannot say, can leave some of
-/// them written for the new pin.
+/// every generator step 4 runs, which `generate` puts in place together once every generator has succeeded, so a
+/// step 4 killed among its moves can leave some of them written for the new pin, and one that ends at a line it
+/// cannot say leaves all of them so.
 fn written_before_the_gate() -> Vec<&'static str> {
     let registry = crate::generate::generators();
     crate::upstream::PIN_FILES.into_iter().chain(registry.iter().map(|generator| generator.output_dir)).collect()
@@ -2415,7 +2415,8 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         changed.extend([crate::effects_api::SURFACE_FILE.to_string(), format!("{surface}/old.txt")]);
         assert_eq!(stopped.put_back(), (Some(0), put_back_said(&stopped.head(), &changed)));
         assert_eq!(stopped.holds(&format!("{surface}/old.txt")), old_generated_text(surface), "the folder stands as the commit holds it");
-        assert_eq!(next_turn_says(&stopped.tree.0), Vec::<String>::new(), "the folder stands, so the entry it was moved aside into goes unread");
+        let left = format!("left {surface} as it is: it was written since the run replacing it stopped");
+        assert_eq!(next_turn_says(&stopped.tree.0), [left], "the folder stands, so the old one stays out of it");
         assert_eq!(stopped.changed(), Vec::<String>::new(), "byte for byte as HEAD holds it, with no entry of the swap's left");
         let mut again = Fake::in_tree(Arc::clone(&stopped.tree));
         again.surface_writes = writes_two_folders;
@@ -2847,7 +2848,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         let staged = turn.stage(Path::new(crate::generate::generators()[0].output_dir)).unwrap();
         std::fs::create_dir_all(staged.tree()).unwrap();
         std::fs::write(staged.tree().join("alone.txt"), "a run alone's\n").unwrap();
-        turn.publish(staged, crate::swap::Times::Now).unwrap();
+        turn.publish(vec![staged], crate::swap::Times::Now).unwrap();
         told.send(PUBLISHED.to_string()).unwrap();
     }
 

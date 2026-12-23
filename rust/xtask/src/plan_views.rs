@@ -240,7 +240,7 @@ fn date_files(dir: &Path, folder: &str, files: &[String]) -> Result<Vec<FoundFil
 /// source. Finder's `.DS_Store` is no export, as the tree comparison skips it too.
 fn sourceless(dated: &[FoundFile], diagrams: &str) -> Result<Vec<String>, String> {
     let mut found = Vec::new();
-    for file in dated.iter().filter(|file| !file.path.file_name().is_some_and(|name| crate::layout::IGNORED_NAMES.iter().any(|ignored| name == *ignored))) {
+    for file in dated.iter().filter(|file| !crate::layout::ignored(&file.path)) {
         let modified = fs::metadata(&file.path).and_then(|metadata| metadata.modified()).map_err(|error| format!("{}: {error}", file.path.display()))?;
         if modified == UNWRITTEN {
             found.push(format!("plan/{diagrams}/{}: built from no source", file.relative));
