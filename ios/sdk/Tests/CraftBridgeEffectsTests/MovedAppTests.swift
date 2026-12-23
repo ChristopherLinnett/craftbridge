@@ -1,6 +1,6 @@
 // A project keeps its media once iOS has moved the app, on the simulator through a real engine: an update
 // gives the app's container and its bundle new paths, while the project names every medium by the path it
-// had. The test lays out both folders itself and renames them, as installing the app over itself would.
+// had. The test lays out both folders itself and moves them, as installing the app over itself would.
 
 import CraftBridge
 import CraftBridgeEffects
@@ -26,7 +26,7 @@ private let movedAppName = "movedapp"
         let maker = try await started(folder("maker"), nil)
         let made = try await makeCardTemplate(maker, in: folder("maker"), width: 32, height: 18, seconds: 1)
         try await maker.shutDown()
-        let (container, bundle) = (folder("container-1"), folder("App-1.app"))
+        let (container, bundle) = (folder("container-1"), folder("install-1/Card.app"))
         for made in [container.appending(path: "Documents"), bundle] {
             try files.createDirectory(at: made, withIntermediateDirectories: true)
         }
@@ -39,7 +39,8 @@ private let movedAppName = "movedapp"
         _ = try await before.file.saveAs(path: .string(container.appending(path: saved).path(percentEncoded: false)))
         try await before.shutDown()
 
-        let (moved, updated) = (folder("container-2"), folder("App-2.app"))
+        let (moved, updated) = (folder("container-2"), folder("install-2/Card.app"))
+        try files.createDirectory(at: folder("install-2"), withIntermediateDirectories: true)
         try files.moveItem(at: container, to: moved)
         try files.moveItem(at: bundle, to: updated)
         let after = try await started(moved, updated)

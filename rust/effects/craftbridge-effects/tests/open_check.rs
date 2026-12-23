@@ -107,12 +107,12 @@ impl Moved {
 }
 
 /// Stand a project with a medium in each place, delete one of them, and move the container and the bundle
-/// under new names, as an iOS update moves both. Nothing that stood the project opened one, so the saving
+/// to new paths, the bundle keeping its folder's name, as an iOS update moves both. Nothing that stood the project opened one, so the saving
 /// app holds no finished check. The confinement lets no app import what is not its own, so the project
 /// takes the two media that never were from the container, and its file then names them where they lie.
 fn a_moved_project() -> Result<Moved, String> {
     let mut scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
-    let (container, bundle) = (scratch.path().to_path_buf(), scratch.root().join("App-1.app"));
+    let (container, bundle) = (scratch.path().to_path_buf(), scratch.root().join("install-1/Card.app"));
     let (media, stock) = (container.join(MEDIA), container.join("stock"));
     for folder in [&media, &stock, &bundle] {
         std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
@@ -151,7 +151,8 @@ fn a_moved_project() -> Result<Moved, String> {
     std::fs::remove_file(media.join(GONE)).map_err(|error| format!("the {GONE} medium deleted: {error}"))?;
     let checks = finished_checks(&mut app)?;
     assert!(checks.is_empty(), "nothing that stood the project opened one, so no footage check ran: {checks:?}");
-    let moved = Moved { new: scratch.root().join("moved"), bundle: scratch.root().join("App-2.app"), scratch, named };
+    let moved = Moved { new: scratch.root().join("moved"), bundle: scratch.root().join("install-2/Card.app"), scratch, named };
+    std::fs::create_dir(moved.scratch.root().join("install-2")).map_err(|error| format!("the update's folder: {error}"))?;
     for (old, new) in [(&container, &moved.new), (&bundle, &moved.bundle)] {
         std::fs::rename(old, new).map_err(|error| format!("{} moved to {}: {error}", old.display(), new.display()))?;
     }
@@ -315,6 +316,31 @@ fn after_a_move_no_start_recorded_the_check_finds_what_lies_beside_the_project()
     found(&mut app, &moved, &summary, FOUND, "`open`")?;
     gone(&mut app, &moved, &summary, STAGED, "`open`")?;
     gone(&mut app, &moved, &summary, BUNDLED, "`open`")
+}
+
+/// A path no root is followed for is left to the check, which looks beside the project by the last one to
+/// four parts of the path: it finds another file of the same name there, and none that lies deeper.
+#[test]
+fn a_path_left_as_it_was_is_looked_for_beside_the_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let stock = moved.new.join("stock");
+    let deeper = Path::new("/Volumes/Elsewhere/a/b/c/d").join(ELSEWHERE);
+    let project = std::fs::read_to_string(moved.project()).map_err(|error| format!("the saved project: {error}"))?;
+    let named = moved.named.get(ELSEWHERE).ok_or("the project names a medium of another volume")?.display().to_string();
+    std::fs::write(moved.project(), project.replace(&named, &deeper.display().to_string())).map_err(|error| format!("the saved project: {error}"))?;
+    let beside = moved.new.join("card/a/b/c/d");
+    std::fs::create_dir_all(&beside).map_err(|error| format!("a deep folder beside the project: {error}"))?;
+    for (medium, folder) in [(NEIGHBOURS, moved.new.join("card")), (ELSEWHERE, beside)] {
+        std::fs::copy(stock.join(medium), folder.join(medium)).map_err(|error| format!("{medium} beside the project: {error}"))?;
+    }
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    let (_, near) = medium_of(&mut app, &summary, NEIGHBOURS)?;
+    assert_eq!((held(&near, "missing"), held(&near, "path")), (&json!(false), &json!(moved.new.join("card").join(NEIGHBOURS))), "{near}");
+    let (_, deep) = medium_of(&mut app, &summary, ELSEWHERE)?;
+    assert_eq!((held(&deep, "missing"), held(&deep, "path")), (&json!(true), &json!(deeper)), "{deep}");
+    Ok(())
 }
 
 /// Every other call whose last replacement is an opening checks too: a batch or a `run` whose opening

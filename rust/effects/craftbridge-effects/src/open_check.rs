@@ -94,30 +94,36 @@ pub(crate) fn after_call(backend: &mut Backend, former: Option<&FormerRoots>, su
     }
 }
 
-/// Name each medium of the project, an item's original and its proxy alike, at its place below the root
-/// that took the place of the one it lay below, when it is there and not where the project names it. A
-/// sequence goes with every frame, those that are gone among them, since the confinement reads none of a
-/// sequence with a frame outside its roots. Every other path is left as it is: one below no root this app
-/// is recorded to have had, one whose file is still where it is named, and one whose file is gone, which
-/// the check then reports. What is there is asked of the session's own files, so of what the confinement
-/// lets it read, a sequence being there while any of its frames is, as the check counts it.
+/// Name each file of the project's media, an item's original and its proxy alike and each frame of a
+/// sequence by itself, at its place below the root that took the place of the one it lay below, when it is
+/// there and not where the project names it. A frame that is gone goes with the frames that moved, since the
+/// confinement reads none of a sequence with a frame outside its roots. Every other path is left as it is:
+/// one below no root this app is recorded to have had, one whose file is still where it is named, and one of
+/// a medium none of whose files moved, for the check to look for beside the project or report. What is there
+/// is asked of the session's own files, so of what the confinement lets it read.
 ///
 /// It writes as the check's own `apply` does (`crates/engine/src/footage/footage_check.rs`): it records
 /// where the disk holds the media, so it makes no undo step and leaves a saved project saved. The new path
 /// came from no document, so the session follows it as given.
 fn follow_roots(session: &mut Session, former: &FormerRoots) {
     let services = Arc::clone(&session.services);
-    let there = |path: &String, frames: &[String]| iter::once(path).chain(frames).any(|file| services.exists(file));
-    let now = |footage: &Footage| {
-        let mut moves = former.moves(Path::new(&footage.path)).peekable();
-        if moves.peek().is_none() || there(&footage.path, &footage.sequence) {
-            return None;
+    // The disk is asked first: the confinement resolves each folder of a path that is not there in turn,
+    // which a sequence of missing frames in deep folders would wait for.
+    let there = |file: &String| Path::new(file).exists() && services.exists(file);
+    // Where one file goes, and whether it was found there: the first place that holds it, or else the first
+    // it has.
+    let place = |file: &String| {
+        let mut places = former.moves(Path::new(file)).filter_map(|root| root.place(Path::new(file))?.into_os_string().into_string().ok()).peekable();
+        if places.peek().is_none() || there(file) {
+            return (file.clone(), false);
         }
-        moves.find_map(|root| {
-            let place = |file: &String| root.place(Path::new(file)).and_then(|at| at.into_os_string().into_string().ok()).unwrap_or_else(|| file.clone());
-            let (path, frames) = (place(&footage.path), footage.sequence.iter().map(place).collect::<Vec<_>>());
-            there(&path, &frames).then_some((path, frames))
-        })
+        let first = places.peek().cloned();
+        places.find(there).map_or_else(|| (first.unwrap_or_else(|| file.clone()), false), |at| (at, true))
+    };
+    let now = |footage: &Footage| {
+        let (path, frames) = (place(&footage.path), footage.sequence.iter().map(place).collect::<Vec<_>>());
+        let found = iter::once(&path).chain(&frames).any(|(_, found)| *found);
+        found.then(|| (path.0, frames.into_iter().map(|(frame, _)| frame).collect()))
     };
     let mut project = Arc::clone(&session.project);
     let mut moved = false;
@@ -144,31 +150,114 @@ fn follow_roots(session: &mut Session, former: &FormerRoots) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use craftbridge_core::folders::Folders;
+    use effectcraft_engine::Services;
+    use effectcraft_engine::color::Label;
+    use effectcraft_engine::project::{FootageKind, Proxy};
     use serde_json::json;
+    use std::io;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    /// An app whose folders `folders` lays out in `old` of a scratch folder, and which has moved with all it
+    /// holds to `new`: the scratch folder, `old`, `new`, and the former roots a start in `new` answers.
+    fn moved(folders: impl Fn(&Path) -> Folders) -> (tempfile::TempDir, PathBuf, PathBuf, FormerRoots) {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let (old, new) = (scratch.path().join("old"), scratch.path().join("new"));
+        let before = folders(&old);
+        if let Some(bundle) = &before.bundle {
+            std::fs::create_dir_all(bundle).expect("the bundle");
+        }
+        before.prepare().expect("the folders are prepared");
+        let _ = FormerRoots::remember(&before);
+        std::fs::rename(&old, &new).expect("the app moves");
+        let former = FormerRoots::remember(&folders(&new));
+        (scratch, old, new, former)
+    }
+
+    /// The path `name` has below `root`, as a project names it.
+    fn at(root: &Path, name: &str) -> String {
+        root.join(name).display().to_string()
+    }
+
+    /// Footage at `path`, a sequence when it has frames.
+    fn footage(path: String, sequence: Vec<String>) -> Footage {
+        let kind = if sequence.is_empty() { FootageKind::Still } else { FootageKind::Sequence };
+        Footage { path, sequence, kind, width: 1, height: 1, has_video: true, ..Default::default() }
+    }
+
+    /// Each file of a sequence is followed by the root it lay below itself: a frame of the container's and
+    /// one of the bundle's, a gone frame with them, and one below neither stays where the project names it.
+    #[test]
+    fn each_frame_follows_the_root_it_lay_below() {
+        let (scratch, old, new, former) = moved(|at| Folders { bundle: Some(at.join("App.app")), ..Folders::inside(at.join("Data"), "") });
+        for file in ["Data/f_1.png", "App.app/f_2.png"] {
+            std::fs::write(new.join(file), b"a frame").expect("the frame is written");
+        }
+        let elsewhere = at(&scratch.path().join("elsewhere"), "f_4.png");
+        let run = |root: &Path| {
+            let own = ["Data/f_1.png", "App.app/f_2.png", "App.app/f_3.png"].map(|frame| at(root, frame));
+            own.into_iter().chain([elsewhere.clone()]).collect::<Vec<_>>()
+        };
+        let mut session = Session::new();
+        let named = ItemKind::Footage(footage(at(&old, "Data/f_1.png"), run(&old)));
+        let id = Arc::make_mut(&mut session.project).add_item("run", Label::None, None, named);
+        follow_roots(&mut session, &former);
+        let shown = session.project.items.get(&id).map(|item| item.kind.clone());
+        assert_eq!(shown, Some(ItemKind::Footage(footage(at(&new, "Data/f_1.png"), run(&new)))));
+    }
+
+    /// The session's files, which note each path they are asked whether it exists, and answer all alike.
+    struct Asked {
+        answer: bool,
+        paths: Mutex<Vec<String>>,
+    }
+
+    impl Services for Asked {
+        fn read_file(&self, path: &str) -> io::Result<Vec<u8>> {
+            Err(io::Error::other(format!("{path}: nothing is read")))
+        }
+        fn write_file(&self, path: &str, _: &[u8]) -> io::Result<()> {
+            Err(io::Error::other(format!("{path}: nothing is written")))
+        }
+        fn exists(&self, path: &str) -> bool {
+            self.paths.lock().expect("the record").push(path.to_string());
+            self.answer
+        }
+    }
+
+    /// The session's files are asked of nothing that is not on the disk, since the confinement resolves each
+    /// missing folder of such a path in turn, and a file they do not have is not followed.
+    #[test]
+    fn a_medium_is_looked_for_on_the_disk_and_then_in_the_sessions_files() {
+        let (_scratch, old, new, former) = moved(|at| Folders::inside(at.to_path_buf(), ""));
+        std::fs::write(new.join("f_1.png"), b"a frame").expect("the frame is written");
+        let run = |root: &Path| ["f_1.png", "f_2.png"].map(|frame| at(root, frame)).to_vec();
+        for (answer, root) in [(true, &new), (false, &old)] {
+            let mut session = Session::new();
+            let asked = Arc::new(Asked { answer, paths: Mutex::default() });
+            session.services = Arc::clone(&asked) as Arc<dyn Services>;
+            let id = Arc::make_mut(&mut session.project).add_item("run", Label::None, None, ItemKind::Footage(footage(at(&old, "f_1.png"), run(&old))));
+            follow_roots(&mut session, &former);
+            let shown = session.project.items.get(&id).map(|item| item.kind.clone());
+            assert_eq!(shown, Some(ItemKind::Footage(footage(at(root, "f_1.png"), run(root)))), "the session's files say {answer}");
+            // The item's own path, and the frame it is.
+            assert_eq!(*asked.paths.lock().expect("the record"), [at(&new, "f_1.png"), at(&new, "f_1.png")]);
+        }
+    }
 
     /// A sequence is there while any of its frames is, so one whose first frame is gone is named where the
     /// rest are, every frame alike; so is a proxy; and a medium whose file is still where the project names
-    /// it stays there, while its own proxy follows on its own. A project an edit has changed since its opening keeps saying so.
+    /// it stays there, while its own proxy follows on its own. A project an edit has changed since its
+    /// opening keeps saying so.
     #[test]
     fn a_sequence_and_a_proxy_follow_the_root_whole() {
-        use effectcraft_engine::color::Label;
-        use effectcraft_engine::project::{FootageKind, Proxy};
-        let scratch = tempfile::tempdir().expect("a scratch folder");
-        let (old, new) = (scratch.path().join("old"), scratch.path().join("new"));
-        let folders = |container: &Path| craftbridge_core::folders::Folders::inside(container.to_path_buf(), "");
-        folders(&old).prepare().expect("the container is prepared");
-        let _ = FormerRoots::remember(&folders(&old));
-        std::fs::rename(&old, &new).expect("the container moves");
+        let (_scratch, old, new, former) = moved(|at| Folders::inside(at.to_path_buf(), ""));
         std::fs::create_dir(&old).expect("a folder where it stood");
         for file in [new.join("run_2.png"), new.join("proxy.png"), new.join("kept.png"), new.join("proxy-only.png"), old.join("kept.png")] {
             std::fs::write(file, b"a medium").expect("the medium is written");
         }
-        let at = |root: &Path, name: &str| root.join(name).display().to_string();
         let run = |root: &Path| ["run_1.png", "run_2.png", "run_3.png"].map(|frame| at(root, frame)).to_vec();
-        let footage = |path: String, sequence: Vec<String>| {
-            let kind = if sequence.is_empty() { FootageKind::Still } else { FootageKind::Sequence };
-            Footage { path, sequence, kind, width: 1, height: 1, has_video: true, ..Default::default() }
-        };
         for edited in [false, true] {
             let mut session = Session::new();
             let project = Arc::make_mut(&mut session.project);
@@ -184,7 +273,7 @@ mod tests {
             if edited {
                 session.mark_unsaved();
             }
-            follow_roots(&mut session, &FormerRoots::remember(&folders(&new)));
+            follow_roots(&mut session, &former);
             let shown = |id| match session.project.items.get(&id).map(|item| (&item.kind, &item.proxy)) {
                 Some((ItemKind::Footage(footage), proxy)) => {
                     (footage.path.clone(), footage.sequence.clone(), proxy.as_ref().map(|proxy| proxy.footage.path.clone()))
