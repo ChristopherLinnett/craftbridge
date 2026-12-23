@@ -9,6 +9,7 @@ use craftbridge_core::{CraftApp, CraftError, FrameBytes, GpuDevice, GpuFailure, 
 // alone, so the engine's is renamed here to keep the two apart.
 use effectcraft_automation::confine::Confinement as EngineConfinement;
 use effectcraft_automation::{Backend, McpServer};
+use effectcraft_engine::render::ExprHost;
 use effectcraft_engine::render_queue::Exporter;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -66,23 +67,35 @@ impl EffectCraftApp {
         Self::for_platform(Platform::current(), folders)
     }
 
-    /// [`Self::new`], with the session's exporter handed to `wrap` and the exporter it answers used in
-    /// its place. A host tool that has to decide when an export may finish (a conformance runner that
-    /// must stop one part-way, whatever the machine's speed) can only do that from inside the exporter,
-    /// the one place a render's progress is answered while the render is running.
-    pub fn with_exporter(folders: &Folders, wrap: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>) -> Result<Self> {
-        Self::assemble(Platform::current(), folders, wrap)
+    /// [`Self::new`], with the session's exporter handed to `exporter` and its expression engine to
+    /// `expressions`, and what each answers used in its place. A host tool that has to decide when an export
+    /// may finish, or how long a background task stays under way (a conformance runner, whatever the machine's
+    /// speed), can only do that from inside them: the exporter is the one place a render's progress is answered
+    /// while the render is running, and the expression engine is what a task asks, on its own threads, for each
+    /// frame it takes.
+    pub fn wrapping(
+        folders: &Folders,
+        exporter: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>,
+        expressions: impl FnOnce(Arc<dyn ExprHost>) -> Arc<dyn ExprHost>,
+    ) -> Result<Self> {
+        Self::assemble(Platform::current(), folders, exporter, expressions)
     }
 
     /// The app as `platform` builds it: [`Self::new`] for this build's own platform, and for the
     /// tests the same construction with another platform's plug-in policy (§19), so the policy of
     /// each platform is pinned on the host through the app's own door and confinement.
     pub(crate) fn for_platform(platform: Platform, folders: &Folders) -> Result<Self> {
-        Self::assemble(platform, folders, |exporter| exporter)
+        Self::assemble(platform, folders, |exporter| exporter, |expressions| expressions)
     }
 
-    /// The construction of [`Self::for_platform`], with the session's exporter passed through `wrap`.
-    fn assemble(platform: Platform, folders: &Folders, wrap: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>) -> Result<Self> {
+    /// The construction of [`Self::for_platform`], with the session's exporter passed through `exporter` and its
+    /// expression engine through `expressions`.
+    fn assemble(
+        platform: Platform,
+        folders: &Folders,
+        exporter: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>,
+        expressions: impl FnOnce(Arc<dyn ExprHost>) -> Arc<dyn ExprHost>,
+    ) -> Result<Self> {
         let roots = folders.prepare()?;
         // A long write the system killed leaves its temporary file beside the file it was writing,
         // and no journal could list that file: its name is drawn as the write starts, later than
@@ -98,7 +111,8 @@ impl EffectCraftApp {
         // it with nothing chosen, and `request_with_progress` sets it for the length of one call.
         let hardware = HardwareChoice::default();
         let mut session = session::build(platform, folders, &hardware);
-        session.exporter = session.exporter.map(wrap);
+        session.exporter = session.exporter.map(exporter);
+        session.expr = session.expr.map(expressions);
         let mut backend = Backend::headless(session);
         let confinement = EngineConfinement::new(roots.read_roots(), &[roots.write_root().to_path_buf()]).map_err(|error| CraftError::io(error.to_string()))?;
         session::confine(&mut backend, confinement);
@@ -491,13 +505,41 @@ mod tests {
         }
         let scratch = Scratch::new(false, None);
         let seen = Arc::new(AtomicUsize::new(0));
-        let mut app = EffectCraftApp::with_exporter(&scratch.folders, |inner| Arc::new(Refusing(inner, seen.clone()))).expect("the app starts");
+        let mut app =
+            EffectCraftApp::wrapping(&scratch.folders, |inner| Arc::new(Refusing(inner, seen.clone())), |expressions| expressions).expect("the app starts");
         let comp = json!({"steps": [{"command": "comp.new", "params": {"width": 8, "height": 6, "duration": 0.2, "frameRate": 10}}]});
         app.request("run", comp).expect("the composition is made");
         let out = scratch.folders.container.join("x.png");
         let refused = app.request_with_progress("export", json!({"output": out, "format": "png"}), &mut |_, _, _| true, &mut |_| Ok(())).unwrap_err();
         assert_eq!(seen.load(Ordering::SeqCst), 1, "the export reached the wrapper once");
         assert!(refused.to_string().contains("the wrapper answers"), "{refused}");
+    }
+
+    /// The expression engine a caller wraps is the one the session evaluates by, and the wrapper's answer is used as
+    /// it is: what it refuses is why the property's expression fails.
+    #[test]
+    fn the_expression_engine_a_host_wraps_is_the_one_the_session_evaluates_by() {
+        use effectcraft_engine::keyframe::Value as Evaluated;
+        use effectcraft_engine::project::{Layer, Property};
+        use effectcraft_engine::render::EvalCtx;
+
+        struct Refusing(Arc<dyn ExprHost>);
+        impl ExprHost for Refusing {
+            fn eval(&self, ctx: &EvalCtx, layer: &Layer, prop: &Property, value: &Evaluated) -> std::result::Result<Evaluated, String> {
+                let evaluated = self.0.eval(ctx, layer, prop, value)?;
+                Err(format!("the wrapper answers, not {evaluated:?}"))
+            }
+        }
+        let scratch = Scratch::new(false, None);
+        let mut app = EffectCraftApp::wrapping(&scratch.folders, |exporter| exporter, |inner| Arc::new(Refusing(inner))).expect("the app starts");
+        let steps = json!({"steps": [
+            {"command": "comp.new", "params": {"width": 8, "height": 6}},
+            {"command": "layer.newSolid", "params": {"comp": 1, "name": "Box"}},
+            {"command": "prop.setExpression", "params": {"layer": "Box", "path": "transform/opacity", "expression": "25 * 2"}}
+        ]});
+        app.request("run", steps).expect("the expression is set");
+        let read = app.request("get", json!({"layer": "Box", "path": "transform/opacity"})).expect("the property reads");
+        assert_eq!(read.get("expressionError"), Some(&json!("the wrapper answers, not Scalar(50.0)")), "{read}");
     }
 
     /// An engine over `app`, and the channel its listener hands each event it is told to, with what `stamp`

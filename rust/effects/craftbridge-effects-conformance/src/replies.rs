@@ -18,9 +18,10 @@
 //! scenario fails the run, in the checker's words, and no reads of it are described. The reads are asked
 //! through the doors an app asks them through, so each reply holds what a door adds to the engine's (the
 //! project's identity on `get_state` and `get_project`): a tool through the app's MCP line and `jobs.list`
-//! through `exec`, for every composition the project lists, every layer of each, and every property the
-//! layer's flat form lists ([`walked`]). No read answers an error by design, so a read that fails fails the
-//! step.
+//! through `exec`, for every composition the project lists, every layer of each, whose tree is read whole and
+//! cut at its first groups, and every property the layer's flat form lists ([`walked`]). No read answers an
+//! error by design, so a read that fails fails the step. The background tasks a step leaves under way are held
+//! so until its reads are recorded ([`crate::under_way`]), so `jobs.list` lists them as running on every run.
 //!
 //! A step that asks for the GPU needs a machine that gives one: the corpus is described where every step can
 //! be made, the hosted macOS job, whose `generated` stage makes `read-replies.json` again and fails on a file
@@ -220,9 +221,10 @@ fn asked(app: &mut EffectCraftApp) -> Result<Value, String> {
 
 /// Every read of one document, each asked through `door` with what the reads before it answered, and each
 /// read's replies under its label: the project, the editor's state, the history and the jobs, then each
-/// composition, the items the project lists with their layers, each of its layers in both forms, and each
-/// property the flat form lists. The first read that fails ends the walk with its failure, so a branch it
-/// would have opened is never taken for an empty one; a list that is empty is a reply like any other.
+/// composition, the items the project lists with their layers, each of its layers in both forms, the tree
+/// read again to the depth of its first groups, whose nodes say that they are cut, and each property the flat
+/// form lists. The first read that fails ends the walk with its failure, so a branch it would have opened is
+/// never taken for an empty one; a list that is empty is a reply like any other.
 fn walked(door: &mut dyn FnMut(Read, &[(&str, &Value)]) -> Result<Value, String>) -> Result<Value, String> {
     let mut of: BTreeMap<Read, Vec<Value>> = BTreeMap::new();
     let mut ask = |read: Read, named: &[(&str, &Value)]| -> Result<Value, String> {
@@ -240,6 +242,7 @@ fn walked(door: &mut dyn FnMut(Read, &[(&str, &Value)]) -> Result<Value, String>
         for layer in list(&layers, GET_COMP, "layers")? {
             let layer = member(layer, GET_COMP, "id")?;
             ask(GET_LAYER, &[("comp", comp), ("layer", layer)])?;
+            ask(GET_LAYER, &[("comp", comp), ("layer", layer), ("depth", &Value::from(1))])?;
             let flat = ask(GET_LAYER_FLAT, &[("comp", comp), ("layer", layer)])?;
             for property in list(&flat, GET_LAYER_FLAT, "properties")? {
                 ask(GET_PROPERTY, &[("comp", comp), ("layer", layer), ("path", member(property, GET_LAYER_FLAT, "path")?)])?;
@@ -886,12 +889,32 @@ mod tests {
     /// MCP refusals of a script and T19's failing replay.
     #[test]
     fn the_corpus_s_failures_answered_in_a_reply_hold_and_their_steps_are_described() {
+        assert_eq!(of_scenarios(&["T18", "T19"]).of[&GET_PROJECT].len(), 3, "a step of T18 and both of T19");
+    }
+
+    /// The replies of the scenarios of the repository's corpus named `ids`, each of which it holds.
+    fn of_scenarios(ids: &[&str]) -> Replies {
         let file = crate::default_corpus();
         let corpus = Corpus::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let chosen: Vec<&Scenario> = corpus.scenarios.iter().filter(|scenario| ["T18", "T19"].contains(&scenario.id.as_str())).collect();
-        assert_eq!(chosen.len(), 2);
-        let replies = gathered(&InProcess, chosen, file.parent().unwrap()).unwrap();
-        assert_eq!(replies.of[&GET_PROJECT].len(), 3, "a step of T18 and both of T19");
+        let chosen: Vec<&Scenario> = corpus.scenarios.iter().filter(|scenario| ids.contains(&scenario.id.as_str())).collect();
+        assert_eq!(chosen.len(), ids.len());
+        gathered(&InProcess, chosen, file.parent().unwrap()).unwrap()
+    }
+
+    /// The tasks T30 leaves under way are running as `jobs.list` is read, each held where it evaluates its first
+    /// expression, so what they say of themselves is one thing on every run: the mask track has said how many frames
+    /// it takes and done none, and the scene detection has not said.
+    #[test]
+    fn the_tasks_a_step_leaves_under_way_are_read_as_running_and_say_one_thing_on_every_run() {
+        let track = json!({
+            "id": "maskTrack", "kind": "maskTrack", "label": "Track Mask", "message": "",
+            "done": 0, "total": 1, "fraction": 0.0, "running": true, "cancellable": true,
+        });
+        let detection = json!({
+            "id": "task:1", "kind": "sceneDetect", "label": "Scene Edit Detection: Inner", "message": "",
+            "done": 0, "total": 0, "fraction": null, "running": true, "cancellable": true,
+        });
+        assert_eq!(of_scenarios(&["T30"]).of[&JOBS], [json!({"running": [track, detection], "finished": []})]);
     }
 
     /// The texts an app wrote are its own whatever carried them, read as the plug-in reads them to run them: a
@@ -1063,6 +1086,140 @@ mod tests {
             parsed("{\"largestEnum\": 3, \"reads\": [{\"name\": \"get_nothing\", \"kind\": \"tool\", \"shape\": {}}]}").unwrap_err(),
             "tool `get_nothing` of {} describes no read"
         );
+    }
+
+    /// What only a document an editor left mid-edit, or a task under way, answers is described as the engine answers
+    /// it: each place, as [`left_open`] names one, with the whole of its description.
+    #[test]
+    fn what_only_an_edited_document_or_a_task_under_way_answers_is_described() {
+        let (descriptions, _) = committed();
+        let numbers = |names: &[&str]| {
+            let fields: Map<String, Value> = names.iter().map(|name| (name.to_string(), json!({"types": ["number"]}))).collect();
+            json!({"types": ["object"], "fields": fields})
+        };
+        let list = |items: &Value| json!({"types": ["array"], "items": items});
+        let (number, text, flag) = (json!({"types": ["number"]}), json!({"types": ["string"]}), json!({"types": ["boolean"]}));
+        let (property, key, vertex) = (list(&number), numbers(&["layer", "prop", "time"]), numbers(&["layer", "mask", "index"]));
+        let matte = json!({"types": ["null", "object"], "fields": {"layer": number, "kind": text}});
+        let modes = ["Add", "Darken", "Difference", "Intersect", "Lighten", "None", "Subtract"];
+        let expected = [
+            (
+                JOBS,
+                "/running/*",
+                json!({"types": ["object"], "fields": {"id": text, "kind": text, "label": text, "message": text, "done": number, "total": number,
+                    "fraction": {"types": ["null", "number"]}, "running": flag, "cancellable": flag}}),
+            ),
+            (GET_COMP, "/layers/*/trackMatte", matte.clone()),
+            (GET_LAYER, "/trackMatte", matte.clone()),
+            (GET_LAYER_FLAT, "/trackMatte", matte),
+            (GET_STATE, "/state/selected_props/*", property.clone()),
+            (GET_STATE, "/state/selected_keys/*", key.clone()),
+            (GET_STATE, "/state/selected_vertices/*", vertex.clone()),
+            (
+                GET_STATE,
+                "/state/comp_selections/*",
+                json!({"types": ["object"], "fields": {"layers": list(&number), "props": list(&property), "keys": list(&key), "vertices": list(&vertex)}}),
+            ),
+            (GET_STATE, "/state/times/*", number),
+            (
+                GET_LAYER,
+                "/properties/mask",
+                json!({"types": ["object"], "optional": true, "fields": {"mode": {"types": ["string"], "words": modes}, "inverted": flag}}),
+            ),
+            (GET_LAYER, "/properties/truncated", json!({"types": ["boolean"], "optional": true})),
+            (GET_PROPERTY, "/expressionError", json!({"types": ["string"], "optional": true})),
+            (GET_PROPERTY, "/keys/*/warning", json!({"types": ["string"], "optional": true})),
+        ];
+        for (read, at, shape) in expected {
+            let described = at.split('/').skip(1).try_fold(of(&descriptions, read), |held, name| match name {
+                "*" => held.items.as_deref().or(held.entries.as_deref()),
+                name => held.fields.get(name),
+            });
+            assert_eq!(described, Some(&serde_json::from_value(shape).unwrap()), "`{}` {at}", read.label());
+        }
+    }
+
+    /// The places a description may leave open, each with why no scenario of the corpus fills it: a read, the
+    /// places, as [`left_open`] names them, and the reason.
+    const LEFT_OPEN: [(Read, &[&str], &str); 2] = [
+        (
+            GET_STATE,
+            &[
+                "/state/camera_points/*",
+                "/state/content_fill/referenceLayer",
+                "/state/content_fill/referenceTime",
+                "/state/current_track",
+                "/state/footage_panel",
+                "/state/last_effect",
+                "/state/locked_viewer",
+                "/state/mask_interp/keyframeRate",
+                "/state/media_browser/favorites/*",
+                "/state/media_browser/folder",
+                "/state/paint/cloneOffset",
+                "/state/paint/clonePoint",
+                "/state/paint/cloneSource",
+                "/state/paint/preset",
+                "/state/region_of_interest",
+                "/state/text_edit",
+                "/state/views3d",
+                "/state/watch_folder",
+            ],
+            "what the desktop editor's own panels, tools and viewers were last set to, which an app has none of",
+        ),
+        (GET_COMP, &["/resolutionFactor"], "the resolution the desktop's viewer previews a composition at, which an app gives each frame it asks for"),
+    ];
+
+    /// The places of `shape` a reader learns nothing of, each a JSON pointer into a reply with `*` for any item of a
+    /// list and any id of an object keyed by ids: a value described with no type or as `null` alone, which no run
+    /// saw hold anything, an object with no field and no entry, and a list whose items are not described at all.
+    fn left_open(shape: &Shape, at: &str) -> Vec<String> {
+        if shape.recursive {
+            return Vec::new();
+        }
+        let takes = |kind: JsonType| shape.types.contains(&kind);
+        let nothing_held = shape.types.iter().all(|kind| *kind == JsonType::Null);
+        let bare = takes(JsonType::Object) && shape.fields.is_empty() && shape.entries.is_none() || takes(JsonType::Array) && shape.items.is_none();
+        let mut open = if nothing_held || bare { vec![at.to_string()] } else { Vec::new() };
+        open.extend(shape.fields.iter().flat_map(|(name, field)| left_open(field, &pointer(at, name))));
+        open.extend(shape.entries.iter().chain(&shape.items).flat_map(|each| left_open(each, &format!("{at}/*"))));
+        open
+    }
+
+    /// Every place a description says nothing of is found, wherever it lies, and none that says something is.
+    #[test]
+    fn a_place_a_description_says_nothing_of_is_named_wherever_it_lies() {
+        let shape: Shape = serde_json::from_value(json!({"types": ["object"], "fields": {
+            "nothing": {},
+            "null": {"types": ["null"], "optional": true},
+            "object": {"types": ["null", "object"]},
+            "list": {"types": ["array"]},
+            "items": {"types": ["array"], "items": {}},
+            "entries": {"types": ["object"], "entries": {"types": ["object"], "fields": {"a/b": {"types": ["object"]}}}},
+            "text": {"types": ["null", "string"]},
+            "keyed": {"types": ["object"], "entries": {"types": ["number"]}},
+            "tree": {"types": ["object"], "fields": {"children": {"types": ["array"], "items": {"recursive": true}}}},
+        }}))
+        .unwrap();
+        assert_eq!(left_open(&shape, ""), ["/entries/*/a~1b", "/items/*", "/list", "/nothing", "/null", "/object"]);
+        assert_eq!(left_open(&Shape::default(), ""), [""], "a reply with nothing said of it");
+    }
+
+    /// No description the repository holds leaves a place open, but those listed with their reason: a scenario that
+    /// reaches the place describes it. A place the list names that is open no more is named too.
+    #[test]
+    fn a_place_no_scenario_reaches_is_listed_with_its_reason() {
+        let (descriptions, _) = committed();
+        let open: BTreeSet<String> =
+            descriptions.iter().flat_map(|(read, shape)| left_open(shape, "").into_iter().map(|at| format!("`{}` {at}", read.label()))).collect();
+        let listed: BTreeSet<String> = LEFT_OPEN.iter().flat_map(|(read, places, _)| places.iter().map(|at| format!("`{}` {at}", read.label()))).collect();
+        let unlisted: Vec<_> = open.difference(&listed).collect();
+        assert!(
+            unlisted.is_empty(),
+            "no scenario of the corpus says what these hold: give it one that does, or list each with why it stays open: {unlisted:?}"
+        );
+        let filled: Vec<_> = listed.difference(&open).collect();
+        assert!(filled.is_empty(), "these are described now, so the list of the open places names them no more: {filled:?}");
+        assert!(LEFT_OPEN.iter().all(|(_, _, reason)| !reason.is_empty()));
     }
 
     /// Every reply every read answered over the corpus, of the scenarios one process can make again, fits the

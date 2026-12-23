@@ -175,6 +175,7 @@ mod tests {
             fails: false,
             host: Host::default(),
             calls: Vec::new(),
+            under_way: 0,
         };
         let outcome = script(&dir, "echo \"$1\"; cat").run(&dir, &step).expect("runs");
         assert_eq!(outcome.stdout, format!("{0}/a\nx {0}\ny\n", dir.display()));

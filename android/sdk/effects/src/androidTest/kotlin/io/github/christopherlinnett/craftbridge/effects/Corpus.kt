@@ -94,7 +94,11 @@ internal sealed class Call {
     data object Mcp : Call()
 }
 
-/** One step: what the oracle runs (`args` and `fails`, which a phone does not read) and the calls the plug-in makes to do the same. */
+/**
+ * One step: what the oracle runs (`args` and `fails`, which a phone does not read) and the calls the plug-in makes to
+ * do the same. The background tasks its calls leave under way (`under_way`) are the desktop runner's to hold, so a
+ * phone does not read their count either, and lets them run on.
+ */
 internal data class Step(
     /** Lines `mcp` answers. */
     val stdin: List<String>,
@@ -348,7 +352,7 @@ private fun decodeCall(value: JSONValue): Call {
 }
 
 private fun decodeStep(value: JSONValue): Step {
-    val table = Table(value, setOf("args", "stdin", "fails", "host", "call"))
+    val table = Table(value, setOf("args", "stdin", "fails", "under_way", "host", "call"))
     return Step(
         stdin = table.texts("stdin").orEmpty(),
         host = table.value("host")?.let(::decodeHost),

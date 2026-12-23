@@ -7,10 +7,12 @@
 
 use crate::corpus::{Call, FrameFormat, Host, Progress};
 use crate::hold::{Held, Hold};
+use crate::under_way::UnderWay;
 use craftbridge_core::folders::Folders;
 use craftbridge_core::gpu::{GpuChoice, GpuDevice};
 use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
+use effectcraft_engine::render_queue::Exporter;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -22,6 +24,10 @@ use std::sync::Arc;
 pub(crate) struct Plan {
     pub(crate) host: Host,
     pub(crate) calls: Vec<Call>,
+    /// How many background tasks the calls leave under way ([`crate::corpus::Step::under_way`]), each held so until
+    /// the reads are recorded ([`crate::under_way`]).
+    #[serde(default)]
+    pub(crate) under_way: usize,
     /// The file the step adds what the reads answer of the document its calls left to, on a line of its own,
     /// beside what it prints as on any run ([`crate::replies::record`]): how the corpus is run to describe the
     /// reads' replies. None on every other run.
@@ -80,11 +86,14 @@ pub(crate) fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders
 /// Makes the plan's calls in order on a new app over `container`, whose configuration folder is `config`,
 /// and answers what the step prints: the last call's answer, or the first that refused or reports a failure, which
 /// ends the step. A plan that asks for the reads has what they answer of the document the calls left, where they
-/// ended, recorded beside that, and prints the same. Lines of standard input are what `mcp` answers.
+/// ended, recorded beside that, and prints the same. The background tasks the plan says its calls leave under way are
+/// held so from when they start until then, on every run, and a plan that miscounts them fails its step. Lines of
+/// standard input are what `mcp` answers.
 pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) -> Result<String, String> {
     let plan: Plan = serde_json::from_str(plan).map_err(|error| format!("the step's calls do not parse: {error}"))?;
-    let hold = Hold::default();
-    let mut app = match EffectCraftApp::with_exporter(&folders(container, config, &plan.host), |exporter| Arc::new(Held::new(exporter, hold.clone()))) {
+    let (hold, under_way) = (Hold::default(), UnderWay::of(plan.under_way));
+    let held = |exporter| -> Arc<dyn Exporter> { Arc::new(Held::new(exporter, hold.clone())) };
+    let mut app = match EffectCraftApp::wrapping(&folders(container, config, &plan.host), held, |expressions| under_way.around(expressions)) {
         Ok(app) => app,
         Err(error) => return Ok(failure(&error).to_string()),
     };
@@ -105,25 +114,31 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
             return Err(format!("the app did not take the GPU: it says it renders on {renders_on:?}, not {}", gpu.summary()));
         }
     }
-    let (mut printed, mut sent) = (String::new(), Vec::new());
+    let (mut printed, mut sent, mut failed) = (String::new(), Vec::new(), false);
     for call in &plan.calls {
         match make(&mut app, call, &printed, stdin, container, &hold, &mut sent) {
             // A call whose answer reports a failure ends the step there, as a refused call does, so its failure is the
             // step's answer, which the scenario states at that step ([`crate::check::reports_a_failure`]).
             Ok(text) if crate::check::reports_a_failure(&text) => {
-                printed = text;
+                (printed, failed) = (text, true);
                 break;
             }
             Ok(text) => printed = text,
             Err(Unanswered::Plugin(error)) => {
-                printed = failure(&error).to_string();
+                (printed, failed) = (failure(&error).to_string(), true);
                 break;
             }
             Err(Unanswered::Runner(why)) => return Err(why),
         }
     }
-    if let Some(file) = &plan.reads {
-        crate::replies::record(&mut app, &sent, file)?;
+    // A call that failed ended the step before every task it leaves was started: there is none to wait for, and the
+    // failure is the step's answer.
+    let left = if failed { Ok(()) } else { under_way.reached() };
+    let recorded = left.and_then(|()| plan.reads.iter().try_for_each(|file| crate::replies::record(&mut app, &sent, file)));
+    let released = under_way.release();
+    recorded?;
+    if !failed {
+        released?;
     }
     Ok(printed)
 }
@@ -257,7 +272,7 @@ mod tests {
         let text = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\nsides = \"plugin\"\n[[scenario.step]]\n{host}{calls}");
         let corpus = Corpus::parse(&text).expect("parses");
         let step = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).expect("a step");
-        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), reads: None }).expect("serialises")
+        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), under_way: step.under_way, reads: None }).expect("serialises")
     }
 
     /// A container with the plan's step run in it: what it printed.
@@ -285,6 +300,16 @@ mod tests {
         let document: Value = serde_json::from_str(&answer.expect("a failure is an answer")).expect("JSON");
         assert_eq!(document["kind"], "Unsupported");
         assert!(document["error"].as_str().is_some_and(|words| words.contains("nothing")), "{document}");
+    }
+
+    /// A step that leaves tasks under way and whose call fails answers the failure at once: the tasks after it were
+    /// never started, so none is waited for.
+    #[test]
+    fn a_call_that_fails_answers_at_once_in_a_step_that_leaves_tasks_under_way() {
+        let calls = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"nothing\"\n";
+        let (_scratch, answer) = printed("under_way = 1\n", calls, "");
+        let document: Value = serde_json::from_str(&answer.expect("a failure is an answer")).expect("JSON");
+        assert_eq!(document["kind"], "Unsupported");
     }
 
     #[test]
