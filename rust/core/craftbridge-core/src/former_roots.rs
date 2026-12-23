@@ -23,8 +23,9 @@
 //! bundle's name standing, where the record has it or where the container took it, cannot say whether that is
 //! another engine's bundle or its own app's old one, and once that folder is gone nothing ever will. A file
 //! followed on a guess could be another engine's file at the same place, so the record keeps such a name with
-//! no place at all, and no start follows a bundle of it again: its files are followed with the container
-//! alone. So engines that share a config folder and have a bundle each name the bundle folders apart, and an
+//! no place at all, and while it does no start follows a bundle of it: its files are followed with the
+//! container alone. The bounds below can cost the record that entry as any other. The name then begins a new
+//! history, with none of the folders it had before. So engines that share a config folder and have a bundle each name the bundle folders apart, and an
 //! app deletes its own old bundle folder before it starts an engine on the new one. One that did not gives
 //! the folder a new name, and with it a new history.
 //!
@@ -500,6 +501,17 @@ mod tests {
         fs::remove_dir(app.path("v1/Named.app"))?;
         let former = FormerRoots::remember(&app.beside("v2/Named.app")?);
         assert_eq!(places(&former, &app.path("v1/Named.app/a.png")), [app.path("v2/Named.app/a.png")]);
+        // The name's entry goes with the oldest, once as many places as the record keeps have come after it.
+        let others = (0..PLACES_KEPT).map(|other| json!({ROOT: BUNDLE, WHOSE: format!("{other}.app"), AT: ["/other"]}));
+        let crowded = bundles(&app)?.into_iter().chain(others).collect::<Vec<_>>();
+        fs::write(app.record(), json!({ PLACES: crowded }).to_string())?;
+        let former = FormerRoots::remember(&app.beside("v3/Card.app")?);
+        for file in [&file, &app.path("elsewhere/Card.app/a.png"), &app.path("updated/Card.app/a.png")] {
+            assert!(places(&former, file).is_empty(), "a history begun again has a folder of the one before");
+        }
+        fs::remove_dir(app.path("v3/Card.app"))?;
+        let former = FormerRoots::remember(&app.beside("v4/Card.app")?);
+        assert_eq!(places(&former, &app.path("v3/Card.app/a.png")), [app.path("v4/Card.app/a.png")]);
         Ok(())
     }
 
