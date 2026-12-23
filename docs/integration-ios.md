@@ -365,7 +365,7 @@ Every other path is left as the project names it: one outside both roots, such a
 
 Following a root makes no undo step and no unsaved change, as the check makes none, so the project's file keeps the old paths until the app saves it. It runs only before the check: a step that follows the opening in the same call still finds the media where the file names them, and a call that answers unchecked, a `file.revert` among them, leaves them there, so the app opens the file again in a call of its own.
 
-The record reaches only so far, and past it an opening has the check alone, so what lies no more than four parts below the project's own folder, the file's name among them, is found and the rest is reported missing:
+The record reaches only so far, and past it an opening has the check alone, as every other path has: it tries the last one to four parts of the path, and the app relinks what it does not find:
 
 - It begins at the first start of an SDK that keeps it, so a move before that start is not in it.
 - It holds the newest 512 places, which are 256 updates that each move both roots. A project last saved before the oldest of them, and not since, names places it no longer holds.
