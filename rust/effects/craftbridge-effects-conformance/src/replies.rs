@@ -118,7 +118,8 @@ pub(crate) struct Replies {
 /// taken: a refusal of another kind than the one stated, a stated refusal that never came, a failure a
 /// step answers in its reply, as a replay's report or an MCP reply does, where the scenario states success,
 /// and a failure the scenario states nothing of at all, refusal or answered inside the reply, each fails the
-/// run.
+/// run, and so does a step whose reads find another number of background tasks running than it says it leaves under
+/// way ([`as_many_running`]).
 pub(crate) fn gathered<'a>(side: &dyn Side, scenarios: impl IntoIterator<Item = &'a Scenario>, fixtures: &Path) -> Result<Replies, String> {
     let scratch = tempfile::Builder::new().prefix("craftbridge-replies-").tempdir().map_err(|error| format!("cannot make a folder for the corpus: {error}"))?;
     let mut replies = Replies::default();
@@ -134,13 +135,16 @@ pub(crate) fn gathered<'a>(side: &dyn Side, scenarios: impl IntoIterator<Item = 
         if recorded.len() != ran.outputs.len() {
             return Err(format!("{id}: each step records the reads once, and {} ran where {} recorded them", ran.outputs.len(), recorded.len()));
         }
-        for (step, line) in recorded.iter().enumerate() {
+        for (step, (line, says)) in recorded.iter().zip(scenario.steps.iter().map(|step| step.under_way)).enumerate() {
             let said = |what: &str| format!("{id}: step {step} {what}: {}", line.trim());
             let answered: Map<String, Value> = serde_json::from_str(line).map_err(|error| said(&format!("recorded no reads ({error})")))?;
             let of = answered.get(REPLIES).and_then(Value::as_object).ok_or_else(|| said("recorded no reads"))?;
             for (label, answers) in of {
                 let read = READS.into_iter().find(|read| read.label() == *label).ok_or_else(|| said(&format!("recorded `{label}`, no read")))?;
                 let answers = answers.as_array().ok_or_else(|| said(&format!("recorded `{label}` with no list of replies")))?;
+                if read == JOBS {
+                    answers.iter().try_for_each(|jobs| as_many_running(jobs, says)).map_err(|error| format!("{id}: step {step}: {error}"))?;
+                }
                 replies.of.entry(read).or_default().extend(answers.iter().cloned());
             }
             let written = answered.get(WRITTEN).and_then(Value::as_array).ok_or_else(|| said("recorded no list of the texts its calls wrote"))?;
@@ -152,6 +156,17 @@ pub(crate) fn gathered<'a>(side: &dyn Side, scenarios: impl IntoIterator<Item = 
         }
     }
     Ok(replies)
+}
+
+/// Holds a reply of [`JOBS`] to `says`, how many background tasks its step says it leaves under way: only those were
+/// held as the reads were made ([`crate::under_way`]). What another answers of itself while it runs is where the
+/// machine's speed left it, and no description may come from that.
+fn as_many_running(jobs: &Value, says: usize) -> Result<(), String> {
+    let running = list(jobs, JOBS, "running")?.len();
+    if running == says {
+        return Ok(());
+    }
+    Err(format!("the step says {says} for the background tasks it leaves under way, and its reads found {running} running: {jobs}"))
 }
 
 /// The keys of what a step that asks for the reads records ([`record`]).
@@ -892,13 +907,17 @@ mod tests {
         assert_eq!(of_scenarios(&["T18", "T19"]).of[&GET_PROJECT].len(), 3, "a step of T18 and both of T19");
     }
 
-    /// The replies of the scenarios of the repository's corpus named `ids`, each of which it holds.
-    fn of_scenarios(ids: &[&str]) -> Replies {
-        let file = crate::default_corpus();
-        let corpus = Corpus::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        let chosen: Vec<&Scenario> = corpus.scenarios.iter().filter(|scenario| ids.contains(&scenario.id.as_str())).collect();
+    /// The scenarios of the repository's corpus named `ids`, each of which it holds.
+    fn scenarios(ids: &[&str]) -> Vec<Scenario> {
+        let corpus = Corpus::parse(&std::fs::read_to_string(crate::default_corpus()).unwrap()).unwrap();
+        let chosen: Vec<Scenario> = corpus.scenarios.into_iter().filter(|scenario| ids.contains(&scenario.id.as_str())).collect();
         assert_eq!(chosen.len(), ids.len());
-        gathered(&InProcess, chosen, file.parent().unwrap()).unwrap()
+        chosen
+    }
+
+    /// The replies of the scenarios of the repository's corpus named `ids`.
+    fn of_scenarios(ids: &[&str]) -> Replies {
+        gathered(&InProcess, &scenarios(ids), crate::default_corpus().parent().unwrap()).unwrap()
     }
 
     /// The tasks T30 leaves under way are running as `jobs.list` is read, each held where it evaluates its first
@@ -915,6 +934,43 @@ mod tests {
             "done": 0, "total": 0, "fraction": null, "running": true, "cancellable": true,
         });
         assert_eq!(of_scenarios(&["T30"]).of[&JOBS], [json!({"running": [track, detection], "finished": []})]);
+    }
+
+    /// A step whose calls started tasks and whose next call fails, as its scenario states, is refused by what that call
+    /// answered, and records nothing: its reads would find the mask track before or after it says how many frames it
+    /// takes, by the machine's speed.
+    #[test]
+    fn a_failed_call_after_tasks_are_started_refuses_its_step_and_records_no_read() {
+        let mut failing = one_step(FAILS, &stated(0, "/kind", "\"InvalidParams\"")).scenarios.remove(0);
+        let left = scenarios(&["T30"]).remove(0).steps.remove(0);
+        failing.steps[0].under_way = left.under_way;
+        failing.steps[0].calls.splice(0..0, left.calls);
+        let refused = gathered(&InProcess, [&failing], Path::new(".")).unwrap_err();
+        let words = "the step says 2 for the background tasks it leaves under way, so none of its calls may fail, and one answered {\"error\":";
+        assert!(refused.starts_with(&format!("R: step 0 (`2 calls`): {words}")), "{refused}");
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().join("0");
+        std::fs::create_dir(&folder).unwrap();
+        assert!(InProcess.run(&folder, &failing.steps[0]).is_err());
+        assert_eq!(recorded(&beside(&folder)).unwrap(), Vec::<String>::new());
+    }
+
+    /// The reads of a step are described only where they find as many tasks running as the step says it leaves under
+    /// way: one it says nothing of was held nowhere, and one it says of that runs no more was let go too soon.
+    #[test]
+    fn reads_that_find_another_number_of_tasks_running_than_the_step_says_are_refused() {
+        let reads = |jobs: &str| format!("{{\"replies\": {{\"jobs.list\": [{jobs}]}}, \"written\": []}}");
+        let (one, none) = (r#"{"finished":[],"running":[{}]}"#, r#"{"finished":[],"running":[]}"#);
+        let of = |says: usize, jobs: &str| {
+            let mut corpus = one_step("[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n", "");
+            corpus.scenarios[0].steps[0].under_way = says;
+            gathered(&Says(Some(&reads(jobs))), &corpus.scenarios, Path::new(".")).map(|replies| replies.of[&JOBS].len())
+        };
+        let refused = |says: usize, found: usize, jobs: &str| {
+            format!("R: step 0: the step says {says} for the background tasks it leaves under way, and its reads found {found} running: {jobs}")
+        };
+        assert_eq!((of(0, one), of(1, none)), (Err(refused(0, 1, one)), Err(refused(1, 0, none))));
+        assert_eq!((of(0, none), of(1, one)), (Ok(1), Ok(1)));
     }
 
     /// The texts an app wrote are its own whatever carried them, read as the plug-in reads them to run them: a
@@ -1025,9 +1081,9 @@ mod tests {
 
     /// A side whose every step prints `{}` and records `reads`, or records nothing, as a step whose app could not
     /// be made does.
-    struct Says(Option<&'static str>);
+    struct Says<'a>(Option<&'a str>);
 
-    impl Side for Says {
+    impl Side for Says<'_> {
         fn run(&self, folder: &Path, _step: &Step) -> Result<Outcome, String> {
             match self.0 {
                 Some(reads) => recording(folder, "{}", reads),
@@ -1041,7 +1097,7 @@ mod tests {
     #[test]
     fn a_step_that_records_no_reads_fails_naming_its_scenario() {
         let corpus = one_step("[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n", "");
-        let failed = |reads: Option<&'static str>| gathered(&Says(reads), &corpus.scenarios, Path::new(".")).unwrap_err();
+        let failed = |reads: Option<&str>| gathered(&Says(reads), &corpus.scenarios, Path::new(".")).unwrap_err();
         assert_eq!(failed(None), "R: each step records the reads once, and 1 ran where 0 recorded them");
         let no_reads = "{\"error\": \"no app\", \"kind\": \"Io\"}";
         assert_eq!(failed(Some(no_reads)), format!("R: step 0 recorded no reads: {no_reads}"));

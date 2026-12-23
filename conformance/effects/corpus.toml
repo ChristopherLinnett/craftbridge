@@ -14,8 +14,9 @@
 #   under_way = n            on a step: how many background tasks the plug-in's calls leave under way, each of which
 #                            evaluates an expression of its own. The desktop runner holds each at that expression
 #                            until the step's reads are recorded, whatever the machine's speed, and fails a step
-#                            that leaves another number. A runner that reaches the engine only through the SDK
-#                            records no reads and has nothing to hold a task by: there the tasks run on
+#                            that leaves another number, or whose call fails, which would end it before the
+#                            tasks it counts are all started. A runner that reaches the engine only through the
+#                            SDK records no reads and has nothing to hold a task by: there the tasks run on
 #   [scenario.step.host]     plugins (the plug-in folder the app names, relative to the container), gpu
 #                            (the app is handed the machine's GPU)
 #   [[scenario.step.call]]   kind = "request": method, params, files (a parameter read from a file), progress

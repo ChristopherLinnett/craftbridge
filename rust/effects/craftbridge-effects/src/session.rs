@@ -278,7 +278,7 @@ pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoi
 /// this key (`cmd/mask.rs:179` at the pin), and the one counter it reads from is
 /// `script_ui.project_epoch` (`scriptui.rs:486`). One key serves every read, so a caller
 /// that holds state by id compares one value and needs no inference.
-pub(crate) const PROJECT_EPOCH_KEY: &str = "projectEpoch";
+pub const PROJECT_EPOCH_KEY: &str = "projectEpoch";
 
 /// Answer a reply that reads the document's state with the identity of the project it describes:
 /// EffectCraft's own count of this session's project replacements, `script_ui.project_epoch`, which
