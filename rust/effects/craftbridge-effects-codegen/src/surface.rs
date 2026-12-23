@@ -43,9 +43,9 @@ pub(crate) const FILE: &str = "api-surface.json";
 #[cfg(test)]
 pub(crate) const TEST_PIN: &str = "0123abcd";
 
-/// The version of the pinned engine, as EffectCraft's own crates were built with it: the one reading of
-/// it, which the surface's `engineVersion` and the plugin's version constant share, so the two cannot
-/// name different versions.
+/// The version of the pinned engine, as EffectCraft's own crates were built with it: the constant the
+/// surface's `engineVersion` is read from and the plugin's `info` reports, so the two cannot name
+/// different versions.
 pub(crate) const ENGINE_VERSION: &str = effectcraft_engine::project::APP_VERSION;
 
 /// The surface of the pinned engine, `pin` being the commit the workspace's pin names, with what `probe`

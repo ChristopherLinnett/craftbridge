@@ -17,7 +17,7 @@ use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
 use crate::shape::{Contract, Described, Shape, Takes};
-use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
+use crate::{files, fill, info, mcp, methods, orphans, outputs, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
 /// (`crates/engine/src/background/jobs.rs`:206-209 at the pin).
@@ -343,6 +343,13 @@ impl CraftApp for EffectCraftApp {
             self.last_told = Some(last.id.clone());
         }
         !session.tasks.is_empty()
+    }
+
+    /// The folder EffectCraft's exporter makes for itself beside the files of an output, which it removes
+    /// once it holds nothing as the export ends ([`outputs::EXPORTER_FOLDERS`]): a start after a kill
+    /// removes one the kill left.
+    fn scratch_folders(&self) -> &'static [&'static str] {
+        outputs::EXPORTER_FOLDERS
     }
 }
 

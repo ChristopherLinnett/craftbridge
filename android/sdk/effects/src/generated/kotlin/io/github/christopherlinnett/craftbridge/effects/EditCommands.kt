@@ -422,10 +422,11 @@ public class EditCommands internal constructor(
     /**
      * Purge.
      *
-     * The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
+     * The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot, wait?: bool (until deleted)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param what The key `what`: what?: all|memoryAndDisk|memory|disk|3d|image|snapshot
+     * @param wait The key `wait`: wait?: bool (until deleted)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -433,12 +434,14 @@ public class EditCommands internal constructor(
     public suspend fun purge(
         vararg namedOnly: NamedArguments,
         what: JSONValue? = null,
+        wait: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "edit.purge",
             extra,
             "what" to what?.jsonValue,
+            "wait" to wait?.jsonValue,
         )
 
     /**
@@ -975,22 +978,25 @@ public class EditCommands internal constructor(
         /**
          * Purge. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
-         * The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
+         * The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot, wait?: bool (until deleted)}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param what The key `what`: what?: all|memoryAndDisk|memory|disk|3d|image|snapshot
+         * @param wait The key `wait`: wait?: bool (until deleted)
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun purgeStep(
             vararg namedOnly: NamedArguments,
             what: JSONValue? = null,
+            wait: Boolean? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "edit.purge",
                 extra,
                 "what" to what?.jsonValue,
+                "wait" to wait?.jsonValue,
             )
 
         /**

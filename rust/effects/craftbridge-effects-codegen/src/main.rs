@@ -245,10 +245,10 @@ fn write_corpus_references(surface: &Path, corpus: &Path, out_dir: &Path) -> Exi
     }))
 }
 
-/// Write the engine's version and pin constants into `out_dir`.
+/// Write the engine's pin constant into `out_dir`.
 fn write_version(pin: &str, out_dir: &Path) -> Result<String, String> {
     let file = write_into(out_dir, version::FILE, &version::build(pin)?)?;
-    Ok(format!("{} holds version {} at pin {pin}", file.display(), surface::ENGINE_VERSION))
+    Ok(format!("{} holds pin {pin}", file.display()))
 }
 
 #[cfg(test)]
@@ -321,7 +321,7 @@ mod tests {
         let out = temp("version");
         let _ = std::fs::remove_dir_all(&out);
         let done = write_version(surface::TEST_PIN, &out).unwrap();
-        assert!(done.contains(surface::ENGINE_VERSION) && done.contains(surface::TEST_PIN), "{done}");
+        assert!(done.contains(surface::TEST_PIN), "{done}");
         let text = std::fs::read_to_string(out.join(version::FILE)).unwrap();
         assert_eq!(text, version::build(surface::TEST_PIN).unwrap());
         let _ = std::fs::remove_dir_all(&out);

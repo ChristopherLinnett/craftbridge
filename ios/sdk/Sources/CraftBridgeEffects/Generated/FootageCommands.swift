@@ -20,7 +20,7 @@ extension EffectsEngine {
 extension EffectsEngine.FootageCommands {
     /// Check Footage.
     ///
-    /// The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`) and flag missing items
+    /// The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`), flag missing items and probe those saved without metadata; `errors` lists files that are there but can't be read, `unverified` sources the check could not verify or repair
     ///
     /// - Parameters:
     ///   - items: The key `items`: items?: [id]
@@ -45,7 +45,7 @@ extension EffectsEngine.FootageCommands {
 
     /// Check Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`) and flag missing items
+    /// The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`), flag missing items and probe those saved without metadata; `errors` lists files that are there but can't be read, `unverified` sources the check could not verify or repair
     ///
     /// - Parameters:
     ///   - items: The key `items`: items?: [id]
@@ -96,6 +96,55 @@ extension EffectsEngine.FootageCommands {
         RunStep(
             "footage.clearInOut",
             [:],
+            extra: extra
+        )
+    }
+
+    /// Footage Folder Reads.
+    ///
+    /// The engine describes its parameters as: {command, params?} → {reads: [{path, sequence, alphabetical}]}: the files whose folders file.reloadFootage, footage.reloadChanged, footage.check, file.importTimeline or file.replaceFootage would list with those params, and how it would group each
+    ///
+    /// - Parameters:
+    ///   - command: The key `command`: command
+    ///   - params: The key `params`: params?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The engine's reply.
+    /// - Throws: Whatever the engine refuses the call with.
+    public func folderReads(
+        command: JSONValue,
+        params: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
+        try await self.engine.command(
+            "footage.folderReads",
+            [
+                "command": command.jsonValue,
+                "params": params?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Footage Folder Reads. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {command, params?} → {reads: [{path, sequence, alphabetical}]}: the files whose folders file.reloadFootage, footage.reloadChanged, footage.check, file.importTimeline or file.replaceFootage would list with those params, and how it would group each
+    ///
+    /// - Parameters:
+    ///   - command: The key `command`: command
+    ///   - params: The key `params`: params?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func folderReadsStep(
+        command: JSONValue,
+        params: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "footage.folderReads",
+            [
+                "command": command.jsonValue,
+                "params": params?.jsonValue,
+            ],
             extra: extra
         )
     }

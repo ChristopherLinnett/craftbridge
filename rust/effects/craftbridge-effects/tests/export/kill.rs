@@ -210,6 +210,31 @@ fn written(scratch: &Scratch, before: &[PathBuf]) -> Result<Vec<String>, String>
     Ok(found.iter().filter(|path| !before.contains(path)).filter_map(|path| path.file_name().map(|name| name.to_string_lossy().into_owned())).collect())
 }
 
+/// Run `case` in a child, in `scratch`'s container, and kill it by its exact process id once it has
+/// begun writing, part-way through: the names of the files it wrote that `before` does not hold.
+fn killed_part_way(scratch: &Scratch, case: &Case, before: &[PathBuf]) -> Result<Vec<String>, String> {
+    // Dropped as this returns, before the caller's `scratch`, so a failing test kills the child before
+    // the scratch folder goes.
+    let mut child = spawn_child(&case_json(scratch.path(), case))?;
+    let running = |child: &mut Running| child.0.try_wait().map(|ended| ended.is_none()).map_err(|error| format!("the child cannot be asked: {error}"));
+    let begun = Instant::now();
+    while !written(scratch, before)?.iter().any(|name| case.begun.iter().any(|start| name.starts_with(start))) {
+        assert!(running(&mut child)?, "{}: the child ended before it wrote a file", case.name);
+        assert!(begun.elapsed() < PATIENCE, "{}: no file appeared", case.name);
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // The kill lands on the process this test started, by its id, while the render is still going.
+    assert!(running(&mut child)?, "{}: the render ended before the kill", case.name);
+    child.0.kill().map_err(|error| format!("the child is not killed by its id: {error}"))?;
+    let status = child.0.wait().map_err(|error| format!("the child is not reaped: {error}"))?;
+    assert_eq!(status.signal(), Some(9), "{}: the child ended by the kill, not by itself", case.name);
+    let partial = written(scratch, before)?;
+    // A movie is one file from the start, so a kill part-way shows only in the child having been alive.
+    let room = if case.finished == 1 { 1 } else { case.finished - 1 };
+    assert!(!partial.is_empty() && partial.len() <= room, "{}: killed part-way, {} of {} files: {partial:?}", case.name, partial.len(), case.finished);
+    Ok(partial)
+}
+
 #[test]
 fn a_killed_render_leaves_no_partial_file_after_a_restart() {
     for name in CASES {
@@ -219,24 +244,7 @@ fn a_killed_render_leaves_no_partial_file_after_a_restart() {
         std::fs::write(&kept, b"not an output").expect("a file the export has no part in");
         let before = outputs_in(&scratch).expect("the container reads");
         let (_, folders_before) = contents_in(&scratch).expect("the container reads");
-
-        // Declared after `scratch`, so a failing test kills the child before the scratch folder goes.
-        let mut child = spawn_child(&case_json(scratch.path(), &case)).expect("the child starts");
-        let begun = Instant::now();
-        while !written(&scratch, &before).expect("the container reads").iter().any(|name| case.begun.iter().any(|start| name.starts_with(start))) {
-            assert!(child.0.try_wait().expect("the child can be asked").is_none(), "{}: the child ended before it wrote a file", case.name);
-            assert!(begun.elapsed() < PATIENCE, "{}: no file appeared", case.name);
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        // The kill lands on the process this test started, by its id, while the render is still going.
-        assert!(child.0.try_wait().expect("the child can be asked").is_none(), "{}: the render ended before the kill", case.name);
-        child.0.kill().expect("the child is killed by its id");
-        let status = child.0.wait().expect("the child is reaped");
-        assert_eq!(status.signal(), Some(9), "{}: the child ended by the kill, not by itself", case.name);
-        let partial = written(&scratch, &before).expect("the container reads");
-        // A movie is one file from the start, so a kill part-way shows only in the child having been alive.
-        let room = if case.finished == 1 { 1 } else { case.finished - 1 };
-        assert!(!partial.is_empty() && partial.len() <= room, "{}: killed part-way, {} of {} files: {partial:?}", case.name, partial.len(), case.finished);
+        let partial = killed_part_way(&scratch, &case, &before).expect("the render is killed part-way");
 
         let engine = start(scratch.path()).expect("the app starts again");
         let recovery = engine.recovery().clone();
@@ -248,6 +256,31 @@ fn a_killed_render_leaves_no_partial_file_after_a_restart() {
         assert!(recovery.removed.len() >= partial.len(), "{}: the restart reports each file it deleted: {recovery:?}", case.name);
         assert!(recovery.refused.is_empty() && recovery.failed.is_empty(), "{}: nothing was refused or stuck: {recovery:?}", case.name);
     }
+}
+
+/// The folder EffectCraft's exporter keeps for itself beside a movie, which the kill leaves, is left by
+/// the restart once it holds anything, as the exporter leaves it, since a restore that failed can leave
+/// a file of someone else's there; the restart still deletes the movie's partial file.
+#[test]
+fn a_restart_leaves_the_exporters_folder_once_it_holds_anything() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let case = case_in(&scratch, "single").expect("a case of that name");
+    let before = outputs_in(&scratch).expect("the container reads");
+    let (_, folders_before) = contents_in(&scratch).expect("the container reads");
+    killed_part_way(&scratch, &case, &before).expect("the render is killed part-way");
+    let (_, folders) = contents_in(&scratch).expect("the container reads");
+    let left: Vec<PathBuf> = folders.into_iter().filter(|folder| !folders_before.contains(folder)).collect();
+    let [folder] = left.as_slice() else { panic!("the kill left no folder of the exporter's beside the movie, or more than one: {left:?}") };
+    let frame = scratch.path().join(folder).join("frame.png");
+    std::fs::write(&frame, b"a frame of someone else's").expect("a file in the exporter's folder");
+
+    let engine = start(scratch.path()).expect("the app starts again");
+    let recovery = engine.recovery().clone();
+    engine.close().expect("the engine closes");
+    assert_eq!(std::fs::read(&frame).ok().as_deref(), Some(&b"a frame of someone else's"[..]), "the restart took what the folder held: {recovery:?}");
+    assert!(recovery.untouched.iter().any(|path| path.ends_with(folder)), "the restart did not name the folder it left: {recovery:?}");
+    let outputs: Vec<PathBuf> = outputs_in(&scratch).expect("the container reads").into_iter().filter(|file| !file.starts_with(folder)).collect();
+    assert_eq!(outputs, before, "the restart left the movie's partial file: {recovery:?}");
 }
 
 #[test]

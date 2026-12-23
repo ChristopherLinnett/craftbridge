@@ -200,6 +200,14 @@ extension EffectsEngine.FileCommands {
         public static let rec2020 = InterpretFootageColorProfile(rawValue: "rec2020")
         /// The value `p3`.
         public static let p3 = InterpretFootageColorProfile(rawValue: "p3")
+        /// The value `acescg`.
+        public static let acescg = InterpretFootageColorProfile(rawValue: "acescg")
+        /// The value `aces2065`.
+        public static let aces2065 = InterpretFootageColorProfile(rawValue: "aces2065")
+        /// The value `rec2100pq`.
+        public static let rec2100pq = InterpretFootageColorProfile(rawValue: "rec2100pq")
+        /// The value `rec2100hlg`.
+        public static let rec2100hlg = InterpretFootageColorProfile(rawValue: "rec2100hlg")
         /// The value `auto`.
         public static let auto = InterpretFootageColorProfile(rawValue: "auto")
     }
@@ -1563,7 +1571,7 @@ extension EffectsEngine.FileCommands {
 
     /// Main.
     ///
-    /// The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}
+    /// The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto, linearLight?, preserveRgb? (the file's values unconverted), toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}
     ///
     /// - Parameters:
     ///   - items: The key `items`: items?|item?
@@ -1577,9 +1585,10 @@ extension EffectsEngine.FileCommands {
     ///   - loop: The key `loop`: loop?
     ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
     ///   - fields: The key `fields`: fields?: off|upper|lower
-    ///   - colorProfile: The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|auto
+    ///   - colorProfile: The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto
     ///   - linearLight: The key `linearLight`: linearLight?
     ///   - preserveRgb: The key `preserveRgb`: preserveRgb? (the file's values unconverted)
+    ///   - toneMapHdr: The key `toneMapHdr`: toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg)
     ///   - overrideStart: The key `overrideStart`: overrideStart?: bool (false: Use Source File Timecode)
     ///   - startTimecode: The key `startTimecode`: startTimecode?: timecode|frame (Override Start)
     ///   - logConversion: The key `logConversion`: logConversion? (Cineon Settings of DPX and Cineon files)
@@ -1609,6 +1618,7 @@ extension EffectsEngine.FileCommands {
         colorProfile: InterpretFootageColorProfile? = nil,
         linearLight: JSONValue? = nil,
         preserveRgb: JSONValue? = nil,
+        toneMapHdr: JSONValue? = nil,
         overrideStart: Bool? = nil,
         startTimecode: JSONValue? = nil,
         logConversion: JSONValue? = nil,
@@ -1639,6 +1649,7 @@ extension EffectsEngine.FileCommands {
                 "colorProfile": colorProfile?.jsonValue,
                 "linearLight": linearLight?.jsonValue,
                 "preserveRgb": preserveRgb?.jsonValue,
+                "toneMapHdr": toneMapHdr?.jsonValue,
                 "overrideStart": overrideStart?.jsonValue,
                 "startTimecode": startTimecode?.jsonValue,
                 "logConversion": logConversion?.jsonValue,
@@ -1657,7 +1668,7 @@ extension EffectsEngine.FileCommands {
 
     /// Main. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}
+    /// The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto, linearLight?, preserveRgb? (the file's values unconverted), toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}
     ///
     /// - Parameters:
     ///   - items: The key `items`: items?|item?
@@ -1671,9 +1682,10 @@ extension EffectsEngine.FileCommands {
     ///   - loop: The key `loop`: loop?
     ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
     ///   - fields: The key `fields`: fields?: off|upper|lower
-    ///   - colorProfile: The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|auto
+    ///   - colorProfile: The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto
     ///   - linearLight: The key `linearLight`: linearLight?
     ///   - preserveRgb: The key `preserveRgb`: preserveRgb? (the file's values unconverted)
+    ///   - toneMapHdr: The key `toneMapHdr`: toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg)
     ///   - overrideStart: The key `overrideStart`: overrideStart?: bool (false: Use Source File Timecode)
     ///   - startTimecode: The key `startTimecode`: startTimecode?: timecode|frame (Override Start)
     ///   - logConversion: The key `logConversion`: logConversion? (Cineon Settings of DPX and Cineon files)
@@ -1702,6 +1714,7 @@ extension EffectsEngine.FileCommands {
         colorProfile: InterpretFootageColorProfile? = nil,
         linearLight: JSONValue? = nil,
         preserveRgb: JSONValue? = nil,
+        toneMapHdr: JSONValue? = nil,
         overrideStart: Bool? = nil,
         startTimecode: JSONValue? = nil,
         logConversion: JSONValue? = nil,
@@ -1732,6 +1745,7 @@ extension EffectsEngine.FileCommands {
                 "colorProfile": colorProfile?.jsonValue,
                 "linearLight": linearLight?.jsonValue,
                 "preserveRgb": preserveRgb?.jsonValue,
+                "toneMapHdr": toneMapHdr?.jsonValue,
                 "overrideStart": overrideStart?.jsonValue,
                 "startTimecode": startTimecode?.jsonValue,
                 "logConversion": logConversion?.jsonValue,
@@ -1750,7 +1764,7 @@ extension EffectsEngine.FileCommands {
 
     /// Proxy.
     ///
-    /// The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
+    /// The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, toneMapHdr?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
     ///
     /// - Parameters:
     ///   - items: The key `items`: items?|item?
@@ -1767,6 +1781,7 @@ extension EffectsEngine.FileCommands {
     ///   - colorProfile: The key `colorProfile`: colorProfile?
     ///   - linearLight: The key `linearLight`: linearLight?
     ///   - preserveRgb: The key `preserveRgb`: preserveRgb?
+    ///   - toneMapHdr: The key `toneMapHdr`: toneMapHdr?
     ///   - overrideStart: The key `overrideStart`: overrideStart?
     ///   - startTimecode: The key `startTimecode`: startTimecode? (as file.interpretFootage)
     ///   - logConversion: The key `logConversion`: logConversion?
@@ -1796,6 +1811,7 @@ extension EffectsEngine.FileCommands {
         colorProfile: JSONValue? = nil,
         linearLight: JSONValue? = nil,
         preserveRgb: JSONValue? = nil,
+        toneMapHdr: JSONValue? = nil,
         overrideStart: JSONValue? = nil,
         startTimecode: JSONValue? = nil,
         logConversion: JSONValue? = nil,
@@ -1826,6 +1842,7 @@ extension EffectsEngine.FileCommands {
                 "colorProfile": colorProfile?.jsonValue,
                 "linearLight": linearLight?.jsonValue,
                 "preserveRgb": preserveRgb?.jsonValue,
+                "toneMapHdr": toneMapHdr?.jsonValue,
                 "overrideStart": overrideStart?.jsonValue,
                 "startTimecode": startTimecode?.jsonValue,
                 "logConversion": logConversion?.jsonValue,
@@ -1844,7 +1861,7 @@ extension EffectsEngine.FileCommands {
 
     /// Proxy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
+    /// The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, toneMapHdr?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
     ///
     /// - Parameters:
     ///   - items: The key `items`: items?|item?
@@ -1861,6 +1878,7 @@ extension EffectsEngine.FileCommands {
     ///   - colorProfile: The key `colorProfile`: colorProfile?
     ///   - linearLight: The key `linearLight`: linearLight?
     ///   - preserveRgb: The key `preserveRgb`: preserveRgb?
+    ///   - toneMapHdr: The key `toneMapHdr`: toneMapHdr?
     ///   - overrideStart: The key `overrideStart`: overrideStart?
     ///   - startTimecode: The key `startTimecode`: startTimecode? (as file.interpretFootage)
     ///   - logConversion: The key `logConversion`: logConversion?
@@ -1889,6 +1907,7 @@ extension EffectsEngine.FileCommands {
         colorProfile: JSONValue? = nil,
         linearLight: JSONValue? = nil,
         preserveRgb: JSONValue? = nil,
+        toneMapHdr: JSONValue? = nil,
         overrideStart: JSONValue? = nil,
         startTimecode: JSONValue? = nil,
         logConversion: JSONValue? = nil,
@@ -1919,6 +1938,7 @@ extension EffectsEngine.FileCommands {
                 "colorProfile": colorProfile?.jsonValue,
                 "linearLight": linearLight?.jsonValue,
                 "preserveRgb": preserveRgb?.jsonValue,
+                "toneMapHdr": toneMapHdr?.jsonValue,
                 "overrideStart": overrideStart?.jsonValue,
                 "startTimecode": startTimecode?.jsonValue,
                 "logConversion": logConversion?.jsonValue,

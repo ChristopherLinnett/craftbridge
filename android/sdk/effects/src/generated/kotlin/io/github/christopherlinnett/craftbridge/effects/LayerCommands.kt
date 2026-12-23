@@ -318,6 +318,15 @@ public class LayerCommands internal constructor(
 
             /** The value `instance3d`. */
             public val instance3d: CreateOp = CreateOp("instance3d")
+
+            /** The value `nullsPathPoints`. */
+            public val nullsPathPoints: CreateOp = CreateOp("nullsPathPoints")
+
+            /** The value `nullsFollowing`. */
+            public val nullsFollowing: CreateOp = CreateOp("nullsFollowing")
+
+            /** The value `nullTracing`. */
+            public val nullTracing: CreateOp = CreateOp("nullTracing")
         }
     }
 
@@ -1744,11 +1753,18 @@ public class LayerCommands internal constructor(
     /**
      * Create.
      *
-     * The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}
+     * The engine describes its parameters as: {op:
+     *  editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing, layers?,
+     *  loop?} (nullsPathPoints = paths.pointsFollowNulls, nullsFollowing = paths.nullsFollowPoints, nullTracing = paths.tracePath,
+     *  which also takes loop: they use the path selected on layers[0] (else the selection), else its first path; extra layers are
+     *  ignored, an empty layers is refused; they return the paths command's result: {nulls, layer, prop}, or {null, layer, prop} for
+     *  nullTracing, not {layers, skipped})
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param op The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d
+     * @param op The key `op`: op:
+     *  editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing
      * @param layers The key `layers`: layers?
+     * @param loop The key `loop`: loop?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1757,6 +1773,7 @@ public class LayerCommands internal constructor(
         vararg namedOnly: NamedArguments,
         op: CreateOp,
         layers: List<ItemReference>? = null,
+        loop: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1764,6 +1781,7 @@ public class LayerCommands internal constructor(
             extra,
             "op" to op.jsonValue,
             "layers" to layers?.jsonValue,
+            "loop" to loop?.jsonValue,
         )
 
     /**
@@ -3293,12 +3311,13 @@ public class LayerCommands internal constructor(
      * Select Layers.
      *
      * The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or
-     *  toggle appends), add?, toggle?}
+     *  toggle appends), add?, toggle?, keepProperties? (selected property rows stay, except on a layer toggled off)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)
      * @param add The key `add`: add?
      * @param toggle The key `toggle`: toggle?
+     * @param keepProperties The key `keepProperties`: keepProperties? (selected property rows stay, except on a layer toggled off)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -3308,6 +3327,7 @@ public class LayerCommands internal constructor(
         layers: List<ItemReference>,
         add: JSONValue? = null,
         toggle: JSONValue? = null,
+        keepProperties: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3316,6 +3336,7 @@ public class LayerCommands internal constructor(
             "layers" to layers.jsonValue,
             "add" to add?.jsonValue,
             "toggle" to toggle?.jsonValue,
+            "keepProperties" to keepProperties?.jsonValue,
         )
 
     /**
@@ -4922,11 +4943,18 @@ public class LayerCommands internal constructor(
         /**
          * Create. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
-         * The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}
+         * The engine describes its parameters as: {op:
+         *  editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing, layers?,
+         *  loop?} (nullsPathPoints = paths.pointsFollowNulls, nullsFollowing = paths.nullsFollowPoints, nullTracing = paths.tracePath,
+         *  which also takes loop: they use the path selected on layers[0] (else the selection), else its first path; extra layers are
+         *  ignored, an empty layers is refused; they return the paths command's result: {nulls, layer, prop}, or {null, layer, prop}
+         *  for nullTracing, not {layers, skipped})
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-         * @param op The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d
+         * @param op The key `op`: op:
+         *  editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing
          * @param layers The key `layers`: layers?
+         * @param loop The key `loop`: loop?
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -4934,6 +4962,7 @@ public class LayerCommands internal constructor(
             vararg namedOnly: NamedArguments,
             op: CreateOp,
             layers: List<ItemReference>? = null,
+            loop: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4941,6 +4970,7 @@ public class LayerCommands internal constructor(
                 extra,
                 "op" to op.jsonValue,
                 "layers" to layers?.jsonValue,
+                "loop" to loop?.jsonValue,
             )
 
         /**
@@ -6465,13 +6495,14 @@ public class LayerCommands internal constructor(
          *  made.
          *
          * The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or
-         *  toggle appends), add?, toggle?}
+         *  toggle appends), add?, toggle?, keepProperties? (selected property rows stay, except on a layer toggled off)}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle
          *  appends)
          * @param add The key `add`: add?
          * @param toggle The key `toggle`: toggle?
+         * @param keepProperties The key `keepProperties`: keepProperties? (selected property rows stay, except on a layer toggled off)
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -6480,6 +6511,7 @@ public class LayerCommands internal constructor(
             layers: List<ItemReference>,
             add: JSONValue? = null,
             toggle: JSONValue? = null,
+            keepProperties: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -6488,6 +6520,7 @@ public class LayerCommands internal constructor(
                 "layers" to layers.jsonValue,
                 "add" to add?.jsonValue,
                 "toggle" to toggle?.jsonValue,
+                "keepProperties" to keepProperties?.jsonValue,
             )
 
         /**

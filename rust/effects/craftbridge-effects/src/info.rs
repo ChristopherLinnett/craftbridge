@@ -5,7 +5,7 @@ use craftbridge_media::{Availability, DecodingStats, EncodingStats};
 use effectcraft_automation::Backend;
 use serde_json::Value;
 
-use crate::generated::version::{ENGINE_PIN, ENGINE_VERSION};
+use crate::generated::version::ENGINE_PIN;
 use crate::methods::{empty_params, object, object_params, reject_unknown, tool_json};
 use crate::session::with_project_identity;
 use crate::shape::names;
@@ -45,7 +45,10 @@ pub(crate) fn info(backend: &mut Backend, params: &Value) -> Result<Value> {
         backend,
         object([
             ("engine", Value::from(ENGINE)),
-            ("version", Value::from(ENGINE_VERSION)),
+            // The engine's own constant, read where it is linked: a copy written by a regeneration would name
+            // the previous engine until that regeneration put its files in place, and a run of the corpus
+            // inside the regeneration would read it so.
+            ("version", Value::from(effectcraft_engine::project::APP_VERSION)),
             ("pin", Value::from(ENGINE_PIN)),
             ("commands", Value::from(effectcraft_engine::command_specs().len())),
             ("effects", Value::from(effectcraft_engine::effects::registry().len())),

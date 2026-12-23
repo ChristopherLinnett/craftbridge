@@ -787,21 +787,24 @@ extension EffectsEngine.EditCommands {
 
     /// Purge.
     ///
-    /// The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
+    /// The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot, wait?: bool (until deleted)}
     ///
     /// - Parameters:
     ///   - what: The key `what`: what?: all|memoryAndDisk|memory|disk|3d|image|snapshot
+    ///   - wait: The key `wait`: wait?: bool (until deleted)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func purge(
         what: JSONValue? = nil,
+        wait: Bool? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.purge",
             [
-                "what": what?.jsonValue
+                "what": what?.jsonValue,
+                "wait": wait?.jsonValue,
             ],
             extra: extra
         )
@@ -809,20 +812,23 @@ extension EffectsEngine.EditCommands {
 
     /// Purge. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
+    /// The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot, wait?: bool (until deleted)}
     ///
     /// - Parameters:
     ///   - what: The key `what`: what?: all|memoryAndDisk|memory|disk|3d|image|snapshot
+    ///   - wait: The key `wait`: wait?: bool (until deleted)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func purgeStep(
         what: JSONValue? = nil,
+        wait: Bool? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.purge",
             [
-                "what": what?.jsonValue
+                "what": what?.jsonValue,
+                "wait": wait?.jsonValue,
             ],
             extra: extra
         )

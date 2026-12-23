@@ -2729,10 +2729,16 @@
           "name": "what",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "wait?: bool (until deleted)",
+          "name": "wait",
+          "required": false,
+          "type": "bool"
         }
       ],
       "label": "Purge",
-      "params": "{what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}",
+      "params": "{what?: all|memoryAndDisk|memory|disk|3d|image|snapshot, wait?: bool (until deleted)}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -5241,7 +5247,7 @@
           ]
         },
         {
-          "doc": "colorProfile?: srgb|rec709|rec2020|p3|auto",
+          "doc": "colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto",
           "name": "colorProfile",
           "required": false,
           "type": "enum",
@@ -5250,6 +5256,10 @@
             "rec709",
             "rec2020",
             "p3",
+            "acescg",
+            "aces2065",
+            "rec2100pq",
+            "rec2100hlg",
             "auto"
           ]
         },
@@ -5262,6 +5272,12 @@
         {
           "doc": "preserveRgb? (the file's values unconverted)",
           "name": "preserveRgb",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg)",
+          "name": "toneMapHdr",
           "required": false,
           "type": "json"
         },
@@ -5333,7 +5349,7 @@
         }
       ],
       "label": "Main...",
-      "params": "{items?|item?, frameRate?: fps|\"file\", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}",
+      "params": "{items?|item?, frameRate?: fps|\"file\", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto, linearLight?, preserveRgb? (the file's values unconverted), toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -5428,6 +5444,12 @@
           "type": "json"
         },
         {
+          "doc": "toneMapHdr?",
+          "name": "toneMapHdr",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "overrideStart?",
           "name": "overrideStart",
           "required": false,
@@ -5495,7 +5517,7 @@
         }
       ],
       "label": "Proxy...",
-      "params": "{items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}",
+      "params": "{items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, toneMapHdr?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -6341,7 +6363,7 @@
         }
       ],
       "label": "Check Footage",
-      "params": "{items?: [id], wait?} — look for every footage file (in the background unless `wait`) and flag missing items",
+      "params": "{items?: [id], wait?} — look for every footage file (in the background unless `wait`), flag missing items and probe those saved without metadata; `errors` lists files that are there but can't be read, `unverified` sources the check could not verify or repair",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -6353,6 +6375,30 @@
       "keys": [],
       "label": "Clear In and Out",
       "params": "{}",
+      "refusedInBatch": false,
+      "refusedUnderConfinement": false,
+      "withheldByPlugin": false
+    },
+    {
+      "id": "footage.folderReads",
+      "ignoresComp": false,
+      "journal": false,
+      "keys": [
+        {
+          "doc": "command",
+          "name": "command",
+          "required": true,
+          "type": "json"
+        },
+        {
+          "doc": "params?",
+          "name": "params",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "label": "Footage Folder Reads",
+      "params": "{command, params?} → {reads: [{path, sequence, alphabetical}]}: the files whose folders file.reloadFootage, footage.reloadChanged, footage.check, file.importTimeline or file.replaceFootage would list with those params, and how it would group each",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -8662,7 +8708,7 @@
       "journal": true,
       "keys": [
         {
-          "doc": "op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d",
+          "doc": "op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing",
           "name": "op",
           "required": true,
           "type": "enum",
@@ -8671,7 +8717,10 @@
             "shapesFromText",
             "masksFromText",
             "shapesFromVector",
-            "instance3d"
+            "instance3d",
+            "nullsPathPoints",
+            "nullsFollowing",
+            "nullTracing"
           ]
         },
         {
@@ -8679,10 +8728,16 @@
           "name": "layers",
           "required": false,
           "type": "refList"
+        },
+        {
+          "doc": "loop?",
+          "name": "loop",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Create",
-      "params": "{op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}",
+      "params": "{op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing, layers?, loop?} (nullsPathPoints = paths.pointsFollowNulls, nullsFollowing = paths.nullsFollowPoints, nullTracing = paths.tracePath, which also takes loop: they use the path selected on layers[0] (else the selection), else its first path; extra layers are ignored, an empty layers is refused; they return the paths command's result: {nulls, layer, prop}, or {null, layer, prop} for nullTracing, not {layers, skipped})",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -9090,6 +9145,36 @@
       "withheldByPlugin": false
     },
     {
+      "id": "layer.mask.bounds",
+      "ignoresComp": false,
+      "journal": false,
+      "keys": [
+        {
+          "doc": "comp?",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "layer?",
+          "name": "layer",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "mask?",
+          "name": "mask",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "label": "Mask Bounds",
+      "params": "{comp?, layer?, mask?} → {comp, layer, mask, left, top, right, bottom}: the mask path's bounding box at the current time (layer px)",
+      "refusedInBatch": false,
+      "refusedUnderConfinement": false,
+      "withheldByPlugin": false
+    },
+    {
       "id": "layer.mask.featherFalloff",
       "ignoresComp": false,
       "journal": true,
@@ -9448,10 +9533,16 @@
       "journal": true,
       "keys": [
         {
+          "doc": "comp?",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
           "doc": "layer?",
           "name": "layer",
           "required": false,
-          "type": "json"
+          "type": "ref"
         },
         {
           "doc": "mask?",
@@ -9460,24 +9551,31 @@
           "type": "json"
         },
         {
-          "doc": "rect: [x, y, w, h]",
-          "name": "rect",
-          "required": true,
+          "doc": "bounds?: [left, top, right, bottom]",
+          "name": "bounds",
+          "required": false,
           "type": "json"
         },
         {
-          "doc": "shape?: rect|ellipse",
+          "doc": "rect?: [x, y, w, h]",
+          "name": "rect",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "shape?: rect|ellipse|keep (default rect; keep fits the path into the box)",
           "name": "shape",
           "required": false,
           "type": "enum",
           "values": [
             "rect",
-            "ellipse"
+            "ellipse",
+            "keep"
           ]
         }
       ],
       "label": "Mask Shape...",
-      "params": "{layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}",
+      "params": "{comp?, layer?, mask?, bounds?: [left, top, right, bottom], rect?: [x, y, w, h], shape?: rect|ellipse|keep (default rect; keep fits the path into the box)}: give bounds or rect",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -11143,10 +11241,16 @@
           "name": "toggle",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "keepProperties? (selected property rows stay, except on a layer toggled off)",
+          "name": "keepProperties",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Select Layers",
-      "params": "{layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}",
+      "params": "{layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?, keepProperties? (selected property rows stay, except on a layer toggled off)}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -16408,6 +16512,12 @@
           ]
         },
         {
+          "doc": "snapToFrame?: bool (default true)",
+          "name": "snapToFrame",
+          "required": false,
+          "type": "bool"
+        },
+        {
           "doc": "value?",
           "name": "value",
           "required": false,
@@ -16421,7 +16531,7 @@
         }
       ],
       "label": "Add Keyframe",
-      "params": "{layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}",
+      "params": "{layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, snapToFrame?: bool (default true), value?}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -16916,6 +17026,12 @@
           "type": "json"
         },
         {
+          "doc": "editAllSelected? (with the CTI on a selected key: offset the other selected keys too)",
+          "name": "editAllSelected",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all)",
           "name": "proportional",
           "required": false,
@@ -16947,7 +17063,7 @@
         }
       ],
       "label": "Set Property Value",
-      "params": "{layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}",
+      "params": "{layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), editAllSelected? (with the CTI on a selected key: offset the other selected keys too), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -23699,6 +23815,12 @@
           ]
         },
         {
+          "doc": "layer? (camera layer for activeCamera)",
+          "name": "layer",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "comp?",
           "name": "comp",
           "required": false,
@@ -23706,7 +23828,7 @@
         }
       ],
       "label": "Switch 3D View",
-      "params": "{view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}",
+      "params": "{view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -23784,6 +23906,12 @@
           ]
         },
         {
+          "doc": "layer? (camera layer for activeCamera)",
+          "name": "layer",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "comp?",
           "name": "comp",
           "required": false,
@@ -23791,7 +23919,7 @@
         }
       ],
       "label": "Set View of Pane",
-      "params": "{pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}",
+      "params": "{pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?} → {position, view, views, positions, activePosition, pane (when given)}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -24306,7 +24434,7 @@
       "withheldByPlugin": false
     }
   ],
-  "engineVersion": "0.26.0",
+  "engineVersion": "0.27.1",
   "methods": [
     {
       "changesDocument": false,
@@ -24941,7 +25069,7 @@
       "progress": false
     }
   ],
-  "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
+  "pin": "a9827ab7cd514ea118e6c209c739337e0542e087",
   "tools": [
     {
       "bridgeOnly": false,

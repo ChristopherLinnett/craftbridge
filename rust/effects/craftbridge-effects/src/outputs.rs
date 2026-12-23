@@ -16,6 +16,14 @@ use effectcraft_engine::Session;
 use effectcraft_engine::project::render_queue::{OutputFormat, OutputModule, RenderQueueItem, RenderStatus, log_path, sequence_path};
 use effectcraft_engine::render_queue::output_bits;
 
+/// The beginning of the name of the folder EffectCraft's exporter makes for itself in the folder of an
+/// output's files, `.effectcraft-cleanup-` and the letters it draws as it makes it, so no listing can
+/// name it. The exporter removes it once it holds nothing as the export ends, and never removes it
+/// with anything inside, since a restore that failed can leave a file of someone else's there (AD19):
+/// a kill keeps it from that end, so the engine's start removes it in the same way
+/// ([`craftbridge_core::CraftApp::scratch_folders`]).
+pub(crate) const EXPORTER_FOLDERS: &[&str] = &[".effectcraft-cleanup-"];
+
 /// How many paths go to the journal in one listing. Each listing rewrites the journal, so a render of
 /// a very long sequence is listed in a few calls, and the journal's own size bound refuses what is
 /// too long to hold without this ever collecting the whole sequence in memory.

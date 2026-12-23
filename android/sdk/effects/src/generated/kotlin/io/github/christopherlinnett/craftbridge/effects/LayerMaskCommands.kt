@@ -149,8 +149,40 @@ public class LayerMaskCommands internal constructor(
 
             /** The value `ellipse`. */
             public val ellipse: ShapeShape = ShapeShape("ellipse")
+
+            /** The value `keep`. */
+            public val keep: ShapeShape = ShapeShape("keep")
         }
     }
+
+    /**
+     * Mask Bounds.
+     *
+     * The engine describes its parameters as: {comp?, layer?, mask?} → {comp, layer, mask, left, top, right, bottom}: the mask path's
+     *  bounding box at the current time (layer px)
+     *
+     * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param comp The key `comp`: comp?
+     * @param layer The key `layer`: layer?
+     * @param mask The key `mask`: mask?
+     * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+     * @return The engine's reply.
+     * @throws kotlin.Throwable Whatever the engine refuses the call with.
+     */
+    public suspend fun bounds(
+        vararg namedOnly: NamedArguments,
+        comp: ItemReference? = null,
+        layer: ItemReference? = null,
+        mask: JSONValue? = null,
+        extra: Map<String, JSONValue>? = null,
+    ): JSONValue =
+        this.engine.command(
+            "layer.mask.bounds",
+            extra,
+            "comp" to comp?.jsonValue,
+            "layer" to layer?.jsonValue,
+            "mask" to mask?.jsonValue,
+        )
 
     /**
      * Feather Falloff.
@@ -489,31 +521,38 @@ public class LayerMaskCommands internal constructor(
     /**
      * Mask Shape.
      *
-     * The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
+     * The engine describes its parameters as: {comp?, layer?, mask?, bounds?: [left, top, right, bottom], rect?: [x, y, w, h], shape?:
+     *  rect|ellipse|keep (default rect; keep fits the path into the box)}: give bounds or rect
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param comp The key `comp`: comp?
      * @param layer The key `layer`: layer?
      * @param mask The key `mask`: mask?
-     * @param rect The key `rect`: rect: [x, y, w, h]
-     * @param shape The key `shape`: shape?: rect|ellipse
+     * @param bounds The key `bounds`: bounds?: [left, top, right, bottom]
+     * @param rect The key `rect`: rect?: [x, y, w, h]
+     * @param shape The key `shape`: shape?: rect|ellipse|keep (default rect; keep fits the path into the box)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
      */
     public suspend fun shape(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        comp: ItemReference? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
-        rect: JSONValue,
+        bounds: JSONValue? = null,
+        rect: JSONValue? = null,
         shape: ShapeShape? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.mask.shape",
             extra,
+            "comp" to comp?.jsonValue,
             "layer" to layer?.jsonValue,
             "mask" to mask?.jsonValue,
-            "rect" to rect.jsonValue,
+            "bounds" to bounds?.jsonValue,
+            "rect" to rect?.jsonValue,
             "shape" to shape?.jsonValue,
         )
 
@@ -540,6 +579,35 @@ public class LayerMaskCommands internal constructor(
         )
 
     public companion object {
+        /**
+         * Mask Bounds. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, layer?, mask?} → {comp, layer, mask, left, top, right, bottom}: the mask
+         *  path's bounding box at the current time (layer px)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun boundsStep(
+            vararg namedOnly: NamedArguments,
+            comp: ItemReference? = null,
+            layer: ItemReference? = null,
+            mask: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.bounds",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+            )
+
         /**
          * Feather Falloff. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
          *  made.
@@ -875,30 +943,37 @@ public class LayerMaskCommands internal constructor(
          * Mask Shape. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
          *  made.
          *
-         * The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
+         * The engine describes its parameters as: {comp?, layer?, mask?, bounds?: [left, top, right, bottom], rect?: [x, y, w, h],
+         *  shape?: rect|ellipse|keep (default rect; keep fits the path into the box)}: give bounds or rect
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
          * @param layer The key `layer`: layer?
          * @param mask The key `mask`: mask?
-         * @param rect The key `rect`: rect: [x, y, w, h]
-         * @param shape The key `shape`: shape?: rect|ellipse
+         * @param bounds The key `bounds`: bounds?: [left, top, right, bottom]
+         * @param rect The key `rect`: rect?: [x, y, w, h]
+         * @param shape The key `shape`: shape?: rect|ellipse|keep (default rect; keep fits the path into the box)
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun shapeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            comp: ItemReference? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
-            rect: JSONValue,
+            bounds: JSONValue? = null,
+            rect: JSONValue? = null,
             shape: ShapeShape? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.mask.shape",
                 extra,
+                "comp" to comp?.jsonValue,
                 "layer" to layer?.jsonValue,
                 "mask" to mask?.jsonValue,
-                "rect" to rect.jsonValue,
+                "bounds" to bounds?.jsonValue,
+                "rect" to rect?.jsonValue,
                 "shape" to shape?.jsonValue,
             )
 

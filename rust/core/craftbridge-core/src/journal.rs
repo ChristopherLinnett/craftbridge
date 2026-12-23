@@ -20,6 +20,14 @@
 //! folder, so a killed export leaves the container as it found it: a folder that holds anything the
 //! export did not write stays, as does every folder that was there before the export.
 //!
+//! A writer may also make a folder for itself beside the files it writes, of a name it draws as it
+//! writes, so no listing can name it, and remove it once it holds nothing as the export ends
+//! ([`crate::CraftApp::scratch_folders`] names such folders by the beginnings of their names). A kill
+//! keeps the writer from that end, so a start, before it deals with the files, removes each folder of
+//! such a name that holds nothing from the folder of every file it deals with, as the writer's own end
+//! would have, and leaves one that holds anything, as the writer leaves it. One in a folder a running
+//! export of the process writes in is left too, since its writer may be using it now.
+//!
 //! These rules keep this from doing harm:
 //!
 //! * **Every write is atomic.** The journal is written to a temporary file in its own folder and
@@ -58,14 +66,16 @@
 //!   ignored both. One file spelt two ways is then refused a second export exactly as one path listed
 //!   twice is, so a finished export's file survives another export's cancel, kill or failure however
 //!   the second export spelt the path; and two files a volume keeps apart stay two exports.
-//! * **Only regular files, and empty folders an export made, inside the container are touched.**
+//! * **Only regular files, and empty folders an export or its writer made, inside the container are
+//!   touched.**
 //!   Entries are stored relative to the container, because the absolute path of an iOS app's
 //!   container can change between one launch and the next (an update moves it). A start joins each
 //!   entry to the container it has now, resolves the entry's folder and refuses one outside the
 //!   container, and looks at what is there without following a link: a listed file is deleted only
-//!   when it is a regular file, and a listed folder only when it is a folder that holds nothing,
-//!   which the system's own removal of a folder checks as it removes it, so a link, a folder that
-//!   holds anything and everything outside the container are left alone and reported. Apple's File
+//!   when it is a regular file, and a listed folder, or a writer's own beside a listed file, only
+//!   when it is a folder that holds nothing, which the system's own removal of a folder checks as it
+//!   removes it, so a link, a folder that holds anything and everything outside the container are
+//!   left alone, and each listed one reported. Apple's File
 //!   System Programming Guide calls a path-based URL "potentially fragile between launches"
 //!   (*Accessing Files and Directories*), and an Apple engineer answers on the developer forums
 //!   (thread 92693) that the path to an app's container, "and hence everything inside" it, "can
@@ -999,18 +1009,22 @@ enum Found {
 /// disk. The files are named where they are now, inside the container.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Recovery {
-    /// Listed files the killed exports wrote, now deleted, then the folders they made for them,
-    /// each removed once it held nothing.
+    /// The folders the app's writer made for itself beside the listed files that held nothing, now
+    /// removed; then listed files the killed exports wrote, now deleted; then the folders they made
+    /// for them, each removed once it held nothing.
     pub removed: Vec<PathBuf>,
     /// Listed files still as they were when listed: the export never reached them, so they are left;
-    /// and folders an export made that hold something it did not write, which are left too.
+    /// and folders an export made that hold something it did not write, and folders the app's writer
+    /// made for itself beside a listed file that hold anything, which are left too.
     pub untouched: Vec<PathBuf>,
     /// Listed paths the start refused to touch, with why: one outside the container, a folder where
     /// a file was listed, anything but a folder where a folder was, or a link. They are dropped from
     /// the journal, since no later start would act on them.
     pub refused: Vec<(PathBuf, String)>,
-    /// Listed files and folders that could not be deleted, with why. They stay listed, so the next
-    /// start tries again, unless an export lists one of those files first and takes its entry over.
+    /// Listed files and folders that could not be deleted, and folders the app's writer made for
+    /// itself beside a listed file that could not be removed, with why. The listed ones stay listed,
+    /// so the next start tries again, unless an export lists one of those files first and takes its
+    /// entry over; a writer's folder is looked at again by a start that deals with a file beside it.
     pub failed: Vec<(PathBuf, String)>,
     /// What the start found about the journal files themselves: one it could not read, set aside or
     /// clear, each journal set aside earlier that is still unread, each it read that waits for those,
@@ -1194,9 +1208,10 @@ impl Journal {
         Ok(Self { file, root: confinement.resolved_write_root()? })
     }
 
-    /// The start's step: deal with every file the journal and the journals set aside still list, then
+    /// The start's step: deal with every file the journal and the journals set aside still list, and
+    /// with the app's writer's own folders beside them (`scratch`, the beginnings of their names), then
     /// clear them. Never fails: a problem is a line of the answer, and the start goes on.
-    pub(crate) fn recover(&self) -> Recovery {
+    pub(crate) fn recover(&self, scratch: &[&str]) -> Recovery {
         let mut known = lock(&KNOWN);
         let mut recovery = Recovery::default();
         // While exports of this process run with the journal it holds it already, and knows what it
@@ -1267,7 +1282,7 @@ impl Journal {
             set_aside.read
         };
         stale.extend(found.entries);
-        let held = self.deal_with_all(&paths, stale, &running, &mut recovery);
+        let held = self.deal_with_all(&paths, stale, &running, scratch, &mut recovery);
         let mut state = Known { held, running, taken, lock };
         let uncleared = |error: io::Error| format!("cannot clear the pending-export journal {}: {error}", self.file.display());
         match self.write(&state.entries(), &state.taken) {
@@ -1307,13 +1322,15 @@ impl Journal {
     }
 
     /// Deal with every entry of `stale` as a start does, into `recovery`, and answer those the disk
-    /// would not let it delete, which stay listed for the next start. The files go first, in the order
-    /// they were listed, then the folders their writers made, the deepest first, so each folder is
-    /// looked at once what the export put in it has gone. An entry that a running export of this
-    /// process (`running`) lists belongs to that export, whatever an older entry says, so it is left.
-    /// Paths are told by `paths`, the operation's own ([`Paths`]).
-    fn deal_with_all(&self, paths: &Paths, stale: Vec<Entry>, running: &[Entry], recovery: &mut Recovery) -> Vec<Entry> {
+    /// would not let it delete, which stay listed for the next start. The writer's own empty folders
+    /// beside the files go first ([`clear_scratch`]), then the files, in the order they were listed,
+    /// then the folders their writers made, the deepest first, so each folder is looked at once what
+    /// the export put in it has gone. An entry that a running export of this process (`running`) lists
+    /// belongs to that export, whatever an older entry says, so it is left. Paths are told by `paths`,
+    /// the operation's own ([`Paths`]).
+    fn deal_with_all(&self, paths: &Paths, stale: Vec<Entry>, running: &[Entry], scratch: &[&str], recovery: &mut Recovery) -> Vec<Entry> {
         let (files, mut folders): (Vec<Entry>, Vec<Entry>) = stale.into_iter().partition(|entry| matches!(entry.kind, Kind::File(_)));
+        clear_scratch(paths, &files, running, scratch, recovery);
         folders.sort_by(|a, b| depth(&b.path).cmp(&depth(&a.path)).then_with(|| b.path.cmp(&a.path)));
         // A folder one file is, however many exports made an entry for a spelling of its path, each
         // of their files needing it: the entries differ only in the export that made each, and one
@@ -1923,8 +1940,10 @@ impl Pending {
                 // The claimed entries are still running, lock and all; they are handed over when the
                 // claim's last handle drops ([`Claim`]), not now.
                 Ending::Left => Vec::new(),
+                // The writer has ended with the call and removed its own folders as it did, so none
+                // is left for this end to remove.
                 _ => {
-                    let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &mut removal);
+                    let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &[], &mut removal);
                     file_held = held.iter().any(|entry| matches!(entry.kind, Kind::File(_)));
                     held
                 }
@@ -2038,6 +2057,50 @@ impl Stamp {
     fn of(file: &fs::Metadata) -> Self {
         let modified = file.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).and_then(|since| u64::try_from(since.as_nanos()).ok());
         Self { bytes: file.len(), modified }
+    }
+}
+
+/// Remove, into `recovery`, each folder the app's writer made for itself (`scratch`, the beginnings of
+/// the names it gives them) that holds nothing, from the folder of every file of `files`, a start's
+/// stale entries: the writer removes such a folder as an export ends, which a kill keeps it from. A
+/// folder that holds anything is left, as the writer leaves it, and so is every one in a folder a file
+/// of a running export of this process (`running`) lies in, whose writer may be using it now. Only a
+/// folder is taken, never a link or a file of such a name, and each folder of files is read once, however
+/// many of the files lie in it, told as every path of the start is ([`Paths`]).
+fn clear_scratch(paths: &Paths, files: &[Entry], running: &[Entry], scratch: &[&str], recovery: &mut Recovery) {
+    if scratch.is_empty() {
+        return;
+    }
+    let folder_of = |entry: &Entry| Path::new(&entry.path).parent().map(|folder| folder.to_string_lossy().into_owned()).unwrap_or_default();
+    let (mut busy, mut read) = (Tellings::default(), Tellings::default());
+    for entry in running.iter().filter(|entry| matches!(entry.kind, Kind::File(_))) {
+        busy.add(&paths.id(&folder_of(entry)), (), |_, _| {});
+    }
+    for entry in files {
+        let id = paths.id(&folder_of(entry));
+        if busy.holds(&id) || read.holds(&id) {
+            continue;
+        }
+        read.add(&id, (), |_, _| {});
+        // A file the start refuses lies in no folder of the container it may touch, which the start
+        // reports as it deals with the file.
+        let Some(folder) = paths.target(Path::new(&entry.path)).ok().and_then(|target| target.parent().map(Path::to_path_buf)) else { continue };
+        let Ok(names) = fs::read_dir(&folder) else { continue };
+        for found in names.filter_map(io::Result::ok) {
+            let named = found.file_name().to_str().is_some_and(|name| scratch.iter().any(|start| name.starts_with(start)));
+            // The folder's own record, which follows no link.
+            if !named || !found.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let path = found.path();
+            match settle_folder(&path, false) {
+                Ok(Settled::Removed) => recovery.removed.push(path),
+                Ok(Settled::Untouched) => recovery.untouched.push(path),
+                Err(Refusal::Disk(reason)) => recovery.failed.push((path, reason)),
+                // Gone, or no folder any more, since the folder was read: nothing the writer left.
+                Ok(Settled::Absent) | Err(Refusal::NotAFile(_) | Refusal::NotAFolder(_)) => {}
+            }
+        }
     }
 }
 
@@ -2490,6 +2553,22 @@ mod tests {
         }
     }
 
+    /// The beginning of the names [`Scratching`]'s writer gives the folders it makes for itself.
+    const SCRATCH: &str = ".writer-scratch-";
+
+    /// An app whose writer makes folders for itself beside the files it writes, named from [`SCRATCH`].
+    struct Scratching;
+
+    impl CraftApp for Scratching {
+        fn request(&mut self, _method: &str, _params: Value) -> Result<Value> {
+            Ok(Value::Null)
+        }
+
+        fn scratch_folders(&self) -> &'static [&'static str] {
+            &[SCRATCH]
+        }
+    }
+
     /// An app's folders under a scratch root, with `outside` a folder beside the container.
     struct Sandbox {
         root: TempDir,
@@ -2552,6 +2631,11 @@ mod tests {
         /// An engine on these folders whose export runs `script`.
         fn start_running(&self, script: Script) -> std::result::Result<Engine, CraftError> {
             Engine::start_in(&self.folders, Scripted(script), GpuChoice::CpuOnly)
+        }
+
+        /// An engine on these folders of an app whose writer makes folders for itself ([`Scratching`]).
+        fn start_scratching(&self) -> std::result::Result<Engine, CraftError> {
+            Engine::start_in(&self.folders, Scratching, GpuChoice::CpuOnly)
         }
 
         /// The resolved place of `name` in the container, as a recovery reports it.
@@ -4969,7 +5053,7 @@ mod tests {
                     let listed = other.list(&[sand.folders.container.join("other.mp4")]);
                     Some(listed.and_then(|()| other.clear()).map(|()| Recovery::default()))
                 }
-                UnlistedDuring::Start | UnlistedDuring::StartWithNoJournal => Some(Ok(journal.recover())),
+                UnlistedDuring::Start | UnlistedDuring::StartWithNoJournal => Some(Ok(journal.recover(&[]))),
             };
             set_mode(&config, 0o700)?;
             let due = match when {
@@ -5486,6 +5570,75 @@ mod tests {
         release.open();
         assert_eq!(export.join().unwrap(), Ok(Value::Null));
         assert_eq!(fs::read(&output)?, b"being written");
+        Ok(())
+    }
+
+    /// A start after a kill removes each folder the app's writer made for itself that holds nothing from
+    /// the folder of every file the journal lists, before the folders the export made, which would hold
+    /// it; and leaves one that holds anything, anything else of such a name, an empty folder of another
+    /// name, and one beside no listed file.
+    #[test]
+    fn a_start_removes_the_writers_empty_folders_beside_a_killed_exports_files() -> Test {
+        let sand = Sandbox::new()?;
+        let container = sand.folders.container.clone();
+        sand.put("out/movie.mp4", b"half");
+        sand.put("made/frame.png", b"half");
+        sand.write_journal_with(&[entry("out/movie.mp4"), entry("made/frame.png")], &[entry("made")]);
+        let (empty, inside_made) = (format!("out/{SCRATCH}a"), format!("made/{SCRATCH}b"));
+        let (other, elsewhere) = ("out/.other".to_string(), format!("elsewhere/{SCRATCH}c"));
+        for folder in [&empty, &inside_made, &other, &elsewhere] {
+            fs::create_dir_all(container.join(folder))?;
+        }
+        let full = format!("out/{SCRATCH}full");
+        let frame = sand.put(&format!("{full}/frame.png"), b"a frame of someone else's");
+        let file = sand.put(&format!("out/{SCRATCH}file"), b"not a folder");
+        #[cfg(unix)]
+        let link = {
+            let reached = sand.outside.join("empty");
+            fs::create_dir_all(&reached)?;
+            std::os::unix::fs::symlink(&reached, container.join(format!("out/{SCRATCH}link")))?;
+            reached
+        };
+
+        let recovery = sand.start_scratching()?.recovery().clone();
+        assert!(!container.join(&empty).exists() && !container.join("made").exists(), "the writer's empty folders stayed: {recovery:?}");
+        assert_eq!(
+            recovery.removed,
+            [sand.real(&empty), sand.real(&inside_made), sand.real("out/movie.mp4"), sand.real("made/frame.png"), sand.real("made")],
+            "{recovery:?}"
+        );
+        assert_eq!(fs::read(&frame)?, b"a frame of someone else's", "a folder of the writer's that holds anything lost it");
+        assert_eq!(recovery.untouched, [sand.real(&full)], "{recovery:?}");
+        assert!(container.join(&other).is_dir() && container.join(&elsewhere).is_dir() && file.is_file(), "the start took what was not the writer's");
+        #[cfg(unix)]
+        assert!(link.is_dir() && container.join(format!("out/{SCRATCH}link")).is_symlink(), "the start took a link of the writer's name, or what it reaches");
+        assert!(recovery.refused.is_empty() && recovery.failed.is_empty(), "{recovery:?}");
+        Ok(())
+    }
+
+    /// A second engine's start leaves the writer's empty folder in a folder a running export of the
+    /// process writes in, which that export's writer may be using now, while it deals with what a killed
+    /// run listed there.
+    #[test]
+    fn a_second_engines_start_leaves_the_writers_folder_where_a_running_export_writes() -> Test {
+        let sand = Sandbox::new()?;
+        let output = sand.folders.container.join("busy/card.mp4");
+        let (script, listed, release) = held_export(&output, false);
+        let first = Arc::new(sand.start_running(script)?);
+        // A killed run of another process left a file there, which the export's listing reads when it
+        // takes the journal.
+        let stale = sand.put("busy/stale.mp4", b"half");
+        sand.write_journal(&[entry("busy/stale.mp4")]);
+        let live = sand.folders.container.join(format!("busy/{SCRATCH}live"));
+        fs::create_dir(&live)?;
+        let export = exporting(&first);
+        assert!(listed.wait(), "the export never listed its output");
+
+        let second = sand.start_scratching()?;
+        assert!(live.is_dir(), "the start removed the folder a running export's writer may be using: {:?}", second.recovery());
+        assert!(!stale.exists(), "the start kept what a killed run left beside the running export: {:?}", second.recovery());
+        release.open();
+        assert_eq!(export.join().unwrap(), Ok(Value::Null));
         Ok(())
     }
 
@@ -6480,7 +6633,7 @@ mod tests {
             let late = sand.put("real/late.png", b"half of the frame");
             let stale = vec![Entry { path: "link/late.png".to_string(), kind: Kind::File(None), export: None }];
             let mut recovery = Recovery::default();
-            let left = sand.journal().deal_with_all(&paths, stale, &running, &mut recovery);
+            let left = sand.journal().deal_with_all(&paths, stale, &running, &[], &mut recovery);
             assert!(left.is_empty() && recovery.removed.is_empty(), "{frames} frames: {recovery:?}");
             assert_eq!(fs::read(&late)?, b"half of the frame", "{frames} frames: the start deleted the file a running export is writing");
         }

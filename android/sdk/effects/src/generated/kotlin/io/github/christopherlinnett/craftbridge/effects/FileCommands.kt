@@ -295,6 +295,18 @@ public class FileCommands internal constructor(
             /** The value `p3`. */
             public val p3: InterpretFootageColorProfile = InterpretFootageColorProfile("p3")
 
+            /** The value `acescg`. */
+            public val acescg: InterpretFootageColorProfile = InterpretFootageColorProfile("acescg")
+
+            /** The value `aces2065`. */
+            public val aces2065: InterpretFootageColorProfile = InterpretFootageColorProfile("aces2065")
+
+            /** The value `rec2100pq`. */
+            public val rec2100pq: InterpretFootageColorProfile = InterpretFootageColorProfile("rec2100pq")
+
+            /** The value `rec2100hlg`. */
+            public val rec2100hlg: InterpretFootageColorProfile = InterpretFootageColorProfile("rec2100hlg")
+
             /** The value `auto`. */
             public val auto: InterpretFootageColorProfile = InterpretFootageColorProfile("auto")
         }
@@ -1154,11 +1166,13 @@ public class FileCommands internal constructor(
      *
      * The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess,
      *  guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?:
-     *  srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source
-     *  File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files),
-     *  cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and
-     *  convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10),
-     *  highlightRolloff? (0..100)}
+     *  srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto, linearLight?, preserveRgb? (the file's values unconverted),
+     *  toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the
+     *  output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg), overrideStart?: bool (false:
+     *  Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon
+     *  files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of
+     *  convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023),
+     *  currentGamma? (0.1..10), highlightRolloff? (0..100)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param items The key `items`: items?|item?
@@ -1172,9 +1186,12 @@ public class FileCommands internal constructor(
      * @param loop The key `loop`: loop?
      * @param pixelAspect The key `pixelAspect`: pixelAspect?
      * @param fields The key `fields`: fields?: off|upper|lower
-     * @param colorProfile The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|auto
+     * @param colorProfile The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto
      * @param linearLight The key `linearLight`: linearLight?
      * @param preserveRgb The key `preserveRgb`: preserveRgb? (the file's values unconverted)
+     * @param toneMapHdr The key `toneMapHdr`: toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless
+     *  the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to
+     *  rec2100hlg)
      * @param overrideStart The key `overrideStart`: overrideStart?: bool (false: Use Source File Timecode)
      * @param startTimecode The key `startTimecode`: startTimecode?: timecode|frame (Override Start)
      * @param logConversion The key `logConversion`: logConversion? (Cineon Settings of DPX and Cineon files)
@@ -1207,6 +1224,7 @@ public class FileCommands internal constructor(
         colorProfile: InterpretFootageColorProfile? = null,
         linearLight: JSONValue? = null,
         preserveRgb: JSONValue? = null,
+        toneMapHdr: JSONValue? = null,
         overrideStart: Boolean? = null,
         startTimecode: JSONValue? = null,
         logConversion: JSONValue? = null,
@@ -1237,6 +1255,7 @@ public class FileCommands internal constructor(
             "colorProfile" to colorProfile?.jsonValue,
             "linearLight" to linearLight?.jsonValue,
             "preserveRgb" to preserveRgb?.jsonValue,
+            "toneMapHdr" to toneMapHdr?.jsonValue,
             "overrideStart" to overrideStart?.jsonValue,
             "startTimecode" to startTimecode?.jsonValue,
             "logConversion" to logConversion?.jsonValue,
@@ -1254,7 +1273,7 @@ public class FileCommands internal constructor(
      * Proxy.
      *
      * The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?,
-     *  loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as
+     *  loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, toneMapHdr?, overrideStart?, startTimecode? (as
      *  file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?,
      *  currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
      *
@@ -1273,6 +1292,7 @@ public class FileCommands internal constructor(
      * @param colorProfile The key `colorProfile`: colorProfile?
      * @param linearLight The key `linearLight`: linearLight?
      * @param preserveRgb The key `preserveRgb`: preserveRgb?
+     * @param toneMapHdr The key `toneMapHdr`: toneMapHdr?
      * @param overrideStart The key `overrideStart`: overrideStart?
      * @param startTimecode The key `startTimecode`: startTimecode? (as file.interpretFootage)
      * @param logConversion The key `logConversion`: logConversion?
@@ -1304,6 +1324,7 @@ public class FileCommands internal constructor(
         colorProfile: JSONValue? = null,
         linearLight: JSONValue? = null,
         preserveRgb: JSONValue? = null,
+        toneMapHdr: JSONValue? = null,
         overrideStart: JSONValue? = null,
         startTimecode: JSONValue? = null,
         logConversion: JSONValue? = null,
@@ -1334,6 +1355,7 @@ public class FileCommands internal constructor(
             "colorProfile" to colorProfile?.jsonValue,
             "linearLight" to linearLight?.jsonValue,
             "preserveRgb" to preserveRgb?.jsonValue,
+            "toneMapHdr" to toneMapHdr?.jsonValue,
             "overrideStart" to overrideStart?.jsonValue,
             "startTimecode" to startTimecode?.jsonValue,
             "logConversion" to logConversion?.jsonValue,
@@ -2718,11 +2740,13 @@ public class FileCommands internal constructor(
          *
          * The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess,
          *  guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?:
-         *  srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use
-         *  Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon
-         *  files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of
-         *  convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023),
-         *  currentGamma? (0.1..10), highlightRolloff? (0..100)}
+         *  srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto, linearLight?, preserveRgb? (the file's values
+         *  unconverted), toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space
+         *  or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg),
+         *  overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion?
+         *  (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?:
+         *  10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units),
+         *  tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param items The key `items`: items?|item?
@@ -2736,9 +2760,12 @@ public class FileCommands internal constructor(
          * @param loop The key `loop`: loop?
          * @param pixelAspect The key `pixelAspect`: pixelAspect?
          * @param fields The key `fields`: fields?: off|upper|lower
-         * @param colorProfile The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|auto
+         * @param colorProfile The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto
          * @param linearLight The key `linearLight`: linearLight?
          * @param preserveRgb The key `preserveRgb`: preserveRgb? (the file's values unconverted)
+         * @param toneMapHdr The key `toneMapHdr`: toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display,
+         *  unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to
+         *  rec2100hlg)
          * @param overrideStart The key `overrideStart`: overrideStart?: bool (false: Use Source File Timecode)
          * @param startTimecode The key `startTimecode`: startTimecode?: timecode|frame (Override Start)
          * @param logConversion The key `logConversion`: logConversion? (Cineon Settings of DPX and Cineon files)
@@ -2770,6 +2797,7 @@ public class FileCommands internal constructor(
             colorProfile: InterpretFootageColorProfile? = null,
             linearLight: JSONValue? = null,
             preserveRgb: JSONValue? = null,
+            toneMapHdr: JSONValue? = null,
             overrideStart: Boolean? = null,
             startTimecode: JSONValue? = null,
             logConversion: JSONValue? = null,
@@ -2800,6 +2828,7 @@ public class FileCommands internal constructor(
                 "colorProfile" to colorProfile?.jsonValue,
                 "linearLight" to linearLight?.jsonValue,
                 "preserveRgb" to preserveRgb?.jsonValue,
+                "toneMapHdr" to toneMapHdr?.jsonValue,
                 "overrideStart" to overrideStart?.jsonValue,
                 "startTimecode" to startTimecode?.jsonValue,
                 "logConversion" to logConversion?.jsonValue,
@@ -2817,9 +2846,9 @@ public class FileCommands internal constructor(
          * Proxy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?,
-         *  frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as
-         *  file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?,
-         *  tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
+         *  frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, toneMapHdr?, overrideStart?,
+         *  startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?,
+         *  tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param items The key `items`: items?|item?
@@ -2836,6 +2865,7 @@ public class FileCommands internal constructor(
          * @param colorProfile The key `colorProfile`: colorProfile?
          * @param linearLight The key `linearLight`: linearLight?
          * @param preserveRgb The key `preserveRgb`: preserveRgb?
+         * @param toneMapHdr The key `toneMapHdr`: toneMapHdr?
          * @param overrideStart The key `overrideStart`: overrideStart?
          * @param startTimecode The key `startTimecode`: startTimecode? (as file.interpretFootage)
          * @param logConversion The key `logConversion`: logConversion?
@@ -2866,6 +2896,7 @@ public class FileCommands internal constructor(
             colorProfile: JSONValue? = null,
             linearLight: JSONValue? = null,
             preserveRgb: JSONValue? = null,
+            toneMapHdr: JSONValue? = null,
             overrideStart: JSONValue? = null,
             startTimecode: JSONValue? = null,
             logConversion: JSONValue? = null,
@@ -2896,6 +2927,7 @@ public class FileCommands internal constructor(
                 "colorProfile" to colorProfile?.jsonValue,
                 "linearLight" to linearLight?.jsonValue,
                 "preserveRgb" to preserveRgb?.jsonValue,
+                "toneMapHdr" to toneMapHdr?.jsonValue,
                 "overrideStart" to overrideStart?.jsonValue,
                 "startTimecode" to startTimecode?.jsonValue,
                 "logConversion" to logConversion?.jsonValue,
