@@ -20,7 +20,8 @@
 //! bundle at a new path on iOS, and may change a file at the same path on Android: a copy named by its
 //! source's path would be made anew at every update, leaving the last one, and the media its import
 //! wrote, for nothing to name again, or be written over where it was, under the media a project saved
-//! before the update still names.
+//! before the update still names. The update gives the container a new path too, and with it every copy;
+//! an opening finds those a project names by the old one ([`crate::open_check`]).
 
 use std::ffi::OsString;
 use std::hash::Hasher;

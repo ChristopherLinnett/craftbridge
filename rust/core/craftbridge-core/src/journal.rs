@@ -151,6 +151,7 @@
 //! later start, without touching a file a running export writes.
 
 use crate::Result;
+use crate::config_file::{self, TEMP_PREFIX, bounded};
 use crate::engine::lock;
 use crate::error::CraftError;
 use crate::folders::{Confined, Confinement, Folders, resolved};
@@ -160,7 +161,7 @@ use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
-use std::io::{self, Read, Write};
+use std::io;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -205,11 +206,6 @@ const MODIFIED: &str = "modified";
 /// Which export listed the entry, as [`NEXT_EXPORT`] numbers it; absent from an entry written before
 /// identities.
 const EXPORT: &str = "export";
-
-/// What a temporary file of the journal's atomic write starts with, and the name a probe of the
-/// volume's rules puts up beside it ([`probe_name`]), so a start can sweep what a killed write or
-/// probe left behind and nothing else.
-const TEMP_PREFIX: &str = ".pending-exports-";
 
 /// The file, beside the journal, whose exclusive lock a process holds while it deals with the journal
 /// or runs exports with it. It is never deleted, and holds nothing: the lock is the content.
@@ -1645,7 +1641,7 @@ impl Journal {
         let bytes = match fs::File::open(file) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Contents::default()),
             Err(error) => return Err(disk(error)),
-            Ok(file) => bounded(file).map_err(disk)?,
+            Ok(file) => bounded(file, MAX_JOURNAL_BYTES).map_err(disk)?,
         };
         let damaged = |what: &str| Unread::Damaged(format!("the pending-export journal {} {what}", file.display()));
         if u64::try_from(bytes.len()).map_or(true, |length| length > MAX_JOURNAL_BYTES) {
@@ -1698,24 +1694,19 @@ impl Journal {
         self.publish(self.stage(&bytes)?)
     }
 
-    /// The first half of an atomic write: the new content, complete on disk in a temporary file of
-    /// the journal's own folder (so the rename is within one filesystem), with the journal itself
-    /// untouched.
+    /// The first half of an atomic write ([`config_file::stage`]), with the journal itself untouched.
     fn stage(&self, bytes: &[u8]) -> io::Result<NamedTempFile> {
-        let folder = self.folder()?;
-        let mut staged = tempfile::Builder::new().prefix(TEMP_PREFIX).suffix(".tmp").tempfile_in(folder)?;
-        staged.write_all(bytes)?;
-        staged.as_file().sync_all()?;
-        Ok(staged)
+        config_file::stage(self.folder()?, bytes)
     }
 
-    /// The second half: the rename that makes the staged content the journal in one step. A failed
-    /// rename leaves the old journal whole, and the staged file is removed as it drops.
+    /// The second half: the rename that makes the staged content the journal ([`config_file::publish`]).
     fn publish(&self, staged: NamedTempFile) -> io::Result<()> {
-        staged.persist(&self.file).map(drop).map_err(|failure| failure.error)
+        config_file::publish(staged, &self.file)
     }
 
-    /// Delete the temporary files a write killed before its rename left in the journal's folder.
+    /// Delete the temporary files left in the journal's folder: those of a write killed before its
+    /// rename, of the journal or of another file the core keeps there ([`TEMP_PREFIX`]), and those of a
+    /// killed probe of the volume's rules ([`probe_name`]).
     fn sweep_temporaries(&self, recovery: &mut Recovery) {
         let Ok(folder) = self.folder() else { return };
         let Ok(names) = fs::read_dir(folder) else { return };
@@ -2119,14 +2110,6 @@ fn open_lock(path: &Path) -> io::Result<File> {
     fs::OpenOptions::new().write(true).create(true).truncate(false).open(path)
 }
 
-/// What `reader` holds, read no further than one byte past [`MAX_JOURNAL_BYTES`]: enough to tell a
-/// journal that is too long, without reading into memory a damaged one the size of the disk.
-fn bounded(reader: impl Read) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(MAX_JOURNAL_BYTES.saturating_add(1)).read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
 /// Hand `listing` the held entries of the files it lists again, and answer the entries still held:
 /// the one rule by which a later listing of a file takes an earlier entry of it over, whether that
 /// entry is held or set aside ([`still_set_aside`]). A file a start or a cancelled export could not
@@ -2226,6 +2209,7 @@ mod tests {
     use crate::gpu::{GpuChoice, Platform};
     use crate::testing::{Arrives, DEADLINE, Gate, Scripted as ScriptedSurface, eventually};
     use serde_json::json;
+    use std::io::{Read, Write};
     use std::sync::Arc;
     use std::sync::mpsc;
     use std::thread;
@@ -5360,7 +5344,7 @@ mod tests {
             }
         }
         let mut file = Counted { inner: io::repeat(b' ').take(4 * MAX_JOURNAL_BYTES), read: 0 };
-        let bytes = bounded(&mut file)?;
+        let bytes = bounded(&mut file, MAX_JOURNAL_BYTES)?;
         assert_eq!(u64::try_from(bytes.len())?, MAX_JOURNAL_BYTES + 1);
         assert_eq!(file.read, MAX_JOURNAL_BYTES + 1, "the journal was read past its bound");
         Ok(())
