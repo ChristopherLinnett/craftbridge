@@ -56,6 +56,13 @@ impl Scratch {
         std::fs::write(path, text).unwrap();
     }
 
+    /// Write `text`, a program, to `relative`, runnable.
+    pub(crate) fn write_runnable(&self, relative: &str, text: impl AsRef<[u8]>) {
+        use std::os::unix::fs::PermissionsExt;
+        self.write(relative, text);
+        std::fs::set_permissions(self.0.join(relative), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
     pub(crate) fn mkdir(&self, relative: &str) {
         std::fs::create_dir_all(self.0.join(relative)).unwrap();
     }
@@ -96,14 +103,12 @@ impl Drop for Withheld {
 /// Each `from` must be there, so no plant is lost to a moved line.
 #[cfg(test)]
 pub(crate) fn script_in(scratch: &Scratch, script: &str, plants: &[(&str, &str)]) {
-    use std::os::unix::fs::PermissionsExt;
     let mut text = std::fs::read_to_string(crate::repo_root().join(script)).unwrap();
     for (from, to) in plants {
         assert!(text.contains(from), "the plant's anchor {from:?} is in {script}");
         text = text.replacen(from, to, 1);
     }
-    scratch.write(script, text);
-    std::fs::set_permissions(scratch.0.join(script), std::fs::Permissions::from_mode(0o755)).unwrap();
+    scratch.write_runnable(script, text);
 }
 
 /// The tree's own gate in a scratch root of its own, `tools/ci.sh` with `plants` made ([`script_in`]) and

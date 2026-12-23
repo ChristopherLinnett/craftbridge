@@ -8,9 +8,10 @@
 //! host app on the phone under one pair of bundle ids: two runs started at once replace each other's apps
 //! mid-run, and the one that ends first uninstalls what the other is still testing on, so what fails is the
 //! runs, not the code. One lock per device makes them queue instead, and a run that waits for another says
-//! so with the device's name, so the queue shows in the log. The run's guard — its caller watched, the run
-//! asked and waited out and killed, the lock let go only once the run has ended, the program told it holds
-//! the lock — is `crate::lock_run`'s, the same one `cargo xtask release-lock` holds a staging run under.
+//! so with the device's name, so the queue shows in the log. The run's guard — what a run cut short left
+//! running waited for, the caller watched, the run asked and waited out and killed, the lock let go only once
+//! the run has ended, the program told it holds the lock — is `crate::lock_run`'s, the same one `cargo xtask
+//! release-lock` holds a staging run under.
 
 use std::process::ExitCode;
 
@@ -20,7 +21,7 @@ const HOLDER: &str = "CRAFTBRIDGE_DEVICE_LOCK";
 
 /// A device's lock, named by the identifier CoreDevice answers for an iPhone: letters, digits and
 /// dashes, which a lock file can be named after.
-const LOCK: crate::lock_run::Lock = crate::lock_run::Lock {
+pub(crate) const LOCK: crate::lock_run::Lock = crate::lock_run::Lock {
     command: "device-lock",
     names: "device",
     written_as: "its identifier",
@@ -43,42 +44,18 @@ pub(crate) fn run(device: &str, program: &str, arguments: &[&str]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::HOLDER;
+    use crate::lock_run::tests::{Monitored, PATIENCE, lines_as_they_come, next_line, through_a_caller};
     use crate::scratch::{Scratch, xtask_binary};
-    use std::io::BufRead;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
-    use std::sync::mpsc;
     use std::time::{Duration, Instant};
-
-    /// How long a wait inside a test may run before the test calls it lost.
-    const PATIENCE: Duration = Duration::from_secs(120);
 
     /// A phone no machine has, named as CoreDevice names one.
     const FAKE_PHONE: &str = "00000000-0000-4000-8000-0000000000A1";
 
-    /// The command, run on the locks in `locks`: a test's own device id keeps every test its own lane,
-    /// and the lock file is the command's own to make.
+    /// The command, started on the locks in `locks`.
     fn on_locks(device: &str, program: &str, arguments: &[&str], locks: &Path) -> std::process::Child {
-        let mut command = Command::new(xtask_binary());
-        command.arg("device-lock").arg(device).arg("--").arg(program).args(arguments).env("CRAFTBRIDGE_SIMULATOR_LOCKS", locks).stdout(Stdio::piped());
-        command.spawn().unwrap()
-    }
-
-    /// The lines a run prints, as they come: a reader thread hands each to the test, which asks for the
-    /// next with a patience no test may wait out silently.
-    fn lines_as_they_come(child: &mut std::process::Child) -> mpsc::Receiver<String> {
-        let (sender, lines) = mpsc::channel();
-        let pipe = child.stdout.take().unwrap();
-        std::thread::spawn(move || {
-            for line in std::io::BufReader::new(pipe).lines().map_while(Result::ok) {
-                let _ = sender.send(line);
-            }
-        });
-        lines
-    }
-
-    fn next_line(lines: &mpsc::Receiver<String>) -> String {
-        lines.recv_timeout(PATIENCE).unwrap_or_else(|_| panic!("the line did not come"))
+        crate::lock_run::tests::on_locks("device-lock", device, program, arguments, locks).spawn().unwrap()
     }
 
     /// A run that finds the device taken waits, names the device it waits for, and starts its program
@@ -150,20 +127,13 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&told).unwrap(), format!("CB-HOLDER-1:{} {}", child.id(), child.id()));
     }
 
-    /// The command, started by a caller of its own, a shell that waits for it in the background as the
-    /// runner does: the caller, its log, which the command's output goes to, and the lock file.
+    /// The command, started by a caller of its own: the caller, its log, which the command's output goes to,
+    /// and the lock file.
     fn under_a_caller(scratch: &Scratch, device: &str, script: &str) -> (std::process::Child, PathBuf, PathBuf) {
         let locks = scratch.0.join("locks");
         let log = scratch.0.join("caller.log");
-        let mut caller = Command::new("/bin/sh");
-        caller
-            .args(["-c", "\"$0\" device-lock \"$1\" -- /bin/sh -c \"$2\" & wait"])
-            .arg(xtask_binary())
-            .arg(device)
-            .arg(script)
-            .env("CRAFTBRIDGE_SIMULATOR_LOCKS", &locks);
-        let file = std::fs::File::create(&log).unwrap();
-        let caller = caller.stdout(Stdio::from(file.try_clone().unwrap())).stderr(Stdio::from(file)).spawn().unwrap();
+        let mut caller = through_a_caller(&crate::lock_run::tests::on_locks("device-lock", device, "/bin/sh", &["-c", script], &locks));
+        let caller = caller.stdout(std::fs::File::create(&log).unwrap()).spawn().unwrap();
         (caller, log, crate::filelock::for_device(&locks, device))
     }
 
@@ -337,6 +307,30 @@ mod tests {
         }
         holder.kill().unwrap();
         holder.wait().unwrap();
+    }
+
+    /// A device run starts no daemon of git's, whatever its repository's configuration says: the first tool the
+    /// runner starts once it holds the lock, which stands here for the SwiftPM and xcodebuild it starts later,
+    /// reads a tree's changes with a git of its own, and git asks no monitor. The run ends there, since that
+    /// tool reads no profile, and no phone is named.
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "the runner checks for xcrun, codesign and security, which only macOS has, before it reaches the lock")]
+    fn a_device_run_starts_no_daemon_of_gits() {
+        let scratch = Scratch::new("device-lock-monitor");
+        let monitored = Monitored::new(&scratch);
+        scratch.mkdir("tmp");
+        scratch.write("profile", "not a profile");
+        scratch.write_runnable(
+            "tools/security",
+            format!("#!/bin/sh\ngit -C '{}' status --porcelain >'{}'\nexit 1\n", monitored.repository.display(), scratch.0.join("changes").display()),
+        );
+        let (mut script, log) = runner(&scratch, FAKE_PHONE, &scratch.0.join("locks"));
+        script.env("PATH", format!("{}:{}", scratch.0.join("tools").display(), std::env::var("PATH").unwrap()));
+        script.env(HOLDER, format!("{FAKE_PHONE}:{}", std::process::id()));
+        assert_eq!(script.status().unwrap().code(), Some(1), "{}", read(&log));
+        assert!(read(&log).contains("cannot read the profile"), "the run ended before its first tool: {}", read(&log));
+        assert_eq!(read(&scratch.0.join("changes")), " M rust/Cargo.toml\n", "the tool's git did not read the tree's changes");
+        assert!(!monitored.was_asked(), "a git of a tool the device run starts would start git's daemon");
     }
 
     /// The phone is named one way only, as CoreDevice names it, since the lock is taken per name: its UDID,

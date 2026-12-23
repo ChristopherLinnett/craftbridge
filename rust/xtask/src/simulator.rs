@@ -84,21 +84,13 @@
 //! shutdown only once its last looks found no test of another run in the simulator and then the boot it
 //! claims running.
 
-use command_fds::{CommandFdExt, FdMapping};
 use serde_json::Value;
 use std::fs::File;
-use std::os::fd::{OwnedFd, RawFd};
 use std::path::Path;
 use std::process::{Command, ExitCode, ExitStatus, Output, Stdio};
 
 /// What a program's arguments say where the simulator's id goes.
 const PLACEHOLDER: &str = "{simulator}";
-
-/// Where the lock of a run stands inside the program it starts: the first descriptor above the three
-/// streams. A file crosses the exec into a program in a stream slot or through a descriptor mapping, and
-/// every stream is spoken for — the program's outputs are the gate's, its input the caller's — so the
-/// lock rides on a mapping at 3, the first number no stream sits on.
-const LOCK_DESCRIPTOR: RawFd = 3;
 
 /// What the machine is told when it holds no iPhone simulator the suite could run on: `where_to_run`
 /// says it, finding nothing to take and no run to wait for.
@@ -125,13 +117,11 @@ trait Machine: Send + Sync {
 
     /// Start the program the run was given, sharing this command's own output streams with it — its output
     /// is the gate's output, and a test program that filled a pipe nobody read would hang the wait on it —
-    /// with `lock`, the simulator lock this run holds, mapped into the program onto `LOCK_DESCRIPTOR`, and
-    /// give how it ended. A mapping is the one safe way a file crosses the exec beside a stream slot: the
-    /// descriptor it lays down holds the same lock as the file it was mapped from and carries no
-    /// close-on-exec mark, so a program that outlives a killed run holds the lock while it runs. The
-    /// program's input stays its caller's — no lock rides in a stream the caller can write to, and the lock
-    /// file is opened for writing only, so nothing of a run reaches a program that reads its input.
-    /// Nothing else of this run's descriptors crosses: the `simctl`s of `start` keep their own nulled input.
+    /// with `lock`, the simulator lock this run holds, handed to it ([`crate::filelock::hand_to`]), and give
+    /// how it ended: a program that outlives a killed run holds the lock while it runs. The program's input
+    /// stays its caller's — no lock rides in a stream the caller can write to, and the lock file is opened
+    /// for writing only, so nothing of a run reaches a program that reads its input. Nothing else of this
+    /// run's descriptors crosses: the `simctl`s of `start` keep their own nulled input.
     fn run_program(&self, program: &str, arguments: &[String], lock: &File) -> Result<ExitStatus, std::io::Error>;
 
     /// `simctl`'s whole listing, as its JSON.
@@ -231,16 +221,9 @@ impl Machine for Simctl {
     }
 
     fn run_program(&self, program: &str, arguments: &[String], lock: &File) -> Result<ExitStatus, std::io::Error> {
-        // The lock rides on `LOCK_DESCRIPTOR`, above the streams: the dup a mapping lays down crosses the
-        // exec holding the same lock as the file it was mapped from and carries no close-on-exec mark —
-        // the mark sits on this run's own copy, which std put there when the file was opened — and a
-        // mapping is the only safe way to lay a file anywhere but a stream: the wider hook, `pre_exec`, is
-        // unsafe, which no host tool of this repository writes. The input stays the caller's own. A
-        // mapping collides only when two are given for one child descriptor, and this is the one mapping.
         let mut command = Command::new(program);
         command.args(arguments).stdin(Stdio::inherit());
-        let mapping = FdMapping { parent_fd: OwnedFd::from(lock.try_clone()?), child_fd: LOCK_DESCRIPTOR };
-        command.fd_mappings(vec![mapping]).map_err(std::io::Error::other)?;
+        crate::filelock::hand_to(&mut command, lock)?;
         command.status()
     }
 }
