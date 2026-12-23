@@ -8,6 +8,7 @@
 use std::borrow::Cow;
 use std::path::Path;
 
+use crate::app::Kept;
 use crate::shape::{Kind, Param, names};
 
 use craftbridge_core::{CraftError, Result};
@@ -43,15 +44,15 @@ pub(crate) fn commands(backend: &mut Backend, params: &Value) -> Result<Value> {
     tool_json(backend, "list_commands", &arguments)
 }
 
-/// `exec`: run one command through the door, which may hand it a copy in `folder`, the app's staged
-/// folder, and answer its result, once an opening has checked the project's media ([`crate::open_check`]).
-pub(crate) fn exec(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
+/// `exec`: run one command through the door, which may hand it a copy in the app's staged folder, and
+/// answer its result, once an opening has checked the project's media ([`crate::open_check`]).
+pub(crate) fn exec(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<Value> {
     let obj = object_params(params, "exec")?;
     reject_unknown(&obj, "exec", &names(&STEP))?;
     let command = string_param(&obj, "command", "exec")?.ok_or_else(|| CraftError::invalid_params("`exec`: needs a `command`"))?;
     let params = step_params(&obj);
-    let answered = execute(backend, Some(folder), command, params.clone(), None);
-    crate::open_check::after_call(backend, answered.is_ok(), &[(command, params)]);
+    let answered = execute(backend, Some(&kept.staged), command, params.clone(), None);
+    crate::open_check::after_call(backend, Some(&kept.former), answered.is_ok(), &[(command, params)]);
     answered
 }
 
@@ -59,7 +60,7 @@ pub(crate) fn exec(backend: &mut Backend, folder: &Path, params: &Value) -> Resu
 /// `[{command, result}]`, failing at the first step that fails with its index, as the command line
 /// numbers them from zero. The steps are one call: a run whose last opening is not undone by a later
 /// step checks the project's media once, after its last step ([`crate::open_check`]).
-pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
+pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<Value> {
     let obj = object_params(params, "run")?;
     reject_unknown(&obj, "run", &names(&RUN))?;
     let steps = obj.get("steps").and_then(Value::as_array).ok_or_else(|| CraftError::invalid_params("`run`: needs a `steps` array"))?;
@@ -78,11 +79,11 @@ pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Resul
     }
     let mut results = Vec::with_capacity(parsed.len());
     let answered = parsed.iter().enumerate().try_for_each(|(index, (command, step_params))| {
-        let result = execute(backend, Some(folder), command, step_params.clone(), u32::try_from(index).ok())?;
+        let result = execute(backend, Some(&kept.staged), command, step_params.clone(), u32::try_from(index).ok())?;
         results.push(object([("command", Value::from(command.as_str())), ("result", result)]));
         Ok(())
     });
-    crate::open_check::after_call(backend, answered.is_ok(), &parsed);
+    crate::open_check::after_call(backend, Some(&kept.former), answered.is_ok(), &parsed);
     answered.map(|()| Value::Array(results))
 }
 

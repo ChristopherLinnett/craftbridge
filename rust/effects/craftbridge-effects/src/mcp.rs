@@ -21,6 +21,7 @@ use effectcraft_automation::server::call_result;
 use effectcraft_automation::{Backend, Error, McpServer, tools};
 use serde_json::{Map, Value};
 
+use crate::app::Kept;
 use crate::fonts::{TEXT_FONTS, filtered};
 use crate::imports;
 use crate::methods::{empty_params, object, withheld};
@@ -70,17 +71,17 @@ enum Shape {
 
 /// Answer one line as the server does, with the one difference that a message reaching a withheld
 /// command is refused, and each tool reply's font listings are trimmed. A command a tool call runs
-/// that would write beside a source in a folder the session may not write reads a copy in `folder`,
-/// the app's staged folder.
-pub(crate) fn answer(server: &mut McpServer, folder: &Path, line: &str) -> Option<String> {
-    answer_with(server, Some(folder), line, filtered)
+/// that would write beside a source in a folder the session may not write reads a copy in the app's
+/// staged folder.
+pub(crate) fn answer(server: &mut McpServer, kept: &Kept, line: &str) -> Option<String> {
+    answer_with(server, Some(kept), line, filtered)
 }
 
 /// [`answer`] with the listing filter given, so a test can hand it the face list a phone would, and
-/// with no staged folder for a server no app holds.
-fn answer_with(server: &mut McpServer, folder: Option<&Path>, line: &str, filter: Filter) -> Option<String> {
+/// with none of an app's folders for a server no app holds.
+fn answer_with(server: &mut McpServer, kept: Option<&Kept>, line: &str, filter: Filter) -> Option<String> {
     match decoded(line) {
-        Some(message) => handle(server, folder, &message, filter).map(|reply| reply.to_string()),
+        Some(message) => handle(server, kept, &message, filter).map(|reply| reply.to_string()),
         None => server.handle_line(line),
     }
 }
@@ -117,19 +118,19 @@ pub fn sent_on_line(line: &str) -> Vec<Value> {
 /// answered. Each message is one call: a tool call that succeeded and opened a project checks its
 /// media before it is answered ([`crate::open_check`]). A message of a batch that is itself a batch
 /// is answered by the server's own reading of it ([`inside_a_batch`]), never split here.
-fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
+fn handle(server: &mut McpServer, kept: Option<&Kept>, message: &Value, filter: Filter) -> Option<Value> {
     match message {
         Value::Array(batch) if !batch.is_empty() => {
             let replies: Vec<Value> =
-                batch.iter().filter_map(|inner| if inner.is_array() { inside_a_batch(server, inner) } else { handle(server, folder, inner, filter) }).collect();
+                batch.iter().filter_map(|inner| if inner.is_array() { inside_a_batch(server, inner) } else { handle(server, kept, inner, filter) }).collect();
             (!replies.is_empty()).then_some(Value::Array(replies))
         }
         _ => match withheld_in(message) {
             Some(words) => refusal(message, words),
             None => {
-                let reply = handle_staged(server, folder, message, filter);
+                let reply = handle_staged(server, kept.map(|kept| kept.staged.as_path()), message, filter);
                 let succeeded = reply.as_ref().and_then(|reply| reply.pointer("/result/isError")).and_then(Value::as_bool) == Some(false);
-                crate::open_check::after_call(server.backend(), succeeded, &ran(message));
+                crate::open_check::after_call(server.backend(), kept.map(|kept| &kept.former), succeeded, &ran(message));
                 reply
             }
         },
