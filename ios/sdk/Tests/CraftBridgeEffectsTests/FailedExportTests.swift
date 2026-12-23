@@ -116,7 +116,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     @Test
     func anExportThatFailsPartWayLeavesNothingButWhatWasAlreadyThere() async throws {
         let (engine, container, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer { removeRunFolder(container) }
         guard let failing = try await Failing(on: engine, in: container) else {
             try await shutDown()
             return
@@ -153,7 +153,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     @Test
     func aQueueThatFailsKeepsTheMovieOfTheItemThatFinished() async throws {
         let (engine, container, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer { removeRunFolder(container) }
         guard let failing = try await Failing(on: engine, in: container) else {
             try await shutDown()
             return
@@ -182,7 +182,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     @Test
     func aQueueThatIsStoppedKeepsTheMovieOfTheItemThatFinished() async throws {
         let (engine, container, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer { removeRunFolder(container) }
         guard let failing = try await Failing(on: engine, in: container, seconds: 600, blocking: false) else {
             try await shutDown()
             return
@@ -220,7 +220,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     @Test(.limitsTheWholeProcess)
     func aMovieTheDiskStopsPartWayLeavesNoFile() async throws {
         let (engine, container, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer { removeRunFolder(container) }
         _ = try await engine.run([
             (
                 command: "comp.new",

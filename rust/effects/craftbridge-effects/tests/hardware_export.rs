@@ -325,6 +325,38 @@ fn a_stopped_hardware_export_leaves_no_movie() {
     }
 }
 
+/// EffectCraft's exporter keeps an output's folder to one export by an exclusive lock on the folder, and a movie the
+/// device encodes is not that exporter's: it goes into a folder another export keeps, and leaves its own folder free
+/// for another (`docs/background-exports.md`). A device with no hardware encoder for H.264 declines the option, so the
+/// same export is refused the first folder and keeps the second.
+#[test]
+fn a_movie_the_device_encodes_neither_meets_nor_takes_the_exporters_lock_on_its_folder() {
+    let scratch = Scratch::new().unwrap();
+    let mut app = started(&scratch).unwrap();
+    let encodes = has_hardware(VideoCodec::H264);
+    let [kept, own] = ["kept", "own"].map(|name| scratch.path().join(name));
+    std::fs::create_dir(&kept).unwrap();
+    let keeper = std::fs::File::open(&kept).unwrap();
+    keeper.try_lock().unwrap();
+    let movie = kept.join("movie.mp4");
+    let answer = export(&mut app, with(small("h264", &movie), "hardware", json!(true)));
+    assert_eq!((answer.is_ok(), movie.is_file()), (encodes, encodes), "into a folder another export keeps: {answer:?}");
+
+    // The whole demo at full size, stopped at the first report that finds the movie begun, as a report may come only
+    // a tenth of a second after the last and a short export's end before it.
+    let movie = own.join("movie.mp4");
+    let request = json!({"format": "h264", "output": movie.display().to_string(), "hardware": true, "end": 10, "resolution": "full"});
+    let mut free = None;
+    let mut look = |_, _, _| {
+        if movie.is_file() {
+            free = Some(std::fs::File::open(&own).unwrap().try_lock().is_ok());
+        }
+        free.is_none()
+    };
+    let answer = app.request_with_progress("export", request, &mut look, &mut |_| Ok(()));
+    assert_eq!(free, Some(encodes), "whether another export could take the folder the movie was going into: {answer:?}");
+}
+
 #[test]
 fn the_option_is_a_boolean() {
     let scratch = Scratch::new().unwrap();

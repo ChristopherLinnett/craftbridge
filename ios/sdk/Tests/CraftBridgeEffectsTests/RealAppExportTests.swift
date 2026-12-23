@@ -42,7 +42,7 @@ private func addComp(of seconds: Int, to engine: EffectsEngine) async throws {
     func anExportRunningAsTheAppGoesToTheBackgroundFinishesOrEndsInACraftErrorAndTheEngineAnswersAfterIt() async throws
     {
         let (engine, folder, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         try await addComp(of: 20, to: engine)
         let headway = Headway()
         let (pictures, export) = try await exportingPictures(of: engine, into: folder, progress: headway.handler)
@@ -67,7 +67,7 @@ private func addComp(of seconds: Int, to engine: EffectsEngine) async throws {
     func theSystemsExpiryOfTheBackgroundTaskCancelsTheExportBeforeTheAppIsStopped() async throws {
         let host = RecordingHost()
         let (engine, folder, shutDown) = try await startedEngine(host: host)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         // One movie of more frames than the app renders in the background before its time is up, so only
         // the cancel ends it, and one file, so the export is rendering when the warning comes: an export of
         // thousands of files can spend that long before its first frame.
@@ -105,7 +105,7 @@ private func addComp(of seconds: Int, to engine: EffectsEngine) async throws {
     @Test(.needsTheDeviceRunner)
     func aGpuExportCarriedIntoTheBackgroundFinishesWithEveryPictureOrIsCancelledAndTheGpuIsBackAfterIt() async throws {
         let (engine, folder, shutDown) = try await startedEngine(gpu: .preferred)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         _ = try await engine.exec("file.openDemoProject")
         let device = try await adapter(of: engine)
         guard case .string = device else {

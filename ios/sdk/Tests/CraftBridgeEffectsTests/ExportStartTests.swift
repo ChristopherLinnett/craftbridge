@@ -29,7 +29,7 @@ private let askAfter: TimeInterval = 1
     @Test
     func anExportOfThousandsOfFilesCancelledASecondInHasReportedAlreadyAndLeavesNothing() async throws {
         let (engine, container, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer { removeRunFolder(container) }
         // Ten frames a second of the smallest picture the engine will make, so that every one of the
         // acceptance's files is a file and nothing else: the start is what is being measured.
         _ = try await engine.run([

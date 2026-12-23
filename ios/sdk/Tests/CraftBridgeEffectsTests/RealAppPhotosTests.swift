@@ -68,7 +68,7 @@ private func addToPhotos(_ url: URL) async throws -> String? {
         // it asks the trait's own question again before anything else.
         try #require(deviceRunAsks(for: photosSuite), "only a device run that asks for it by name saves to Photos")
         let (engine, folder, shutDown) = try await startedEngine(gpu: .preferred)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         let movie = try await exportTheMovieToWatch(engine, in: folder)
         try await shutDown()
 

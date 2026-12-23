@@ -242,7 +242,7 @@ func adapter(of engine: EffectsEngine) async throws -> JSONValue? {
 
 /// An engine over `folders`, which no other test shares unless the caller names others, on `gpu`, with the
 /// system as `host` has it; the container folder to put its files in, since the engine reads and writes only
-/// inside it, which the caller removes; and the call that shuts the engine down.
+/// inside it, which the caller removes (``removeRunFolder(_:)``); and the call that shuts the engine down.
 @MainActor
 func startedEngine(
     folders: Folders = .isolated(),

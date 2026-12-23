@@ -1,6 +1,7 @@
 // The run folders and the hold that keep two runs of the suite on one simulator apart, and a run from
 // leaving anything behind on it.
 
+import CraftBridge
 import Darwin
 import Foundation
 import Testing
@@ -28,6 +29,13 @@ private func unheld(_ kind: String) throws -> URL {
     return folder
 }
 
+/// The names the home holds that carry `name`, a run folder's: what a run made under it and has not removed.
+private func namesLeft(under name: String) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: runFoldersHome.path(percentEncoded: false)).filter {
+        $0.contains(name)
+    }
+}
+
 /// What a test throws to leave a hold early.
 private struct Thrown: Error {}
 
@@ -39,7 +47,32 @@ private struct Thrown: Error {}
         #expect(taken.allSatisfy(exists), "a run folder is there once it is made")
         try await Removing(name: name).provideScope(for: try #require(Test.current), testCase: nil) {}
         #expect(!taken.contains(where: exists), "the suite's folders are gone when it ends")
+        #expect(try namesLeft(under: name) == [], "nothing of them stays in the home")
         #expect(exists(kept), "another suite's folder stays until that suite ends")
+    }
+
+    @Test func aRunFolderItsOwnTestRemovesLeavesNothingInTheHomeAndTakesNoOther() throws {
+        let name = "removed-\(UUID().uuidString)"
+        // The first is named as a test knows its own: by the path of the container its engine was given.
+        let first = URL(filePath: Folders.isolated(name).container, directoryHint: .isDirectory)
+        let second = runFolder(name)
+        removeRunFolder(first)
+        #expect(!exists(first) && exists(second), "the folder named goes, and the other stays")
+        #expect(try namesLeft(under: name).count == 1, "nothing of the removed folder stays in the home")
+        removeRunFolder(second)
+        #expect(try namesLeft(under: name) == [], "nor of the other, once it is removed too")
+    }
+
+    /// An engine's container is a run folder, and an export locks the folder its output goes in: it is refused,
+    /// in words that blame another export, wherever anybody else has that folder locked. So the lock that holds
+    /// a run folder against another run's sweep leaves the folder itself free to lock.
+    @Test func aRunFolderIsFreeForAnExportToLockWhileTheRunHoldsIt() throws {
+        let folder = runFolder(probeFolders)
+        let export = try openedFolder(folder)
+        defer { release(export) }
+        #expect(try lockedAtOnce(export, folder), "the run has locked the folder it gives an engine to export into")
+        _ = runFolder(probeFolders)
+        #expect(exists(folder), "the sweep before a new run folder took one this run holds")
     }
 
     @Test func theSweepRemovesAFolderNoRunHoldsAndKeepsOneAnotherRunHolds() throws {

@@ -516,7 +516,7 @@ extension Folders {
     /// two run side by side, and so does another run's on the same simulator. The container carries `name`,
     /// and the suite whose tests start engines here carries ``Removing`` under that name, so the containers
     /// go when its last test has run; a test that removes its own container when it ends — a device test —
-    /// may leave `name` at the default and do the removing itself.
+    /// may leave `name` at the default and do the removing itself (``removeRunFolder(_:)``).
     static func isolated(_ name: String = "tests") -> Folders {
         engineFolders(container: runFolder(name), bundle: Bundle.main.bundleURL)
     }
@@ -589,27 +589,49 @@ let runFoldersHome = FileManager.default.temporaryDirectory
 /// What every run folder's name starts with, so the sweep looks at those folders of the home and no other.
 let runFolderPrefix = "craftbridge-"
 
-/// The folders this run has made and still holds, under the name of the suite that removes them, each with
-/// the open folder whose lock says that the run making it is alive. They are kept, not looked for again
-/// when the suite ends: another run on the same simulator makes folders of the very same names beside
-/// these.
-private let madeFolders = OSAllocatedUnfairLock<[String: [(folder: URL, lock: Int32)]]>(initialState: [:])
+/// A run folder this run has made and still holds.
+private struct RunFolder {
+    /// The name it was made under, which the suite that removes it carries.
+    let name: String
+    /// The folder of the home the run holds, which everything of the run folder lies in.
+    let held: URL
+    /// The open of `held` whose lock says that the run making it is alive.
+    let lock: Int32
 
-/// A new folder for this run in the home, remembered so that the suite whose name it carries can remove
-/// it, and everything inside it, when that suite's last test has run. The run holds each folder it makes
-/// with an exclusive lock, which the system lets go however the run ends, so a folder of the home that no
-/// open holds is one no live run uses, as a run killed before its suites ended leaves them: each new folder
-/// is made after a sweep that removes those, and never one another run on the simulator still holds.
+    /// The folder a test or an engine is given. It lies inside the one the run has locked, and is never that
+    /// one, because an engine exports into it (``openedFolder(_:)``).
+    static func given(in held: URL) -> URL {
+        held.appending(path: "files", directoryHint: .isDirectory)
+    }
+
+    /// Whether `folder` is the folder this one gave.
+    func gave(_ folder: URL) -> Bool {
+        Self.given(in: held).path(percentEncoded: false) == folder.path(percentEncoded: false)
+    }
+}
+
+/// The run folders this run has made and still holds. They are kept, not looked for again when a suite
+/// ends: another run on the same simulator makes folders of the very same names beside these.
+private let madeFolders = OSAllocatedUnfairLock<[RunFolder]>(initialState: [])
+
+/// A new folder for this run. It lies in a folder of the home that carries `name`, remembered so that the
+/// suite of that name can remove it, and everything inside it, when that suite's last test has run. The run
+/// holds each folder of the home it makes with an exclusive lock, which the system lets go however the run
+/// ends, so a folder of the home that no open holds is one no live run uses, as a run killed before its suites
+/// ended leaves them: each new folder is made after a sweep that removes those, and never one another run on
+/// the simulator still holds.
 func runFolder(_ name: String) -> URL {
-    let folder = newRunFolder(name)
+    let held = newRunFolder(name)
+    let folder = RunFolder.given(in: held)
     do {
         let lock = try holdingTheHome {
             sweepTheHome()
-            return try madeAndHeld(folder)
+            return try madeAndHeld(held)
         }
-        madeFolders.withLock { made in made[name, default: []].append((folder, lock)) }
+        madeFolders.withLock { $0.append(RunFolder(name: name, held: held, lock: lock)) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     } catch {
-        Issue.record(error, "\(folder.path(percentEncoded: false)) is not held, so another run's sweep may remove it")
+        Issue.record(error, "\(folder.path(percentEncoded: false)) is not made and held for this run")
     }
     return folder
 }
@@ -669,14 +691,28 @@ func madeAndHeld(_ folder: URL) throws -> Int32 {
     return lock
 }
 
-/// Removes the folders this run made under `name`, and lets them go: each is removed while it is still
-/// held, so no other run's sweep is removing it at the same time, and a folder that would not go is left
-/// unheld, for the next run's sweep.
-private func removeRunFolders(named name: String) {
-    for made in madeFolders.withLock({ made in made.removeValue(forKey: name) ?? [] }) {
-        try? FileManager.default.removeItem(at: made.folder)
-        release(made.lock)
+/// Removes the run folders of this run that `going` picks, lets them go, and answers how many it picked: each
+/// is removed while it is still held, so no other run's sweep is removing it at the same time, and a folder
+/// that would not go is left unheld, for the next run's sweep.
+@discardableResult
+private func removeRunFolders(where going: @Sendable (RunFolder) -> Bool) -> Int {
+    let gone = madeFolders.withLock { made in
+        defer { made.removeAll(where: going) }
+        return made.filter(going)
     }
+    for folder in gone {
+        try? FileManager.default.removeItem(at: folder.held)
+        release(folder.lock)
+    }
+    return gone.count
+}
+
+/// Removes `folder`, a run folder (``runFolder(_:)``), as the test that made it ends. Removing the folder
+/// alone would leave the one it lies in, held, for as long as the run lasts. A folder that is no run folder
+/// of this run fails the test, since what the test did make would stay with nothing said.
+func removeRunFolder(_ folder: URL) {
+    let removed = removeRunFolders { $0.gave(folder) }
+    #expect(removed == 1, "\(folder.path(percentEncoded: false)) is no run folder this run still holds")
 }
 
 /// Removes every folder the run made under `name` once every test of the suite it is set on has run.
@@ -688,7 +724,7 @@ struct Removing: SuiteTrait, TestScoping {
         testCase: Test.Case?,
         performing function: @Sendable () async throws -> Void
     ) async throws {
-        defer { removeRunFolders(named: name) }
+        defer { removeRunFolders { $0.name == name } }
         try await function()
     }
 }
@@ -701,7 +737,8 @@ struct Removing: SuiteTrait, TestScoping {
 /// got there first. A run given a sandbox of its own, as the gate's stage gives its runs, has its own copy
 /// of the folder and waits for no one.
 struct AppsFoldersLock: SuiteTrait, TestScoping {
-    /// The folder held: the app's own, the container of `.appDefault`.
+    /// The folder held: the app's own, the container of `.appDefault`. The engines started there are given it
+    /// locked, so their exports go into a folder inside it, never straight into it (``openedFolder(_:)``).
     static var folder: URL { URL(filePath: Folders.appDefault.container, directoryHint: .isDirectory) }
 
     func provideScope(
@@ -726,7 +763,9 @@ func holding(_ folder: URL, while body: () async throws -> Void) async throws {
 }
 
 /// An open of `folder` to lock it by, made first when it is not there yet. A program the run starts does
-/// not keep it once that program runs.
+/// not keep it once that program runs. EffectCraft's exporter locks the folder an output goes in the same
+/// way, and refuses the export while anybody else has it locked, so no test locks a folder that an export of
+/// the suite writes straight into: one inside it is free.
 func openedFolder(_ folder: URL) throws -> Int32 {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let lock = open(folder.path(percentEncoded: false), O_RDONLY | O_DIRECTORY | O_CLOEXEC)

@@ -16,7 +16,7 @@ import os
     @Test(.needsTheDeviceRunner)
     func theCardIsExportedCancelledAndExportedAgainInTheBackgroundAtTheRunningExamplesSize() async throws {
         let (engine, folder, shutDown) = try await startedEngine(gpu: .preferred)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         let template = try await makeCardTemplate(engine, in: folder, width: 1080, height: 1080)
         let sam = folder.appending(path: "sam.png")
         try picture(.green, to: sam)
@@ -96,7 +96,7 @@ import os
     @Test(.needsTheDeviceRunner)
     func anHevcExportWhoseHardwareSessionIsLostInTheBackgroundEndsInTheErrorNamingItAndLeavesNoMovie() async throws {
         let (engine, folder, shutDown) = try await startedEngine(gpu: .preferred)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         let template = try await makeCardTemplate(engine, in: folder, width: 1080, height: 1080)
         let card = try await engine.templates.open(template)
         let movie = folder.appending(path: "card.mp4")

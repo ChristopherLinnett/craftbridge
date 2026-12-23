@@ -13,7 +13,7 @@ import Testing
 @Suite struct MovieTracksTests {
     @Test func aMovieWithSoundIsReadByAVFoundationTrackByTrackToItsEndWithSoundAndPicturesInStep() async throws {
         let (engine, folder, shutDown) = try await startedEngine()
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { removeRunFolder(folder) }
         let sound = folder.appending(path: "tone.wav")
         let movie = folder.appending(path: "show.mp4")
         try tone(seconds: 4).write(to: sound)
