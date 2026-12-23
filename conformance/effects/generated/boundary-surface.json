@@ -206,7 +206,19 @@
     },
     {
       "kind": "method",
+      "name": "request_to_native_with_turn",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "request_with_progress",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
+      "name": "request_with_turn",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
     },

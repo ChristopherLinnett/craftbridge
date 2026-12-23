@@ -156,6 +156,17 @@ struct BoundarySmokeTests {
             nativeReply.size() == UInt64(info.utf8.count) && nativeReply.address() != 0,
             "the native reply is \(nativeReply.size()) bytes, not the \(info.utf8.count) the plain door answered"
         )
+        // Each request that does not wait, with no job running, answers as the request that waits.
+        let infoUnlessBusy = try await calls.made("Engine.request_with_turn") {
+            try await engine.requestWithTurn(method: "info", params: "{}", turn: .unlessBusy)
+        }
+        #expect(infoUnlessBusy == info, "`info` on another turn is another answer")
+        let replyUnlessBusy = NativeReply()
+        try await calls.made("Engine.request_to_native_with_turn") {
+            try await engine.requestToNativeWithTurn(
+                method: "info", params: "{}", turn: .unlessBusy, into: replyUnlessBusy)
+        }
+        #expect(replyUnlessBusy.size() == nativeReply.size(), "`info` on another turn is another native reply")
 
         // One frame, asked small: what the core says it answers is the frame scaled so its longer
         // side is the side asked for, in exactly the format the call asked for.
