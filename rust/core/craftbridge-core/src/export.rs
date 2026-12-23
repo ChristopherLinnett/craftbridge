@@ -1,5 +1,5 @@
 //! Export waiting (plan §13, L3; plan §16's `export.rs`): while `request_with_progress` runs, the
-//! engine answers progress, cancel, `info` and, as busy, a preview call that asked not to wait, and
+//! engine answers progress, cancel, `info` and, as busy, a call that asked not to wait, and
 //! every other call waits in order until the export ends.
 //!
 //! The shape of this is set by what the engine can do while it is inside the app's export call.
@@ -24,7 +24,7 @@
 //!   that state waits behind the export; what the export itself changes, such as the render item it
 //!   queues, shows in the first `info` after it ends. `info` takes no parameters (plan §14), so each
 //!   call is answered with that one answer whatever parameters it carries;
-//! * **a preview call that asked not to wait** ([`PreviewTurn::UnlessBusy`]): answered
+//! * **a preview call or a request that asked not to wait** ([`PreviewTurn::UnlessBusy`]): answered
 //!   [`CraftError::Busy`] at the beat that drains it, naming the export's method, and dropped unrun,
 //!   so nothing of it waits for the export and nothing it would have changed changes. What it brought,
 //!   an attach's maker, is let go of behind the call's own guard, as its answer is made: a panic there
@@ -240,16 +240,17 @@ fn cleared(outcome: Result<Value>, listed: Pending, outlived: Option<Arc<Claim>>
 }
 
 /// The engine's beat during an export of `method`: every call that arrived while the app was running
-/// it comes out of the inbox here. `info` is answered at once from the export's own answer, and a
-/// preview call that asked not to wait is answered busy; everything else goes to `pending`, in order,
-/// to run right after the export, ahead of anything sent after this beat, because the inbox only ever
-/// holds calls made later than what an earlier beat drained.
+/// it comes out of the inbox here. `info` is answered at once from the export's own answer, whichever
+/// turn it took, and any other call that asked not to wait is answered busy; everything else goes to
+/// `pending`, in order, to run right after the export, ahead of anything sent after this beat, because
+/// the inbox only ever holds calls made later than what an earlier beat drained.
 fn answer_queued(inbox: &Receiver<Message>, pending: &mut VecDeque<Message>, info: &Result<Value>, method: &str) {
     while let Ok(message) = inbox.try_recv() {
         match message {
             Message::Request { method: ref name, answer, .. } if name.as_str() == INFO_METHOD => {
                 let _ = answer.send(info.clone());
             }
+            Message::Request { turn: PreviewTurn::UnlessBusy, answer, .. } => answer_call(answer, || busy(method)),
             Message::PreviewAttach { make, turn: PreviewTurn::UnlessBusy, answer } => busy_attach(answer, make, method),
             Message::PreviewAttachSlot { make, turn: PreviewTurn::UnlessBusy, answer } => busy_attach(answer, make, method),
             Message::PreviewPresent { turn: PreviewTurn::UnlessBusy, answer, .. } | Message::PreviewDetach { turn: PreviewTurn::UnlessBusy, answer, .. } => {
@@ -269,7 +270,7 @@ fn busy_attach<T>(answer: Answering<T>, make: Attaching, method: &str) {
     answer_call(answer, move || dispose(Ok(()), move || drop(make)).and_then(|()| busy(method)));
 }
 
-/// The answer of a preview call that asked not to wait, made while the engine runs the job `method`.
+/// The answer of a call that asked not to wait, made while the engine runs the job `method`.
 fn busy<T>(method: &str) -> Result<T> {
     Err(CraftError::busy(format!("the engine is running `{method}`, and this call asked not to wait behind it")))
 }
@@ -703,6 +704,29 @@ mod tests {
         engine.close().unwrap();
     }
 
+    /// A request that asks not to wait, made during an export, is answered busy at the export's next beat and
+    /// never runs, while one that waits is answered once the export has ended. An `info` that asks not to wait
+    /// is answered at that beat, never busy: the beat has its answer (plan §13, L3).
+    #[test]
+    fn a_request_that_does_not_wait_is_answered_busy_at_the_next_beat_and_never_runs() {
+        let (engine, shared, _cancel, progress, answers) = started_export();
+        let asked = [("echo", PreviewTurn::InOrder), ("value_set", PreviewTurn::UnlessBusy), (INFO_METHOD, PreviewTurn::UnlessBusy)];
+        let [waits, busy, info] = asked.map(|(method, turn)| engine.submit(Message::request(method, json!({ "v": 7 }), turn)).unwrap());
+        assert!(busy.try_recv().is_err(), "the request was answered between the export's beats");
+        shared.open(1);
+        assert_eq!(progress.next(), Some((1, POLLS, Some(1.0))), "the export never polled again");
+        // A beat answers what it takes out of the inbox before it relays its report, so each is answered by now.
+        assert_eq!(busy.try_recv(), Ok(busy_in_export()), "the request that does not wait was not answered busy at the next beat");
+        assert_eq!(info.try_recv(), Ok(Ok(json!({ "state": 0 }))), "an `info` that does not wait was not answered at the beat");
+        assert!(waits.try_recv().is_err(), "the request that waits was answered during the export");
+        shared.open(POLLS - 1);
+        assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
+        assert_eq!(recv(&waits), Ok(json!({ "v": 7 })), "the request that waits was not answered once the export ended");
+        // Closing runs every call still queued, so a busy request left waiting would be in the log.
+        engine.close().unwrap();
+        assert_eq!(ran(&shared.log), ["export export null", "echo {\"v\":7}"], "the busy request ran after all");
+    }
+
     /// An attach, a detach, a query and a present answered with its fate that ask not to wait are each
     /// answered busy at the export's next beat, and change nothing: the surface the engine held before
     /// the export is the one it holds after it, and the attach's surface was never made.
@@ -1009,7 +1033,7 @@ mod tests {
 
         let closer = close_begun(&engine);
         let (answer, raced) = oneshot::channel();
-        racer.send(Message::request("echo", json!({ "n": 1 }))(answer)).unwrap();
+        racer.send(Message::request("echo", json!({ "n": 1 }), PreviewTurn::InOrder)(answer)).unwrap();
         shared.open(1);
         assert_eq!(recv(&answers), Err(CraftError::Cancelled));
         assert_eq!(raced.recv_timeout(DEADLINE), Err(oneshot::RecvTimeoutError::Disconnected), "a call behind the close was not refused");

@@ -49,7 +49,7 @@ static NEXT_ENGINE: AtomicU64 = AtomicU64::new(0);
 /// waiting caller by mistake. An export carries its payload as one `ExportCall`, so everything the
 /// export mechanism needs travels as one item and the export's own file owns it.
 pub(crate) enum Message {
-    Request { method: String, params: Value, answer: Answering<Value> },
+    Request { method: String, params: Value, turn: PreviewTurn, answer: Answering<Value> },
     Frame { params: Value, format: PixelFormat, answer: Answering<FrameBytes> },
     Mcp { line: String, answer: Answering<Option<String>> },
     SuspendGpu { answer: Answering<()> },
@@ -65,7 +65,8 @@ pub(crate) enum Message {
     Close,
 }
 
-/// How a preview call takes its turn on the engine's one thread (plan §13, L3). A long job — a method that
+/// How a preview call or a plain request ([`Engine::send_request`]) takes its turn on the engine's one thread
+/// (plan §13, L3), so what prepares a preview's frame takes the turn that shows it. A long job — a method that
 /// reports progress ([`Engine::request_with_progress`]: `export`, `template.render`, `contentFill.generate`)
 /// — holds the thread until it ends, and the engine reaches its inbox meanwhile only at the job's progress
 /// beats, one every [`crate::PROGRESS_INTERVAL`].
@@ -78,7 +79,8 @@ pub enum PreviewTurn {
     /// In order too, but never for a long job: a beat of a job that finds the call still waiting — the
     /// job was running when the call was made, or was made before it — answers it [`CraftError::Busy`],
     /// naming the job. The busy call ran nothing and leaves nothing queued: a surface attached stays
-    /// attached, and its caller asks again. With no job running it answers as [`PreviewTurn::InOrder`].
+    /// attached, the session stays as it was, and its caller asks again. An `info` request is never busy,
+    /// since a beat answers it in either turn. With no job running it answers as [`PreviewTurn::InOrder`].
     UnlessBusy,
 }
 
@@ -259,9 +261,9 @@ impl<T> Answer<T> {
 
 impl Message {
     /// A plain call of `method`, built once the engine gives it the channel its answer goes back on.
-    pub(crate) fn request(method: &str, params: Value) -> impl FnOnce(Answering<Value>) -> Message {
+    pub(crate) fn request(method: &str, params: Value, turn: PreviewTurn) -> impl FnOnce(Answering<Value>) -> Message {
         let method = method.to_string();
-        move |answer| Message::Request { method, params, answer }
+        move |answer| Message::Request { method, params, turn, answer }
     }
 
     /// A frame call, built once the engine gives it the channel its answer goes back on.
@@ -489,25 +491,25 @@ impl Engine {
     /// — this call never returns a panic and never stops the session. A call made from inside one of
     /// this engine's own calls is refused with `Internal` at once rather than waiting for itself.
     pub fn request(&self, method: &str, params: Value) -> Result<Value> {
-        self.send_request(method, params)?.wait()
+        self.send_request(method, params, PreviewTurn::default())?.wait()
     }
 
-    /// Hand [`Engine::request`]'s call to the engine and answer with its [`Answer`], without waiting
-    /// for it. The call is in the engine's queue when this returns, so calls handed over one after
-    /// another run in that order however their answers are waited for.
+    /// Hand [`Engine::request`]'s call to the engine, to take its turn as `turn` says, and answer with its
+    /// [`Answer`], without waiting for it. The call is in the engine's queue when this returns, so calls
+    /// handed over one after another run in that order however their answers are waited for.
     ///
     /// # Errors
     ///
     /// What [`Engine::request`] refuses before the call reaches the engine: a call after close, or one
     /// made from inside one of the engine's own calls.
-    pub fn send_request(&self, method: &str, params: Value) -> Result<Answer<Value>> {
-        self.send(Message::request(method, params))
+    pub fn send_request(&self, method: &str, params: Value, turn: PreviewTurn) -> Result<Answer<Value>> {
+        self.send(Message::request(method, params, turn))
     }
 
     /// Make one long call that reports progress and can be cancelled, and wait for the engine's
     /// answer (plan §16, §19). It waits its turn as any call does, then runs on the app's
     /// [`CraftApp::request_with_progress`]; while it runs the engine answers only progress, cancel,
-    /// `info` and, as busy, a preview call that asked not to wait ([`PreviewTurn::UnlessBusy`]) (plan §13, L3). Progress arrives on `on_progress`, on the engine thread, as the app
+    /// `info` and, as busy, a call that asked not to wait ([`PreviewTurn::UnlessBusy`]) (plan §13, L3). Progress arrives on `on_progress`, on the engine thread, as the app
     /// reports it, and a listener that fails is ignored, so a panicking listener never stops the
     /// export (plan §16's edge case). A cancel is `cancel` set from any thread, needing no call to
     /// the engine: the app is told to stop at its next report, and the call answers
@@ -1068,7 +1070,7 @@ fn run(
                 Message::ListenForTasks { listener, answer } => answer_call(answer, || tasks.listen(listener)),
                 Message::SuspendGpu { answer } => answer_call(answer, || gpu.suspend(app)),
                 Message::ResumeGpu { answer } => answer_call(answer, || gpu.resume(app)),
-                Message::Request { method, params, answer } => answer_call(answer, || app.request(&method, params)),
+                Message::Request { method, params, answer, .. } => answer_call(answer, || app.request(&method, params)),
                 Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
                 Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
                 Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_default(make)),
@@ -1394,7 +1396,7 @@ mod tests {
 
     /// One plain call through a sender a caller already holds, as [`Engine::request`] makes it.
     fn call_on(inbox: &Inbox, method: &str, params: Value) -> Result<Value> {
-        hand_over(inbox, Message::request(method, params)).and_then(answer_of)
+        hand_over(inbox, Message::request(method, params, PreviewTurn::InOrder)).and_then(answer_of)
     }
 
     /// An engine whose fake app can call its own engine, which the tests of a call made from inside a
@@ -1749,14 +1751,15 @@ mod tests {
         }
     }
 
-    /// With no long job running, a preview call that asked not to wait answers as one that waits, call
-    /// for call: the same answers, the same surface held, and the same calls of the app.
+    /// With no long job running, a preview call or a request that asked not to wait answers as one that waits,
+    /// call for call: the same answers, the same surface held, and the same calls of the app.
     #[test]
-    fn a_preview_call_that_does_not_wait_answers_as_one_that_waits_with_no_job_running() {
+    fn a_call_that_does_not_wait_answers_as_one_that_waits_with_no_job_running() {
         for turn in [PreviewTurn::InOrder, PreviewTurn::UnlessBusy] {
             let (app, _shared) = FakeApp::new();
             let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
             let size = || json!({ "how": "size" });
+            assert_eq!(engine.send_request("echo", size(), turn).and_then(Answer::wait), Ok(size()), "{turn:?}");
             assert_eq!(engine.send_present(size(), turn).and_then(Answer::wait), Err(CraftError::gpu("no surface")), "{turn:?}");
             let scripted = Scripted::new((16, 16), []);
             assert_eq!(engine.send_attach_preview(scripted.clone().maker(), turn).and_then(Answer::wait), Ok(()), "{turn:?}");
@@ -1766,7 +1769,8 @@ mod tests {
             assert_eq!(engine.send_detach_preview(turn).and_then(Answer::wait), Ok(()), "{turn:?}");
             assert_eq!(engine.send_has_preview_surface(turn).and_then(Answer::wait), Ok(false), "{turn:?}");
             assert_eq!(scripted.holders(), 1, "the detach let the surface go ({turn:?})");
-            let drew = json!([r#"present {"how":"size"}"#, "surface (16, 16)", r#"present {"how":"size"}"#, "surface (16, 16)", "log null"]);
+            let drew =
+                json!([r#"echo {"how":"size"}"#, r#"present {"how":"size"}"#, "surface (16, 16)", r#"present {"how":"size"}"#, "surface (16, 16)", "log null"]);
             assert_eq!(call(&engine, "log"), Ok(drew), "{turn:?}");
             engine.close().unwrap();
         }
@@ -2083,7 +2087,7 @@ mod tests {
         // either side runs. Its answer is taken the way a public call takes its own, so what this
         // proves is the refusal the caller gets, `engine is closed`; on a thread of its own only so
         // a broken engine fails at the deadline instead of hanging the suite.
-        let raced = hand_over(&racer, Message::request("value_set", json!({ "v": 1 }))).unwrap();
+        let raced = hand_over(&racer, Message::request("value_set", json!({ "v": 1 }), PreviewTurn::InOrder)).unwrap();
         let waiter = thread::spawn(move || answer_of(raced));
         shared.released.open();
         assert!(eventually(|| waiter.is_finished()), "a call queued behind the close was never refused");
@@ -2121,10 +2125,10 @@ mod tests {
         let (app, shared) = FakeApp::new();
         let engine = Arc::new(Engine::start(app, GpuChoice::CpuOnly).unwrap());
         let blocked = busy(&engine, &shared);
-        let before = engine.send_request("echo", json!({ "n": 1 })).unwrap();
+        let before = engine.send_request("echo", json!({ "n": 1 }), PreviewTurn::InOrder).unwrap();
         assert!(engine.begin_close(), "outside the engine's own calls the thread may be waited for");
         // Handed over, not waited for: a call that was accepted would never answer while the blocked one runs.
-        assert_eq!(engine.send_request("echo", Value::Null).err(), Some(closed()), "a call made after begin_close was accepted");
+        assert_eq!(engine.send_request("echo", Value::Null, PreviewTurn::InOrder).err(), Some(closed()), "a call made after begin_close was accepted");
         assert!(!shared.dropped.load(Ordering::SeqCst), "begin_close waited for the session to end");
         shared.released.open();
         assert_eq!(blocked.join().unwrap(), Ok(Value::Null));
@@ -2182,7 +2186,7 @@ mod tests {
         let (app, shared) = FakeApp::new();
         let engine = Arc::new(Engine::start(app, GpuChoice::CpuOnly).unwrap());
         let blocked = busy(&engine, &shared);
-        let requests: Vec<_> = (0..3).map(|n| engine.send_request("echo", json!({ "n": n })).unwrap()).collect();
+        let requests: Vec<_> = (0..3).map(|n| engine.send_request("echo", json!({ "n": n }), PreviewTurn::InOrder).unwrap()).collect();
         let frame = engine.send_frame(json!({ "v": 7 }), PixelFormat::Rgba8Straight).unwrap();
         let line = engine.send_mcp("ping").unwrap();
         let export = engine.send_request_with_progress("echo", json!({ "export": true }), |_, _, _| {}, &CancelToken::new()).unwrap();
@@ -2222,7 +2226,7 @@ mod tests {
         let (answer, waiting) = oneshot::channel();
         drop(waiting);
         let inbox = engine.racer().unwrap();
-        inbox.send(Message::Request { method: "value_set".to_string(), params: json!({ "v": 9 }), answer }).unwrap();
+        inbox.send(Message::Request { method: "value_set".to_string(), params: json!({ "v": 9 }), turn: PreviewTurn::InOrder, answer }).unwrap();
         assert_eq!(call(&engine, "value_get"), Ok(Value::from(9)));
     }
 

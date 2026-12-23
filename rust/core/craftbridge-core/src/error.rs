@@ -40,7 +40,7 @@ pub enum CraftError {
     /// A panic caught at the actor's boundary, after which the engine thread keeps the document, or a
     /// call the engine itself can no longer answer, such as one made after `close` (plan §16).
     Internal { message: String },
-    /// A preview call that asked not to wait behind a long job, made while one runs: it ran nothing and
+    /// A call that asked not to wait behind a long job, made while one runs: it ran nothing and
     /// waits nowhere ([`crate::engine::PreviewTurn::UnlessBusy`]).
     Busy { message: String },
 }
@@ -84,7 +84,7 @@ impl CraftError {
         Self::Gpu { message: message.into() }
     }
 
-    /// The row for a preview call that asked not to wait behind the long job the engine is running.
+    /// The row for a call that asked not to wait behind the long job the engine is running.
     #[must_use]
     pub fn busy(message: impl Into<String>) -> Self {
         Self::Busy { message: message.into() }

@@ -61,9 +61,9 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var mcpReply: String?
     /// What the engine reports of holding a preview surface: nil when it cannot answer, as a closed engine cannot.
     var holdsPreview: Bool? = false
-    /// The turn each preview call took, in the order the calls reached the engine.
+    /// The turn each preview call and each request took, in the order the calls reached the engine.
     var turns: [PreviewTurn] = []
-    /// What a preview call that does not wait is answered while the engine runs a long job, as the engine answers
+    /// What a preview call or a request that does not wait is answered while the engine runs a long job, as the engine answers
     /// it: none while no job runs.
     var busy: CraftError?
     /// What a present that asks what became of its frame answers, read when the present reaches the engine. A
@@ -96,9 +96,10 @@ final class FakeEngine: Engine, @unchecked Sendable {
         super.init(unsafeFromHandle: handle)
     }
 
-    override func request(method: String, params: String) async throws -> String {
+    override func requestWithTurn(method: String, params: String, turn: PreviewTurn) async throws -> String {
         let sent = await asked.read(params)
         await asked.record(method, sent)
+        try takes(turn)
         return try await answer(method, sent)
     }
 
@@ -153,7 +154,7 @@ final class FakeEngine: Engine, @unchecked Sendable {
         if !hasDevice { throw CraftError.Gpu(detail: "there is no device to preview on") }
     }
 
-    /// Records the turn a preview call took, and refuses one that does not wait while a job runs.
+    /// Records the turn a call took, and refuses one that does not wait while a job runs.
     private func takes(_ turn: PreviewTurn) throws {
         turns.append(turn)
         if turn == .unlessBusy, let busy { throw busy }

@@ -4,10 +4,10 @@ import CoreVideo
 import CraftBridgeFFI
 import QuartzCore
 
-/// How a preview call takes its turn behind a long job the engine runs — an export, a template render, a
-/// fill: ``PreviewTurn/inOrder`` waits for it, ``PreviewTurn/unlessBusy`` is refused with
-/// ``CraftError/Busy(detail:)`` at the job's next progress report instead, having run nothing, so a layer or
-/// buffer attached stays attached. The iOS guide's "When a preview call waits" gives every case.
+/// How a preview call, or the request that prepares its frame, takes its turn behind a long job the engine runs — an
+/// export, a template render, a fill. The documentation of each case, ``PreviewTurn/inOrder`` and
+/// ``PreviewTurn/unlessBusy``, says how it waits, and when a call is refused with ``CraftError/Busy(detail:)``. The
+/// iOS guide's "When a preview call waits" names the calls that take a turn, and what each waits for.
 public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 
 /// The layer an app previews an engine into, kept attached, or a pixel buffer the app attached in its place:

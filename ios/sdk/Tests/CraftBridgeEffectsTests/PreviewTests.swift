@@ -8,6 +8,7 @@ import Foundation
 import QuartzCore
 import Testing
 import UIKit
+import os
 
 /// What a present answers once the layer's size is not the one its surface was configured for: Metal never
 /// says so itself, so reading it is the only proof the frame went through a surface made from this layer.
@@ -116,6 +117,39 @@ private final class Answered {
     }
 }
 
+/// Holds a long job at its progress reports. The engine makes each from inside the job, so while one is held the job
+/// neither moves on nor ends, and a call made of the engine is answered at the next one or after the job.
+private final class HeldReports: Sendable {
+    private let goes = DispatchSemaphore(value: 0)
+    /// Whether a report is held now, and whether every report from now on goes by.
+    private let state = OSAllocatedUnfairLock(initialState: (held: false, open: false))
+
+    /// Holds the report being made until the test lets it go, or for a minute, so a test that failed leaves no engine
+    /// held.
+    func hold() {
+        let waits = state.withLock { state in
+            state.held = !state.open
+            return state.held
+        }
+        if waits { _ = goes.wait(timeout: .now() + 60) }
+    }
+
+    /// Lets the report held now go, where one is, so the job is held at its next.
+    func letOneGo() {
+        let held = state.withLock { state in
+            defer { state.held = false }
+            return state.held
+        }
+        if held { goes.signal() }
+    }
+
+    /// Lets the job run on.
+    func letAllGo() {
+        state.withLock { $0.open = true }
+        letOneGo()
+    }
+}
+
 /// A new layer or buffer of `kind` to preview into.
 @MainActor
 private func newTarget(_ kind: TargetKind) throws -> PreviewTarget.Attachment {
@@ -178,10 +212,11 @@ private func started(in folders: Folders = .isolated(previewFolders)) async thro
 
 /// Starts an export from `raw` of `seconds` of 4K frames over a solid, into its container in `folders`, and answers
 /// it once it reports a frame drawn, with the task that ends when its answer comes: a preview call made then meets a
-/// long job still drawing, as long as the export lasts.
+/// long job still drawing, as long as the export lasts. `reported` is called in each such report, on the engine's
+/// thread.
 @MainActor
 private func drawingExport(
-    of raw: Engine, in folders: Folders, seconds: Int
+    of raw: Engine, in folders: Folders, seconds: Int, reported: @escaping @Sendable () -> Void = {}
 ) async throws -> (job: ExportJob, ended: Task<Void, Never>) {
     try await raw.exec([
         ("comp.new", ["name": "Reel", "width": 3840, "height": 2160, "duration": .number(Double(seconds))]),
@@ -191,7 +226,11 @@ private func drawingExport(
     let output = URL(filePath: folders.container).appending(path: "busy/reel.png").path(percentEncoded: false)
     let job = try ExportJob(
         engine: raw, method: "export", params: ["comp": "Reel", "output": .string(output)],
-        progress: { done, total, _ in if done > 0 && done < total { heard.yield() } })
+        progress: { done, total, _ in
+            guard done > 0 && done < total else { return }
+            heard.yield()
+            reported()
+        })
     // The wait ends at the first report of a frame drawn, or at the export's answer when none came.
     let ended = Task {
         _ = try? await job.result
@@ -783,6 +822,51 @@ enum SlotPreview: Sendable, CaseIterable {
         await ended.value
         try await waiting.value
         #expect(try await raw.hasPreviewSurface(), "a refused call let the layer go")
+        try await raw.shutDown()
+    }
+
+    /// A whole frame shown as a binding shows it: the request that says the buffer's size, then the present of its
+    /// text. While a long job is held, a frame that does not wait is refused as busy at that first call, and so is
+    /// the request alone as JSON text; one that waits has no answer, and is drawn once the job has ended. Each report
+    /// the engine makes is held until the test lets it go, so the job cannot end before the test cancels it.
+    @Test func aFrameThatDoesNotWaitIsRefusedBusyAtItsRequestDuringAJobAndOneThatWaitsIsDrawnAfterIt() async throws {
+        let folders = Folders.isolated(previewFolders)
+        let raw = try await started(in: folders)
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        let reports = HeldReports()
+        let (job, ended) = try await drawingExport(of: raw, in: folders, seconds: 600, reported: reports.hold)
+        let show: @MainActor (PreviewTurn) async throws -> Void = { turn in
+            let fitted = try await engine.previewRequest("Veil", width: 32, height: 32, turn: turn)
+            let buffer = try pixelBuffer(width: fitted.contentWidth, height: fitted.contentHeight)
+            let shown = try await engine.previewShownJSON(params: fitted.requestText, into: buffer, turn: turn)
+            #expect(shown == .shown, "\(turn): the frame was not drawn")
+        }
+        let inOrder = Answered()
+        let waiting = Task { await inOrder.run { try await show(.inOrder) } }
+        let asked = #"{"comp":"Veil","width":32,"height":32}"#
+        let refused: [@MainActor () async throws -> Void] = [
+            { try await show(.unlessBusy) },
+            { _ = try await engine.requestJSONWithTurn("previewRequest", params: asked, turn: .unlessBusy) },
+        ]
+        var made: [Task<Void, Never>] = []
+        for call in refused {
+            let answered = Answered()
+            made.append(Task { await answered.run(call) })
+            // The engine answers the call at the next report after it was made, so reports go until it has.
+            _ = await eventually {
+                if answered.outcome == nil { reports.letOneGo() }
+                return answered.outcome != nil
+            }
+            #expect(throws: busyExporting) { try answered.outcome?.get() }
+        }
+        #expect(inOrder.outcome == nil, "the frame that waits was answered while the job was held")
+        job.cancel()
+        reports.letAllGo()
+        await #expect(throws: CraftError.Cancelled) { try await job.result }
+        await ended.value
+        await waiting.value
+        for task in made { await task.value }
+        try #require(inOrder.outcome, "the frame that waits was never answered").get()
         try await raw.shutDown()
     }
 
