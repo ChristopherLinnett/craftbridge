@@ -1040,11 +1040,11 @@ fn answer_of<T>(waiting: oneshot::Receiver<Result<T>>) -> Result<T> {
 /// One call at a time, in inbox order, because the session is reached only here (plan §16, L1). The
 /// loop ends at `Close`, which a handle's drop sends too: `receipts` keep a way into the inbox of the
 /// loop's own, so the inbox never empties of senders before it. While an export runs, calls
-/// that arrive are taken into `pending` at the export's beats, in order, and run from there before
-/// anything made after them (plan §13, L3); `pending` is why the loop takes its next message from
-/// it before it waits on the inbox. The app is ticked after each call and, while its last tick said
-/// work runs, at each beat that passes with no call ([`CraftApp::tick`]): only here, so no tick runs
-/// while a call is being answered. Each call and each tick enters the app through [`entered`].
+/// that arrive are taken into `pending` at the export's beats, in order and none past a close, and run
+/// from there before anything made after them (plan §13, L3); `pending` is why the loop takes its next
+/// message from it before it waits on the inbox. The app is ticked after each call and, while its last
+/// tick said work runs, at each beat that passes with no call ([`CraftApp::tick`]): only here, so no
+/// tick runs while a call is being answered. Each call and each tick enters the app through [`entered`].
 fn run(
     mut app: Box<dyn CraftApp>,
     incoming: Receiver<Message>,
@@ -1089,12 +1089,12 @@ fn run(
         }
         tasks.tick(entered(&mut gpu, &mut *app));
     }
-    // Calls queued behind the close are refused now, not after the session's drop has run: those
-    // still in the inbox, and those an export's beats took out of it, which wait in `pending`.
-    // Their callers read the disconnect as `engine is closed`. What a call carries may be the app's (an
-    // attach's maker), so each goes through the disposer, and the end goes on whatever they did. The
-    // inbox is shut first, so every call sent before is drained here and every later one is refused at
-    // its sender (`Inbox`): the inbox is empty as it is dropped.
+    // Calls queued behind the close are refused now, not after the session's drop has run. All of them are
+    // still in the inbox, since an export's beats take nothing out of it past a close. Their callers read
+    // the disconnect as `engine is closed`. What a call carries may be the app's (an attach's maker), so
+    // each goes through the disposer, and the end goes on whatever they did. The inbox is shut first, so
+    // every call sent before is drained here and every later one is refused at its sender (`Inbox`): the
+    // inbox is empty as it is dropped.
     receipts.inbox.shut();
     let mut ended = Ok(());
     while let Ok(discarded) = incoming.try_recv() {
@@ -1103,9 +1103,6 @@ fn run(
     #[cfg(test)]
     receipts.inbox.between_drain_and_drop();
     drop(incoming);
-    for discarded in pending {
-        ended = dispose(ended, move || drop(discarded));
-    }
     // The surfaces and the device go with the engine (plan §16 behaviour 4) as every way the GPU goes lets
     // them go, behind the same guard as a call: letting go of a surface is the platform's code (its layer,
     // window or texture) and wgpu's, and a panic there is the close's answer rather than a thread that died

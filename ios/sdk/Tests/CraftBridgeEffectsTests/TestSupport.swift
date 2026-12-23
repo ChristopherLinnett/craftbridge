@@ -467,9 +467,9 @@ final class FakeHost: BackgroundHost, Sendable {
 
 /// Waits, a turn at a time, until `condition` holds or a generous number of turns have passed, for what
 /// the app's notifications set going on the main actor: they are delivered through a task of their own.
-func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {
+func eventually(_ condition: @MainActor () async throws -> Bool) async rethrows -> Bool {
     for _ in 0..<2000 {
-        if await condition() { return true }
+        if try await condition() { return true }
         try? await Task.sleep(for: .milliseconds(5))
     }
     return false

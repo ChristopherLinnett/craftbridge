@@ -117,12 +117,33 @@ private final class Answered {
     }
 }
 
-/// Holds a long job at its progress reports. The engine makes each from inside the job, so while one is held the job
-/// neither moves on nor ends, and a call made of the engine is answered at the next one or after the job.
+/// Makes calls of the engine that are in its hands once ``make(_:)`` returns, in the order they are made, as a coroutine
+/// started undispatched does in Kotlin: a call reaches the engine as it is first polled, which is before its first wait,
+/// and each task runs up to that wait on this executor's one queue, which ``make(_:)`` waits for.
+@available(iOS 18.0, *)
+private final class Caller: TaskExecutor {
+    private let queue = DispatchQueue(label: "calls of the engine")
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
+    }
+
+    func make<Answer: Sendable>(_ call: @escaping @Sendable () async throws -> Answer) -> Task<Answer, any Error> {
+        let made = Task(executorPreference: self, operation: call)
+        queue.sync {}
+        return made
+    }
+}
+
+/// Holds exports at their progress reports. The engine makes each report from inside the export, so while one is held
+/// the export neither moves on nor ends, and a call made of the engine is answered at the next one or after the export.
 private final class HeldReports: Sendable {
     private let goes = DispatchSemaphore(value: 0)
     /// Whether a report is held now, and whether every report from now on goes by.
     private let state = OSAllocatedUnfairLock(initialState: (held: false, open: false))
+
+    var isHeld: Bool { state.withLock { $0.held } }
 
     /// Holds the report being made until the test lets it go, or for a minute, so a test that failed leaves no engine
     /// held.
@@ -134,7 +155,7 @@ private final class HeldReports: Sendable {
         if waits { _ = goes.wait(timeout: .now() + 60) }
     }
 
-    /// Lets the report held now go, where one is, so the job is held at its next.
+    /// Lets the report held now go, where one is, so the engine runs on to its next, and is held there.
     func letOneGo() {
         let held = state.withLock { state in
             defer { state.held = false }
@@ -143,10 +164,79 @@ private final class HeldReports: Sendable {
         if held { goes.signal() }
     }
 
-    /// Lets the job run on.
+    /// Lets the exports run on.
     func letAllGo() {
         state.withLock { $0.open = true }
         letOneGo()
+    }
+}
+
+/// An engine held in an export for as long as the test asks calls of it, however quickly an export ends.
+///
+/// The export held makes another report once let go, or ends, and then the one waiting behind it makes its first, which
+/// every export makes before it writes a file. One waits there always, ahead of any call made meanwhile, since
+/// ``letOneGo()`` puts another behind it first. So the engine reaches every call at a report and never between two
+/// exports, the exports are of one frame, and nothing here rests on how long one lasts.
+@available(iOS 18.0, *)
+@MainActor
+private final class HeldExports {
+    /// Makes the exports, and the calls the test wants behind the ones made so far.
+    let caller = Caller()
+    private let engine: Engine
+    private let container: URL
+    private let reports = HeldReports()
+    private var exports: [Task<String, any Error>] = []
+    private var made: [Task<Void, Never>] = []
+
+    /// Holds `engine` at the first report of an export into its container in `folders`.
+    init(of engine: Engine, in folders: Folders) async throws {
+        self.engine = engine
+        container = URL(filePath: folders.container)
+        try await engine.exec([
+            ("comp.new", ["name": "Reel", "width": 64, "height": 36, "duration": .number(1.0 / 30), "frameRate": 30])
+        ])
+        try queueOne()
+        try queueOne()
+        try #require(await eventually { reports.isHeld }, "the export never made a report")
+    }
+
+    private func queueOne() throws {
+        let output = container.appending(path: "busy/reel-\(exports.count).png").path(percentEncoded: false)
+        let params = try JSONValue.object(["comp": "Reel", "output": .string(output)]).jsonText()
+        let (engine, listener) = (engine, ClosureProgressListener { [reports] _, _, _ in reports.hold() })
+        exports.append(
+            caller.make {
+                try await engine.requestWithProgress(
+                    method: "export", params: params, listener: listener, cancel: CancelToken())
+            })
+    }
+
+    /// Lets the engine run on to its next report, where it is held.
+    func letOneGo() throws {
+        guard reports.isHeld else { return }
+        try queueOne()
+        reports.letOneGo()
+    }
+
+    /// Makes `call`, which does not wait, and expects the engine to refuse it as busy at a report. Reports go until it has
+    /// its answer, since the engine may be handed the call only after the next.
+    func refuses(
+        _ call: @escaping @MainActor () async throws -> Void, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        let answered = Answered()
+        made.append(Task { await answered.run(call) })
+        _ = try await eventually {
+            if answered.outcome == nil { try letOneGo() }
+            return answered.outcome != nil
+        }
+        #expect(throws: busyExporting, sourceLocation: sourceLocation) { try answered.outcome?.get() }
+    }
+
+    /// Lets every export run to its end, and returns once each has.
+    func end() async throws {
+        reports.letAllGo()
+        for export in exports { _ = try await export.value }
+        for call in made { await call.value }
     }
 }
 
@@ -210,39 +300,13 @@ private func started(in folders: Folders = .isolated(previewFolders)) async thro
     return engine
 }
 
-/// Starts an export from `raw` of `seconds` of 4K frames over a solid, into its container in `folders`, and answers
-/// it once it reports a frame drawn, with the task that ends when its answer comes: a preview call made then meets a
-/// long job still drawing, as long as the export lasts. `reported` is called in each such report, on the engine's
-/// thread.
+/// Draws the frame `request` fitted into a buffer of the size it says, and answers what became of it.
 @MainActor
-private func drawingExport(
-    of raw: Engine, in folders: Folders, seconds: Int, reported: @escaping @Sendable () -> Void = {}
-) async throws -> (job: ExportJob, ended: Task<Void, Never>) {
-    try await raw.exec([
-        ("comp.new", ["name": "Reel", "width": 3840, "height": 2160, "duration": .number(Double(seconds))]),
-        ("layer.newSolid", ["comp": "Reel", "name": "Ground", "color": "#c84d21"]),
-    ])
-    let (drawn, heard) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-    let output = URL(filePath: folders.container).appending(path: "busy/reel.png").path(percentEncoded: false)
-    let job = try ExportJob(
-        engine: raw, method: "export", params: ["comp": "Reel", "output": .string(output)],
-        progress: { done, total, _ in
-            guard done > 0 && done < total else { return }
-            heard.yield()
-            reported()
-        })
-    // The wait ends at the first report of a frame drawn, or at the export's answer when none came.
-    let ended = Task {
-        _ = try? await job.result
-        heard.finish()
-    }
-    var drawing = false
-    for await _ in drawn {
-        drawing = true
-        break
-    }
-    #expect(drawing, "the export reported a frame drawn")
-    return (job, ended)
+private func shown(
+    _ request: PreviewRequest, by engine: EffectsEngine, turn: PreviewTurn
+) async throws -> Presented {
+    let buffer = try pixelBuffer(width: request.contentWidth, height: request.contentHeight)
+    return try await engine.previewShownJSON(params: request.requestText, into: buffer, turn: turn)
 }
 
 /// What an attach of a layer or buffer `slot` holds is refused with: the core's words, naming the slot.
@@ -796,9 +860,9 @@ enum SlotPreview: Sendable, CaseIterable {
         try await raw.shutDown()
     }
 
-    /// A preview call made while a long export draws: each that does not wait is refused as busy while the
-    /// export goes on, and leaves the layer the engine held attached; the one that waits is answered once the
-    /// export has ended, which the cancel after the refusals brings.
+    /// A preview call made while the engine is held in an export: each that does not wait is refused as busy, and
+    /// leaves the layer the engine held attached; the one that waits is answered once the export has ended.
+    @available(iOS 18.0, *)
     @Test func aPreviewThatDoesNotWaitIsRefusedBusyDuringAnExportAndOneThatWaitsIsAnsweredAfterIt() async throws {
         let folders = Folders.isolated(previewFolders)
         let raw = try await started(in: folders)
@@ -806,67 +870,50 @@ enum SlotPreview: Sendable, CaseIterable {
         let engine = EffectsEngine(engine: raw, host: FakeHost(), previewTarget: slot)
         let target = layer()
         try await engine.preview(into: target)
-        // Ten minutes of 4K frames, so the export is still drawing when the refusals come back.
-        let (job, ended) = try await drawingExport(of: raw, in: folders, seconds: 600)
+        let exports = try await HeldExports(of: raw, in: folders)
         // The present that waits goes to the engine itself: through the target it would hold the target's
         // turn, which the calls below take after it.
         let waiting = Task { try await raw.present(params: "{}") }
-        await #expect(throws: busyExporting) { try await engine.preview(into: target, turn: .unlessBusy) }
-        await #expect(throws: busyExporting) { try await raw.attachMetalLayer(layer(), turn: .unlessBusy) }
-        await #expect(throws: busyExporting) { try await engine.endPreview(turn: .unlessBusy) }
         let buffer = try pixelBuffer(width: 64, height: 36)
-        await #expect(throws: busyExporting) { try await slot.attach(buffer, turn: .unlessBusy) }
-        // Cancelled rather than finished: the export was still drawing when the refusals came back.
-        job.cancel()
-        await #expect(throws: CraftError.Cancelled) { try await job.result }
-        await ended.value
+        try await exports.refuses { try await engine.preview(into: target, turn: .unlessBusy) }
+        try await exports.refuses { try await raw.attachMetalLayer(layer(), turn: .unlessBusy) }
+        try await exports.refuses { try await engine.endPreview(turn: .unlessBusy) }
+        try await exports.refuses { try await slot.attach(buffer, turn: .unlessBusy) }
+        try await exports.end()
         try await waiting.value
         #expect(try await raw.hasPreviewSurface(), "a refused call let the layer go")
         try await raw.shutDown()
     }
 
     /// A whole frame shown as a binding shows it: the request that says the buffer's size, then the present of its
-    /// text. While a long job is held, a frame that does not wait is refused as busy at that first call, and so is
-    /// the request alone as JSON text; one that waits has no answer, and is drawn once the job has ended. Each report
-    /// the engine makes is held until the test lets it go, so the job cannot end before the test cancels it.
+    /// text. While the engine is held in an export, a frame that does not wait is refused as busy at that first call,
+    /// and so is the request alone as JSON text, where one that waits, made before them, has no answer; it is drawn
+    /// once the exports ahead of it have ended.
+    @available(iOS 18.0, *)
     @Test func aFrameThatDoesNotWaitIsRefusedBusyAtItsRequestDuringAJobAndOneThatWaitsIsDrawnAfterIt() async throws {
         let folders = Folders.isolated(previewFolders)
         let raw = try await started(in: folders)
         let engine = EffectsEngine(engine: raw, host: FakeHost())
-        let reports = HeldReports()
-        let (job, ended) = try await drawingExport(of: raw, in: folders, seconds: 600, reported: reports.hold)
-        let show: @MainActor (PreviewTurn) async throws -> Void = { turn in
-            let fitted = try await engine.previewRequest("Veil", width: 32, height: 32, turn: turn)
-            let buffer = try pixelBuffer(width: fitted.contentWidth, height: fitted.contentHeight)
-            let shown = try await engine.previewShownJSON(params: fitted.requestText, into: buffer, turn: turn)
-            #expect(shown == .shown, "\(turn): the frame was not drawn")
+        let exports = try await HeldExports(of: raw, in: folders)
+        let fitted = OSAllocatedUnfairLock(initialState: false)
+        let show: @Sendable (PreviewTurn) async throws -> Presented = { turn in
+            let request = try await engine.previewRequest("Veil", width: 32, height: 32, turn: turn)
+            fitted.withLock { $0 = true }
+            return try await shown(request, by: engine, turn: turn)
         }
-        let inOrder = Answered()
-        let waiting = Task { await inOrder.run { try await show(.inOrder) } }
         let asked = #"{"comp":"Veil","width":32,"height":32}"#
-        let refused: [@MainActor () async throws -> Void] = [
-            { try await show(.unlessBusy) },
-            { _ = try await engine.requestJSONWithTurn("previewRequest", params: asked, turn: .unlessBusy) },
-        ]
-        var made: [Task<Void, Never>] = []
-        for call in refused {
-            let answered = Answered()
-            made.append(Task { await answered.run(call) })
-            // The engine answers the call at the next report after it was made, so reports go until it has.
-            _ = await eventually {
-                if answered.outcome == nil { reports.letOneGo() }
-                return answered.outcome != nil
-            }
-            #expect(throws: busyExporting) { try answered.outcome?.get() }
+        // Each frame's first call is its request, so all three are in the engine's hands before the report goes.
+        let waiting = exports.caller.make { try await show(.inOrder) }
+        let frame = exports.caller.make { try await show(.unlessBusy) }
+        let text = exports.caller.make {
+            try await engine.requestJSONWithTurn("previewRequest", params: asked, turn: .unlessBusy)
         }
-        #expect(inOrder.outcome == nil, "the frame that waits was answered while the job was held")
-        job.cancel()
-        reports.letAllGo()
-        await #expect(throws: CraftError.Cancelled) { try await job.result }
-        await ended.value
-        await waiting.value
-        for task in made { await task.value }
-        try #require(inOrder.outcome, "the frame that waits was never answered").get()
+        try exports.letOneGo()
+        await #expect(throws: busyExporting) { try await frame.value }
+        await #expect(throws: busyExporting) { try await text.value }
+        #expect(!fitted.withLock { $0 }, "the frame that waits was answered while an export was held")
+        try await exports.end()
+        #expect(try await waiting.value == .shown, "the frame that waited was not drawn")
         try await raw.shutDown()
     }
 
@@ -1040,38 +1087,31 @@ enum SlotPreview: Sendable, CaseIterable {
         try await other.shutDown()
     }
 
-    /// The slot calls take the turn they are given. While a long export draws, each that does not wait is refused as
-    /// busy and attaches, draws or lets go of nothing: the slot attaches of the core engine and of the effects
-    /// engine, a slot's presents, holding check and detach, and the effects engine's previews into a slot. A present
-    /// into the slot that names no turn waits, and is answered once the export has ended, which the cancel after
-    /// the refusals brings; the slot still holds its layer then. Twenty seconds of 4K frames keep the export
-    /// drawing well past the refusals, and bound how long a refused call that waited instead would hold the test.
+    /// The slot calls take the turn they are given. While the engine is held in an export, each that does not wait is
+    /// refused as busy and attaches, draws or lets go of nothing: the slot attaches of the core engine and of the
+    /// effects engine, a slot's presents, holding check and detach, and the effects engine's previews into a slot. A
+    /// present into the slot that names no turn waits, and is answered once the export has ended; the slot still holds
+    /// its layer then.
+    @available(iOS 18.0, *)
     @Test func aSlotCallThatDoesNotWaitIsRefusedBusyDuringAnExportAndOneThatWaitsIsAnsweredAfterIt() async throws {
         let folders = Folders.isolated(previewFolders)
         let raw = try await started(in: folders)
         let engine = EffectsEngine(engine: raw, host: FakeHost())
         let slot = try await raw.attachMetalLayerSlot(layer())
-        let (job, ended) = try await drawingExport(of: raw, in: folders, seconds: 20)
+        let exports = try await HeldExports(of: raw, in: folders)
         let waiting = Task { try await slot.present(params: "{}") }
         let buffer = try pixelBuffer(width: 64, height: 36)
-        let refused: [@MainActor () async throws -> Void] = [
-            { _ = try await raw.attachMetalLayerSlot(layer(), turn: .unlessBusy) },
-            { _ = try await raw.attachPixelBufferSlot(buffer, turn: .unlessBusy) },
-            { _ = try await engine.attachPreviewSlot(layer(), turn: .unlessBusy) },
-            { _ = try await engine.attachPreviewSlot(buffer, turn: .unlessBusy) },
-            { try await slot.present(params: "{}", turn: .unlessBusy) },
-            { _ = try await slot.presentShown(params: "{}", turn: .unlessBusy) },
-            { _ = try await slot.holdsSurface(turn: .unlessBusy) },
-            { try await slot.detach(turn: .unlessBusy) },
-            { try await engine.preview(into: slot, turn: .unlessBusy) },
-            { _ = try await engine.previewShown(into: slot, turn: .unlessBusy) },
-        ]
-        for call in refused {
-            await #expect(throws: busyExporting) { try await call() }
-        }
-        job.cancel()
-        await #expect(throws: CraftError.Cancelled) { try await job.result }
-        await ended.value
+        try await exports.refuses { _ = try await raw.attachMetalLayerSlot(layer(), turn: .unlessBusy) }
+        try await exports.refuses { _ = try await raw.attachPixelBufferSlot(buffer, turn: .unlessBusy) }
+        try await exports.refuses { _ = try await engine.attachPreviewSlot(layer(), turn: .unlessBusy) }
+        try await exports.refuses { _ = try await engine.attachPreviewSlot(buffer, turn: .unlessBusy) }
+        try await exports.refuses { try await slot.present(params: "{}", turn: .unlessBusy) }
+        try await exports.refuses { _ = try await slot.presentShown(params: "{}", turn: .unlessBusy) }
+        try await exports.refuses { _ = try await slot.holdsSurface(turn: .unlessBusy) }
+        try await exports.refuses { try await slot.detach(turn: .unlessBusy) }
+        try await exports.refuses { try await engine.preview(into: slot, turn: .unlessBusy) }
+        try await exports.refuses { _ = try await engine.previewShown(into: slot, turn: .unlessBusy) }
+        try await exports.end()
         try await waiting.value
         #expect(try await slot.holdsSurface(), "a refused call let the slot's layer go")
         try await raw.shutDown()
