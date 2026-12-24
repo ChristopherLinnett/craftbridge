@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 use crate::app::Kept;
 use crate::fonts::{TEXT_FONTS, filtered};
 use crate::imports::{self, StagedInTurn};
-use crate::methods::{empty_params, object, withheld};
+use crate::methods::{BATCH, empty_params, object, withheld};
 use crate::open_check::OPEN;
 use crate::session::with_project_identity;
 
@@ -161,7 +161,7 @@ fn ran(message: &Value) -> Vec<Step> {
 /// Answer a message the door lets through, its commands first handed the copy, in the app's staged folder, of
 /// each file they name and would write beside where the session may not write ([`imports::staged_in_turn`]): a
 /// copy that cannot be made is a failed tool call in the disk's words. What the door leaves for after an import,
-/// and the copies of the project's own footage for a row that converts it, wait for the session to reach the
+/// and the copies of the project's own footage a row converts, wait for the session to reach the
 /// next row ([`imports::handing`]), and the last row's for the server's answer.
 fn handle_staged(server: &mut McpServer, kept: Option<&Kept>, message: &Value, filter: Filter) -> Option<Value> {
     let mut commands = commands_in(message);
@@ -249,7 +249,7 @@ fn commands_in(message: &Value) -> Option<Commands> {
     }
     let steps = json_of(args.get("steps")?)?;
     if name == "batch" {
-        return Some(Commands { shape: Shape::Batch, steps: vec![Some(("engine.batch".to_string(), object([("steps", steps)])))] });
+        return Some(Commands { shape: Shape::Batch, steps: vec![Some((BATCH.to_string(), object([("steps", steps)])))] });
     }
     Some(Commands { shape: Shape::Rows, steps: steps.as_array()?.iter().map(step_of).collect() })
 }

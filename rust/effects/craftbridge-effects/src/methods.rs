@@ -237,6 +237,9 @@ fn starts_a_process(withheld: &str) -> String {
     format!("`{withheld}` is not available in this build: it downloads by starting the system `curl`, and this build starts no process")
 }
 
+/// The command that runs a list of others as one ([`reached`]).
+pub(crate) const BATCH: &str = "engine.batch";
+
 /// Every command one call reaches, each with the parameters it is reached with: the command itself,
 /// then, for an `engine.batch`, each of its steps, whose ids the plug-in must read here because the
 /// engine runs them itself and never brings them back through this door. It reads them as the engine
@@ -248,7 +251,7 @@ fn starts_a_process(withheld: &str) -> String {
 /// commands that write beside their source among them ([`crate::imports`]), and each rule is asked of
 /// every command it yields: a step a rule lets through must never stand in for the batch's later steps.
 pub(crate) fn reached<'a>(command: &'a str, params: &'a Value) -> impl Iterator<Item = (&'a str, &'a Value)> {
-    let steps = params.get("steps").and_then(Value::as_array).filter(|_| command == "engine.batch");
+    let steps = params.get("steps").and_then(Value::as_array).filter(|_| command == BATCH);
     std::iter::once((command, params)).chain(steps.into_iter().flatten().filter_map(|step| {
         let inner = step.get("command").or_else(|| step.get("id")).and_then(Value::as_str)?;
         Some((inner, step.get("params").unwrap_or(&Value::Null)))

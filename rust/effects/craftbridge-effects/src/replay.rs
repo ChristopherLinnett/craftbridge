@@ -65,8 +65,8 @@ type Found = (usize, String, Value, Option<&'static str>);
 /// report cuts every error at, and the lines before it have run and stay, as they do before any step that
 /// fails; `keepGoing` runs the lines after it, each checked as it is reached. A line that would write
 /// beside a source in a folder the session may not write reads a copy in the app's staged folder, whether a
-/// line names that source or the project shows it by then; a script that door cannot hand its copies is an
-/// error, and runs nothing.
+/// line names that source or it is footage of the project a conversion reads by then; a script that door cannot
+/// hand its copies is an error, and runs nothing.
 ///
 /// A step whose command could not write a file names it under `unwritten`, each as `{path, error}`, whether or
 /// not the command failed for it: a batch that brings a bundled vector file in from a file it does not name and
@@ -163,7 +163,7 @@ impl Writes for Unwritten {
 /// What the session asks of each line before it runs it, in the words `exec` refuses a command in: the
 /// door's refusal ([`withheld`]), which every path asks first, then the confinement's own gate, which
 /// looks up on the session what the parameters do not say, such as the file a Save writes, and last the
-/// copies of what the project shows then, for a conversion ([`imports::handing`]), made in `folder`; `staged`
+/// copies of the footage a conversion reads then ([`imports::handing`]), made in `folder`; `staged`
 /// is what the door left for the script's imports.
 fn checks(confinement: Option<Confinement>, folder: PathBuf, staged: StagedInTurn) -> CommandGate {
     let confined = confinement.map(|confinement| (confinement.clone().gate(), imports::handing(confinement, folder, staged)));

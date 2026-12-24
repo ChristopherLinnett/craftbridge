@@ -1117,6 +1117,21 @@ fn a_conversion_of_footage_the_session_may_not_read_copies_and_relinks_nothing()
     }
 }
 
+/// The copy of footage a conversion targets is one it cannot do without: when the disk will not take it, the
+/// conversion is refused in the disk's words on every way a call reaches it, and the footage goes on naming
+/// the bundle's file.
+#[test]
+fn a_conversion_whose_own_copy_the_disk_will_not_take_is_refused() {
+    for (way, through) in ways() {
+        let (scratch, bundle, _) = folders().expect("the folders");
+        let (mut app, bundled, steps) = showing_both(&scratch, &bundle, way, json!(1)).expect("the project shows both");
+        let refused = with_bundle(&scratch.folders.staged, true, || through(&mut app, &steps)).expect("the call is answered");
+        let words = refused.err().unwrap_or_else(|| panic!("{way}: the conversion ran"));
+        assert!(words.contains(&format!("cannot copy {bundled} into the container")), "{way}: {words}");
+        assert!(stands(&mut app).expect("the project is read").0.contains(&bundled), "{way}: the footage is named where it was");
+    }
+}
+
 /// A copy the disk will not take, made as a list reaches the conversion, fails the conversion alone, in the
 /// disk's words: the commands before and after it run, and the footage goes on naming the bundle's file.
 #[test]
@@ -1136,6 +1151,70 @@ fn a_copy_the_disk_will_not_take_fails_the_conversion_and_no_other_command_of_it
     }
 }
 
+/// The steps of a second comp, `Own`, that shows a vector file of the container, `own/own.pdf`.
+fn showing_own(scratch: &Scratch) -> Result<[(String, Value); 3], String> {
+    let own = put(&scratch.path().join("own"), "own.pdf", vector(true))?.display().to_string();
+    Ok([
+        ("comp.new".to_string(), json!({"name": "Own", "width": 64, "height": 64, "duration": 1})),
+        ("file.import".to_string(), json!({"paths": [own]})),
+        ("layer.addItem".to_string(), json!({"comp": "Own", "item": "own.pdf", "time": 0})),
+    ])
+}
+
+/// An app whose saved project shows a vector file of the bundle in its first comp and one of the container
+/// in `Own`, the file of the bundle, and the steps that convert the layer of `comp` by `way`: a replay begins
+/// on a new project, so it opens this one first.
+fn showing_both(scratch: &Scratch, bundle: &Path, way: &str, comp: Value) -> Result<(EffectCraftApp, String, Vec<(String, Value)>), String> {
+    let file = put(bundle, "art.pdf", vector(true))?;
+    let mut app = scratch.app().map_err(|e| e.to_string())?;
+    let saved = json!({"path": scratch.path().join("both.ecproj")});
+    let steps: Vec<_> = showing(&file).into_iter().chain(showing_own(scratch)?).chain([("file.saveAs".to_string(), saved.clone())]).collect();
+    run(&mut app, &steps)?;
+    let open = (way == "replay").then(|| ("file.open".to_string(), saved));
+    Ok((app, file.display().to_string(), open.into_iter().chain([convert_in(comp)]).collect()))
+}
+
+/// A conversion reads the footage of the layers it targets alone, so it is handed the copies of that and of
+/// no other: on every way a call reaches it, footage of the bundle the project shows beside it neither has to
+/// be copied, here into a staged folder the disk will not write, nor is named anew where it can be.
+#[test]
+fn a_conversion_is_handed_the_footage_it_targets_and_no_other() {
+    for read_only in [true, false] {
+        for (way, through) in ways() {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let (mut app, bundled, steps) = showing_both(&scratch, &bundle, way, json!("Own")).expect("the project shows both");
+            let own = scratch.path().join("own/own.pdf").display().to_string();
+            let shown = with_bundle(&scratch.folders.staged, read_only, || through(&mut app, &steps)).expect("the call is answered");
+            let told = format!("{way}, a staged folder read-only {read_only}");
+            shown.unwrap_or_else(|e| panic!("{told}: the conversion of the container's file ran: {e}"));
+            assert_eq!(names(&scratch.path().join("own")).expect("the folder reads"), ["own Image 1.png", "own.pdf"], "{told}: the image is beside its file");
+            assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "{told}: nothing was copied");
+            let named = stands(&mut app).expect("the project is read").0;
+            assert!(named.contains(&bundled) && named.contains(&own), "{told}: each file is named where it was: {named:?}");
+        }
+    }
+}
+
+/// Which layers a conversion targets after another step of its batch, nothing tells before the batch runs, so a
+/// copy the disk will not take is no reason to refuse there. A conversion of the container's own footage writes
+/// its image, and one of the bundle's makes its shapes and names the image that would have gone into the bundle.
+#[test]
+fn a_conversion_after_another_step_of_its_batch_runs_without_a_copy_the_disk_will_not_take() {
+    for (comp, left_out, beside) in [(json!("Own"), None, vec!["own Image 1.png", "own.pdf"]), (json!(1), Some("art Image 1.png"), vec!["own.pdf"])] {
+        for (route, call) in at_once().into_iter().filter(|(route, _)| !route.contains("replay")) {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let (mut app, bundled, mut steps) = showing_both(&scratch, &bundle, route, comp.clone()).expect("the project shows both");
+            steps.insert(0, ("time.set".to_string(), json!({"time": 0})));
+            let skipped = with_bundle(&scratch.folders.staged, true, || call(&mut app, &steps)).expect("the call is answered").expect("the batch ran");
+            assert_eq!(skipped.len(), usize::from(left_out.is_some()), "{route}, {comp}: {skipped:?}");
+            assert!(left_out.is_none_or(|image| skipped.iter().all(|words| words.contains(image))), "{route}, {comp}: {skipped:?}");
+            assert_eq!(names(&scratch.path().join("own")).expect("the folder reads"), beside, "{route}, {comp}: the image is beside its file");
+            assert_eq!(names(&bundle).expect("the bundle reads"), ["art.pdf"], "{route}, {comp}: nothing was written into the bundle");
+            assert!(stands(&mut app).expect("the project is read").0.contains(&bundled), "{route}, {comp}: footage with no copy is named where it was");
+        }
+    }
+}
+
 /// Bundled footage beside it is no reason to refuse a conversion of footage the session may write beside:
 /// a script that brought both in converts the container's, and goes on.
 #[test]
@@ -1143,10 +1222,7 @@ fn a_replay_converts_footage_of_the_container_beside_footage_of_the_bundle() {
     for read_only in BUNDLES {
         for way in &UNNAMED[1..] {
             let Unnamed { scratch, bundle, mut app, brings: mut steps, .. } = unnamed(way).expect("the app");
-            let own = put(&scratch.path().join("own"), "own.pdf", vector(true)).expect("the file").display().to_string();
-            steps.push(("comp.new".to_string(), json!({"name": "Own", "width": 64, "height": 64, "duration": 1})));
-            steps.push(("file.import".to_string(), json!({"paths": [own]})));
-            steps.push(("layer.addItem".to_string(), json!({"comp": "Own", "item": "own.pdf", "time": 0})));
+            steps.extend(showing_own(&scratch).expect("the file"));
             steps.push(convert_in(json!("Own")));
             let ended = with_bundle(&bundle, read_only, || failures(&mut app, true, &steps)).expect("the call is answered").expect("a row for each line");
             assert!(ended.iter().all(Option::is_none), "{way}, read-only {read_only}: every line ran: {ended:?}");
