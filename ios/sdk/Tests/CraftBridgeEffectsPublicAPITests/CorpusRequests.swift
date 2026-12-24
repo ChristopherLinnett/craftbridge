@@ -11,26 +11,15 @@ import Foundation
 
 extension JSONValue {
     /// The value an object holds under `key`, or nil for a missing key or a value that is no object.
-    subscript(key: String) -> JSONValue? {
+    subscript(key: JSONKey) -> JSONValue? {
         guard case .object(let fields) = self else { return nil }
         return fields[key]
     }
 
     /// The fields of an object, or none for any other value.
-    var fields: [String: JSONValue] {
+    var fields: [JSONKey: JSONValue] {
         guard case .object(let fields) = self else { return [:] }
         return fields
-    }
-
-    /// The value as the JSON text a binding hands on, through `JSONEncoder`: `JSONValue` is `Codable`, which
-    /// is all another package has to write one with.
-    func writtenAsJSON() throws -> String {
-        String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
-    }
-
-    /// The value JSON text holds, through `JSONDecoder`: how another package reads the parameters it is handed.
-    init(readingJSON text: String) throws {
-        self = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
     }
 
     /// The value with whatever `pointer` (RFC 6901) names taken out, through the conformance module's one parser
@@ -109,7 +98,7 @@ struct Instances: Sendable {
     /// The key EffectCraft's commands answer an instance's identity under (`comp.info` for each layer that
     /// is one, `essential.instance`, `essential.importTemplate` and `layer.addItem`), and the plug-in's
     /// `template.open` answers the identity `layer.addItem` gave its instance under.
-    private static let key = "instance"
+    private static let key: JSONKey = "instance"
     /// The number each identity met so far was given, in the order they were met.
     private var numbers: [Double: Double] = [:]
 
@@ -122,7 +111,7 @@ struct Instances: Sendable {
         case .array(let items):
             return .array(items.map { numbered($0) })
         case .object(let fields):
-            var kept: [String: JSONValue] = [:]
+            var kept: [JSONKey: JSONValue] = [:]
             for key in fields.keys.sorted() {
                 guard let value = fields[key] else { continue }
                 if key == Self.key, case .number(let identity) = value {

@@ -78,9 +78,8 @@ extension JSONValue {
 
     /// Hands `change` the value `tokens`, as ``pointerTokens(_:)`` reads them, name in this one, in place, and
     /// answers whether this one holds a value there; `change` is not called where it holds none. A member of an
-    /// object is named by its key's Unicode scalars, as the desktop runner's `serde_json` and Kotlin name one:
-    /// Swift's own `String` equality, which a `String`-keyed subscript uses, takes canonically equivalent spellings
-    /// for one key, a composed and a decomposed accent alike. An item of an array is named by its index as RFC 6901
+    /// object is named by its key's Unicode scalars, as ``JSONKey`` compares keys and as the desktop runner's
+    /// `serde_json` and Kotlin name one. An item of an array is named by its index as RFC 6901
     /// writes one (``arrayIndex(_:)``). Set to nil, the value is taken out of its object, or left null in its
     /// array, so the items after it keep their places. It is the one walk a pointer's tokens take, a reading among
     /// them, made on a copy, so what a token names is decided here alone.
@@ -101,11 +100,9 @@ extension JSONValue {
         }
         switch value {
         case .object(var fields)?:
-            // The key found is the dictionary's own, so the subscript then reaches that member and no other.
-            guard let key = fields.keys.first(where: { $0.unicodeScalars.elementsEqual(token.unicodeScalars) }) else {
-                return false
-            }
-            var inner = fields[key]
+            let key = JSONKey(token)
+            guard let member = fields[key] else { return false }
+            var inner: JSONValue? = member
             guard resolve(&inner, tokens.dropFirst(), change) else { return false }
             fields[key] = inner
             value = .object(fields)
@@ -160,10 +157,35 @@ extension JSONValue {
     }
 }
 
+extension JSONValue {
+    /// The value's canonical text, as every runner writes a value in a failure: `runner-rules.toml` beside the corpus
+    /// describes it and holds it case by case, which every runner's tests hold theirs to.
+    public func canonicalText() throws -> String {
+        switch self {
+        case .null: return "null"
+        case .bool(let value): return "\(value)"
+        // Adding zero takes a zero's sign off.
+        case .number(let value): return (value + 0).formatted(fewestDigits)
+        case .string(let value): return try literal(value)
+        case .array(let items): return "[\(try items.map { try $0.canonicalText() }.joined(separator: ","))]"
+        case .object(let fields):
+            let members = try fields.sorted { $0.key < $1.key }.map {
+                "\(try literal($0.key.text)):\(try $0.value.canonicalText())"
+            }
+            return "{\(members.joined(separator: ","))}"
+        }
+    }
+}
+
+/// A number in the fewest digits that read back as it, never more than 17, all of them written out.
+private let fewestDigits = FloatingPointFormatStyle<Double>.number.grouping(.never)
+    .precision(.significantDigits(1...17)).locale(Locale(identifier: "en_US_POSIX"))
+
 extension Call {
     /// The parameters the request `method` is sent with from the scenario's folder `folder`: `params` with
     /// the folder's path written wherever they say `<container>`, under each key of `files` the text `read`
-    /// answers for the file that key names, which is the file's own unless the caller reads another way, and
+    /// answers for the file that key names, which is the file's own unless the caller reads another way (the
+    /// files are read in the order of their keys' Unicode scalars, so the first that cannot be is named), and
     /// under each key of `fromAnswer` the reference at its pointer (RFC 6901) of `answer`, the answer of the
     /// request just before it in its step, a whole number sent as an integer, so a call names an item that
     /// request answered with no number copied by hand. What a call takes from an answer is as `from-answer.toml`
@@ -186,12 +208,12 @@ extension Call {
         reading read: (URL) throws -> String = { try String(contentsOf: $0, encoding: .utf8) }
     ) throws -> JSONValue {
         var sent = params.replacing(containerMarker, with: folder.path(percentEncoded: false))
-        for (name, path) in files {
+        for (name, path) in files.sorted(by: { inScalarOrder($0.key, $1.key) }) {
             guard case .object(var fields) = sent else {
                 throw CraftError.InvalidParams(detail: "`\(method)`: parameters that take a file must be an object")
             }
             do {
-                fields[name] = .string(try read(folder.appending(path: path)))
+                fields[JSONKey(name)] = .string(try read(folder.appending(path: path)))
             } catch {
                 throw CraftError.Io(detail: "cannot read \(path): \(error.localizedDescription)")
             }
@@ -220,7 +242,7 @@ extension Call {
                         """)
             }
             // Made from the whole number, so a negative zero goes as 0, which `JSONEncoder` would write `-0`.
-            fields[name] = .number(Double(reference))
+            fields[JSONKey(name)] = .number(Double(reference))
         }
         return .object(fields)
     }
@@ -244,11 +266,11 @@ extension JSONValue {
     }
 }
 
-/// Whether `one` comes before `other` in the order of their Unicode scalars, which is UTF-8 byte order and the
-/// order every runner takes names in: Swift's own `<` orders canonically equivalent spellings as one, the Kelvin
+/// Whether the name `one` comes before `other` in the order every runner takes names in, that of their Unicode
+/// scalars, as ``JSONKey`` orders keys: Swift's own `<` orders canonically equivalent spellings as one, the Kelvin
 /// sign as a K.
 func inScalarOrder(_ one: String, _ other: String) -> Bool {
-    one.unicodeScalars.lexicographicallyPrecedes(other.unicodeScalars)
+    JSONKey(one) < JSONKey(other)
 }
 
 /// `text` as a JSON string literal, the one way every runner writes a pointer or a name in a failure: as the

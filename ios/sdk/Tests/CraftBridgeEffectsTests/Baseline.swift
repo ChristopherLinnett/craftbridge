@@ -69,7 +69,7 @@ struct Baseline {
         guard case .object(let document) = try JSONValue(toml: text, of: "the baseline") else {
             throw CraftError.InvalidParams(detail: "the baseline is not a TOML table")
         }
-        let known: Set<String> = [
+        let known: Set<JSONKey> = [
             "line", "repeats_word", "repeats_decimals", "flag_slower_than_percent", "comparison", "running_example",
             "figure", "peak_memory", "device",
         ]
@@ -181,7 +181,7 @@ struct Baseline {
                 }
             }
             let measured = figures(on: platform)
-            let known = Set(Baseline.recordWords + measured.map(\.name))
+            let known = Set(Baseline.recordWords + measured.map { JSONKey($0.name) })
             for key in record.keys.sorted() where !known.contains(key) {
                 problems.append("\(id): the key `\(key)` is not read")
             }
@@ -194,7 +194,8 @@ struct Baseline {
                 }
             }
             for figure in measured {
-                problems += Baseline.spreadProblems(of: figure, in: record[figure.name], runs: runs, record: id)
+                problems += Baseline.spreadProblems(
+                    of: figure, in: record[JSONKey(figure.name)], runs: runs, record: id)
             }
             // A record that names no condition would compare a release on every run, the throttled ones too.
             if Baseline.platforms.contains(platform) && !measured.contains(where: { $0.condition != nil }) {
@@ -264,16 +265,16 @@ struct Baseline {
     /// The platform this run measures.
     static let platform = "ios"
     /// The words of a record besides its figures: what it was measured on, how, and what the phone was doing.
-    static let recordWords = ["id", "platform", "device", "os", "build", "conditions", "recorded", "runs"]
+    static let recordWords: [JSONKey] = ["id", "platform", "device", "os", "build", "conditions", "recorded", "runs"]
     /// The keys of a figure's table.
-    static let figureWords = [
+    static let figureWords: [JSONKey] = [
         "name", "decimals", "flagged", "platforms", "unheld_on", "condition", "condition_bound", "what",
     ]
 
     /// What a figure says of being a run's condition: `condition = "record"` asks a run to read what the record's runs
     /// read, `condition = "at_most"` with a `condition_bound` asks it to read no more than the bound, and a figure with
     /// neither is a cost or a plain report. A condition is never a cost, which `flagged` says of the costs.
-    private static func condition(of table: [String: JSONValue], named name: String, flagged: Bool) throws
+    private static func condition(of table: [JSONKey: JSONValue], named name: String, flagged: Bool) throws
         -> Condition?
     {
         guard let kind = table["condition"] else {
@@ -346,7 +347,7 @@ struct Baseline {
         return number
     }
 
-    private static func table(_ value: JSONValue?, _ key: String) throws -> [String: JSONValue] {
+    private static func table(_ value: JSONValue?, _ key: String) throws -> [JSONKey: JSONValue] {
         guard case .object(let table)? = value else {
             throw CraftError.InvalidParams(detail: "the baseline has no table `\(key)`")
         }

@@ -57,7 +57,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func back10(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.back10",
@@ -73,7 +73,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func back10Step(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.back10",
@@ -90,7 +90,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func end(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.end",
@@ -106,7 +106,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func endStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.end",
@@ -123,7 +123,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func forward10(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.forward10",
@@ -139,7 +139,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func forward10Step(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.forward10",
@@ -163,7 +163,7 @@ extension EffectsEngine.TimeCommands {
         to: GoTo,
         prop: JSONValue? = nil,
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.go",
@@ -190,7 +190,7 @@ extension EffectsEngine.TimeCommands {
         to: GoTo,
         prop: JSONValue? = nil,
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.go",
@@ -211,7 +211,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func layerIn(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.layerIn",
@@ -227,7 +227,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func layerInStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.layerIn",
@@ -244,7 +244,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func layerOut(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.layerOut",
@@ -260,7 +260,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func layerOutStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.layerOut",
@@ -277,7 +277,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func nextFrame(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.nextFrame",
@@ -293,7 +293,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nextFrameStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.nextFrame",
@@ -310,7 +310,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func nextInOut(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.nextInOut",
@@ -326,7 +326,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nextInOutStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.nextInOut",
@@ -346,7 +346,7 @@ extension EffectsEngine.TimeCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func nextKey(
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.nextKey",
@@ -367,7 +367,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nextKeyStep(
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.nextKey",
@@ -386,7 +386,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func previousFrame(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.previousFrame",
@@ -402,7 +402,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func previousFrameStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.previousFrame",
@@ -419,7 +419,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func previousInOut(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.previousInOut",
@@ -435,7 +435,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func previousInOutStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.previousInOut",
@@ -455,7 +455,7 @@ extension EffectsEngine.TimeCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func previousKey(
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.previousKey",
@@ -476,7 +476,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func previousKeyStep(
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.previousKey",
@@ -502,7 +502,7 @@ extension EffectsEngine.TimeCommands {
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         timecode: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.set",
@@ -529,7 +529,7 @@ extension EffectsEngine.TimeCommands {
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         timecode: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.set",
@@ -550,7 +550,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func start(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.start",
@@ -566,7 +566,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func startStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.start",
@@ -586,7 +586,7 @@ extension EffectsEngine.TimeCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func step(
         frames: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.step",
@@ -607,7 +607,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func stepStep(
         frames: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.step",
@@ -626,7 +626,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func workAreaEnd(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.workAreaEnd",
@@ -642,7 +642,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func workAreaEndStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.workAreaEnd",
@@ -659,7 +659,7 @@ extension EffectsEngine.TimeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func workAreaStart(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "time.workAreaStart",
@@ -675,7 +675,7 @@ extension EffectsEngine.TimeCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func workAreaStartStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "time.workAreaStart",

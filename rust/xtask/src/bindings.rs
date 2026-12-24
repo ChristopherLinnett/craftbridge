@@ -59,20 +59,18 @@ fn host_build() -> Result<&'static HostBuild, String> {
 /// What a generated file starts with for `language`: the `@generated` marker the gate looks for in its
 /// first lines (UniFFI writes none).
 fn header(language: &str) -> String {
-    format!(
-        "// {} by `cargo xtask generate` (uniffi-bindgen, {language}): do not edit by hand.\n// Change the library's exports or the generator.\n",
-        crate::generated::MARKER
-    )
+    format!("{}// Change the library's exports or the generator.\n", crate::generated::notice(&format!("uniffi-bindgen, {language}")))
 }
 
-/// Every file under `folder`, as a path from it.
+/// Every file under `folder`, as a path from it. A link is one of them, whatever it leads to: what stands behind it
+/// is not under `folder`.
 pub(crate) fn files_under(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(dir) = pending.pop() {
         for entry in std::fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))? {
-            let path = entry.map_err(|error| format!("{}: {error}", dir.display()))?.path();
-            if path.is_dir() {
+            let (path, kind) = entry.and_then(|entry| Ok((entry.path(), entry.file_type()?))).map_err(|error| format!("{}: {error}", dir.display()))?;
+            if kind.is_dir() {
                 pending.push(path);
             } else {
                 files.push(path.strip_prefix(folder).unwrap_or(&path).to_path_buf());

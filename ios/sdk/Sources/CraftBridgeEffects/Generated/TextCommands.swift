@@ -100,7 +100,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         animator: ItemReference? = nil,
         kind: AddSelectorKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.addSelector",
@@ -127,7 +127,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         animator: ItemReference? = nil,
         kind: AddSelectorKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.addSelector",
@@ -155,7 +155,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         axis: JSONValue? = nil,
         animator: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.animatorFontAxes",
@@ -182,7 +182,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         axis: JSONValue? = nil,
         animator: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.animatorFontAxes",
@@ -203,7 +203,7 @@ extension EffectsEngine.TextCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func animatorProperties(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.animatorProperties",
@@ -219,7 +219,7 @@ extension EffectsEngine.TextCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func animatorPropertiesStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.animatorProperties",
@@ -247,7 +247,7 @@ extension EffectsEngine.TextCommands {
         word: JSONValue? = nil,
         range: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.delete",
@@ -280,7 +280,7 @@ extension EffectsEngine.TextCommands {
         word: JSONValue? = nil,
         range: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.delete",
@@ -314,7 +314,7 @@ extension EffectsEngine.TextCommands {
         after: JSONValue? = nil,
         bytes: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.deleteSurrounding",
@@ -347,7 +347,7 @@ extension EffectsEngine.TextCommands {
         after: JSONValue? = nil,
         bytes: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.deleteSurrounding",
@@ -379,7 +379,7 @@ extension EffectsEngine.TextCommands {
         select: JSONValue? = nil,
         caret: JSONValue? = nil,
         created: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.edit",
@@ -409,7 +409,7 @@ extension EffectsEngine.TextCommands {
         select: JSONValue? = nil,
         caret: JSONValue? = nil,
         created: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.edit",
@@ -431,7 +431,7 @@ extension EffectsEngine.TextCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func endEdit(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.endEdit",
@@ -447,7 +447,7 @@ extension EffectsEngine.TextCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func endEditStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.endEdit",
@@ -471,7 +471,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         font: JSONValue? = nil,
         style: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.fontFeatures",
@@ -498,7 +498,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         font: JSONValue? = nil,
         style: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.fontFeatures",
@@ -526,7 +526,7 @@ extension EffectsEngine.TextCommands {
         query: JSONValue? = nil,
         variable: JSONValue? = nil,
         rescan: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.fonts",
@@ -553,7 +553,7 @@ extension EffectsEngine.TextCommands {
         query: JSONValue? = nil,
         variable: JSONValue? = nil,
         rescan: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.fonts",
@@ -583,7 +583,7 @@ extension EffectsEngine.TextCommands {
         text: JSONValue,
         range: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.insert",
@@ -613,7 +613,7 @@ extension EffectsEngine.TextCommands {
         text: JSONValue,
         range: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.insert",
@@ -640,7 +640,7 @@ extension EffectsEngine.TextCommands {
     public func moveCaret(
         to: MoveCaretTo,
         extend: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.moveCaret",
@@ -664,7 +664,7 @@ extension EffectsEngine.TextCommands {
     public static func moveCaretStep(
         to: MoveCaretTo,
         extend: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.moveCaret",
@@ -684,7 +684,7 @@ extension EffectsEngine.TextCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func presets(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.presets",
@@ -700,7 +700,7 @@ extension EffectsEngine.TextCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func presetsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.presets",
@@ -720,7 +720,7 @@ extension EffectsEngine.TextCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func removeAllAnimators(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.removeAllAnimators",
@@ -741,7 +741,7 @@ extension EffectsEngine.TextCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeAllAnimatorsStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.removeAllAnimators",
@@ -767,7 +767,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         start: JSONValue,
         end: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "text.setSelection",
@@ -794,7 +794,7 @@ extension EffectsEngine.TextCommands {
         layer: ItemReference? = nil,
         start: JSONValue,
         end: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "text.setSelection",
