@@ -4788,8 +4788,8 @@ public object FfiConverterTypePreviewHandle: FfiConverterRustBuffer<PreviewHandl
  */
 data class Recovery (
     /**
-     * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-     * removed once it held nothing.
+     * Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+     * held, then the folders made for the files, each removed once it held nothing.
      */
     var `removed`: List<kotlin.String>
     , 

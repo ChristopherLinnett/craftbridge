@@ -2784,8 +2784,8 @@ public func FfiConverterTypePreviewHandle_lower(_ value: PreviewHandle) -> RustB
 /// ([`craftbridge_core::Recovery`]) with every path as text: Swift and Kotlin hold paths as strings.
 public struct Recovery: Equatable, Hashable {
     /**
-     * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-     * removed once it held nothing.
+     * Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+     * held, then the folders made for the files, each removed once it held nothing.
      */
     public var removed: [String]
     /**
@@ -2812,8 +2812,8 @@ public struct Recovery: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-         * removed once it held nothing.
+         * Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+         * held, then the folders made for the files, each removed once it held nothing.
          */
         removed: [String],
         /**

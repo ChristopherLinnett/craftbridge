@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 /// ([`craftbridge_core::Recovery`]) with every path as text: Swift and Kotlin hold paths as strings.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Recovery {
-    /// Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-    /// removed once it held nothing.
+    /// Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+    /// held, then the folders made for the files, each removed once it held nothing.
     pub removed: Vec<String>,
     /// Listed files still as they were when listed: the export never reached them, so they are left;
     /// and folders an export made that hold something it did not write, which are left too.

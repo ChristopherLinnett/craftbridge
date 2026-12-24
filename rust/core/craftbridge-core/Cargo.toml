@@ -35,6 +35,9 @@ unicase.workspace = true
 # file without waiting on a pipe at its name, and a lock file without following a link there
 # (src/config_file.rs).
 libc.workspace = true
+# The calls that reach a name from a folder held open, which std has none of: an export's own folder is made
+# and removed so, and no link put on its way meanwhile is followed (src/own_folders.rs).
+rustix = { workspace = true, features = ["fs"] }
 
 # The faces CoreText offers an iOS app, which only an iPhone or its simulator has; the features are the
 # framework headers the platform module reads (src/platform/coretext.rs).
@@ -47,12 +50,6 @@ objc2-core-text = { workspace = true, features = ["std", "CTFontCollection", "CT
 # code, and a core crate may take it from its tests only (AGENTS.md §2).
 [dev-dependencies]
 craftbridge-process.workspace = true
-
-# The fifo the journal's lock tests make on Android, made by the system call: its error number tells the
-# adb shell's refusal of a fifo, which skips those tests, from a fault of the test's own, which the
-# `mkfifo` program's exit status cannot. Elsewhere a refusal skips nothing, so the program makes it there.
-[target.'cfg(target_os = "android")'.dev-dependencies]
-rustix = { workspace = true, features = ["fs"] }
 
 [lints]
 workspace = true

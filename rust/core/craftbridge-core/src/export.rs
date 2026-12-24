@@ -37,10 +37,12 @@ use crate::cancel::CancelToken;
 use crate::engine::{Answering, Message, PreviewTurn, answer_call, dispose, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
+pub use crate::own_folders::OwnFolders;
 use crate::preview::Attaching;
 use serde_json::Value;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -66,6 +68,12 @@ thread_local! {
     // `const`.
     #[allow(clippy::missing_const_for_thread_local)]
     static OUTLIVED: Cell<Option<Weak<Claim>>> = const { Cell::new(None) };
+
+    /// What the export running on this thread lists, while the app's call runs, so what the app asks from
+    /// inside it ([`own_folders`]) is listed with its files. None with no journal, and outside a call.
+    // Clippy reads it wrongly on Android, as it reads the one above.
+    #[allow(clippy::missing_const_for_thread_local)]
+    static LISTED: RefCell<Option<Pending>> = const { RefCell::new(None) };
 }
 
 /// Say, from inside [`CraftApp::request_with_progress`] and on the thread that runs it, that work the
@@ -96,6 +104,38 @@ pub fn work_outlives_the_call() -> Outlived {
     let claim = OUTLIVED.take().and_then(|said| said.upgrade()).unwrap_or_default();
     OUTLIVED.set(Some(Arc::downgrade(&claim)));
     Outlived { _claim: claim }
+}
+
+/// Ask, from inside [`CraftApp::request_with_progress`] and on the thread that runs it, for folders of the
+/// export's own: a place for whatever its writer makes under names nobody could list beforehand, and for a
+/// file until it is whole. `outputs` are the files the export is about to write, and it gets one folder for
+/// each folder that is there now and that they land in or below, links followed: [`OwnFolders::of`] answers
+/// which is whose. Each ask makes folders of its own. In the order of time:
+///
+/// 1. An output that lands outside the app's container is refused, as its listing is. Each folder is given a
+///    drawn name, `.craftbridge-export-` and letters, and listed in the pending-export journal; then it is
+///    made, for the app's user alone. It is always made new: where something has the name, or where the disk
+///    makes no folder, the ask fails.
+/// 2. While the export runs, no start removes its folders.
+/// 3. As the call ends, whatever its outcome, each goes with all it holds, before the export's caller has the
+///    answer. When its work outlives it ([`work_outlives_the_call`]), they stay claimed with its files, and
+///    go at the next start once that work has ended.
+/// 4. After a kill they go at the next start, which names them in [`crate::Recovery::removed`], and nothing
+///    of what they held. So does one the disk would not let go of before.
+///
+/// Where no journal is kept, in an engine started without the app's folders and outside an export, nothing
+/// is refused for where it lands, and the folders go as the last holder of the handle this answers drops
+/// it, which is the writer's to hold. After a kill they stay.
+///
+/// # Errors
+///
+/// [`CraftError::Io`] for an output outside the container, a journal that cannot be written and a folder that
+/// cannot be made; [`CraftError::InvalidParams`] for an output whose path names no file anywhere.
+pub fn own_folders(outputs: &[PathBuf]) -> Result<OwnFolders> {
+    LISTED.with_borrow_mut(|listed| match listed {
+        Some(listed) => listed.own_folders(outputs),
+        None => OwnFolders::unlisted(outputs),
+    })
 }
 
 /// The handle of the word that a call's work may outlive it: it stands for the writer, and its drop is
@@ -255,7 +295,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     let info = guarded(|| app.request(INFO_METHOD, Value::Null)).flatten();
     // What the app lists while it runs, so a kill before it ends leaves files the next start deletes;
     // the list is settled below however the call ends, a panic included.
-    let mut listed = side.journal.map(Journal::pending);
+    LISTED.set(side.journal.map(Journal::pending));
     // A word said by some earlier call, or outside any call, is no part of this one: the slot is read
     // again before the app runs, and once more as it ends.
     OUTLIVED.take();
@@ -272,9 +312,10 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
                 stopped = stopped || stop_asked();
                 !stopped
             },
-            &mut |outputs| listed.as_mut().map_or(Ok(()), |listed| listed.list(outputs)),
+            &mut |outputs| LISTED.with_borrow_mut(|listed| listed.as_mut().map_or(Ok(()), |listed| listed.list(outputs))),
         )
     });
+    let mut listed = LISTED.take();
     // A call that answers `Ok` is the app's own word that its work ended, whatever a stop asked after
     // the return makes the caller hear: the read comes before that rewrite, so only a failure or a
     // panic carries the word that work is still outstanding, and only while a handle of it lives.

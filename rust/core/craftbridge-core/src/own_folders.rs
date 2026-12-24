@@ -1,0 +1,260 @@
+//! The folders an export has for itself while it runs ([`crate::export::own_folders`]): what they are
+//! called, where each lies, and how one is made and removed on the disk. The journal lists them and says
+//! when each goes ([`crate::journal`]).
+//!
+//! [`remove`] is the core's one removal of a folder with all it holds, so whatever its caller looked at, it
+//! asks for itself that the folder has a name an export draws and lies below the root it is given, and it
+//! reaches the folder, and everything in it, by one name at a time from the folder above, which it holds
+//! open. No name on that way is followed as a link, so nothing put in a folder's place meanwhile leads it
+//! anywhere else.
+
+use crate::Result;
+use crate::error::CraftError;
+use crate::folders::Confined;
+use crate::journal::{Refusal, Settled};
+use rustix::fd::{AsFd, OwnedFd};
+use rustix::fs::{AtFlags, CWD, Dir, Mode, OFlags, mkdirat, openat, unlinkat};
+use rustix::io::Errno;
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::fs;
+use std::hash::{BuildHasher, RandomState};
+use std::path::{Component, Path, PathBuf};
+
+/// What the name of an export's own folder starts with, hidden from a plain listing; [`DRAWN`] letters
+/// follow it.
+const PREFIX: &str = ".craftbridge-export-";
+
+/// How many letters are drawn for a name, each a lower-case hexadecimal digit: 64 bits, so no two draws meet.
+const DRAWN: usize = 16;
+
+/// The folders one ask of an export made it ([`crate::export::own_folders`], which says when they go).
+#[derive(Debug)]
+pub struct OwnFolders {
+    /// Each folder an output was handed over in, as its caller spelt it, with the own folder its outputs
+    /// have; and each output that is a link itself, which lands elsewhere than beside its name.
+    beside: BTreeMap<PathBuf, PathBuf>,
+    /// The folders no journal lists, each the folder it lies in and its name: they go with this handle.
+    unlisted: Vec<(PathBuf, PathBuf)>,
+}
+
+impl OwnFolders {
+    /// The own folder of `output`, one of the outputs handed over or a name beside one: it is there, empty
+    /// until the export writes in it, and on the volume `output` lands on, so one rename takes a file from
+    /// it to where `output` lands, once its folders are there. `None` for a path in none of their folders.
+    #[must_use]
+    pub fn of(&self, output: &Path) -> Option<&Path> {
+        self.beside.get(output).or_else(|| self.beside.get(output.parent()?)).map(PathBuf::as_path)
+    }
+
+    /// Choose a folder for each of `outputs`, one for each folder that is there now and that they land in or
+    /// below, and answer them with their paths below `root`, none made yet. An output that lands outside
+    /// `root` is refused.
+    pub(crate) fn chosen(root: &Path, outputs: &[PathBuf]) -> Result<(Self, Vec<PathBuf>)> {
+        let confined = Confined::default();
+        let (mut beside, mut chosen) = (BTreeMap::new(), BTreeMap::new());
+        for output in outputs {
+            let links = fs::symlink_metadata(output).is_ok_and(|found| found.file_type().is_symlink());
+            let landing = if links { None } else { confined.landing(root, output)? };
+            let lands = landing.map_or_else(|| confined.written(root, output), Ok)?;
+            let asked = if links { output } else { output.parent().unwrap_or(output) };
+            if beside.contains_key(asked) {
+                continue;
+            }
+            let there = lands.ancestors().skip(1).find(|folder| root.join(folder).is_dir()).unwrap_or(Path::new(""));
+            let folder = chosen.entry(there.to_path_buf()).or_insert_with(|| there.join(drawn()));
+            beside.insert(asked.to_path_buf(), root.join(folder));
+        }
+        Ok((Self { beside, unlisted: Vec::new() }, chosen.into_values().collect()))
+    }
+
+    /// The folders of an export no journal lists, which knows no root to keep them in.
+    pub(crate) fn unlisted(outputs: &[PathBuf]) -> Result<Self> {
+        let root = Path::new("/");
+        let (mut folders, chosen) = Self::chosen(root, outputs)?;
+        for folder in chosen {
+            let (Some(above), Some(name)) = (folder.parent(), folder.file_name()) else { continue };
+            // Reached from the folder it lies in, since a phone's app may not open the ones above its own.
+            let (above, name) = (root.join(above), PathBuf::from(name));
+            make(&above, &name)?;
+            folders.unlisted.push((above, name));
+        }
+        Ok(folders)
+    }
+}
+
+impl Drop for OwnFolders {
+    fn drop(&mut self) {
+        for (above, name) in &self.unlisted {
+            // Nobody waits for the answer.
+            let _ = remove(above, name);
+        }
+    }
+}
+
+/// A name nothing has: std keys each hasher apart from the others, from the system's random numbers.
+fn drawn() -> String {
+    format!("{PREFIX}{:0DRAWN$x}", RandomState::new().hash_one(()))
+}
+
+/// Whether `name` is one [`drawn`] answers.
+fn is_drawn(name: &OsStr) -> bool {
+    let letters = name.to_str().and_then(|name| name.strip_prefix(PREFIX));
+    letters.is_some_and(|letters| letters.len() == DRAWN && letters.bytes().all(|letter| matches!(letter, b'0'..=b'9' | b'a'..=b'f')))
+}
+
+/// Make the folder at `below` under `root`, for the app's user alone. Whatever stands at the name already is
+/// refused, a link that leads nowhere among it.
+pub(crate) fn make(root: &Path, below: &Path) -> Result<()> {
+    way(root, below)
+        .and_then(|(above, name)| mkdirat(above, name, Mode::RWXU))
+        .map_err(|error| CraftError::io(format!("cannot make the export's own folder {}: {error}", root.join(below).display())))
+}
+
+/// Remove the folder at `below` under `root` with all it holds, as the module says. A link in it goes as the
+/// link it is.
+pub(crate) fn remove(root: &Path, below: &Path) -> std::result::Result<Settled, Refusal> {
+    if !below.file_name().is_some_and(is_drawn) {
+        return Err(Refusal::NotAFolder("something whose name no export draws"));
+    }
+    let disk = |error: Errno| Refusal::Disk(error.to_string());
+    let (folder, above, name) = match way(root, below).and_then(|(above, name)| Ok((opened(&above, name)?, above, name))) {
+        Ok(reached) => reached,
+        Err(Errno::NOENT) => return Ok(Settled::Absent),
+        Err(Errno::LOOP | Errno::NOTDIR) => return Err(Refusal::NotAFolder("a link, a file or past a link")),
+        Err(error) => return Err(disk(error)),
+    };
+    emptied(folder).and_then(|()| unlinked(above, name, AtFlags::REMOVEDIR)).map(|()| Settled::Removed).map_err(disk)
+}
+
+/// The folder that `below` names a place in, opened from `root` down by plain names alone, and the name there.
+fn way<'a>(root: &Path, below: &'a Path) -> rustix::io::Result<(OwnedFd, &'a OsStr)> {
+    let (folders, name) = below.parent().zip(below.file_name()).ok_or(Errno::INVAL)?;
+    let mut above = opened(CWD, root)?;
+    for folder in folders.components() {
+        let Component::Normal(folder) = folder else { return Err(Errno::INVAL) };
+        above = opened(&above, folder)?;
+    }
+    Ok((above, name))
+}
+
+/// The folder `name` in `above`, opened: a link or a file there is refused as what it is, unopened.
+fn opened(above: impl AsFd, name: impl rustix::path::Arg) -> rustix::io::Result<OwnedFd> {
+    openat(above, name, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())
+}
+
+/// Remove everything `folder` holds that the disk will let go of, and answer why it kept the first of the
+/// rest: a half-written movie does not stay for something beside it that will not go. The folders being
+/// emptied are a list and no recursion, so one nested past what a process may hold open is the disk's error,
+/// and never the end of the stack.
+fn emptied(folder: OwnedFd) -> rustix::io::Result<()> {
+    let (mut within, mut kept) = (vec![(None, Dir::new(folder)?)], Ok(()));
+    while let Some((_, folder)) = within.last_mut() {
+        let Some(entry) = folder.read().transpose()? else {
+            let done = within.pop().and_then(|(name, _)| name);
+            if let (Some(name), Some((_, above))) = (done, within.last()) {
+                kept = kept.and(unlinked(above.fd()?, name, AtFlags::REMOVEDIR));
+            }
+            continue;
+        };
+        let name = entry.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        match opened(folder.fd()?, name) {
+            Ok(deeper) => within.push((Some(name.to_owned()), Dir::new(deeper)?)),
+            // What opens as no folder goes by its name, which removes no folder: one the disk will not open
+            // stays, for the reason it did not open.
+            Err(unopened) => {
+                let gone = unlinked(folder.fd()?, name, AtFlags::empty());
+                kept = kept.and(gone.map_err(|refused| if entry.file_type().is_dir() { unopened } else { refused }));
+            }
+        }
+    }
+    kept
+}
+
+/// Take `name` out of `above`. One that has gone meanwhile is as good: something else may clear up there too.
+fn unlinked(above: impl AsFd, name: impl rustix::path::Arg, flags: AtFlags) -> rustix::io::Result<()> {
+    match unlinkat(above, name, flags) {
+        Err(Errno::NOENT) => Ok(()),
+        answered => answered,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    type Test = std::result::Result<(), Box<dyn std::error::Error>>;
+
+    /// A root, and beside it, in `beside`, a folder of the drawn name with a file in it, which nothing asked
+    /// below the root may reach.
+    fn scratch() -> std::io::Result<(tempfile::TempDir, PathBuf, String)> {
+        let (folder, name) = (tempfile::tempdir()?, drawn());
+        let root = fs::canonicalize(folder.path())?.join("root");
+        fs::create_dir(&root)?;
+        fs::create_dir_all(root.join("../beside").join(&name))?;
+        fs::write(root.join("../beside").join(&name).join("kept"), b"theirs")?;
+        Ok((folder, root, name))
+    }
+
+    /// The removal follows no link, whatever its caller saw before one was put there: not on the way to the
+    /// folder, not at its name, and not in it, where a link goes and what it reaches stays. Nor does it take a
+    /// path that steps out of the root.
+    #[test]
+    fn a_removal_follows_no_link_and_leaves_its_root_by_none() -> Test {
+        let (_folder, root, name) = scratch()?;
+        let (beside, own) = (root.join("../beside"), drawn());
+        symlink(&beside, root.join("way"))?;
+        symlink(beside.join(&name), root.join(&name))?;
+        for below in [Path::new("way").join(&name), PathBuf::from(&name)] {
+            assert!(matches!(remove(&root, &below), Err(Refusal::NotAFolder(_))), "{}", below.display());
+        }
+        for below in [Path::new("../beside").join(&name), beside.join(&name)] {
+            assert!(matches!(remove(&root, &below), Err(Refusal::Disk(_))), "{}", below.display());
+        }
+        make(&root, Path::new(&own))?;
+        fs::create_dir(root.join(&own).join("deeper"))?;
+        symlink(beside.join(&name), root.join(&own).join("deeper/folder"))?;
+        symlink(beside.join(&name).join("kept"), root.join(&own).join("file"))?;
+        assert!(matches!(remove(&root, Path::new(&own)), Ok(Settled::Removed)) && !root.join(&own).exists());
+        assert!(beside.join(&name).join("kept").is_file(), "a removal reached past its root");
+        Ok(())
+    }
+
+    /// What something else takes out of the folder while it is emptied is gone all the same, and is no reason
+    /// to leave the folder.
+    #[test]
+    fn a_removal_is_not_stopped_by_another_that_clears_the_same_folder() -> Test {
+        let (_folder, root, name) = scratch()?;
+        make(&root, Path::new(&name))?;
+        let files: Vec<PathBuf> = (0..3000).map(|file| root.join(&name).join(format!("part_{file}"))).collect();
+        files.iter().try_for_each(|file| fs::write(file, b"half"))?;
+        let removed = std::thread::scope(|scope| {
+            scope.spawn(|| files.iter().rev().for_each(|file| drop(fs::remove_file(file))));
+            remove(&root, Path::new(&name))
+        });
+        assert!(matches!(removed, Ok(Settled::Removed)) && !root.join(&name).exists());
+        Ok(())
+    }
+
+    /// A folder is made new, for the app's user alone, and what has its name already is refused and left: a
+    /// folder with something in it, a file, and a link to nothing. Nor is one made past a link.
+    #[test]
+    fn a_folder_is_made_new_and_never_taken_over() -> Test {
+        let (_folder, root, name) = scratch()?;
+        make(&root, Path::new(&name))?;
+        assert_eq!(fs::metadata(root.join(&name))?.permissions().mode() & 0o777, 0o700);
+        fs::write(root.join(&name).join("kept"), b"theirs")?;
+        fs::write(root.join("file"), b"theirs")?;
+        symlink(root.join("nowhere"), root.join("link"))?;
+        symlink(root.join("../beside"), root.join("way"))?;
+        for taken in [&name, "file", "link", "way/new"] {
+            assert!(make(&root, Path::new(taken)).is_err(), "{taken}");
+        }
+        assert!(root.join(&name).join("kept").is_file() && !root.join("nowhere").exists() && !root.join("../beside/new").exists());
+        Ok(())
+    }
+}

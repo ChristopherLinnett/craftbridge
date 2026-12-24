@@ -23,7 +23,10 @@
 //! Beyond the journal's own files, a start touches nothing the journal does not list. A writer that
 //! keeps a file or folder of its own beside its outputs, under a name it draws as it makes it, leaves
 //! it after a kill, and the start leaves it too: no listing can name it, and nothing at the start
-//! tells it from one another writer, or the app, made under a name of the same form.
+//! tells it from one another writer, or the app, made under a name of the same form. An export that has
+//! such things made asks for folders of its own to keep them in ([`crate::export::own_folders`]), each
+//! listed before it is made and removed with all it holds. An earlier build reads past their key, so one it
+//! finds listed is left, like any the journal does not list.
 //!
 //! These rules keep this from doing harm:
 //!
@@ -67,14 +70,18 @@
 //!   ignored both. One file spelt two ways is then refused a second export exactly as one path listed
 //!   twice is, so a finished export's file survives another export's cancel, kill or failure however
 //!   the second export spelt the path; and two files a volume keeps apart stay two exports.
-//! * **Only regular files, and empty folders an export made, inside the container are touched.**
+//! * **Only regular files, empty folders an export made and its own folders, inside the container, are
+//!   touched.**
 //!   Entries are stored relative to the container, because the absolute path of an iOS app's
 //!   container can change between one launch and the next (an update moves it). A start joins each
 //!   entry to the container it has now, resolves the entry's folder and refuses one outside the
 //!   container, and looks at what is there without following a link: a listed file is deleted only
 //!   when it is a regular file, and a listed folder only when it is a folder that holds nothing,
 //!   which the system's own removal of a folder checks as it removes it, so a link, a folder that
-//!   holds anything and everything outside the container are left alone and reported. Apple's File
+//!   holds anything and everything outside the container are left alone and reported. An export's own
+//!   folder alone goes with what it holds, since the core drew its name, listed it and made it new: it
+//!   goes only when a real folder is there under a name of that form, and no link at its name, on the way
+//!   to it or in it is followed. Apple's File
 //!   System Programming Guide calls a path-based URL "potentially fragile between launches"
 //!   (*Accessing Files and Directories*), and an Apple engineer answers on the developer forums
 //!   (thread 92693) that the path to an app's container, "and hence everything inside" it, "can
@@ -160,8 +167,10 @@ use crate::config_file::{self, Hold, bounded, open_lock};
 use crate::engine::lock;
 use crate::error::CraftError;
 use crate::folders::{Confined, Confinement, Folders, resolved};
+use crate::own_folders::{self, OwnFolders};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
+use std::cmp::Reverse;
 use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -189,6 +198,9 @@ const OUTPUTS: &str = "outputs";
 /// The key of the list of folders the listed files' writers make, kept apart from the files, since a
 /// start deals with them only once the files are dealt with; absent when there are none.
 const FOLDERS: &str = "folders";
+/// The key of the list of the exports' own folders ([`Kind::OwnFolder`]), kept apart from both, since a
+/// start removes each with all it holds; absent when there are none.
+const OWN_FOLDERS: &str = "ownFolders";
 /// The key of the list of files whose set-aside entries yield: each one an export left as its own when
 /// it ended, while a journal waited set aside; or [`EVERY`], past [`MAX_TAKEN`] of them, or once a
 /// journal that is no journal may have recorded such an export of any file. Kept while a journal waits
@@ -870,12 +882,12 @@ impl Claims {
     }
 
     /// Whether `entry` claims one of the entries gathered: a file entry claims the one that names
-    /// its file, and a folder entry each one that names the folder or lies in it.
+    /// its file, and a folder entry, of either kind, each one that names the folder or lies in it.
     fn by(&self, paths: &Paths, entry: &Entry) -> bool {
         let id = paths.id(&entry.path);
         match entry.kind {
             Kind::File(_) => self.named.holds(&id),
-            Kind::Folder => self.within.holds(&id),
+            Kind::Folder | Kind::OwnFolder => self.within.holds(&id),
         }
     }
 }
@@ -1032,8 +1044,8 @@ enum Found {
 /// disk. The files are named where they are now, inside the container.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Recovery {
-    /// Listed files the killed exports wrote, now deleted, then the folders they made for them,
-    /// each removed once it held nothing.
+    /// Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+    /// held, then the folders made for the files, each removed once it held nothing.
     pub removed: Vec<PathBuf>,
     /// Listed files still as they were when listed: the export never reached them, so they are left;
     /// and folders an export made that hold something it did not write, which are left too.
@@ -1176,6 +1188,9 @@ enum Kind {
     /// A folder of a listed file's path that was not there when the file was listed, which the
     /// export's writer makes as it writes the file.
     Folder,
+    /// A folder of the export's own, which the core named and made and which goes with all it holds
+    /// ([`crate::export::own_folders`]).
+    OwnFolder,
 }
 
 /// What tells the file that was at a path when it was listed from one written there since: writing
@@ -1205,18 +1220,18 @@ enum Locked {
 }
 
 /// What a start did with one listed file.
-enum Settled {
+pub(crate) enum Settled {
     /// Nothing is at its path.
     Absent,
     /// It is the file that was there when it was listed, or a folder that holds something the export
     /// did not write, so it is left.
     Untouched,
-    /// The export wrote it, or made it and it holds nothing, and it is deleted.
+    /// The export wrote it, or made it and it holds nothing or is the export's own, and it is deleted.
     Removed,
 }
 
 /// Why a listed path was not dealt with.
-enum Refusal {
+pub(crate) enum Refusal {
     /// It is not a regular file, which is all an export writes: what it is instead.
     NotAFile(&'static str),
     /// It is not a folder, which is all a writer makes for a file: what it is instead.
@@ -1349,13 +1364,14 @@ impl Journal {
 
     /// Deal with every entry of `stale` as a start does, into `recovery`, and answer those the disk
     /// would not let it delete, which stay listed for the next start. The files go first, in the order
-    /// they were listed, then the folders their writers made, the deepest first, so each folder is
-    /// looked at once what the export put in it has gone. An entry that a running export of this
-    /// process (`running`) lists belongs to that export, whatever an older entry says, so it is left.
+    /// they were listed, then the exports' own folders, then the folders their writers made, the deepest
+    /// first, so each folder is looked at once what the export put in it has gone. An entry that a running
+    /// export of this process (`running`) lists belongs to that export, whatever an older entry says, so it is left.
     /// Paths are told by `paths`, the operation's own ([`Paths`]).
     fn deal_with_all(&self, paths: &Paths, stale: Vec<Entry>, running: &[Entry], recovery: &mut Recovery) -> Vec<Entry> {
         let (files, mut folders): (Vec<Entry>, Vec<Entry>) = stale.into_iter().partition(|entry| matches!(entry.kind, Kind::File(_)));
-        folders.sort_by(|a, b| depth(&b.path).cmp(&depth(&a.path)).then_with(|| b.path.cmp(&a.path)));
+        let order = |entry: &Entry| (entry.kind != Kind::OwnFolder, Reverse(depth(&entry.path)));
+        folders.sort_by(|a, b| order(a).cmp(&order(b)).then_with(|| b.path.cmp(&a.path)));
         // A folder one file is, however many exports made an entry for a spelling of its path, each
         // of their files needing it: the entries differ only in the export that made each, and one
         // of them stands for the folder. Spellings one volume folds can sort apart from each other,
@@ -1397,6 +1413,8 @@ impl Journal {
             let settled = match entry.kind {
                 Kind::File(found) => settle(&target, found, absent),
                 Kind::Folder => settle_folder(&target, absent),
+                // By the entry's own path, so one that a link leads to now is refused though it lies in the container.
+                Kind::OwnFolder => own_folders::remove(&self.root, Path::new(&entry.path)),
             };
             match settled {
                 Ok(Settled::Absent) => {}
@@ -1412,6 +1430,18 @@ impl Journal {
             }
         }
         held
+    }
+
+    /// Remove the own folders of the export numbered `export`, which has ended with its writer: each is gone
+    /// before the export's caller has the answer. Answers those the disk will not let go of, which stay
+    /// listed: like any folder, one is no reason to answer anything but the export's end.
+    fn remove_own_folders(&self, state: &mut Known, export: u64) -> Vec<Entry> {
+        let own = state.taken_out(export, |entry| entry.kind == Kind::OwnFolder);
+        if own.is_empty() {
+            return own;
+        }
+        let running: Vec<Entry> = state.exports().collect();
+        self.deal_with_all(&self.paths(), own, &running, &mut Recovery::default())
     }
 
     /// What the journal holds, read by a process that has just taken it, when no export of any process
@@ -1489,6 +1519,11 @@ impl Journal {
         }
     }
 
+    /// The refusal of a listing the disk would not write.
+    fn unlisted(&self, error: &io::Error) -> CraftError {
+        CraftError::io(format!("cannot list the export's files in the pending-export journal {}: {error}", self.file.display()))
+    }
+
     /// Take the exclusive lock that keeps every other process from the journal while this one deals with
     /// it or runs exports with it.
     fn take_lock(&self) -> Locked {
@@ -1551,10 +1586,7 @@ impl Journal {
             }
             None => self.resolved_entry(paths, output)?,
         };
-        let path = below.to_str().ok_or_else(|| {
-            CraftError::io(format!("the output file {} cannot be listed in the pending-export journal: its path is not UTF-8", output.display()))
-        })?;
-        Ok(Entry { path: path.to_string(), kind: Kind::File(found), export: Some(export) })
+        Ok(Entry { path: listable("output file", output, &below)?, kind: Kind::File(found), export: Some(export) })
     }
 
     /// Where `output` lands below the container with its own name resolved as well, a link at it
@@ -1695,11 +1727,13 @@ impl Journal {
             None => Ok(&[][..]),
             Some(list) => list.as_array().map(Vec::as_slice).ok_or_else(|| damaged(&format!("has a `{key}` that is not a list"))),
         };
-        let folders = optional(FOLDERS)?;
+        let folders = optional(FOLDERS)?.iter().map(|folder| (folder, Kind::Folder));
+        let folders = folders.chain(optional(OWN_FOLDERS)?.iter().map(|folder| (folder, Kind::OwnFolder)));
         let files = outputs
             .iter()
             .map(|output| Entry::file_from(output).ok_or_else(|| damaged(&format!("lists an entry that is not a `{PATH}` with what was there: {output}"))));
-        let made = folders.iter().map(|folder| Entry::folder_from(folder).ok_or_else(|| damaged(&format!("lists a folder that is not a `{PATH}`: {folder}"))));
+        let made =
+            folders.map(|(folder, kind)| Entry::folder_from(folder, kind).ok_or_else(|| damaged(&format!("lists a folder that is not a `{PATH}`: {folder}"))));
         let entries = files.chain(made).collect::<std::result::Result<_, _>>()?;
         let mut taken = Taken { every: document.get(TAKEN).and_then(Value::as_str) == Some(EVERY), ..Taken::default() };
         if !taken.every {
@@ -1720,10 +1754,13 @@ impl Journal {
             };
         }
         let (files, folders): (Vec<&Entry>, Vec<&Entry>) = entries.iter().partition(|entry| matches!(entry.kind, Kind::File(_)));
+        let (own, made): (Vec<&Entry>, Vec<&Entry>) = folders.into_iter().partition(|entry| entry.kind == Kind::OwnFolder);
         let listed = |entries: Vec<&Entry>| Value::Array(entries.into_iter().map(Entry::to_value).collect());
         let mut document = Map::from_iter([(OUTPUTS.to_string(), listed(files))]);
-        if !folders.is_empty() {
-            document.insert(FOLDERS.to_string(), listed(folders));
+        for (key, folders) in [(FOLDERS, made), (OWN_FOLDERS, own)] {
+            if !folders.is_empty() {
+                document.insert(key.to_string(), listed(folders));
+            }
         }
         if let Some(taken) = taken.to_value() {
             document.insert(TAKEN.to_string(), taken);
@@ -1782,14 +1819,46 @@ impl Pending {
         // delete the finished file as its own. A folder's listing answers for every name in it for the
         // whole operation, so a look before the lock would hold that window open for every file of a
         // sequence at once.
+        self.holding(|export, state| export.list_held(state, &export.journal.paths(), outputs))
+    }
+
+    /// Do `work`, which lists for this export, with the journal held.
+    fn holding(&mut self, work: impl FnOnce(&mut Self, &mut Known) -> Result<()>) -> Result<()> {
         let mut known = lock(&KNOWN);
         let state = self.journal.hold(&mut known)?;
-        let listed = self.list_held(state, &self.journal.paths(), outputs);
+        let listed = work(self, state);
         // A process with no export that needs the journal holds no lock.
         if state.idle() {
             known.remove(&self.journal.file);
         }
         listed
+    }
+
+    /// Make the export folders of its own beside where `outputs` land ([`crate::export::own_folders`]),
+    /// listed in one write of the journal before the first is made, so no kill leaves one unlisted.
+    pub(crate) fn own_folders(&mut self, outputs: &[PathBuf]) -> Result<OwnFolders> {
+        let (folders, chosen) = OwnFolders::chosen(&self.journal.root, outputs)?;
+        let entry = |folder: &PathBuf| Ok(Entry { path: listable("folder", folder, folder)?, kind: Kind::OwnFolder, export: Some(self.export) });
+        let entries = chosen.iter().map(entry).collect::<Result<Vec<_>>>()?;
+        self.holding(|export, state| export.make_held(state, entries))?;
+        Ok(folders)
+    }
+
+    /// The second half of [`Pending::own_folders`], with the journal held: list `folders`, then make each.
+    fn make_held(&mut self, state: &mut Known, folders: Vec<Entry>) -> Result<()> {
+        let listed: Vec<Entry> = state.entries().into_iter().chain(folders.iter().cloned()).collect();
+        self.journal.write(&listed, &state.taken).map_err(|error| self.journal.unlisted(&error))?;
+        for folder in folders {
+            if let Err(error) = own_folders::make(&self.journal.root, Path::new(&folder.path)) {
+                // What stands at a name this export did not make is not its own to remove, so the journal is
+                // written without it. Should the disk refuse that too, every later write leaves it out.
+                let _ = self.journal.write(&state.entries(), &state.taken);
+                return Err(error);
+            }
+            state.running.push(folder.clone());
+            self.listed.push(folder);
+        }
+        Ok(())
     }
 
     /// [`Pending::list`] with the journal held, as `state`, its paths told by `paths`, the listing's own.
@@ -1863,9 +1932,7 @@ impl Pending {
             entries.iter().filter(|entry| matches!(entry.kind, Kind::File(_))).map(|entry| (entry.path.clone(), entry.kind)).collect();
         let held = taken_over(&state.held, &mut entries, paths);
         let listed: Vec<Entry> = held.iter().cloned().chain(state.exports()).chain(entries.iter().cloned()).collect();
-        self.journal.write(&listed, &state.taken).map_err(|error| {
-            CraftError::io(format!("cannot list the export's files in the pending-export journal {}: {error}", self.journal.file.display()))
-        })?;
+        self.journal.write(&listed, &state.taken).map_err(|error| self.journal.unlisted(&error))?;
         state.held = held;
         state.running.extend(entries.iter().cloned());
         for (path, kind) in found {
@@ -1890,10 +1957,12 @@ impl Pending {
     pub(crate) fn await_delivery(&mut self) {
         let mut known = lock(&KNOWN);
         let Some(state) = known.get_mut(&self.journal.file) else { return };
+        // One the disk keeps stays this export's: taken back, it may have to keep the folder it lies in listed.
+        let kept = self.journal.remove_own_folders(state, self.export);
         let ended = state.taken_out(self.export, |_| true);
         self.written = Some(ended.iter().filter_map(|entry| Some((entry.path.clone(), written_at(&self.journal.root.join(&entry.path))?))).collect());
         state.yield_undelivered(&ended, &self.journal);
-        state.undelivered.extend(ended);
+        state.undelivered.extend(ended.into_iter().chain(kept));
     }
 
     /// Remove the export's entries, because it has ended. When they cannot be cleared they stay
@@ -1905,13 +1974,13 @@ impl Pending {
     }
 
     /// End an export that did not succeed, cancelled or failed: delete what it wrote by the rules a
-    /// start deletes by (a file it wrote, a folder it made that holds nothing now; a file still as it
-    /// was when it was listed, and a folder that holds anything else, stay), then clear its entries. A
-    /// file the export listed again once it was finished is its own and stays. A file the disk will
-    /// not let go of stays listed for the next start, and the error names it, since the caller must
-    /// not hear the export's end alone while a file of the export is still there. A folder the disk
-    /// will not remove, which then holds nothing of the export, stays listed for the next start too,
-    /// and like entries that cannot be cleared once every file has gone, it is no error.
+    /// start deletes by (a file it wrote, its own folders with all they hold, a folder it made that holds
+    /// nothing now; a file still as it was when it was listed, and a folder that holds anything else,
+    /// stay), then clear its entries. A file the export listed again once it was finished is its own and
+    /// stays. A file the disk will not let go of stays listed for the next start, and the error names it,
+    /// since the caller must not hear the export's end alone while a file of the export is still there. A
+    /// folder the disk will not remove, which then holds no file the export listed, stays listed for the
+    /// next start too, and like entries that cannot be cleared once every file has gone, it is no error.
     ///
     /// One that had finished ([`Pending::await_delivery`]) is taken back by the same rules, but for what
     /// may have come after it. A file a later export has finished is that export's. One another writer has
@@ -1955,6 +2024,12 @@ impl Pending {
         // again as finished stay in the running list, holding their paths and the lock on as the export's
         // own listing held them.
         let claimed = ending == Ending::Left;
+        // An export that did not succeed has its own folders removed below, between its files and the folders
+        // made for them.
+        if ending == Ending::Succeeded {
+            let kept = journal.remove_own_folders(state, export);
+            state.held.extend(kept);
+        }
         // As the journal holds them now, and not as they were listed: an earlier export taken back since
         // hands a running one its record of a file, and a later one that finished has its files.
         let mine = state.taken_out(export, |entry| !claimed || finished.contains(&entry.path));
@@ -2004,7 +2079,7 @@ impl Pending {
             known.remove(&journal.file);
         }
         // The files are dealt with before the folders, so a file the disk kept is the first failure. A
-        // folder the disk would not remove holds nothing of the export by then, since one that holds
+        // folder the disk would not remove holds no file the export listed by then, since one that holds
         // a file the disk kept is held with it unremoved, so it stays listed for the next start and
         // is no reason on its own to answer anything but the export's end.
         let refused = removal.failed.first().filter(|_| file_held).map(|(path, why)| {
@@ -2019,15 +2094,21 @@ impl Pending {
         });
         // Entries left in the journal matter only for a file the export keeps: the next start would
         // delete it. With no file kept they name paths that are empty now, which a later export that
-        // lists them takes over, or what the export leaves for the next start to delete, and the
-        // export's own end is the answer.
-        let unclearable = written.err().filter(|_| !(ending != Ending::Succeeded && kept.is_empty())).map(|error| uncleared(&kept, error.to_string()));
+        // lists them takes over, or what the export leaves for the next start to delete, or files a later
+        // export finished, whose caller hears of them, and the export's own end is the answer.
+        let unclearable = written.err().filter(|_| !kept.is_empty()).map(|error| uncleared(&kept, error.to_string()));
         match (refused, unclearable) {
             (Some(refused), Some(unclearable)) => Err(refused.and_left(&unclearable)),
             (Some(only), None) | (None, Some(only)) => Err(only),
             (None, None) => Ok(()),
         }
     }
+}
+
+/// `below`, the path the `subject` `named` is listed by, as the journal's JSON holds it.
+fn listable(subject: &str, named: &Path, below: &Path) -> Result<String> {
+    let refused = || CraftError::io(format!("the {subject} {} cannot be listed in the pending-export journal: its path is not UTF-8", named.display()));
+    below.to_str().map(str::to_string).ok_or_else(refused)
 }
 
 impl Entry {
@@ -2049,9 +2130,10 @@ impl Entry {
         Some(Self { path, kind: Kind::File(found), export })
     }
 
-    /// The folder entry a journal's JSON holds, or none for one that is not an entry.
-    fn folder_from(value: &Value) -> Option<Self> {
-        Some(Self { path: path_from(value)?, kind: Kind::Folder, export: listed_by(value)? })
+    /// The folder entry a journal's JSON holds, of the kind its list has, or none for one that is not an
+    /// entry.
+    fn folder_from(value: &Value, kind: Kind) -> Option<Self> {
+        Some(Self { path: path_from(value)?, kind, export: listed_by(value)? })
     }
 
     fn to_value(&self) -> Value {
@@ -2243,6 +2325,8 @@ fn still_set_aside(set_aside: Contents, taken: &mut Taken, root: &Path, paths: &
 
 #[cfg(test)]
 pub(crate) mod tests {
+    mod own_folders;
+
     use super::*;
     use crate::app::CraftApp;
     use crate::cancel::CancelToken;
@@ -3965,6 +4049,8 @@ pub(crate) mod tests {
             r#"{"outputs": [{"path": "card.mp4"}], "folders": [{"path": 1}]}"#,
             r#"{"outputs": [{"path": "card.mp4"}], "folders": ["exports"]}"#,
             r#"{"outputs": [{"path": "card.mp4"}], "folders": [{"path": "exports", "export": [1]}]}"#,
+            r#"{"outputs": [{"path": "card.mp4"}], "ownFolders": "exports"}"#,
+            r#"{"outputs": [{"path": "card.mp4"}], "ownFolders": [{"path": 1}]}"#,
             "\u{0}\u{1}",
             too_long.as_str(),
         ];
