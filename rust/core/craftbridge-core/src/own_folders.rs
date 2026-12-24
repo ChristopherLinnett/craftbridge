@@ -11,7 +11,7 @@
 use crate::Result;
 use crate::error::CraftError;
 use crate::folders::Confined;
-use crate::journal::{Listing, Refusal, Settled, Stamp};
+use crate::journal::{Listing, Move, Refusal, Settled, Stamp};
 use rustix::fd::{AsFd, OwnedFd};
 use rustix::fs::{Access, AtFlags, CWD, Dir, Mode, OFlags, accessat, mkdirat, openat, unlinkat};
 use rustix::io::Errno;
@@ -62,21 +62,18 @@ impl OwnFolders {
     /// `output` is looked at as itself, so a link there is refused: to replace the file it leads to, ask of
     /// that file.
     ///
-    /// A file another writer has put there since the export listed the output is its earlier file from here on,
-    /// for the next start too ([`crate::export::own_folders`]).
-    ///
     /// # Errors
     ///
     /// [`CraftError::Io`], in the words EffectCraft's exporter refuses such an output in, for a folder, a link
     /// or anything else that is no regular file, a file the app may not write, and a path the disk will not
-    /// look at, for one that lands outside the app's container by now, and where the journal cannot be told of a
-    /// file another writer has put there since; [`CraftError::InvalidParams`] for an output none of these folders is for.
+    /// look at, and for one that lands outside the app's container by now; [`CraftError::InvalidParams`] for an
+    /// output none of these folders is for.
     pub fn replaceable(&self, output: &Path) -> Result<Place> {
         if self.of(output).is_none() {
             return Err(CraftError::invalid_params(format!("the export asked for no folder of its own for the output {}", output.display())));
         }
-        let stood = standing(output, self.listing.as_ref())?.as_ref().map(told);
-        Ok(Place { output: output.to_path_buf(), stood, listing: self.listing.clone() })
+        self.listing.as_ref().map_or(Ok(()), |listing| listing.confines(output))?;
+        Ok(Place { output: output.to_path_buf(), stood: standing(output)?.as_ref().map(told), listing: self.listing.clone() })
     }
 
     /// The paths below `root`, as entries of the journal spell them, whose files these folders are for: each
@@ -137,63 +134,79 @@ impl Drop for OwnFolders {
 #[derive(Debug)]
 pub struct Place {
     output: PathBuf,
-    /// The file that stood there.
-    stood: Option<Standing>,
+    /// The file that stood there, as [`told`].
+    stood: Option<(u64, Stamp)>,
     /// As [`OwnFolders`] has it.
     listing: Option<Listing>,
 }
 
-/// What tells one file that stands at an output from another ([`told`]).
-pub(crate) type Standing = (u64, Stamp);
-
 impl Place {
-    /// Move `finished`, a whole file in the output's own folder, to the output, making the output's folders
-    /// where they are missing. The move is one rename, so whoever opens the path meanwhile has the earlier
-    /// file or the new one, each whole, and whoever has the earlier one open goes on reading it. The new file
-    /// has the earlier one's permissions, and nothing else of it.
+    /// Move the files a job of the export has finished to their outputs: each a place and the whole file for it, in
+    /// the output's own folder. The folders of an output are made where they are missing. Each move is one rename,
+    /// so whoever opens the path meanwhile has the earlier file or the new one, each whole, and whoever has the
+    /// earlier one open goes on reading it. The new file has the earlier one's permissions, and nothing else of it.
     ///
-    /// The place is looked at again first, and left as it is when it is no longer what it was. The system has
-    /// no call for the look and the rename at once, so a file another writer puts there between the two is
-    /// replaced.
+    /// The journal is told of all of them in one write before the first moves, so hand over together what a job
+    /// finishes together: each call writes the whole journal once.
+    ///
+    /// Every place is looked at again before that, and once more just before its own move, and left as it is when
+    /// it is no longer what it was. The system has no call for the look and the rename at once, so a file another
+    /// writer puts there between the two is replaced.
     ///
     /// # Errors
     ///
-    /// [`CraftError::Io`] where another file stands there by now, or none does any more, where the output may
-    /// no longer be replaced, and for a disk that refuses. The output is then what it was, and `finished` where
-    /// it was.
-    pub fn put(self, finished: &Path) -> Result<()> {
-        let Self { output, stood, listing } = self;
-        let standing = standing(&output, listing.as_ref())?;
-        if standing.as_ref().map(told) != stood {
-            return Err(CraftError::io(format!("cannot replace {}: it has changed since the export began, so it is left as it is", output.display())));
+    /// [`CraftError::Io`] where another file stands at an output by now, or none does any more, where one may no
+    /// longer be replaced or lands outside the app's container, where the journal cannot be written, and for a disk
+    /// that refuses. Nothing has moved then, unless what is wrong came up between the moves: the files before that
+    /// one have gone to their outputs, and it and the rest are where they were, as their outputs are.
+    pub fn put(moves: impl IntoIterator<Item = (Self, PathBuf)>) -> Result<()> {
+        let moves: Vec<(Self, PathBuf)> = moves.into_iter().collect();
+        let named = moves.iter().map(|(place, finished)| place.named(finished)).collect::<Result<Vec<_>>>()?;
+        if let Some(listing) = moves.iter().find_map(|(place, _)| place.listing.as_ref()) {
+            listing.names(&named)?;
         }
-        let folders = output.parent().map_or(Ok(()), fs::create_dir_all);
-        folders
-            .and_then(|()| standing.map_or(Ok(()), |earlier| fs::set_permissions(finished, earlier.permissions())))
-            .and_then(|()| fs::symlink_metadata(finished))
-            .and_then(|whole| {
-                // Said before the move, so no end of the export meets the file and takes it for another writer's.
-                listing.inspect(|listing| listing.puts(told(&whole)));
-                fs::rename(finished, &output)
-            })
-            .map_err(|error| CraftError::io(format!("cannot move the finished file to {}: {error}", output.display())))
+        for (place, finished) in &moves {
+            place.stands()?;
+            let folders = place.output.parent().map_or(Ok(()), fs::create_dir_all);
+            folders.and_then(|()| fs::rename(finished, &place.output)).map_err(|error| place.unmoved(&error))?;
+        }
+        Ok(())
+    }
+
+    /// `finished`, about to be moved here, for the journal, with the permissions of the file it replaces: a change
+    /// that leaves its size and time as they are, as the move does.
+    fn named(&self, finished: &Path) -> Result<Move<'_>> {
+        let earlier = self.stands()?;
+        let permitted = earlier.as_ref().map_or(Ok(()), |earlier| fs::set_permissions(finished, earlier.permissions()));
+        let whole = permitted.and_then(|()| fs::symlink_metadata(finished)).map_err(|error| self.unmoved(&error))?;
+        Ok((&self.output, earlier, whole))
+    }
+
+    /// The file here, or none, refused where that is no longer what it was as the job began.
+    fn stands(&self) -> Result<Option<fs::Metadata>> {
+        let standing = standing(&self.output)?;
+        if standing.as_ref().map(told) != self.stood {
+            return Err(CraftError::io(format!("cannot replace {}: it has changed since the export began, so it is left as it is", self.output.display())));
+        }
+        Ok(standing)
+    }
+
+    fn unmoved(&self, error: &io::Error) -> CraftError {
+        CraftError::io(format!("cannot move the finished file to {}: {error}", self.output.display()))
     }
 }
 
 /// The file at `output`, or none where nothing is, refused where it may not be replaced
-/// ([`OwnFolders::replaceable`]). The export's `listing` is told of it first, so one that is refused is known to
-/// it too.
-fn standing(output: &Path, listing: Option<&Listing>) -> Result<Option<fs::Metadata>> {
+/// ([`OwnFolders::replaceable`]).
+fn standing(output: &Path) -> Result<Option<fs::Metadata>> {
     let refused = |why: &dyn Display| CraftError::io(format!("{0}: {why}", output.display()));
     let found = match fs::symlink_metadata(output) {
-        // Nothing is there to be told by, so its folder is asked where it lands: a link may stand there by now.
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return listing.map_or(Ok(()), |listing| listing.confines(output)).map(|()| None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         looked => looked.map_err(|error| refused(&error))?,
     };
     if !found.is_file() {
         return Err(refused(&format_args!("cannot replace a non-regular file: {}", output.display())));
     }
-    listing.map_or(Ok(()), |listing| listing.meets(output, told(&found)))?;
     accessat(CWD, output, Access::WRITE_OK, AtFlags::empty()).map_err(|error| refused(&io::Error::from(error)))?;
     Ok(Some(found))
 }
@@ -201,7 +214,7 @@ fn standing(output: &Path, listing: Option<&Listing>) -> Result<Option<fs::Metad
 /// What tells a file that stands at an output from another put there since, and from itself once written to:
 /// its number, size and modification time. A change of its attributes alone changes nothing the export would
 /// destroy, and is no reason to lose a render.
-pub(crate) fn told(file: &fs::Metadata) -> Standing {
+fn told(file: &fs::Metadata) -> (u64, Stamp) {
     (file.ino(), Stamp::of(file))
 }
 
