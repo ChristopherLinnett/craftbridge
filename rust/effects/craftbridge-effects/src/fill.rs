@@ -126,9 +126,10 @@ impl Plan {
     }
 
     /// Take away what a fill that failed left: the engine leaves every folder its scratch file made
-    /// above the fill's own. What the call found already there stays. An engine with a journal deletes
-    /// the same files and folders as the call ends, however it ends; this is what does it for an engine
-    /// started without folders, which keeps no journal.
+    /// above the fill's own, and a frame whose write failed or panicked part-way, which it never counted
+    /// as written. What the call found already there stays. An engine with a journal deletes the same files
+    /// and folders as the call ends, however it ends; this is what does it for an engine started without
+    /// folders, which keeps no journal.
     fn withdraw(&self, before: &Before) {
         for path in self.files().filter(|path| !before.files.contains(path)) {
             let _ = std::fs::remove_file(path);
@@ -150,7 +151,9 @@ impl Plan {
 /// place, a frame a kill cuts short is one the journal lists. A link at a frame's name is taken away
 /// first, as the session's own rename over it would replace it, so no frame is written through one.
 /// The writer's end rides along with it, since the task lets go of the services it started with only as
-/// it ends (`crates/engine/src/cmd/content_fill.rs`:576, :583-598, `crates/engine/src/background/jobs.rs`:131-137).
+/// its work ends, by a panic too: `generate`'s closure in `crates/engine/src/cmd/content_fill.rs` owns them,
+/// and `start_task` in `crates/engine/src/background/jobs.rs` runs it under a guard, then marks the task
+/// finished.
 struct FrameWrites {
     frames: HashSet<PathBuf>,
     /// Held for its drop alone, which is the task's end.
@@ -323,9 +326,9 @@ pub(crate) fn generate(backend: &mut Backend, params: &Value, on_progress: Progr
         }
         // A stop is the core's alone, which deletes what was listed.
         Err(CraftError::Cancelled) => {}
-        // A fill that fails leaves the container as a restart after a kill does: the engine takes away
-        // the frames and the one folder it made only when its task sees the failure, and never the
-        // folders above that its scratch file made.
+        // A fill that fails, one whose own thread panicked among them, leaves the container as a restart
+        // after a kill does: the engine takes away only the frames it finished writing and the one folder
+        // it made, never a frame cut short or the folders above that its scratch file made.
         Err(_) => plan.withdraw(&before),
     }
     answer
@@ -397,7 +400,9 @@ mod tests {
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice};
     use serde_json::json;
     use std::collections::BTreeSet;
+    use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
     use std::sync::{Condvar, Mutex};
+    use std::thread::ThreadId;
     use std::time::Duration;
 
     /// How long a test waits for a gate before it fails instead of hanging: a bound on a failure, never a
@@ -432,16 +437,17 @@ mod tests {
         }
     }
 
-    /// The session's own file services, with every frame the fill writes held at a [`Gate`] and every
-    /// file the session's services write noted: the command asks whether each frame is there right
-    /// before it writes it, and the runner's own writer of the frames passes every other call on.
-    struct Gated {
+    /// The session's own file services, with `at_frame` run on the fill's own thread as it comes to each
+    /// frame and every file the session's services write noted: the command asks whether each frame is
+    /// there right before it writes it, and the runner's own writer of the frames passes every other call
+    /// on.
+    struct AtFrames<F> {
         inner: Arc<dyn Services>,
-        gate: Arc<Gate>,
+        at_frame: F,
         written: Arc<Mutex<Vec<String>>>,
     }
 
-    impl Services for Gated {
+    impl<F: Fn(&Path) + Send + Sync> Services for AtFrames<F> {
         fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
             self.inner.read_file(path)
         }
@@ -455,7 +461,7 @@ mod tests {
         }
         fn exists(&self, path: &str) -> bool {
             if Path::new(path).file_name().is_some_and(|name| name.to_string_lossy().starts_with("fill_")) {
-                self.gate.arrive_and_wait();
+                (self.at_frame)(Path::new(path));
             }
             self.inner.exists(path)
         }
@@ -506,16 +512,61 @@ mod tests {
             self.dir.path().join(name).display().to_string()
         }
 
+        /// Run `at_frame` on the fill's own thread as it comes to each frame, and note what the session's
+        /// own services write.
+        fn at_frames(&mut self, at_frame: impl Fn(&Path) + Send + Sync + 'static) -> Arc<Mutex<Vec<String>>> {
+            let written = Arc::<Mutex<Vec<String>>>::default();
+            let session = self.backend.session().expect("a session");
+            session.services = Arc::new(AtFrames { inner: session.services.clone(), at_frame, written: written.clone() });
+            written
+        }
+
         /// Hold the fill's frames at a gate, and note what the session's own services write.
         fn watch(&mut self) -> (Arc<Gate>, Arc<Mutex<Vec<String>>>) {
-            let (gate, written) = (Arc::new(Gate::default()), Arc::new(Mutex::new(Vec::new())));
-            let session = self.backend.session().expect("a session");
-            session.services = Arc::new(Gated { inner: session.services.clone(), gate: gate.clone(), written: written.clone() });
-            (gate, written)
+            let gate = Arc::<Gate>::default();
+            let held = gate.clone();
+            (gate, self.at_frames(move |_| held.arrive_and_wait()))
         }
 
         fn gate(&mut self) -> Arc<Gate> {
             self.watch().0
+        }
+
+        /// Have the thread of the first fill that comes to its third frame panic there with [`BOOM`], two
+        /// frames written and the third begun, as a write cut short leaves it. The thread names itself
+        /// first, and what this answers is disconnected once it has panicked, since the panic takes the
+        /// sender along.
+        fn panic_at_the_third_frame(&mut self) -> Receiver<ThreadId> {
+            let (naming, panicked) = channel();
+            let first = Mutex::new(Some(naming));
+            self.at_frames(move |frame| {
+                if !frame.ends_with(frame_name(2)) {
+                    return;
+                }
+                let Some(naming) = first.lock().expect("the first fill's sender").take() else { return };
+                assert!(frame.with_file_name(frame_name(1)).exists(), "the fill came to its third frame before its second was written");
+                std::fs::write(frame, b"the start of a frame").expect("the frame is begun");
+                let _ = naming.send(std::thread::current().id());
+                panic!("{BOOM}");
+            });
+            panicked
+        }
+    }
+
+    /// What a fill's own thread says as a test has it panic.
+    const BOOM: &str = "boom in the fill's own thread";
+
+    /// What `scenario` answers, run on a thread of its own: a fill that never ends holds the engine's
+    /// thread, and whoever waits for it or lets go of the engine with it, so the test fails at its deadline
+    /// instead of hanging.
+    fn within_the_deadline<T: Send + 'static>(scenario: impl FnOnce() -> T + Send + 'static) -> T {
+        let (answering, answered) = channel();
+        let running = std::thread::spawn(move || answering.send(scenario()));
+        match answered.recv_timeout(DEADLINE) {
+            Ok(answer) => answer,
+            Err(RecvTimeoutError::Timeout) => panic!("the fill, or a call after it, never ended"),
+            // The scenario's own assertion failed, and has said why.
+            Err(RecvTimeoutError::Disconnected) => std::panic::resume_unwind(running.join().expect_err("the scenario ended with no answer")),
         }
     }
 
@@ -920,43 +971,43 @@ mod tests {
         assert_eq!(files_below(&out), BTreeSet::new(), "the stopped fill left its frames");
     }
 
-    /// The fill runner behind the core's own engine, which keeps the pending-export journal of its
-    /// folders: its beat panics once the task is held at its first frame's write, so the stop the panic
-    /// makes gives up on a task that has not ended.
+    /// The fill runner behind the core's own engine, with `beat` run on the engine's thread before each
+    /// report reaches the core. `request` answers how many layers the filled composition has.
     struct Filling {
         backend: Backend,
-        gate: Arc<Gate>,
+        beat: Box<dyn FnMut() + Send>,
     }
 
     impl CraftApp for Filling {
         fn request(&mut self, _method: &str, _params: Value) -> Result<Value> {
-            Ok(Value::Null)
+            Ok(json!(session(&mut self.backend)?.project.comp(ItemId(1)).map(|comp| comp.layers.len())))
         }
 
         fn request_with_progress(
             &mut self,
             _method: &str,
             params: Value,
-            _on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
+            on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
             list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
         ) -> Result<Value> {
-            let gate = self.gate.clone();
+            let Self { backend, beat } = self;
             generate(
-                &mut self.backend,
+                backend,
                 &params,
-                &mut |_, _, _| {
-                    gate.wait_until_arrived(1);
-                    panic!("boom in the beat")
+                &mut |done, total, left| {
+                    beat();
+                    on_progress(done, total, left)
                 },
                 list_outputs,
             )
         }
     }
 
-    /// A fill whose task outlives a panic's stop keeps its frames claimed for as long as the task runs: a
-    /// start deletes nothing of them, though the engine that ran the fill sits idle and is asked nothing
-    /// more. The task's own end, as it sees its stop and takes its frames away, hands the entries to the
-    /// next start, and no frame of the fill is left.
+    /// A fill whose task outlives a panic's stop, here since the beat panics while the task is held at its
+    /// first frame's write, keeps its frames claimed for as long as the task runs: a start deletes nothing
+    /// of them, though the engine that ran the fill sits idle and is asked nothing more. The task's own
+    /// end, as it sees its stop and takes its frames away, hands the entries to the next start, and no
+    /// frame of the fill is left.
     #[test]
     fn a_fill_that_outlives_a_panics_stop_keeps_its_frames_claimed_until_its_task_ends() {
         let mut rig = rig(5);
@@ -964,7 +1015,12 @@ mod tests {
         let folders = folders_in(&rig.dir);
         let out = folders.container.join("fill");
         let Rig { backend, dir: _scratch } = rig;
-        let engine = Engine::start_in(&folders, Filling { backend, gate: gate.clone() }, GpuChoice::CpuOnly).expect("the engine starts");
+        let held = gate.clone();
+        let beat = Box::new(move || {
+            held.wait_until_arrived(1);
+            panic!("boom in the beat")
+        });
+        let engine = Engine::start_in(&folders, Filling { backend, beat }, GpuChoice::CpuOnly).expect("the engine starts");
         let answered = engine.request_with_progress(FILL, json!({"layer": 1, "outputDir": out}), |_, _, _| {}, &CancelToken::new());
         assert_eq!(answered, Err(CraftError::Internal { message: "boom in the beat".to_string() }));
         assert_eq!(removed_by_a_start(&folders), Vec::<PathBuf>::new(), "a start deleted what the fill's task may still write");
@@ -975,21 +1031,94 @@ mod tests {
         engine.close().expect("the engine closes");
     }
 
+    /// Behind the core's own engine, which keeps a journal where `journaled`, run a fill whose own thread
+    /// panics part-way, and answer what its caller hears. The fill is let end by itself or, where `stopped`,
+    /// is stopped by the caller's token once that thread has panicked, before the runner has looked at the
+    /// task again. A stop is asked only of an engine with a journal, since one without leaves what a stopped
+    /// call wrote. Held here for each: nothing the fill made is left, it added no layer, the engine answers
+    /// its next call, the next fill runs to its end and keeps its frames, and no start deletes any of them.
+    fn after_the_fills_thread_panics(journaled: bool, stopped: bool) -> Result<Value> {
+        let mut rig = rig(5);
+        let (folders, cancel) = (folders_in(&rig.dir), CancelToken::new());
+        let (mut waiting, stop) = (Some(rig.panic_at_the_third_frame()), cancel.clone());
+        let beat = Box::new(move || {
+            let Some(panicked) = waiting.take() else { return };
+            let thread = panicked.recv_timeout(DEADLINE).expect("the fill came to its third frame");
+            assert_ne!(thread, std::thread::current().id(), "the fill ran on the engine's thread");
+            assert_eq!(panicked.recv_timeout(DEADLINE), Err(RecvTimeoutError::Disconnected), "the fill's thread did not panic");
+            if stopped {
+                stop.cancel();
+            }
+        });
+        let Rig { backend, dir: _scratch } = rig;
+        let app = Filling { backend, beat };
+        let engine = if journaled { Engine::start_in(&folders, app, GpuChoice::CpuOnly) } else { Engine::start(app, GpuChoice::CpuOnly) };
+        let engine = engine.expect("the engine starts");
+        let fill = |out: &Path, cancel| engine.request_with_progress(FILL, json!({"layer": 1, "outputDir": out}), |_, _, _| {}, cancel);
+
+        let answered = fill(&folders.container.join("deep/er/fill"), &cancel);
+        assert!(!folders.container.join("deep").exists(), "the fill left what it made");
+        assert_eq!(journal_of(&folders), "", "the fill's frames are still listed");
+        assert_eq!(engine.request("layers", Value::Null), Ok(json!(1)), "the fill added a layer");
+
+        let next = folders.container.join("next");
+        let frames: Vec<PathBuf> = (0..5).map(|k| next.join(frame_name(k))).collect();
+        assert_eq!(fill(&next, &CancelToken::new()).expect("the next fill runs")["files"], json!(frames));
+        assert_eq!(engine.request("layers", Value::Null), Ok(json!(2)), "the next fill added no layer");
+        engine.close().expect("the engine closes");
+        // The start below passes over what a call of this process left listed, which the app's next run would
+        // delete, so the journal itself is read.
+        assert_eq!(journal_of(&folders), "", "the finished fill's frames are still listed");
+        assert_eq!(removed_by_a_start(&folders), Vec::<PathBuf>::new(), "a start deleted what a finished fill wrote");
+        assert_eq!(files_below(&next.display().to_string()), frames.into_iter().collect::<BTreeSet<_>>(), "the finished fill lost its frames");
+        answered
+    }
+
+    /// A fill whose own thread panics ends, and its caller hears the failure the command itself answers when
+    /// it waits, whether or not the engine keeps a journal to take away what the fill left.
+    #[test]
+    fn a_fill_whose_own_thread_panics_fails_as_the_command_does_and_leaves_no_output() {
+        let mut waiting = rig(5);
+        let _ = waiting.panic_at_the_third_frame();
+        let waited = json!({"layer": 1, "outputDir": waiting.out("waited"), "wait": true});
+        let failed = engine_says(&mut waiting, &waited);
+        assert!(matches!(&failed, CraftError::CommandFailed { message, .. } if message.contains(BOOM)), "{failed:?}");
+        for journaled in [true, false] {
+            let answered = within_the_deadline(move || after_the_fills_thread_panics(journaled, false));
+            assert_eq!(answered, Err(failed.clone()), "with a journal: {journaled}");
+        }
+    }
+
+    /// A stop of a fill whose own thread has panicked answers, though that thread will never look at the
+    /// stop, and what the fill wrote goes as any stopped fill's does.
+    #[test]
+    fn a_stop_of_a_fill_whose_own_thread_panicked_answers_and_leaves_no_output() {
+        assert_eq!(within_the_deadline(|| after_the_fills_thread_panics(true, true)), Err(CraftError::Cancelled));
+    }
+
     /// The stop answers whether the task ended inside its limit: no while the task is held at its write,
-    /// and yes once the task, let go, has seen the stop and ended.
+    /// and yes once the task, let go, has ended, by seeing the stop or by a panic before it looks.
     #[test]
     fn the_stop_answers_whether_the_task_ended_inside_its_limit() {
-        let mut rig = rig(5);
-        let gate = rig.gate();
-        let fields = object_params(&json!({"layer": 1, "outputDir": rig.out("fill")}), FILL).expect("the call is an object").into_owned();
-        let plan = Plan::of(session(&mut rig.backend).expect("a session"), &fields).expect("the call names a layer");
-        let started = start(&mut rig.backend, &plan, fields, &WriterEnd::default()).expect("the fill starts");
-        let task = started["job"].as_str().expect("the fill started a task").to_string();
-        gate.wait_until_arrived(1);
-        let session = rig.backend.session().expect("a session");
-        assert!(!stop_and_wait(session, &task, Some(Duration::from_millis(200))), "the stop answered that a task held at its write had ended");
-        gate.open();
-        assert!(stop_and_wait(session, &task, Some(DEADLINE)), "the stop answered that a task let go had not ended");
+        for (panics, status) in [(false, "cancelled"), (true, "failed")] {
+            let mut rig = rig(5);
+            let gate = Arc::<Gate>::default();
+            let held = gate.clone();
+            rig.at_frames(move |_| {
+                held.arrive_and_wait();
+                assert!(!panics, "{BOOM}");
+            });
+            let fields = object_params(&json!({"layer": 1, "outputDir": rig.out("fill")}), FILL).expect("the call is an object").into_owned();
+            let plan = Plan::of(session(&mut rig.backend).expect("a session"), &fields).expect("the call names a layer");
+            let started = start(&mut rig.backend, &plan, fields, &WriterEnd::default()).expect("the fill starts");
+            let task = started["job"].as_str().expect("the fill started a task").to_string();
+            gate.wait_until_arrived(1);
+            let session = rig.backend.session().expect("a session");
+            assert!(!stop_and_wait(session, &task, Some(Duration::from_millis(200))), "the stop answered that a task held at its write had ended");
+            gate.open();
+            assert!(stop_and_wait(session, &task, Some(DEADLINE)), "the stop answered that a task let go had not ended: {status}");
+            assert_eq!(session.job_log.last().map(|record| record.status.as_str()), Some(status), "the task ended another way");
+        }
     }
 
     /// A fill that fails once its task has started, here for a layer with no hole to fill, answers the

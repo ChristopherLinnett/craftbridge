@@ -18,8 +18,14 @@
 //! pictures in a row to differ in `idr_pic_id` so that a decoder can tell them apart: this encoder numbers its
 //! key pictures 0, 1, 0, 1, so they are all flipped when the hardware's last picture is a key picture numbered 0.
 //!
+//! The encoder spreads each picture over a thread pool of its own, and is asked for it from a plain thread
+//! ([`apart`]), whichever thread hands the picture over. An export's render thread that waited for that pool itself
+//! would render another frame meanwhile, while it holds the movie that frame then waits for.
+//!
 //! Safe code on every target; HEVC has no software encoder here, which a caller meets as
 //! [`EncodeError::Unavailable`].
+
+use std::thread;
 
 use craft_media::bitstream::{BitReader, BitWriter, escape_rbsp, length_prefixed_nals, unescape_rbsp};
 use craft_video::h264::decode::params::{Pps, Sps};
@@ -30,6 +36,7 @@ use filmcraft_isobmff::AvcConfig;
 use crate::encode::{BitRate, EncodeError, VideoCodec, VideoSpec, Yuv420};
 use crate::failover::{Handover, Software};
 use crate::movie::{Backend, Packet};
+use crate::panic_words::panic_words;
 
 /// The size of the length prefix of every NAL unit in a packet and in the record, as the movie's sample
 /// entry says.
@@ -78,6 +85,23 @@ struct Continuing {
 
 fn failed(error: impl std::fmt::Display) -> EncodeError {
     EncodeError::Failed(format!("the software encoder failed: {error}"))
+}
+
+/// `work`, which waits for the encoder's own threads, done on a plain thread while the caller waits for that one.
+///
+/// The encoder's threads are a rayon pool, and a thread of another rayon pool that waits for them takes up its own
+/// pool's next work meanwhile. An export's render threads are such a pool, and the one that hands a picture over
+/// holds the movie: what it took up would be another frame, which waits for the movie on the very thread that has
+/// to let go of it. A plain thread takes up nothing as it waits, and neither does a thread that waits for it.
+///
+/// That is enough because the encoder does all its parallel work on its own threads. What it left to rayon's shared
+/// pool, where an export may render too, could find every thread there waiting for the movie.
+fn apart<R: Send>(work: impl FnOnce() -> R + Send) -> Result<R, EncodeError> {
+    thread::scope(|scope| {
+        let plain = thread::Builder::new().name("craftbridge-encode".into()).spawn_scoped(scope, work);
+        let plain = plain.map_err(|error| failed(format!("its thread could not start: {error}")))?;
+        plain.join().map_err(|caught| failed(format!("its thread stopped unexpectedly: {}", panic_words(&*caught))))
+    })
 }
 
 fn words(error: impl std::fmt::Display) -> String {
@@ -331,12 +355,13 @@ impl Backend for SoftwareEncoder {
         frame.check_picture(width, height)?;
         let (w, chroma_w) = (usize::try_from(width).unwrap_or(0), usize::try_from(width.div_ceil(2)).unwrap_or(0));
         let picture = YuvFrame { y: &frame.y, u: &frame.u, v: &frame.v, y_stride: w, uv_stride: chroma_w };
-        let packets = self.encoder.try_encode(&picture, self.spec.presentation_time(index)).map_err(failed)?;
+        let time = self.spec.presentation_time(index);
+        let packets = apart(|| self.encoder.try_encode(&picture, time))?.map_err(failed)?;
         self.packets(packets)
     }
 
     fn finish(&mut self) -> Result<Vec<Packet>, EncodeError> {
-        let packets = self.encoder.flush();
+        let packets = apart(|| self.encoder.flush())?;
         self.packets(packets)
     }
 
@@ -347,6 +372,8 @@ impl Backend for SoftwareEncoder {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use super::*;
     use crate::encode::tests::spec;
     use crate::encodetests::{self, picture_of};
@@ -414,6 +441,39 @@ mod tests {
         let times: Vec<i64> = packets.iter().map(|packet| packet.pts).collect();
         assert_eq!(times, (0..8).map(|index| spec.presentation_time(index)).collect::<Vec<_>>());
         assert!(packets.first().is_some_and(|packet| packet.key));
+    }
+
+    /// Whether the one thread of a pool, which has more work waiting, takes it up before `asked` returns.
+    fn takes_up_more_work(asked: impl FnOnce() + Send) -> bool {
+        let taken = AtomicBool::new(false);
+        rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().scope(|pool| {
+            pool.spawn(|_| taken.store(true, Ordering::SeqCst));
+            asked();
+            taken.load(Ordering::SeqCst)
+        })
+    }
+
+    #[test]
+    fn a_pools_thread_takes_up_no_more_work_while_it_waits_for_a_picture_or_for_the_end() {
+        let mut config = configured(&spec()).unwrap();
+        // The encoder then holds the second picture back, so that the end has one to encode too.
+        config.bframes = 1;
+        let [first, second] = [0, 1].map(|index| picture_of(64, 48, index));
+        let mut encoder = SoftwareEncoder::over(config, spec(), None).unwrap();
+        assert!(!takes_up_more_work(|| assert_eq!(encoder.encode(0, &first).unwrap().len(), 0)), "waiting for a picture");
+        assert!(!takes_up_more_work(|| assert_eq!(encoder.encode(1, &second).unwrap().len(), 1)), "waiting for the next");
+        assert!(!takes_up_more_work(|| assert_eq!(encoder.finish().unwrap().len(), 1)), "waiting for the end");
+        // Asked directly, the encoder has the thread take it up, without which the three answers above say nothing.
+        // One picture may be done before the thread looks for more work, so it is asked for up to a hundred.
+        let mut direct = Encoder::new(configured(&spec()).unwrap()).unwrap();
+        let picture = YuvFrame { y: &first.y, u: &first.u, v: &first.v, y_stride: 64, uv_stride: 32 };
+        assert!((0..100).any(|time| takes_up_more_work(|| assert_eq!(direct.try_encode(&picture, time).unwrap().len(), 1))));
+    }
+
+    #[test]
+    fn an_encoder_that_panics_is_an_error_in_the_panics_own_words() {
+        let error = apart(|| -> Vec<Packet> { panic!("the encoder is broken") }).unwrap_err();
+        assert_eq!(error, EncodeError::Failed("the software encoder failed: its thread stopped unexpectedly: the encoder is broken".into()));
     }
 
     /// A record another encoder could have written at `profile` and `level`, its sequence parameter sets the

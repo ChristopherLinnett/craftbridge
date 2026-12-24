@@ -27,7 +27,10 @@ import kotlin.time.Duration.Companion.seconds
 /** The request every typed call makes of these arguments, written out once for the tests to read against. */
 private const val FULL_REQUEST = """{"comp":3.0,"time":1.5,"frame":12.0,"maxSide":512.0,"scale":0.5,"transparent":true}"""
 
-/** How long the stand-in waits for a preview call that does not wait to be refused: far beyond the bound the SDK
+/** What the stand-in answers a preview's request with: a comp two pixels wide and one high. */
+private const val PREVIEW_ANSWER = """{"request":{},"requestText":"{}","contentWidth":2,"contentHeight":1}"""
+
+/** How long a test waits for a call that does not wait to be refused: far beyond the bound the SDK
  * gives the call ahead of it. */
 private val REFUSED_WITHIN = 5.seconds
 
@@ -178,6 +181,48 @@ class TypedFrameCallsTest {
         await { engine.core.hasPreviewSurface() }
         val asked = List(3) { PreviewTurn.UNLESS_BUSY } + List(3) { PreviewTurn.IN_ORDER }
         assertEquals(asked, boundary.turns, "each call took the turn it was given, and the one that names none waits")
+    }
+
+    @Test
+    fun aPreviewsRequestReachesTheEngineOnTheTurnItIsGivenTypedAndAsText() {
+        val boundary = RecordingBoundary().apply { reply = PREVIEW_ANSWER }
+        val engine = boundaryEngine(boundary)
+        val asked = """{"width":4,"height":3}"""
+        for (turn in PreviewTurn.entries) {
+            assertEquals(2L, await { engine.previewRequest(width = 4, height = 3, turn = turn) }.getOrThrow().contentWidth)
+            assertEquals(PREVIEW_ANSWER, await { engine.core.request("previewRequest", asked, turn) }.getOrThrow())
+        }
+        await { engine.previewRequest(width = 4, height = 3) }
+        await { engine.core.request("previewRequest", asked) }
+        val given = listOf(PreviewTurn.IN_ORDER, PreviewTurn.UNLESS_BUSY).flatMap { listOf(it, it) }
+        assertEquals(given + List(2) { PreviewTurn.IN_ORDER }, boundary.turns, "a request that names no turn waits")
+        assertEquals(List(6) { "previewRequest" to parsed(asked) }, boundary.requests.map { it.first to parsed(it.second) })
+    }
+
+    @Test
+    fun aPreviewsRequestThatDoesNotWaitIsRefusedBusyDuringAJobAndOneThatWaitsIsAnsweredAfterIt() {
+        val job = CompletableDeferred<Unit>()
+        val boundary =
+            RecordingBoundary().apply {
+                reply = PREVIEW_ANSWER
+                jobAhead = job
+            }
+        val engine = boundaryEngine(boundary)
+        runBlocking {
+            // Started undispatched, the request that waits has reached the engine before the one that does not.
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { engine.previewRequest(width = 4, height = 3) }
+            val refused =
+                withTimeoutOrNull(REFUSED_WITHIN) {
+                    runCatching { engine.previewRequest(width = 4, height = 3, turn = PreviewTurn.UNLESS_BUSY) }
+                }
+            val waited = waiting.isActive
+            job.complete(Unit)
+            val answered = waiting.await()
+            val busy = refused?.exceptionOrNull()
+            assertTrue(busy is BusyException && busy.detail == STAND_IN_BUSY, "the request that does not wait was answered $refused")
+            assertTrue(waited, "the request that waits was answered during the job")
+            assertEquals(2L, answered.contentWidth, "the request that waits was answered once the job ended")
+        }
     }
 
     @Test

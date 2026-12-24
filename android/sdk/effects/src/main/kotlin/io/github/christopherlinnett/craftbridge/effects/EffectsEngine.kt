@@ -39,7 +39,7 @@ public class EffectsEngine internal constructor(
     public val core: Engine,
     /** How one request of the engine's method table is sent and its reply read back: JSON text
      * through [core] for a real engine, a recording stand-in for a host test of the shapes sent. */
-    private val transport: suspend (method: String, params: JSONValue) -> JSONValue = engineTransport(core),
+    private val transport: suspend (method: String, params: JSONValue, turn: PreviewTurn) -> JSONValue = engineTransport(core),
 ) {
     public companion object {
         /**
@@ -58,12 +58,13 @@ public class EffectsEngine internal constructor(
         ): EffectsEngine = EffectsEngine(Engine.start(folders) { boundaryFolders -> startEffectsEngine(boundaryFolders, gpu) })
     }
 
-    /** Sends one request of the engine's method table, such as `"exec"`, and returns its reply. Internal:
-     * the public calls are the typed ones built on it. */
+    /** Sends one request of the engine's method table, such as `"exec"`, on [turn], and returns its reply.
+     * Internal: the public calls are the typed ones built on it. */
     internal suspend fun request(
         method: String,
         params: JSONValue,
-    ): JSONValue = transport(method, params)
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): JSONValue = transport(method, params, turn)
 
     /** Sends one request that reports progress, through the core, where the engine's cancel token lives. */
     internal suspend fun requestWithProgress(
@@ -72,12 +73,13 @@ public class EffectsEngine internal constructor(
         onProgress: ProgressHandler,
     ): JSONValue = jsonValueOf(core.requestWithProgress(method, jsonText(params), onProgress))
 
-    /** Asks the method [name] for its answer, taking its parameters from these fields. The one road
+    /** Asks the method [name] for its answer, on [turn], taking its parameters from these fields. The one road
      * every fixed-shape call of this table but `exec`, `run` and `export` walks. */
     private suspend fun ask(
         name: String,
         vararg field: Pair<String, JSONValue?>,
-    ): JSONValue = request(name, fields(*field))
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): JSONValue = request(name, fields(*field), turn)
 
     /** Runs the command `id`. `extra` holds keys the type rules left untyped, none when it is `null`, and
      * `params` the keys the caller typed, a `null` value for one left out; a typed key replaces an extra
@@ -293,8 +295,13 @@ public class EffectsEngine internal constructor(
      * buffer the frame is drawn into. Leave [comp] out for the active comp and [time] out for its current
      * time. The same comp, time and box give the same answer on iOS.
      *
-     * @throws InvalidParamsException naming [width] or [height] when it is below 1, and [NotFoundException]
-     * when the comp is not there, as [frame] refuses it.
+     * The request takes [turn], as each call of the preview it is for does: a frame shown on
+     * [PreviewTurn.UNLESS_BUSY] asks this on it too, since this one asked in order waits out a long job before
+     * the frame's other calls are made. The answer sizes the surface only: a present draws the comp as it is when
+     * the present's own turn comes, fitted into the surface it has.
+     *
+     * @throws InvalidParamsException naming [width] or [height] when it is below 1, [NotFoundException]
+     * when the comp is not there, as [frame] refuses it, and [BusyException] as [turn] says.
      */
     public suspend fun previewRequest(
         vararg namedOnly: NamedArguments,
@@ -302,6 +309,7 @@ public class EffectsEngine internal constructor(
         height: Long,
         comp: JSONValue? = null,
         time: Duration? = null,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ): PreviewRequest =
         previewRequestOf(
             ask(
@@ -310,6 +318,7 @@ public class EffectsEngine internal constructor(
                 "time" to time?.toDouble(DurationUnit.SECONDS)?.jsonValue,
                 "width" to width.toNumber(),
                 "height" to height.toNumber(),
+                turn = turn,
             ),
         )
 
@@ -395,8 +404,8 @@ public class EffectsEngine internal constructor(
 }
 
 /** The requests of a real engine go as JSON text through the core, and come back read as JSONValue. */
-private fun engineTransport(core: Engine): suspend (String, JSONValue) -> JSONValue =
-    { method, params -> jsonValueOf(core.request(method, jsonText(params))) }
+private fun engineTransport(core: Engine): suspend (String, JSONValue, PreviewTurn) -> JSONValue =
+    { method, params, turn -> jsonValueOf(core.request(method, jsonText(params), turn)) }
 
 /**
  * The one frame request the core's `frame`, `frameBitmap`, `frameHardwareBuffer` and `present` read, as

@@ -325,6 +325,97 @@ fn a_stopped_hardware_export_leaves_no_movie() {
     }
 }
 
+/// Two seconds of a composition whose footage gives a picture for the first second and none after it, which
+/// `made` puts in it, in an app of its own: a file the engine once failed to read is refused in that session
+/// before its next export starts.
+fn with_footage_that_fails_half_way(
+    scratch: &Scratch,
+    made: impl Fn(&Scratch, &mut EffectCraftApp) -> Result<(PathBuf, f64), String>,
+) -> Result<(EffectCraftApp, PathBuf), String> {
+    let mut app = scratch.app().map_err(|e| e.to_string())?;
+    let (file, start) = made(scratch, &mut app)?;
+    let imported = exec(&mut app, "file.import", json!({"paths": [file.display().to_string()]}))?;
+    let item = imported.pointer("/items/0").and_then(Value::as_u64).ok_or("the footage is imported")?;
+    exec(&mut app, "comp.new", json!({"name": "Shown", "width": 320, "height": 180, "duration": 2, "frameRate": 30}))?;
+    exec(&mut app, "layer.addItem", json!({"comp": "Shown", "item": item, "time": start}))?;
+    Ok((app, file))
+}
+
+/// EffectCraft's own ProRes movie of a solid, the identifiers its second second's frames start with written
+/// over, so that its decoder refuses them.
+fn a_damaged_movie(scratch: &Scratch, app: &mut EffectCraftApp) -> Result<(PathBuf, f64), String> {
+    let movie = scratch.path().join("clip.mov");
+    exec(app, "comp.new", json!({"name": "Source", "width": 320, "height": 180, "duration": 2, "frameRate": 30}))?;
+    exec(app, "layer.newSolid", json!({"name": "Fill", "color": "#3366aa"}))?;
+    export(app, json!({"comp": "Source", "format": "prores", "output": movie.display().to_string()})).map_err(|e| e.to_string())?;
+    let mut bytes = std::fs::read(&movie).map_err(|e| e.to_string())?;
+    let frames: Vec<usize> = bytes.windows(4).enumerate().filter(|(_, word)| word == b"icpf").map(|(at, _)| at).collect();
+    assert_eq!(frames.len(), 60, "the source movie's frames");
+    for at in frames.into_iter().skip(30) {
+        bytes.get_mut(at..at + 4).ok_or("a frame's identifier")?.fill(b'x');
+    }
+    std::fs::write(&movie, bytes).map_err(|e| e.to_string())?;
+    Ok((movie, 0.0))
+}
+
+/// A vector larger than EffectCraft draws one, which its layer shows from the second second on.
+fn a_vector_too_large_to_draw(scratch: &Scratch, _: &mut EffectCraftApp) -> Result<(PathBuf, f64), String> {
+    let art = scratch.path().join("art.svg");
+    let drawing = r#"<svg xmlns="http://www.w3.org/2000/svg" width="30000" height="30000"><rect width="30000" height="30000" fill="red"/></svg>"#;
+    std::fs::write(&art, drawing).map_err(|e| e.to_string())?;
+    Ok((art, 1.0))
+}
+
+/// Choosing hardware encoding changes nothing of what an export promises of its pictures: where footage gives
+/// none part way, the movie stops, in the words the software export stops with, and leaves no file at its
+/// output. An export that ends before then is a movie either way.
+#[test]
+fn a_hardware_export_stops_where_footage_gives_no_picture_as_the_software_export_does() {
+    type Made = fn(&Scratch, &mut EffectCraftApp) -> Result<(PathBuf, f64), String>;
+    for made in [a_damaged_movie as Made, a_vector_too_large_to_draw] {
+        let [software, hardware] = [false, true].map(|hardware| {
+            let scratch = Scratch::new().unwrap();
+            let [whole, stopped] = ["whole.mp4", "stopped.mp4"].map(|name| scratch.path().join(name));
+            let request =
+                |output: &Path, end: f64| json!({"comp": "Shown", "format": "h264", "output": output.display().to_string(), "end": end, "hardware": hardware});
+            let (mut app, _) = with_footage_that_fails_half_way(&scratch, made).unwrap();
+            export(&mut app, request(&whole, 0.5)).expect("the footage gives its first pictures");
+            let (mut app, file) = with_footage_that_fails_half_way(&scratch, made).unwrap();
+            let error = export(&mut app, request(&stopped, 2.0)).expect_err("a movie was made of footage that gives no picture");
+            assert!(!stopped.exists(), "hardware {hardware}: the stopped movie stands at its output");
+            assert!(matches!(error, CraftError::CommandFailed { .. }), "{error:?}");
+            let words = error.to_string();
+            assert!(words.contains(&format!("Shown: Could not decode {}", file.display())), "{words}");
+            // The two exports' footage differs by its folder alone.
+            (words.replace(&scratch.root().display().to_string(), ""), std::fs::read(&whole).unwrap())
+        });
+        assert_eq!(hardware.0, software.0, "the hardware export's refusal is not the software export's");
+        assert_eq!(hardware.1 != software.1, has_hardware(VideoCodec::H264), "the hardware encoder made its movies exactly when the device has one");
+    }
+}
+
+/// A picture that only an expression samples is one EffectCraft's strict export takes as transparent where it
+/// cannot be read, and renders on; the device's encoder makes no such movie (AD7). A device without one
+/// declines the option, and the movie is EffectCraft's.
+#[test]
+fn a_hardware_export_stops_at_a_picture_only_an_expression_samples_where_the_software_export_renders_on() {
+    for hardware in [false, true] {
+        let scratch = Scratch::new().unwrap();
+        let (mut app, file) = with_footage_that_fails_half_way(&scratch, a_damaged_movie).unwrap();
+        exec(&mut app, "layer.setSwitch", json!({"comp": "Shown", "layers": ["clip.mov"], "switch": "video", "value": false})).unwrap();
+        exec(&mut app, "layer.newSolid", json!({"comp": "Shown", "name": "Reads"})).unwrap();
+        let expression = r#"thisComp.layer("clip.mov").sampleImage([160, 90], [10, 10], true, time)[3] * 100"#;
+        app.request("set", json!({"comp": "Shown", "layer": "Reads", "path": "transform/opacity", "value": 100, "expression": expression})).unwrap();
+        let movie = scratch.path().join("movie.mp4");
+        let answer = export(&mut app, json!({"comp": "Shown", "format": "h264", "output": movie.display().to_string(), "hardware": hardware}));
+        let stops = hardware && has_hardware(VideoCodec::H264);
+        assert_eq!((answer.is_err(), movie.exists()), (stops, !stops), "hardware {hardware}: {answer:?}");
+        if let Err(error) = answer {
+            assert!(error.to_string().contains(&format!("Could not decode {}", file.display())), "{error}");
+        }
+    }
+}
+
 /// EffectCraft's exporter keeps an output's folder to one export by an exclusive lock on the folder, and a movie the
 /// device encodes is not that exporter's: it goes into a folder another export keeps, and leaves its own folder free
 /// for another (`docs/background-exports.md`). A device with no hardware encoder for H.264 declines the option, so the
