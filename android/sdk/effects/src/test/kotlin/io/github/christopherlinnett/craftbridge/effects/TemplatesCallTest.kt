@@ -110,7 +110,7 @@ class TemplatesCallTest {
         val words = "instance 7 no longer exists: its project was replaced, or an undo, a history jump or a delete removed it"
         val gone = NotFoundException(words, words)
         val engine =
-            EffectsEngine(fakeCore()) { method, _ ->
+            EffectsEngine(fakeCore()) { method, _, _ ->
                 if (method != "template.open") throw gone
                 openAnswer
             }
@@ -154,7 +154,7 @@ class TemplatesCallTest {
 private fun refusedCard(refused: CommandFailedException): TemplateInstance {
     val asked = Asked(scripted = mapOf("template.open" to openAnswer))
     val engine =
-        EffectsEngine(fakeCore()) { method, params ->
+        EffectsEngine(fakeCore()) { method, params, _ ->
             if (method == "template.setMedia") throw refused
             asked.record(method, params)
         }

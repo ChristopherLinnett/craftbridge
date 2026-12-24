@@ -3,7 +3,7 @@
 //! tests that draw use.
 
 use crate::Result;
-use crate::engine::{Engine, Message};
+use crate::engine::{Engine, Message, PreviewTurn};
 use crate::gpu::{GpuChoice, GpuDevice};
 use crate::gpu_refusal::GpuRefusal;
 use crate::preview::{Attaching, Surface, SurfaceMaker};
@@ -58,7 +58,7 @@ impl Gate {
 /// comes on: the inbox is first in, first out, so calls handed over one after another from one
 /// thread reach the engine in that order, with no thread to schedule.
 pub(crate) fn queue_call(engine: &Engine, method: &str, params: Value) -> oneshot::Receiver<Result<Value>> {
-    engine.submit(Message::request(method, params)).unwrap()
+    engine.submit(Message::request(method, params, PreviewTurn::InOrder)).unwrap()
 }
 
 /// What a test waits on for an answer: the oneshot channel the engine answers a call on, or a channel
