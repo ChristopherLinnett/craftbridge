@@ -43,6 +43,8 @@ ndk = { workspace = true, features = ["media", "api-level-29"] }
 # support crate is host code, which a core crate may take from its tests only (AGENTS.md section 2).
 [dev-dependencies]
 craftbridge-process.workspace = true
+# The pool an export renders on, whose threads must take up nothing while the software encoder works (src/software.rs).
+rayon.workspace = true
 
 [lints]
 workspace = true

@@ -60,7 +60,7 @@ mod tests {
     use super::*;
     use crate::CraftError;
     use crate::Result;
-    use crate::engine::{Engine, lock};
+    use crate::engine::{Engine, PreviewTurn, lock};
     use crate::gpu::GpuChoice;
     use crate::testing::{DEADLINE, HANDED_IN_PANIC, PanicsAsItGoes, eventually};
     use serde_json::json;
@@ -188,7 +188,7 @@ mod tests {
                 if n == 100 {
                     shared.finish(&["import"]);
                 }
-                engine.send_request("echo", json!(n)).unwrap()
+                engine.send_request("echo", json!(n), PreviewTurn::InOrder).unwrap()
             })
             .collect();
         for (n, answer) in answers.into_iter().enumerate() {

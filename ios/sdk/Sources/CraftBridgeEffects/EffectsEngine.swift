@@ -6,7 +6,7 @@ import CraftBridgeFFI
 /// An EffectCraft engine: the typed command namespaces over its one generic request call.
 public final class EffectsEngine: Sendable {
     /// The engine as the UniFFI bindings hand it. Every call of this API is one call on it: the requests
-    /// below go through ``requestJSON(_:params:)`` (``request(_:_:)`` is built on it), an export through
+    /// below go through ``requestJSONWithTurn(_:params:turn:)`` (the others are built on it), an export through
     /// ``ExportJob``, a frame, an MCP line and a task listener through the bindings' own calls. Named `handle`
     /// because the generated namespaces take `engine`.
     let handle: Engine
@@ -57,9 +57,10 @@ public final class EffectsEngine: Sendable {
     }
 
     /// Sends one request of the engine's method table with its parameters as JSON text, and returns the
-    /// engine's reply as the text it wrote: the one door to the engine's requests, which ``request(_:_:)``
-    /// and every typed call that makes a request are built on. An app prefers those, whose arguments are
-    /// typed; this form is for a binding to another language, which carries every call as a method's name
+    /// engine's reply as the text it wrote: the one door to the engine's requests, which ``request(_:_:)`` and
+    /// every typed call that makes a request in order are built on, and which
+    /// ``requestJSONWithTurn(_:params:turn:)`` is on a turn its caller names. An app prefers the typed calls, whose
+    /// arguments are typed; this form is for a binding to another language, which carries every call as a method's name
     /// and JSON text. The parameters reach the engine exactly as given, unparsed on the Swift side, and the
     /// reply comes back exactly as the engine wrote it, which a `JSONValue` cannot promise. Its number is a
     /// `Double`, so a whole number the engine wrote as `2.0` is written back as `2`, which a reader that tells
@@ -76,7 +77,17 @@ public final class EffectsEngine: Sendable {
     ///   `params` that is not JSON, which the engine reads and refuses, as Kotlin's `Engine.request` does;
     ///   and ``CraftError/Internal(detail:)`` once the engine has been shut down.
     public func requestJSON(_ method: String, params: String) async throws -> String {
-        try await handle.request(method: method, params: params)
+        try await requestJSONWithTurn(method, params: params, turn: .inOrder)
+    }
+
+    /// Sends one request as ``requestJSON(_:params:)`` does, waiting behind a long job as `turn` says, for a
+    /// binding that prepares a preview's frame with the request on the turn it shows the frame on. An app asks
+    /// ``previewRequest(_:at:width:height:turn:)``, which is built on this call. It has a name of its own so that
+    /// `requestJSON` written with no labels still names one call.
+    ///
+    /// - Throws: what ``requestJSON(_:params:)`` throws, and ``CraftError/Busy(detail:)`` as ``PreviewTurn`` says.
+    public func requestJSONWithTurn(_ method: String, params: String, turn: PreviewTurn) async throws -> String {
+        try await handle.requestWithTurn(method: method, params: params, turn: turn)
     }
 
     /// Renders one frame as the engine's `frame` is asked with `params`, that request's own keys, and answers

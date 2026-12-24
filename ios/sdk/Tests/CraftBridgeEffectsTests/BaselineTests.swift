@@ -376,20 +376,22 @@ private func device(
     }
 
     @Test func theExportRanOnThePoolItKeepsAndOtherwiseOnTheCallersThreadsOneForEachProcessor() throws {
+        // An export of another test beside this one may keep a pool, whose threads carry no mark of this test's.
+        let mark = "baseline-test-"
         #expect(
-            try exportThreads() == Double(ProcessInfo.processInfo.activeProcessorCount),
+            try exportThreads(marked: mark) == Double(ProcessInfo.processInfo.activeProcessorCount),
             "no export keeps a pool here, so an export runs on the caller's threads")
         let named = DispatchSemaphore(value: 0)
         let finished = DispatchSemaphore(value: 0)
         let pool = Thread {
-            Thread.current.name = "craftbridge-export-0"
+            Thread.current.name = "craftbridge-export-baseline-test-0"
             named.signal()
             finished.wait()
         }
         pool.start()
         named.wait()
         defer { finished.signal() }
-        #expect(try exportThreads() == 1, "a pool of one thread, named as the exporter names its pool's")
+        #expect(try exportThreads(marked: mark) == 1, "a pool of one thread, named as the exporter names its pool's")
     }
 
     @Test func aFigureMeasuredOnAPlatformTheBaselineDoesNotKnowIsRefused() {

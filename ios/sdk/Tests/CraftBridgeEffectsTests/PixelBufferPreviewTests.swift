@@ -106,6 +106,23 @@ enum BufferPreview: Sendable, CaseIterable {
         try await engine.shutDown()
     }
 
+    /// A request fitted before the composition changed shape sizes the buffer only: the present draws the composition as
+    /// it is by then, whole, between clear bars in the buffer the request sized.
+    @Test func aRequestFittedBeforeTheCompositionChangedShapeDrawsItAsItIsBetweenClearBars() async throws {
+        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        try await engine.veil("Holes", width: 16, height: 8, color: "#c84d21", opacity: 50, solid: (8, 4))
+        let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: PreviewTarget(engine: engine))
+        let fitted = try await effects.previewRequest("Holes", width: 16, height: 8)
+        let buffer = try pixelBuffer(width: fitted.contentWidth, height: fitted.contentHeight)
+        try await engine.exec([("comp.settings", ["comp": "Holes", "height": 4])])
+        let frame = try await engine.frame(params: #"{"transparent":true}"#, format: .bgra8Premultiplied)
+        try #require(frame.width == 16 && frame.height == 4, "the composition is 16 by 4 now")
+        #expect(try await effects.previewShownJSON(params: fitted.requestText, into: buffer) == .shown)
+        let bar = [UInt8](repeating: 0, count: 2 * 16 * 4)
+        #expect(bytes(of: buffer) == bar + [UInt8](frame.data) + bar, "the buffer holds another picture")
+        try await engine.shutDown()
+    }
+
     /// Text that is not JSON is the engine's own `InvalidParams` from both JSON forms, as `frameJSON` refuses it.
     @Test func textThatIsNotJSONIsRefusedAsInvalidParamsByBothJSONForms() async throws {
         let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)

@@ -3,8 +3,8 @@
 
 use crate::crossing::Limits;
 use crate::{
-    CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, PreviewHandle, PreviewTurn, ProgressListener, Recovery,
-    RecoveryNote, SlotClaim, TaskEvent, TaskListener, craft_error_gpu_refusal,
+    CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, NativeReply, PixelFormat, PreviewHandle, PreviewTurn, ProgressListener,
+    Recovery, RecoveryNote, SlotClaim, TaskEvent, TaskListener, craft_error_gpu_refusal,
 };
 use craftbridge_core::{CraftApp, Presented, Surface};
 use serde_json::{Value, json};
@@ -187,16 +187,28 @@ fn started_on(probe: Probe, gpu: GpuChoice) -> Arc<Engine> {
     Engine::from_core(craftbridge_core::Engine::start(probe, gpu).expect("the engine starts"))
 }
 
-/// An engine on the host's device, as [`engine_on_a_device`], whose every export is held at its start:
-/// it says so on the first channel answered, and makes its first report only once the test sends on the
-/// second, or [`HELD_BOUND`] has passed. Only the pixel buffer's test holds an export, and it runs where
-/// there are pixel buffers.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
-pub(crate) fn engine_on_a_device_exporting_held() -> (Arc<Engine>, Receiver<()>, Sender<()>) {
+/// An engine as [`engine`], or on the host's device as [`engine_on_a_device`] when `on_a_device`, whose every
+/// export is held at its start: it says so on the first channel answered, and makes its first report only
+/// once the test sends on the second, or [`HELD_BOUND`] has passed.
+pub(crate) fn engine_exporting_held(on_a_device: bool) -> (Arc<Engine>, Receiver<()>, Sender<()>) {
     let ((started, has_started), (let_go, go)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel());
-    let mut probe = Probe::new(true);
+    let mut probe = Probe::new(on_a_device);
     probe.held = Some((started, go));
-    (started_on(probe, GpuChoice::Preferred), has_started, let_go)
+    (started_on(probe, if on_a_device { GpuChoice::Preferred } else { GpuChoice::CpuOnly }), has_started, let_go)
+}
+
+/// An export of `engine`, polled once as the caller that makes it does, answered once the engine is inside it:
+/// `engine` holds every export at its start, so every call made meanwhile waits behind this one.
+pub(crate) fn export_inside<'a>(engine: &'a Engine, has_started: &Receiver<()>) -> impl Future<Output = Result<String, CraftError>> + Unpin + 'a {
+    let export = first_poll(Box::pin(engine.request_with_progress("export".into(), "{}".into(), Arc::new(Heard::default()), CancelToken::new())))
+        .expect_err("the export runs until its first report");
+    has_started.recv_timeout(HELD_BOUND).expect("the engine is inside the export");
+    export
+}
+
+/// What a call that does not wait answers while [`export_inside`]'s export runs, in the core's words.
+pub(crate) fn busy_exporting() -> CraftError {
+    CraftError::busy("the engine is running `export`, and this call asked not to wait behind it")
 }
 
 fn closed_engine() -> Arc<Engine> {
@@ -422,6 +434,31 @@ fn a_present_or_detach_after_shut_down_is_refused() {
 fn a_request_answers_its_result_as_json_text() {
     let answer = pollster::block_on(engine().request("echo".into(), r#"{"a": [1, 2]}"#.into()));
     assert_eq!(answer.map(|text| serde_json::from_str::<Value>(&text).expect("JSON")), Ok(json!({ "a": [1, 2] })));
+}
+
+/// A request that asks not to wait, answered as text or into native memory, throws `Busy` at the next report of
+/// an export that runs, and is never run; one that waits, as the calls that name no turn do, answers once the
+/// export has ended. Each makes the engine count its calls, so what ran shows in the numbers.
+#[test]
+fn a_request_that_does_not_wait_is_busy_during_an_export_through_either_door() {
+    let (engine, has_started, let_go) = engine_exporting_held(false);
+    let export = export_inside(&engine, &has_started);
+    let text = |turn| Box::pin(engine.request_with_turn("count".into(), "null".into(), turn));
+    let native = |turn, into: &Arc<NativeReply>| Box::pin(engine.request_to_native_with_turn("count".into(), "null".into(), turn, Arc::clone(into)));
+    let (refused, answered) = (NativeReply::new(), NativeReply::new());
+    let unanswered = "the call waits for the export's next beat";
+    let busy_text = first_poll(text(PreviewTurn::UnlessBusy)).expect_err(unanswered);
+    let busy_native = first_poll(native(PreviewTurn::UnlessBusy, &refused)).expect_err(unanswered);
+    let in_order = first_poll(text(PreviewTurn::InOrder)).expect_err(unanswered);
+    let native_in_order = first_poll(native(PreviewTurn::InOrder, &answered)).expect_err(unanswered);
+    let_go.send(()).expect("the export hears it may report");
+    assert_eq!(pollster::block_on(busy_text), Err(busy_exporting()));
+    assert_eq!(pollster::block_on(busy_native), Err(busy_exporting()));
+    assert_eq!(refused.size(), 0, "a busy call put a reply into native memory");
+    assert!(pollster::block_on(export).is_ok(), "the export ended as it would have");
+    assert_eq!(pollster::block_on(in_order), Ok("0".to_string()), "a busy call ran before the call that waited");
+    assert_eq!((pollster::block_on(native_in_order), answered.size()), (Ok(()), 1), "the call that waited answered into its reply");
+    assert_eq!(pollster::block_on(engine.request("count".into(), "null".into())), Ok("2".to_string()), "a busy call ran after all");
 }
 
 #[test]

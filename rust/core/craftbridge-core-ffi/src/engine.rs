@@ -22,10 +22,23 @@ pub enum Presented {
     Skipped,
 }
 
-// Exported as the core defines it, as the error is (see `error.rs`).
+// Exported as the core defines it, as the error is (see `error.rs`). It is documented here as well, because
+// UniFFI writes this declaration's words, and never the core's, over the type in Swift and Kotlin: what a busy
+// answer means is said for both SDKs in this one place, which their documentation and the guides name.
+/// How a call takes its turn on the engine's one thread, above all behind a long job: a method that reports
+/// progress, which holds the thread until it ends. A preview call takes one, and so does a request, so that
+/// what prepares a preview's frame is asked on the turn the frame is shown on.
 #[uniffi::remote(Enum)]
 pub enum PreviewTurn {
+    /// In the order the calls were made: behind the call the engine is running, a long job's whole length
+    /// included, and behind every call made before it. What a call that names no turn takes.
     InOrder,
+    /// In that order too, but never behind a long job. One that runs when the call is made, or was made before
+    /// it, refuses the call at its next progress report, which it makes about every tenth of a second, with the
+    /// error `Busy` (`BusyException` in Kotlin), naming the job. A call refused so ran nothing and leaves
+    /// nothing queued: a surface held stays held, the document stays as it was, and the caller asks again, in
+    /// either turn. The one request a job never refuses is `info`, which its reports answer in either turn.
+    /// With no job running the call answers as an `InOrder` one.
     UnlessBusy,
 }
 
@@ -83,7 +96,12 @@ impl Engine {
 impl Engine {
     /// Run one named request and answer with its result as JSON text.
     pub async fn request(&self, method: String, params: String) -> Result<String, CraftError> {
-        let answer = self.core.send_request(&method, parse(&params)?)?;
+        self.request_with_turn(method, params, PreviewTurn::default()).await
+    }
+
+    /// [`Engine::request`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+    pub async fn request_with_turn(&self, method: String, params: String, turn: PreviewTurn) -> Result<String, CraftError> {
+        let answer = self.core.send_request(&method, parse(&params)?, turn)?;
         self.carry_answer(answer.answered().await?)
     }
 
@@ -95,9 +113,14 @@ impl Engine {
     /// the boundary cannot carry is refused as [`Engine::request`] refuses it, before `into` holds it,
     /// and so is an `into` an earlier call already had.
     pub async fn request_to_native(&self, method: String, params: String, into: Arc<NativeReply>) -> Result<(), CraftError> {
+        self.request_to_native_with_turn(method, params, PreviewTurn::default(), into).await
+    }
+
+    /// [`Engine::request_to_native`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]). A
+    /// call refused as busy has had its `into`, as every refused call has, so asking again takes a new one.
+    pub async fn request_to_native_with_turn(&self, method: String, params: String, turn: PreviewTurn, into: Arc<NativeReply>) -> Result<(), CraftError> {
         into.take_for_a_call()?;
-        let answer = self.core.send_request(&method, parse(&params)?)?;
-        into.hold(self.carry_answer(answer.answered().await?)?);
+        into.hold(self.request_with_turn(method, params, turn).await?);
         Ok(())
     }
 

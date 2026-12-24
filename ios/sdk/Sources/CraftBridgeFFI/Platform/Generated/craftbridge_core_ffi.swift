@@ -906,12 +906,23 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func requestToNative(method: String, params: String, into: NativeReply) async throws
 
     /**
+     * [`Engine::request_to_native`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]). A
+     * call refused as busy has had its `into`, as every refused call has, so asking again takes a new one.
+     */
+    func requestToNativeWithTurn(method: String, params: String, turn: PreviewTurn, into: NativeReply) async throws
+
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
      */
     func requestWithProgress(method: String, params: String, listener: ProgressListener, cancel: CancelToken)
         async throws -> String
+
+    /**
+     * [`Engine::request`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    func requestWithTurn(method: String, params: String, turn: PreviewTurn) async throws -> String
 
     /**
      * Ask for a device again and hand it to the app, on return to the foreground, answering `None`
@@ -1405,6 +1416,28 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
+     * [`Engine::request_to_native`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]). A
+     * call refused as busy has had its `into`, as every refused call has, so asking again takes a new one.
+     */
+    open func requestToNativeWithTurn(method: String, params: String, turn: PreviewTurn, into: NativeReply) async throws
+    {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native_with_turn(
+                        self.uniffiCloneHandle(), FfiConverterString.lower(method), FfiConverterString.lower(params),
+                        FfiConverterTypePreviewTurn_lower(turn), FfiConverterTypeNativeReply_lower(into)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
@@ -1418,6 +1451,26 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                     uniffi_craftbridge_core_ffi_fn_method_engine_request_with_progress(
                         self.uniffiCloneHandle(), FfiConverterString.lower(method), FfiConverterString.lower(params),
                         FfiConverterTypeProgressListener_lower(listener), FfiConverterTypeCancelToken_lower(cancel)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+                liftFunc: FfiConverterString.lift,
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * [`Engine::request`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    open func requestWithTurn(method: String, params: String, turn: PreviewTurn) async throws -> String {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_request_with_turn(
+                        self.uniffiCloneHandle(), FfiConverterString.lower(method), FfiConverterString.lower(params),
+                        FfiConverterTypePreviewTurn_lower(turn)
                     )
                 },
                 pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
@@ -3259,9 +3312,27 @@ public func FfiConverterTypePreviewAlpha_lower(_ value: PreviewAlpha) -> RustBuf
     return FfiConverterTypePreviewAlpha.lower(value)
 }
 
+/**
+ * How a call takes its turn on the engine's one thread, above all behind a long job: a method that reports
+ * progress, which holds the thread until it ends. A preview call takes one, and so does a request, so that
+ * what prepares a preview's frame is asked on the turn the frame is shown on.
+ */
+
 public enum PreviewTurn: Equatable, Hashable {
 
+    /**
+     * In the order the calls were made: behind the call the engine is running, a long job's whole length
+     * included, and behind every call made before it. What a call that names no turn takes.
+     */
     case inOrder
+    /**
+     * In that order too, but never behind a long job. One that runs when the call is made, or was made before
+     * it, refuses the call at its next progress report, which it makes about every tenth of a second, with the
+     * error `Busy` (`BusyException` in Kotlin), naming the job. A call refused so ran nothing and leaves
+     * nothing queued: a surface held stays held, the document stays as it was, and the caller asks again, in
+     * either turn. The one request a job never refuses is `info`, which its reports answer in either turn.
+     * With no job running the call answers as an `InOrder` one.
+     */
     case unlessBusy
 
 }
@@ -3939,7 +4010,13 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native() != 39820 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native_with_turn() != 30950 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() != 8687 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_turn() != 50126 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() != 13544 {

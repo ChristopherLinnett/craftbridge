@@ -786,7 +786,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native_with_turn(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_turn(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu(
     ): Int
@@ -888,7 +892,11 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`into`: Long,
     ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native_with_turn(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,`into`: Long,
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_with_progress(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`listener`: Long,`cancel`: Long,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_with_turn(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_resume_gpu(`ptr`: Long,
     ): Long
@@ -1164,7 +1172,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native() and 0xFFFF) != 39820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native_with_turn() and 0xFFFF) != 30950) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() and 0xFFFF) != 8687) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_turn() and 0xFFFF) != 50126) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() and 0xFFFF) != 13544) {
@@ -2138,11 +2152,22 @@ public interface EngineInterface {
     suspend fun `requestToNative`(`method`: kotlin.String, `params`: kotlin.String, `into`: NativeReply)
     
     /**
+     * [`Engine::request_to_native`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]). A
+     * call refused as busy has had its `into`, as every refused call has, so asking again takes a new one.
+     */
+    suspend fun `requestToNativeWithTurn`(`method`: kotlin.String, `params`: kotlin.String, `turn`: PreviewTurn, `into`: NativeReply)
+    
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
      */
     suspend fun `requestWithProgress`(`method`: kotlin.String, `params`: kotlin.String, `listener`: ProgressListener, `cancel`: CancelToken): kotlin.String
+    
+    /**
+     * [`Engine::request`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    suspend fun `requestWithTurn`(`method`: kotlin.String, `params`: kotlin.String, `turn`: PreviewTurn): kotlin.String
     
     /**
      * Ask for a device again and hand it to the app, on return to the foreground, answering `None`
@@ -2800,6 +2825,36 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
+     * [`Engine::request_to_native`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]). A
+     * call refused as busy has had its `into`, as every refused call has, so asking again takes a new one.
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `requestToNativeWithTurn`(`method`: kotlin.String, `params`: kotlin.String, `turn`: PreviewTurn, `into`: NativeReply) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native_with_turn(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`method`),
+        FfiConverterString.lower(`params`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
+        FfiConverterTypeNativeReply.lower(`into`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
@@ -2816,6 +2871,33 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
         FfiConverterString.lower(`params`),
         FfiConverterTypeProgressListener.lower(`listener`),
         FfiConverterTypeCancelToken.lower(`cancel`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * [`Engine::request`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `requestWithTurn`(`method`: kotlin.String, `params`: kotlin.String, `turn`: PreviewTurn) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_request_with_turn(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`method`),
+        FfiConverterString.lower(`params`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
@@ -5106,10 +5188,27 @@ public object FfiConverterTypePreviewAlpha: FfiConverterRustBuffer<PreviewAlpha>
 
 
 
+/**
+ * How a call takes its turn on the engine's one thread, above all behind a long job: a method that reports
+ * progress, which holds the thread until it ends. A preview call takes one, and so does a request, so that
+ * what prepares a preview's frame is asked on the turn the frame is shown on.
+ */
 
 enum class PreviewTurn {
     
+    /**
+     * In the order the calls were made: behind the call the engine is running, a long job's whole length
+     * included, and behind every call made before it. What a call that names no turn takes.
+     */
     IN_ORDER,
+    /**
+     * In that order too, but never behind a long job. One that runs when the call is made, or was made before
+     * it, refuses the call at its next progress report, which it makes about every tenth of a second, with the
+     * error `Busy` (`BusyException` in Kotlin), naming the job. A call refused so ran nothing and leaves
+     * nothing queued: a surface held stays held, the document stays as it was, and the caller asks again, in
+     * either turn. The one request a job never refuses is `info`, which its reports answer in either turn.
+     * With no job running the call answers as an `InOrder` one.
+     */
     UNLESS_BUSY;
 
     
