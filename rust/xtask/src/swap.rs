@@ -989,23 +989,22 @@ mod tests {
             let was = fs::symlink_metadata(&at).unwrap().file_type();
             let (turn, _) = turn_saying(&root.0);
             let staged = turn.stage(Path::new(OUTPUT)).unwrap();
-            let begun = [Begun { new: &staged, previous: turn.aside(&staged.output, Times::Now).unwrap(), went_in: false }];
-            let entry = begun[0].previous.as_deref().unwrap();
+            let begun = Begun { previous: turn.aside(&staged.output, Times::Now).unwrap(), new: staged, went_in: false };
+            let entry = begun.previous.as_deref().unwrap();
             match wrote {
                 "file" => fs::write(&at, "another's\n").unwrap(),
                 _ => fs::create_dir(&at).unwrap(),
             }
-            let mut failed = turn.undone("it could not go in", &begun);
             if wrote == "file" {
+                let failed = turn.back(&begun).unwrap_err();
                 assert!(failed.contains(&format!("the old output stays in {}", entry.display())), "{old}: {failed}");
                 assert_eq!(fs::read_to_string(&at).unwrap(), "another's\n", "{old}");
                 fs::remove_file(&at).unwrap();
-                failed = turn.undone("it could not go in", &begun);
             }
-            assert_eq!(failed, format!("it could not go in; {AS_IT_WAS}"), "{old}: {failed}");
+            assert_eq!(turn.back(&begun), Ok(()), "{old}");
             assert_eq!(fs::symlink_metadata(&at).unwrap().file_type(), was, "{old}");
             assert_eq!(fs::read_to_string(if old == "folder" { at.join("a.txt") } else { at }).unwrap(), "old\n", "{old}");
-            drop(staged);
+            drop(begun);
             assert_eq!(entries(&root.0), Vec::<String>::new(), "{old}");
         }
     }
