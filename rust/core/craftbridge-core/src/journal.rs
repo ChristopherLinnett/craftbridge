@@ -1084,13 +1084,15 @@ pub(crate) struct Pending {
     written: Option<BTreeMap<String, Written>>,
 }
 
-/// Which file was at a path and what it held: the numbers its volume gives it, where the system numbers
-/// files, and its stamp.
-type Written = (Option<(u64, u64)>, Stamp);
+/// Which file was at a path and what it held: the numbers its volume gives it, its stamp, and when it last
+/// changed in any way. A writer can put a file's size and modification time back as they were, and no
+/// writer can set the last, so it tells a file edited so from what it was.
+type Written = (Option<(u64, u64)>, Stamp, (i64, i64));
 
 /// The file at `path` now, or `None` when nothing the disk will describe is.
 fn written_at(path: &Path) -> Option<Written> {
-    fs::symlink_metadata(path).ok().map(|now| (identity_of(&now), Stamp::of(&now)))
+    use std::os::unix::fs::MetadataExt;
+    fs::symlink_metadata(path).ok().map(|now| (identity_of(&now), Stamp::of(&now), (now.ctime(), now.ctime_nsec())))
 }
 
 /// How an export's end settles its entries ([`Pending::clear`], [`Pending::remove`],
@@ -1912,9 +1914,10 @@ impl Pending {
     /// and like entries that cannot be cleared once every file has gone, it is no error.
     ///
     /// One that had finished ([`Pending::await_delivery`]) is taken back by the same rules, but for what
-    /// may have come after it. A file a later export has finished is that export's. One a running export
-    /// lists goes over to it with this export's record of what was there before, so it stays if that
-    /// export finishes it and goes if it does not. One another writer has put in its place stays.
+    /// may have come after it. A file a later export has finished is that export's. One another writer has
+    /// put in its place stays. One that is still this export's and that a running export lists goes over to
+    /// that export with this one's record of what was there before, so it stays if that export finishes it
+    /// and goes if it does not.
     pub(crate) fn remove(self) -> Result<()> {
         self.end(Ending::Removed, None)
     }
@@ -1969,8 +1972,11 @@ impl Pending {
         if ending == Ending::Removed {
             let paths = journal.paths();
             if let Some(written) = &written {
-                unfinished = taken_over(&unfinished, &mut state.running, &paths);
+                // What is no longer this export's goes first: a running export that found another writer's
+                // file there would else be handed a record older than that file, and its cancel would
+                // delete it.
                 unfinished.retain(|entry| !is_file(&entry) || written.get(&entry.path).copied() == written_at(&journal.root.join(&entry.path)));
+                unfinished = taken_over(&unfinished, &mut state.running, &paths);
                 // A folder the files of another export lie in was there when that export listed them, so
                 // no end of it removes the folder: it waits for a start.
                 let needed = Claims::of(&paths, &state.exports().collect::<Vec<_>>());
@@ -5807,19 +5813,23 @@ pub(crate) mod tests {
     /// other writer put there is no export's to delete.
     #[test]
     fn a_finished_export_taken_back_never_removes_a_file_written_after_it() -> Test {
-        const LATER: &[u8] = b"the later export's movie";
-        /// Writes the later movie over the first in the same file, of the same size and time, so that only
-        /// the journal can tell whose it is.
+        const FIRST: &[u8] = b"the first export's movie";
+        /// Of another size than the first, since a phone's clock ticks too coarsely to tell two writes in
+        /// a row apart by their time.
+        const LATER: &[u8] = b"the movie written later";
+        const ALIKE: &[u8] = b"a movie of the same size";
+        const _: () = assert!(LATER.len() != FIRST.len() && ALIKE.len() == FIRST.len());
+        /// Writes over the first movie in the same file, with its size and time put back.
         fn write_alike(sand: &Sandbox) -> Result<()> {
             let card = sand.folders.container.join("card.mp4");
             let alike = || -> io::Result<()> {
                 let when = fs::metadata(&card)?.modified()?;
-                fs::write(&card, LATER)?;
+                fs::write(&card, ALIKE)?;
                 File::options().write(true).open(&card)?.set_modified(when)
             };
             alike().map_err(|error| CraftError::io(error.to_string()))
         }
-        let cases: [Since; 8] = [
+        let cases: [Since; 10] = [
             (
                 "a later export finished and was kept",
                 |sand, first, later| {
@@ -5827,7 +5837,7 @@ pub(crate) mod tests {
                     later.clear()?;
                     first.remove()
                 },
-                Some(LATER),
+                Some(ALIKE),
             ),
             (
                 "a later export finished and is kept after",
@@ -5837,7 +5847,7 @@ pub(crate) mod tests {
                     first.remove()?;
                     later.clear()
                 },
-                Some(LATER),
+                Some(ALIKE),
             ),
             (
                 "a later export finished and is taken back too",
@@ -5894,13 +5904,36 @@ pub(crate) mod tests {
                 },
                 Some(LATER),
             ),
+            (
+                "another writer edited it, and put its size and time back",
+                |sand, first, later| {
+                    later.remove()?;
+                    let card = sand.folders.container.join("card.mp4");
+                    let finished = written_at(&card);
+                    // The time of a change cannot be set, so the edit is made until the disk's clock has moved.
+                    assert!(eventually(|| write_alike(sand).is_ok() && written_at(&card) != finished));
+                    first.remove()
+                },
+                Some(ALIKE),
+            ),
+            (
+                "another writer replaced it before the export now running listed it, and that one is cancelled",
+                |sand, first, later| {
+                    later.remove()?;
+                    let mut running = sand.journal().pending();
+                    running.list(&[sand.put("card.mp4", LATER)])?;
+                    first.remove()?;
+                    running.remove()
+                },
+                Some(LATER),
+            ),
         ];
         for (since, end, left) in cases {
             let sand = Sandbox::new()?;
             let output = sand.folders.container.join("card.mp4");
             let (mut first, mut later) = (sand.journal().pending(), sand.journal().pending());
             first.list(std::slice::from_ref(&output))?;
-            sand.put("card.mp4", b"the first export's movie");
+            sand.put("card.mp4", FIRST);
             first.await_delivery();
             later.list(std::slice::from_ref(&output)).map_err(|refused| format!("{since}: a finished export refused a later one its path: {refused}"))?;
             end(&sand, first, later).map_err(|error| format!("{since}: {error}"))?;

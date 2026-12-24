@@ -795,6 +795,34 @@ fn a_finished_calls_files_are_kept_or_taken_back_through_a_token_that_holds_them
     assert_eq!((left(&earlier), left(&card)), ((true, false), (true, false)), "a token let go of keeps what it held");
 }
 
+/// Puts a folder where the journal of an export under way is, which no user of the disk can write over.
+struct BlocksTheJournal(PathBuf);
+
+impl ProgressListener for BlocksTheJournal {
+    fn progress(&self, _: u64, _: u64, _: Option<f64>) {
+        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::create_dir(&self.0);
+    }
+}
+
+/// A finished file the journal cannot be cleared of is the next start's to delete, so its caller hears that and
+/// no success: from the call itself with a plain token, and from the keep with one that holds the file.
+#[test]
+fn a_finished_file_that_cannot_be_kept_fails_the_call_or_its_tokens_keep() {
+    for (cancel, holds) in [(CancelToken::new(), false), (CancelToken::holding_files(), true)] {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let folders = folders_in(scratch.path());
+        let engine = engine_in(&folders);
+        let output = scratch.path().join("card.mp4");
+        let listener = Arc::new(BlocksTheJournal(folders.config.join(craftbridge_core::JOURNAL_FILE)));
+        let answered = pollster::block_on(engine.request_with_progress("export".into(), json!({ "output": output }).to_string(), listener, cancel.clone()));
+        assert_eq!(answered.is_ok(), holds, "{answered:?}");
+        let kept = if holds { pollster::block_on(cancel.keep_files()) } else { answered.map(drop) };
+        assert!(matches!(&kept, Err(CraftError::Io { message }) if message.contains("the next start may delete") && message.contains("card.mp4")), "{kept:?}");
+        assert!(output.exists(), "the finished file went");
+    }
+}
+
 #[test]
 fn recovery_reports_what_the_start_cleaned_up_after_a_killed_export_and_answers_the_same_after_shut_down() {
     let scratch = tempfile::tempdir().expect("a scratch folder");

@@ -182,9 +182,10 @@ pub struct Finished {
 ///    touches it.
 /// 2. [`FinishedFiles::keep`] ends the listing, and only then is the caller told of the files.
 /// 3. [`FinishedFiles::take_back`] deletes them instead, by the rules a cancelled export's go by: a file the
-///    app listed again as finished stays, and so does one another writer has put in a file's place since. A
-///    file a running export has listed goes over to it: it stays if that export finishes it, and goes if
-///    it does not. An earlier file the export replaced is gone either way, since nothing keeps it.
+///    app listed again as finished stays, and so does one another writer has put in a file's place since. One
+///    that is still the export's and that a running export has listed goes over to that export: it stays if
+///    that export finishes it, and goes if it does not. An earlier file the export replaced is gone either
+///    way, since nothing keeps it.
 ///
 /// Dropped without either, the files are kept, the side that loses no work. Neither call is one of the
 /// engine: each works on the calling thread, after the engine's end too, and waits only for the journal's
