@@ -3,13 +3,14 @@
 //! and decides how the run ends.
 //!
 //! 1. and 2. move the pin and write what comes from it,
-//! 3. name the live adaptations whose upstream items the revision change touches, and list the list's
-//!    retired entries apart ([`crate::adaptations`]),
+//! 3. name the live adaptations whose upstream items the revision change touches, with the lines each touched
+//!    span may lie at now ([`crate::proposals`]), and list the list's retired entries apart
+//!    ([`crate::adaptations`]),
 //! 4. regenerate the API surface and diff it against the one the tree held ([`crate::effects_api`]),
 //! 5. run the gate's stages [`GATE_STAGES`], the conformance suite among them, in one run of `tools/ci.sh`,
 //!    which writes each stage's verdict as the stage ends ([`Gate`]),
 //! 6. append the record to `docs/upstream-updates.md`,
-//! 7. name every version with a newer release ([`crate::versions`]).
+//! 7. name every version with a newer release ([`crate::versions`]), whatever step 5 said.
 //!
 //! A run on the revision the tree already holds stops after step 2: it fetches only what the cache lacks
 //! for steps 1 and 2, and looks up no release. It changes nothing in a tree the script wrote, and its last
@@ -291,7 +292,8 @@ fn section(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDif
 }
 
 /// What to print: the list's retired entries apart, then the live adaptations to recheck with their
-/// diffs, the API change, what the gate said where it did not pass, and the versions.
+/// diffs, the API change, the versions, and last, since it is how the run ended, what the gate said where it did
+/// not pass.
 fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, gate_failed: Option<&str>, newer: Option<&[Newer]>) -> String {
     let mut text = format!("upstream: EffectCraft {} to {}\n", short(&old.effectcraft), short(&new.effectcraft));
     for retired in &comparison.retired {
@@ -303,7 +305,11 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
     for recheck in &comparison.recheck {
         text.push_str(&format!("upstream: RECHECK {} ({}) against upstream's new code\n", recheck.id, recheck.crate_name));
         for touched in &recheck.touched {
-            text.push_str(&format!("  {} ({}, {})\n{}\n", touched.item, touched.file, touched.place, touched.diff.trim_end()));
+            text.push_str(&format!("  {} ({}, {})\n", touched.item, touched.file, touched.place));
+            for said in touched.proposed.iter().map(ToString::to_string).chain(touched.elsewhere.iter().cloned()) {
+                text.push_str(&format!("    {said}\n"));
+            }
+            text.push_str(&format!("{}\n", touched.diff.trim_end()));
         }
     }
     for moved in &comparison.moved {
@@ -316,14 +322,14 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
     if !surface.report.is_empty() {
         text.push_str(&format!("{}\n", surface.report));
     }
-    if let Some(failed) = gate_failed {
-        text.push_str(&format!("upstream: {failed}\n"));
-    }
     for newer in newer.unwrap_or_default() {
         text.push_str(&format!("upstream: newer release: {}\n", newer.line()));
     }
     if newer.is_some_and(<[Newer]>::is_empty) {
         text.push_str("upstream: every version of the Android build is at its newest release\n");
+    }
+    if let Some(failed) = gate_failed {
+        text.push_str(&format!("upstream: {failed}\n"));
     }
     text
 }
@@ -343,7 +349,7 @@ fn written_before_the_gate() -> Vec<&'static str> {
 }
 
 /// `items` as a sentence lists them: `a`, `a and b`, `a, b and c`.
-fn spoken<T: AsRef<str>>(items: &[T]) -> String {
+pub(crate) fn spoken<T: AsRef<str>>(items: &[T]) -> String {
     match items.split_last() {
         Some((last, [])) => last.as_ref().to_string(),
         Some((last, rest)) => format!("{} and {}", rest.iter().map(AsRef::as_ref).collect::<Vec<&str>>().join(", "), last.as_ref()),
@@ -554,29 +560,31 @@ fn surface_against(steps: &dyn Steps, turn: &Turn, base: &str) -> Result<Surface
     diffed
 }
 
-/// Steps 5 to 7, on the tree the regeneration left.
+/// Steps 5 to 7, on the tree the regeneration left. The versions are looked up whatever the gate said: what
+/// they have to say has nothing to do with it, and no later run says it, since a run on the revision the tree
+/// now holds stops after step 2.
 fn from_the_gate(steps: &dyn Steps, turn: &Turn, old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff) -> Result<Outcome, String> {
     let gate = steps.gate(&GATE_STAGES);
     steps.record(turn, &section(old, new, comparison, surface, &gate))?;
-    if let Some(failed) = gate_failure(&gate) {
-        return Ok(Outcome { state: State::GateFailed, report: report(old, new, comparison, surface, Some(&failed), None), unchecked: None });
-    }
+    let failed = gate_failure(&gate);
     let (newer, unchecked) = match steps.versions() {
         Ok(newer) => (Some(newer), None),
         Err(error) => (None, Some(format!("the newer releases of the Android build could not be looked up: {error}"))),
     };
-    let state = if surface.breaking {
+    let state = if failed.is_some() {
+        State::GateFailed
+    } else if surface.breaking {
         State::Breaking
     } else if comparison.recheck.is_empty() {
         State::Clean
     } else {
         State::Recheck
     };
-    Ok(Outcome { state, report: report(old, new, comparison, surface, None, newer.as_deref()), unchecked })
+    Ok(Outcome { state, report: report(old, new, comparison, surface, failed.as_deref(), newer.as_deref()), unchecked })
 }
 
 /// The caches of the official repositories read for two revisions: what [`Revisions`] asks of git.
-struct CacheRevisions {
+pub(crate) struct CacheRevisions {
     /// Each repository whose revision the update compares, with its cache and its old and new commits,
     /// and the Craft library package the pair belongs to once a repository is the libraries: an app
     /// builds those package by package, so each moves on its own. A repository, or a package of one,
@@ -615,6 +623,51 @@ impl Revisions for CacheRevisions {
         // unchanged.
         cache.git(&["diff", "--no-color", "--no-ext-diff", "--text", "-U0", old, new, "--", file])
     }
+
+    fn texts(&self, repository: Repository, file: &str) -> Result<(Option<String>, Option<String>), String> {
+        let Some((cache, old, new)) = self.of(repository, file) else { return Ok((None, None)) };
+        // Git lists nothing for a path a commit does not hold, and fails for a commit it cannot read.
+        let at = |commit: &str| match cache.git(&["ls-tree", "--name-only", commit, "--", file])?.is_empty() {
+            true => Ok(None),
+            false => cache.text(commit, file).map(Some),
+        };
+        Ok((at(old)?, at(new)?))
+    }
+
+    fn added(&self, names: &[&str]) -> Result<Vec<(Repository, String, String)>, String> {
+        // The libraries' packages, and the two apps' libraries, mostly move between the same two commits.
+        let mut ranges: Vec<(&Repository, &crate::upstream::Cache, &String, &String)> = Vec::new();
+        for (repository, _, cache, old, new) in &self.changed {
+            if !ranges.iter().any(|(known, _, from, to)| known.spelt() == repository.spelt() && *from == old && *to == new) {
+                ranges.push((repository, cache, old, new));
+            }
+        }
+        let any_word = format!("-G(^|[^[:alnum:]_])({})([^[:alnum:]_]|$)", names.join("|"));
+        let mut found = Vec::new();
+        for (repository, cache, old, new) in ranges {
+            // `--no-renames`: a file moved with its content is one the change added.
+            let files = cache.git(&["diff", "--no-ext-diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", &any_word, old, new])?;
+            for file in files.split('\0').filter(|file| !file.is_empty()) {
+                found.push((*repository, file.to_string(), cache.text(new, file)?));
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// Two revisions of each repository in `changes`, each revision holding exactly the files it lists, for real git to
+/// compare: a test's caches, in one scratch folder a repository, and what they answer.
+#[cfg(test)]
+pub(crate) fn between(changes: &[(Repository, &[(&str, &str)], &[(&str, &str)])]) -> (Vec<crate::scratch::Scratch>, CacheRevisions) {
+    let (mut folders, mut changed) = (Vec::new(), Vec::new());
+    for (repository, first, second) in changes {
+        let scratch = crate::upstream::official_scratch("update-cache");
+        let old = crate::git::commit_files(&scratch.0, None, "old", first);
+        let new = crate::git::commit_files(&scratch.0, Some(&old), "new", second);
+        changed.push((*repository, None, crate::upstream::Cache::at(scratch.0.clone()).unwrap(), old, new));
+        folders.push(scratch);
+    }
+    (folders, CacheRevisions { changed, folders: BTreeMap::new() })
 }
 
 /// The Craft-library sides a list reads places in: the libraries as each app that relies on them builds
@@ -995,6 +1048,7 @@ pub(crate) fn run(root: &Path, rev: &str) -> ExitCode {
 mod tests {
     use super::*;
     use crate::adaptations::{Moved, Recheck, Retired, Touched};
+    use crate::proposals::Proposal;
     use crate::upstream::{LOCK, MANIFEST};
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
@@ -1337,8 +1391,13 @@ mod tests {
             touched: vec![Touched {
                 item: "Session".to_string(),
                 file: "crates/engine/src/lib.rs".to_string(),
-                place: "lines 104-269".to_string(),
+                place: "lines 104-269, 301".to_string(),
                 diff: "@@ -110 +110 @@\n-a\n+b\n".to_string(),
+                proposed: vec![
+                    Proposal { from: "104-269".to_string(), to: Ok("110-280".to_string()), added: vec!["`fn stop`".to_string()] },
+                    Proposal { from: "301".to_string(), to: Err("the change rewrote line 301".to_string()), added: Vec::new() },
+                ],
+                elsewhere: vec!["`fn start` is no longer in the file, and the item may now live in another: no file the change added names it".to_string()],
             }],
         }
     }
@@ -1477,20 +1536,19 @@ mod tests {
             from: "39".to_string(),
             to: "41".to_string(),
         }];
-        fake.versions = Ok(vec![Newer {
-            name: "agp".to_string(),
-            current: "9.5.1".to_string(),
-            newest: "9.5.2".to_string(),
-            from: "com.android.tools.build:gradle".to_string(),
-        }]);
+        fake.versions = Ok(vec![newer_agp()]);
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::Recheck, 0), "the update merges once each is rechecked: the run itself succeeds");
-        assert!(outcome.report.contains("RECHECK AD1") && outcome.report.contains("+b"), "the adaptation and its diff: {}", outcome.report);
+        let named = "upstream: RECHECK AD1 (craftbridge-effects) against upstream's new code\n  Session (crates/engine/src/lib.rs, lines 104-269, 301)\n    lines 104-269: now 110-280, to confirm, with `fn stop` new among them\n    lines 301: none to propose: the change rewrote line 301\n    `fn start` is no longer in the file, and the item may now live in another: no file the change added names it\n@@ -110 +110 @@\n-a\n+b\n";
+        assert!(outcome.report.contains(named), "the adaptation, what is proposed for each of its lines and the diff: {}", outcome.report);
         assert!(outcome.report.contains("agp 9.5.1") && outcome.report.contains("9.5.2"), "the version and its newer release: {}", outcome.report);
         assert!(outcome.report.contains("AD6: LayerCache (crates/render/src/cache.rs) moved from lines 39 to 41"), "{}", outcome.report);
         let recorded = fake.recorded.borrow().join("");
         assert!(recorded.contains("- AD1 (craftbridge-effects): resolved by:"), "the record names it for the recheck to resolve: {recorded}");
-        assert!(recorded.contains("  - Session (crates/engine/src/lib.rs, lines 104-269)\n"), "with each touched place: {recorded}");
+        assert!(
+            recorded.contains("  - Session (crates/engine/src/lib.rs, lines 104-269, 301)\n"),
+            "with each touched place, and no line proposed for it: {recorded}"
+        );
         assert!(recorded.contains("- AD6: LayerCache (crates/render/src/cache.rs): listed at 39, now at 41"), "and the lines to refresh: {recorded}");
     }
 
@@ -1516,22 +1574,29 @@ mod tests {
         assert!(recorded.contains("breaking change") && recorded.contains("```text\nremoved command anim.addKeyframe\n```\n"), "{recorded}");
     }
 
+    /// A release step 7 finds.
+    fn newer_agp() -> Newer {
+        Newer { name: "agp".to_string(), current: "9.5.1".to_string(), newest: "9.5.2".to_string(), from: "com.android.tools.build:gradle".to_string() }
+    }
+
     /// The stages of [`GATE_STAGES`] but `left_out`, as a line lists them.
     fn stages_but(left_out: &[&str]) -> String {
         GATE_STAGES.iter().filter(|stage| !left_out.contains(stage)).copied().collect::<Vec<_>>().join(", ")
     }
 
     /// A stage of the gate that fails, `rust_test` here, fails the gate after every other stage has run:
-    /// the run ends with exit 1, its report names the stage, its record names each stage as failed or
-    /// passed, no version is looked up, and the tree keeps the new pin. Two stages that fail are both named.
+    /// the run ends with exit 1, its report lists the newer releases and ends by naming the stage, its record
+    /// names each stage as failed or passed, and the tree keeps the new pin. Two stages that fail are both named.
     #[test]
     fn a_failing_stage_fails_the_gate_names_it_and_keeps_the_new_pin() {
         let mut fake = Fake::new();
         fake.failing = vec!["rust_test"];
         fake.breaking = true;
+        fake.versions = Ok(vec![newer_agp()]);
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1), "a failing gate outranks a breaking change");
-        assert_eq!(*fake.calls.borrow(), in_order(&["record"]), "every stage runs, the ones after the failing one too, and no version is looked up");
+        assert_eq!(*fake.calls.borrow(), in_order(&["record", "versions"]), "every stage runs, the ones after the failing one too, and then steps 6 and 7");
+        assert!(outcome.report.contains(&format!("upstream: newer release: {}\n", newer_agp().line())), "{}", outcome.report);
         assert!(
             outcome.report.ends_with("upstream: GATE FAILED (failed: rust_test; tools/ci.sh exited 1), as its output above says; the tree holds the new pin\n"),
             "{}",
@@ -1569,7 +1634,7 @@ mod tests {
         );
         let line = format!("\n- Gate: failed (`{}`): passed: {}; tools/ci.sh exited 1\n", gate_command(), stages_but(&[]));
         assert!(fake.recorded.borrow().join("").contains(&line), "{:?}", fake.recorded.borrow());
-        assert_eq!(fake.calls.borrow().last(), Some(&"record"), "no version is looked up");
+        assert_eq!(*fake.calls.borrow(), in_order(&["record", "versions"]), "the versions are looked up all the same");
         assert!(fake.holds_the_new_pin());
         let end = "  echo \"ci: ok (${selected[*]})\"\n";
         let ended = format!("{end}  exit 1\n");
@@ -1602,13 +1667,13 @@ mod tests {
             "{}",
             outcome.report
         );
-        assert_eq!(fake.calls.borrow().last(), Some(&"record"), "the record is written and no version is looked up");
+        assert_eq!(fake.calls.borrow().iter().rev().take(2).collect::<Vec<_>>(), [&"versions", &"record"], "the record is written and the versions looked up");
         assert!(fake.holds_the_new_pin());
     }
 
     /// A gate whose file holds no verdict is recorded as such, with how the run ended, and names no stage as
     /// failed or as anything else, since a missing line says nothing of what ran: the run ends with exit 1,
-    /// holding the new pin, and looks up no version. So for a run that ends before any stage, and for the tree's
+    /// holding the new pin, once it has looked up the versions. So for a run that ends before any stage, and for the tree's
     /// own gate whose every stage passes while every verdict write fails.
     #[test]
     fn a_gate_that_records_no_verdict_is_recorded_as_such_and_names_no_stage() {
@@ -1627,7 +1692,7 @@ mod tests {
             "{}",
             outcome.report
         );
-        assert_eq!(fake.calls.borrow().last(), Some(&"record"));
+        assert_eq!(fake.calls.borrow().iter().rev().take(2).collect::<Vec<_>>(), [&"versions", &"record"]);
         assert!(fake.holds_the_new_pin());
         let unwritable = planted_gate(": >\"$results\"; chmod 444 \"$results\"", "", &[]);
         let read = Live::new(&unwritable.0).gate(&GATE_STAGES);
@@ -1714,9 +1779,18 @@ mod tests {
         let mut fake = Fake::new();
         fake.versions = Err("offline".to_string());
         let outcome = update(&fake, "2").unwrap();
-        assert_eq!(outcome.code(), 1);
+        assert_eq!((outcome.state, outcome.code()), (State::Clean, 1));
         assert!(outcome.unchecked.is_some_and(|why| why.contains("offline")));
         assert_eq!(fake.recorded.borrow().len(), 1);
+        // So after a gate that failed, whose own failure the run still ends with.
+        let mut failed = Fake::new();
+        failed.failing = vec!["rust_test"];
+        failed.versions = Err("offline".to_string());
+        let outcome = update(&failed, "2").unwrap();
+        assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1));
+        assert!(outcome.unchecked.is_some_and(|why| why.contains("offline")));
+        assert!(outcome.report.contains("upstream: GATE FAILED (failed: rust_test") && !outcome.report.contains("newest release"), "{}", outcome.report);
+        assert!(failed.recorded.borrow().join("").contains("\n- Gate: failed ("));
     }
 
     /// The record is made with its heading and each update appended, each time replaced whole: a reader that
@@ -1750,14 +1824,28 @@ mod tests {
         assert_eq!((read, std::fs::read_to_string(&marker).unwrap()), (format!("first\n{MANIFEST}\n"), format!("second\n{MANIFEST}\n{LOCK}\n")));
     }
 
-    /// A bare scratch cache of the official repository whose main holds `first` and then, in a second
-    /// commit, exactly `second`: the two revisions an update moves between.
-    fn cache_with_two_revisions(first: &[(&str, &str)], second: &[(&str, &str)]) -> (crate::scratch::Scratch, String, String) {
-        let cache = crate::upstream::official_scratch("update-cache");
-        let old = crate::git::commit_files(&cache.0, None, "old", first);
-        let new = crate::git::commit_files(&cache.0, Some(&old), "new", second);
-        crate::git::output(&cache.0, &["--git-dir=.", "update-ref", "refs/heads/main", &new]).unwrap();
-        (cache, old, new)
+    /// A file is answered for once where two packages, or the two apps' libraries, moved between the same commits.
+    #[test]
+    fn the_files_a_change_added_are_the_new_ones_that_hold_a_word_once_each() {
+        let (caches, mut revisions) = between(&[
+            (
+                Repository::Effectcraft,
+                &[("held.rs", "")],
+                &[("held.rs", "Avc"), ("a.rs", "x(Avc)"), ("b.rs", "AvcConfig"), ("c.md", "run_script\n"), ("d.rs", "my_run_script")],
+            ),
+            (Repository::EffectcraftLibraries, &[("held.rs", "")], &[("held.rs", ""), ("e.rs", "Avc")]),
+        ]);
+        let (old, new) = revisions.changed.last().map(|(.., old, new)| (old.clone(), new.clone())).unwrap();
+        let again = crate::upstream::Cache::at(caches[1].0.clone()).unwrap();
+        revisions.changed.push((Repository::FilmcraftLibraries, Some("craft-media".to_string()), again, old, new));
+        let found: Vec<(Repository, String)> =
+            revisions.added(&["Avc", "run_script"]).unwrap().into_iter().map(|(repository, file, _)| (repository, file)).collect();
+        let named = |repository: Repository, file: &str| (repository, file.to_string());
+        assert_eq!(
+            found,
+            [named(Repository::Effectcraft, "a.rs"), named(Repository::Effectcraft, "c.md"), named(Repository::EffectcraftLibraries, "e.rs")],
+            "neither a file that was there nor one that holds a longer name"
+        );
     }
 
     fn numbered(lines: usize, changed: Option<usize>) -> String {
@@ -1802,9 +1890,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
             ("crates/automation/src/backend.rs", backend.as_str()),
             ("crates/engine/src/render_queue.rs", backend.as_str()),
         ];
-        let (cache, old, new) = cache_with_two_revisions(&first, second);
-        let cache = crate::upstream::Cache::at(cache.0.clone()).unwrap();
-        let revisions = CacheRevisions { changed: vec![(Repository::Effectcraft, None, cache, old, new)], folders: BTreeMap::new() };
+        let (_caches, revisions) = between(&[(Repository::Effectcraft, &first, second)]);
         let list = crate::adaptations::parse(list_text).unwrap();
         assert!(crate::adaptations::missing(&list, &revisions).unwrap().is_empty());
         crate::adaptations::compare(&list, &revisions).unwrap()

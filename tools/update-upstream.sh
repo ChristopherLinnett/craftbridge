@@ -9,15 +9,19 @@
 # repository when the cache does not reach <rev> yet, refuse a <rev> that is a branch, a tag or any name
 # that moves, or a commit official main does not reach, then write the EffectCraft and FilmCraft pins,
 # the [patch] tables, [profile.dev] and [profile.release] of rust/Cargo.toml from that revision's own manifest — copied,
-# never retyped — seed rust/Cargo.lock from that revision's own lock, and let Cargo resolve CraftBridge's
-# own crates on top (D-21). FilmCraft is pinned to the revision EffectCraft itself names (plan §24),
+# never retyped, the profiles without the comments that name a profile the update does not copy or a file this
+# repository does not hold — seed rust/Cargo.lock from that revision's own lock, and let Cargo resolve CraftBridge's
+# own crates on top (D-21). A pin that moves names the commit in full, however <rev> spells it; one that names
+# it already keeps its spelling. FilmCraft is pinned to the revision EffectCraft itself names (plan §24),
 # never to one of CraftBridge's choosing.
 #
 # Steps 3 to 7 follow in the same run (rust/xtask/src/update.rs), each named by what a person does with
 # its result: 3, the adaptations of tools/adaptations.toml whose upstream items the revision change
-# touched, listed with their diffs to be rechecked, the listed lines that only moved, with the lines
-# they moved to, and the list's retired entries apart from the live ones, each with the upstream commit
-# that replaced it; 4, the API surface and the facades regenerated and diffed against the surface the tree
+# touched, listed with their diffs to be rechecked, each touched span with the lines it may lie at now,
+# for the person to confirm, or why none can be proposed, and each item its file no longer holds with the
+# files the change added that may hold it; the listed lines that only moved, with the lines they moved
+# to, and the list's retired entries apart from the live ones, each with the upstream commit that
+# replaced it; 4, the API surface and the facades regenerated and diffed against the surface the tree
 # held; 5, the gate, each stage in turn in one run of
 #   tools/ci.sh doctor rules rust_fmt rust_clippy rust_test conformance rust_mobile rust_deny generated plan_views guide_samples swift_format swift_build swift_lint android android_samples shell duplicates
 # — every stage but those that need a device or a Linux runner, its conformance stage comparing the new
@@ -25,7 +29,7 @@
 # left out for a reason rust/xtask/src/update.rs gives; 6, the record appended to
 # docs/upstream-updates.md, whose gate line names each stage as failed, with no verdict or passed, and how
 # tools/ci.sh ended where it did not exit 0, or that no verdict was recorded, and whose recheck lines the
-# person completes; 7, every version of
+# person completes; 7, run whatever step 5 said, every version of
 # android/sdk/gradle/libs.versions.toml and of the Gradle wrapper
 # that has a newer release, for a change of its own. A run on the revision the tree already holds stops
 # after step 2: it fetches only what the cache lacks, and looks up no release. Its last line names what

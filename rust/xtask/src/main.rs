@@ -64,6 +64,7 @@ mod pin;
 mod pins;
 mod plan_views;
 mod plist;
+mod proposals;
 mod release_figures;
 mod release_lock;
 mod report;
