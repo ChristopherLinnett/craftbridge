@@ -124,7 +124,8 @@ pub fn work_outlives_the_call() -> Outlived {
 ///    was replaced. Where nothing stood, the new one goes with an export that does not succeed. Any other file
 ///    that stands at an output as the export asks, or comes there since, is taken for another writer's, and stays
 ///    however the export ends, by a kill as well: a job that begins later replaces it as an earlier file, and one
-///    that has begun leaves it. So what an export writes at an output itself stays too, half-written or not.
+///    that has begun leaves it. So what an export writes at an output itself stays too, half-written or not. Only
+///    the half file an older export left there goes, where this one does not succeed.
 /// 3. While the export runs, no start removes its folders.
 /// 4. As the call ends, whatever its outcome, each goes with all it holds, before the export's caller has the
 ///    answer. One that holds a file another export still has listed stays, for that file. When the call's
@@ -139,8 +140,9 @@ pub fn work_outlives_the_call() -> Outlived {
 ///
 /// # Errors
 ///
-/// [`CraftError::Io`] for an output outside the container, a journal that cannot be written and a folder that
-/// cannot be made; [`CraftError::InvalidParams`] for an output whose path names no file anywhere.
+/// [`CraftError::Io`] for an output outside the container, a journal that cannot be written, or could not hold
+/// the names of all the files listed as they are moved, and a folder that cannot be made;
+/// [`CraftError::InvalidParams`] for an output whose path names no file anywhere.
 pub fn own_folders(outputs: &[PathBuf]) -> Result<OwnFolders> {
     LISTED.with_borrow_mut(|listed| match listed {
         Some(listed) => listed.own_folders(outputs),

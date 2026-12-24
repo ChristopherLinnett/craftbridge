@@ -54,12 +54,14 @@
 //!   | one the disk will not tell of | | it stays, listed for the next start |
 //!
 //!   An export that writes its files in place says what it *left* as it finishes: whatever is there then.
-//!   One with a folder of its own for a file ([`crate::export::own_folders`]) says from its ask on that it
-//!   *left* nothing there, so whatever stands or comes there is another writer's. A rename changes neither a
-//!   file's number nor its size and time, so one write of the journal just before a job's first move then
-//!   names the very files that are about to be moved ([`Listing::names`]), but for those that go where an
-//!   earlier file stands: nothing keeps that one, so the new file has its place for good. A kill between
-//!   that write and a move finds nothing there, or a file that is not the one named.
+//!   One with a folder of its own for a file ([`crate::export::own_folders`]) says from its ask on that
+//!   it *left* nothing there, so whatever stands or comes there is another writer's, but for the half
+//!   file of an older export whose entry it has taken over. A rename changes neither a file's number nor
+//!   its size and time, so one write of the journal just before a job's first move then names the very
+//!   files that are about to be moved ([`Listing::names`]), but for those that go where an earlier file
+//!   stands: nothing keeps that one, so the new file has its place for good. A kill between that write
+//!   and a move finds nothing there, or a file that is not the one named, which stays, one an earlier job
+//!   had put there included.
 //!
 //!   A file the disk will not delete stays listed for the next start too, until an export lists its path
 //!   again and takes the entry over, *before* and all: a finished file it writes there is never deleted for
@@ -149,7 +151,8 @@
 //!   every set-aside entry of a file yields, so a journal set aside that never reads again cannot grow
 //!   the journal without end.
 //! * **The journal is bounded** by [`MAX_JOURNAL_BYTES`], so a damaged or hostile file cannot run the
-//!   phone out of memory at start; an export whose list would grow past it is refused.
+//!   phone out of memory at start; an export whose list would grow past it is refused, before it renders:
+//!   the names its files get as they are moved count from the first.
 //!
 //! Engines of one process share the journal, under one process-wide lock, and a start never deletes a
 //! file another engine of the process is writing now.
@@ -218,7 +221,8 @@ use unicode_normalization::UnicodeNormalization;
 pub const JOURNAL_FILE: &str = "pending-exports.json";
 
 /// The most bytes the journal holds, read whole at start: hundreds of thousands of entries, since an
-/// entry is a short path below the container.
+/// entry is a short path below the container, or a hundred thousand of files that are named as they are
+/// moved ([`Listing::names`]).
 pub const MAX_JOURNAL_BYTES: u64 = 16 << 20;
 
 /// The key of the list of entries in the journal's JSON object.
@@ -1121,7 +1125,7 @@ pub struct Recovery {
 }
 
 /// The journal of one app: where it is, and the container its entries lie in.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Journal {
     file: PathBuf,
     /// The container as the operating system resolves it: every entry is a path below it.
@@ -1168,7 +1172,7 @@ enum Ending {
 
 /// One export's listing, for what runs beside its [`Pending`] or outlives it: which journal lists its entries,
 /// and which export of this process made them.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Listing {
     journal: Journal,
     export: u64,
@@ -1203,10 +1207,10 @@ impl Listing {
         }
         let mut running = state.running.clone();
         for entry in running.iter_mut().filter(|entry| entry.export == Some(self.export)) {
-            if let Kind::File(found) = entry.kind
+            if let (Kind::File(found), Some(left)) = (entry.kind, entry.left)
                 && let Some((stood, whole)) = moving.of(&paths.id(&entry.path)).next()
             {
-                let own = stood.is_none_or(|stood| wrote(found, entry.left, stood));
+                let own = stood.is_none_or(|stood| wrote(found, Some(left), stood));
                 entry.left = Some(if own { Left::File(*whole) } else { Left::Nothing });
             }
         }
@@ -1291,15 +1295,18 @@ enum Left {
 
 /// Which file an export left at a path and what it held. A writer can put a file's size and modification time
 /// back as they were, and no writer can set when it last changed in any way, so that tells a file edited so
-/// from what it was. The number of its volume is no part of it: the system numbers a volume anew as it mounts
+/// from what it was. It cannot where the file was named before its move, which is such a change
+/// ([`UNMOVED`]). The number of its volume is no part of it: the system numbers a volume anew as it mounts
 /// it, so after a restart of the phone the very file would read as another. A folder above the file that is
 /// renamed, as an update of the app may move its container, changes none of them.
 ///
 /// Two mistakes are left, and the likely one loses no work. The export's own file reads as another writer's, and
-/// stays, once anything has changed its name, its permissions or its attributes, or a backup has put a copy in
-/// its place. A file another writer has put there since this was read reads as the export's, and goes, only when
-/// it is as long to the byte and was written within one tick of the volume's clock after the export's last
-/// change: over the export's file, or in its place on a volume that gives a number out again.
+/// stays, once anything has changed its name, its permissions or its attributes, a backup has put a copy in
+/// its place, or its volume numbers its files anew, as a memory card's may at any time. A file another writer has
+/// put there since this was read reads as the export's, and goes, only when it is as long to the byte and was
+/// written within one tick of the volume's clock after the export's last change, or, where that one was named
+/// before its move, was given its modification time: over the export's file, or in its place on a volume that
+/// gives a number out again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Written {
     number: u64,
@@ -1908,9 +1915,24 @@ impl Journal {
         Ok(Contents { entries, taken })
     }
 
+    /// [`Journal::write`] for a listing or an ask, refused as well where the journal could not hold the names its files
+    /// get later ([`Listing::names`]): a job would find that out only once it has rendered them.
+    fn list(&self, entries: &[Entry], taken: &Taken) -> Result<()> {
+        let longest = Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed: UNMOVED });
+        let length = |left: Left| left.to_value().to_string().len();
+        let unnamed = entries.iter().filter(|entry| entry.left == Some(Left::Nothing)).count();
+        let names = unnamed.saturating_mul(length(longest).saturating_sub(length(Left::Nothing)));
+        self.write_leaving(names, entries, taken).map_err(|error| self.unlisted(&error))
+    }
+
     /// Replace the journal with one listing `entries` and `taken`, atomically; with nothing to list
     /// the file is removed, which reads as an empty journal.
     fn write(&self, entries: &[Entry], taken: &Taken) -> io::Result<()> {
+        self.write_leaving(0, entries, taken)
+    }
+
+    /// [`Journal::write`], refused where the journal could not grow by `room` bytes more.
+    fn write_leaving(&self, room: usize, entries: &[Entry], taken: &Taken) -> io::Result<()> {
         if entries.is_empty() && taken.is_empty() {
             return match fs::remove_file(&self.file) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -1930,7 +1952,7 @@ impl Journal {
             document.insert(TAKEN.to_string(), taken);
         }
         let bytes = serde_json::to_vec(&Value::Object(document)).map_err(io::Error::from)?;
-        if u64::try_from(bytes.len()).map_or(true, |length| length > MAX_JOURNAL_BYTES) {
+        if u64::try_from(bytes.len().saturating_add(room)).map_or(true, |length| length > MAX_JOURNAL_BYTES) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("the journal would grow past the {MAX_JOURNAL_BYTES} bytes it holds")));
         }
         self.publish(self.stage(&bytes)?)
@@ -2018,7 +2040,7 @@ impl Pending {
         let mut running = state.running.clone();
         let taken = self.leave_nothing(state, &self.journal.paths(), &covered, &mut running);
         let listed = [&state.held[..], &running, &state.undelivered, &folders].concat();
-        self.journal.write(&listed, &taken).map_err(|error| self.journal.unlisted(&error))?;
+        self.journal.list(&listed, &taken)?;
         for folder in folders {
             if let Err(error) = own_folders::make(&self.journal.root, Path::new(&folder.path)) {
                 // What stands at a name this export did not make is not its own to remove, so the journal is
@@ -2043,12 +2065,12 @@ impl Pending {
         let (places, mut empty) = (paths.gathered(covered), Vec::new());
         let has_own = |path: &str| places.holds(&paths.id(path)) || places.holds(&paths.id(&under(path, depth(path).saturating_sub(1))));
         let unsaid = |entry: &&mut Entry| entry.export == Some(self.export) && entry.left.is_none() && matches!(entry.kind, Kind::File(_));
-        for entry in entries.iter_mut().filter(unsaid).filter(|entry| !covered.is_empty() && has_own(&entry.path)) {
+        for entry in entries.iter_mut().filter(unsaid).filter(|entry| has_own(&entry.path)) {
             let found = self.files.get(&entry.path).unwrap_or(&entry.kind);
             if *found == Kind::File(None) {
                 empty.push(entry.path.clone());
             }
-            entry.left = Some(if *found == entry.kind { Left::Nothing } else { Left::at(&self.journal.root.join(&entry.path)) });
+            entry.left = Some(Left::by_an_older(&self.journal.root.join(&entry.path), entry.kind, *found));
         }
         self.journal.with_taken(&state.taken, empty)
     }
@@ -2125,7 +2147,7 @@ impl Pending {
         let taken = self.leave_nothing(state, paths, &self.covered, &mut entries);
         let held = handed_over(&state.held, &mut entries, paths);
         let listed: Vec<Entry> = held.iter().cloned().chain(state.exports()).chain(entries.iter().cloned()).collect();
-        self.journal.write(&listed, &taken).map_err(|error| self.journal.unlisted(&error))?;
+        self.journal.list(&listed, &taken)?;
         (state.held, state.taken) = (held, taken);
         state.running.extend(entries.iter().cloned());
         for (path, kind) in found {
@@ -2312,8 +2334,9 @@ impl Pending {
         // own end is the answer. So it is where the journal was written without them before the own folders went.
         let doomed = |entry: &&Entry| match (entry.kind, Left::at(&journal.root.join(&entry.path))) {
             (Kind::File(found), Left::File(now)) => wrote(found, entry.left, now),
-            // No word that the file has gone, and the next start may well find it.
-            (Kind::File(_), Left::Unread) => entry.left != Some(Left::Nothing),
+            // No word that the file has gone, and the next start may well find it. One it would leave there is
+            // named too, since a warning too many costs nobody a file.
+            (Kind::File(_), Left::Unread) => true,
             _ => false,
         };
         let unclearable = written.err().filter(|_| !dealt).and_then(|error| {
@@ -2372,6 +2395,19 @@ impl Left {
             Ok(None) => Self::Nothing,
             Ok(Some(now)) => Self::File(Written::of(&now)),
             Err(_) => Self::Unread,
+        }
+    }
+
+    /// What an older export left at `path`, for an export with a folder of its own that takes over its entry, which
+    /// says `before`, and `found` that there as it listed the path. It may be half a file, which the older one would
+    /// have deleted, so it is this one's to delete now; another writer's file that has come since is not.
+    fn by_an_older(path: &Path, before: Kind, found: Kind) -> Self {
+        if found == before {
+            return Self::Nothing;
+        }
+        match Self::at(path) {
+            Self::File(now) if found != Kind::File(Some(now.stamp)) => Self::Nothing,
+            left => left,
         }
     }
 
@@ -2554,12 +2590,12 @@ fn depth(path: &str) -> usize {
 /// delete stays listed for the next start, which deletes whatever is at its path then unless it is
 /// still the file that was there before that export; an export that lists the path again would
 /// otherwise have the finished file it writes there deleted. So the new entry takes the held one's
-/// place, with the file that was there before the export that left it, and where it says what its own export
-/// left ([`Entry::left`]), with what that one did: what is at the path is
-/// deleted only if this export does not succeed, and the file it finishes is kept. The file a
-/// listing lists again is told as the volume holding it says, not by the spelling either entry
-/// carries ([`PathId`]), so one file left by an earlier export is taken over however the new export
-/// spells its path.
+/// place, with the file that was there before the export that left it, and where it says what its
+/// own export left, with what that one did ([`Left::by_an_older`]): what is at the path is deleted
+/// only if this export does not succeed, and the file it finishes is kept. The file a listing lists
+/// again is told as the volume holding it says, not by the spelling either entry carries
+/// ([`PathId`]), so one file left by an earlier export is taken over however the new export spells
+/// its path.
 fn taken_over(held: &[Entry], listing: &mut [Entry], paths: &Paths) -> Vec<Entry> {
     let is_file = |entry: &Entry| matches!(entry.kind, Kind::File(_));
     // Each file's held entries are told once, and each entry of the listing looks its file up, so a
@@ -2567,7 +2603,7 @@ fn taken_over(held: &[Entry], listing: &mut [Entry], paths: &Paths) -> Vec<Entry
     // a file is the oldest, the nearest to what was there before any export wrote it.
     let mut oldest = Tellings::default();
     for (at, entry) in held.iter().enumerate().filter(|(_, entry)| is_file(entry)) {
-        oldest.add(&paths.id(&entry.path), (at, entry.kind, entry.left), |_, _| {});
+        oldest.add(&paths.id(&entry.path), (at, entry.kind), |_, _| {});
     }
     if oldest.is_empty() {
         return held.to_vec();
@@ -2578,10 +2614,9 @@ fn taken_over(held: &[Entry], listing: &mut [Entry], paths: &Paths) -> Vec<Entry
         // A file may be one with held entries that are not one with each other — told by its numbers
         // with one, by where its name lies with another — and the oldest of them is what was there
         // before any export wrote it.
-        if let Some(&(_, older, left)) = oldest.of(&id).min_by_key(|(at, ..)| *at) {
+        if let Some(&(_, older)) = oldest.of(&id).min_by_key(|(at, _)| *at) {
+            listed.left = listed.left.map(|_| Left::by_an_older(&paths.root.join(&listed.path), older, listed.kind));
             listed.kind = older;
-            // What the older one would have deleted, which may be half a file, is this one's to delete now.
-            listed.left = listed.left.map(|_| left.unwrap_or_else(|| Left::at(&paths.root.join(&listed.path))));
             listed_again.add(&id, (), |_, _| {});
         }
     }

@@ -285,10 +285,9 @@ fn a_writer_that_outlives_its_call_empties_no_earlier_files_place() -> Test {
 #[test]
 fn a_start_deals_with_a_file_as_the_table_says() -> Test {
     const PLACE: &str = "out/card.mp4";
-    for (before, left) in [false, true]
-        .into_iter()
-        .flat_map(|before| ["", NOTHING, UNREAD, "this file", "this file, named before its move", "another"].map(|left| (before, left)))
-    {
+    for (before, left) in [false, true].into_iter().flat_map(|before| {
+        ["", NOTHING, UNREAD, "this file", "this file, named before its move", "another", "another, named before its move"].map(|left| (before, left))
+    }) {
         for now in ["nothing", "a folder", "no way to it", "the file from before", "any other file", "what the disk will not tell of"] {
             if now == "the file from before" && !before {
                 continue;
@@ -321,6 +320,7 @@ fn a_start_deals_with_a_file_as_the_table_says() -> Test {
                 "this file" => Some(Left::File(there).to_value()),
                 "this file, named before its move" => Some(Left::File(Written { changed: UNMOVED, ..there }).to_value()),
                 "another" => Some(Left::File(Written { changed: there.changed ^ 1, ..there }).to_value()),
+                "another, named before its move" => Some(Left::File(Written { number: there.number ^ 1, changed: UNMOVED, ..there }).to_value()),
                 said => Some(Value::from(said)),
             };
             listed.extend(left_there.map(|left| (LEFT.to_string(), left)));
@@ -434,6 +434,7 @@ fn a_whole_file_a_killed_export_left_is_an_earlier_file_to_the_next() -> Test {
 fn a_file_of_another_writer_is_never_the_exports_to_delete() -> Test {
     for met in [
         "never, come before the ask",
+        "never, come before the ask over an older export's half file",
         "never, listed after the ask",
         "never, where a link leads",
         "never",
@@ -447,7 +448,7 @@ fn a_file_of_another_writer_is_never_the_exports_to_delete() -> Test {
             if met == "read-only" && !permissions_hold(&sand)? {
                 continue;
             }
-            let card = sand.real("card.mp4");
+            let card = if met.ends_with("half file") { killed_in_place(&sand, true)? } else { sand.real("card.mp4") };
             let (mut export, ask_first) = (sand.journal().pending(), met == "never, listed after the ask");
             let output = if met == "never, where a link leads" { sand.real("links/card.mp4") } else { card.clone() };
             if output != card {
@@ -459,8 +460,8 @@ fn a_file_of_another_writer_is_never_the_exports_to_delete() -> Test {
             if !ask_first {
                 export.list(from_ref(&output))?;
             }
-            if met == "never, come before the ask" {
-                sand.put("card.mp4", THEIRS);
+            if met.starts_with("never, come before the ask") {
+                fs::write(&card, THEIRS)?;
             }
             let folders = export.own_folders(from_ref(&output))?;
             if ask_first {
@@ -469,7 +470,10 @@ fn a_file_of_another_writer_is_never_the_exports_to_delete() -> Test {
             let begun = folders.replaceable(&card)?;
             let finished = folders.of(&card).ok_or("no folder")?.join("finished");
             fs::write(&finished, NEW)?;
-            sand.put("card.mp4", THEIRS);
+            // One that came before the ask is left alone, since a second write would tell it from any file there then.
+            if !met.starts_with("never, come before the ask") {
+                fs::write(&card, THEIRS)?;
+            }
             match met {
                 "before the render" => drop(folders.replaceable(&card)?),
                 "as its file is finished" => assert!(Place::put([(begun, finished)]).is_err()),
@@ -540,8 +544,10 @@ fn a_file_the_journal_cannot_be_told_of_is_not_moved() -> Test {
             return Ok(());
         }
         let outputs = [sand.put("over.mp4", EARLIER), sand.real("card.mp4")];
-        let mut export = sand.journal().pending();
+        let (mut export, mut other) = (sand.journal().pending(), sand.journal().pending());
         export.list(&outputs)?;
+        // One that runs still, so the process knows the journal when the first has ended.
+        other.list(&[sand.real("other.mp4")])?;
         let folders = export.own_folders(&outputs)?;
         let finished = folders.of(&outputs[0]).ok_or("no folder")?.to_path_buf();
         let job = [("first", &outputs[0]), ("second", &outputs[1])];
@@ -562,6 +568,109 @@ fn a_file_the_journal_cannot_be_told_of_is_not_moved() -> Test {
         set_mode(&sand.folders.config, 0o700)?;
         assert!(matches!(&put, Err(CraftError::Io { message }) if message.contains(why)), "{put:?}");
         assert_eq!((fs::read(&outputs[0])?.as_slice(), outputs[1].exists(), fs::read_dir(&finished)?.count()), (EARLIER, false, 2));
+    }
+    Ok(())
+}
+
+/// Only a whole file of the job's own export is moved. A folder and a link are refused where the finished file should
+/// be, and what a link leads to keeps its permissions; so are the files of two exports together, since the journal
+/// would name those of one. Each stays where it was, and so does what stands at the output. A file a job moves to an
+/// output of another export's is not that one's to delete.
+#[test]
+fn only_a_file_of_the_jobs_own_export_is_moved() -> Test {
+    for (what, stood) in ["a folder", "a link", "another export's"].into_iter().flat_map(|what| [false, true].map(|stood| (what, stood))) {
+        let sand = Sandbox::new()?;
+        let (card, first, theirs) = (sand.real("card.mp4"), sand.real("first.mp4"), sand.put("theirs.mp4", THEIRS));
+        if stood {
+            sand.put("card.mp4", EARLIER);
+        }
+        set_mode(&theirs, 0o600)?;
+        let (mut export, mut other) = (sand.journal().pending(), sand.journal().pending());
+        export.list(from_ref(&first))?;
+        let whose = if what == "another export's" { &mut other } else { &mut export };
+        whose.list(from_ref(&card))?;
+        let (folders, for_first) = (whose.own_folders(from_ref(&card))?, export.own_folders(from_ref(&first))?);
+        let (finished, before) = (folders.of(&card).ok_or("no folder")?.join("finished"), for_first.of(&first).ok_or("no folder")?.join("first"));
+        fs::write(&before, NEW)?;
+        match what {
+            "a folder" => fs::create_dir(&finished)?,
+            "a link" => symlink(&theirs, &finished)?,
+            _ => fs::write(&finished, NEW)?,
+        }
+        let there = || [&card, &first, &finished, &before, &theirs].map(|path| stands(path));
+        let was = there();
+        let put = Place::put([(for_first.replaceable(&first)?, before.clone()), (folders.replaceable(&card)?, finished.clone())]);
+        assert!(put.is_err(), "{what}, an earlier file: {stood}");
+        assert_eq!(there(), was, "{what}, an earlier file: {stood}: {put:?}");
+        if what == "another export's" {
+            Place::put([(for_first.replaceable(&card)?, before.clone())])?;
+            other.remove()?;
+            assert_eq!(fs::read(&card)?, NEW, "an earlier file: {stood}");
+        }
+    }
+    Ok(())
+}
+
+/// The journal names a moved file for the outputs that have a folder alone. One that is written in place, whose earlier
+/// file is the very one the move replaced, by a second name, may be half-written and goes.
+#[test]
+fn a_move_says_nothing_of_a_file_written_in_place() -> Test {
+    let sand = Sandbox::new()?;
+    let (card, in_place) = (sand.put("a/card.mp4", EARLIER), sand.real("b/card.mp4"));
+    fs::create_dir(sand.real("b"))?;
+    if skipped_if_refused(fs::hard_link(&card, &in_place))?.is_none() {
+        return Ok(());
+    }
+    let mut export = sand.journal().pending();
+    export.list(&[card.clone(), in_place.clone()])?;
+    finish(&export.own_folders(from_ref(&card))?, &card, NEW)?;
+    fs::remove_file(&in_place)?;
+    fs::write(&in_place, b"half")?;
+    export.remove()?;
+    assert_eq!((fs::read(&card)?.as_slice(), in_place.exists()), (NEW, false));
+    Ok(())
+}
+
+/// A sequence is listed only where the journal can hold the names its files get later, each as long as one can come to,
+/// so none is refused once it has rendered. One frame more is refused, in the words of a list that is too long, by the
+/// listing or by the ask, whichever comes last. An export that writes in place gets no names and needs no room for them.
+#[test]
+fn a_sequence_the_journal_could_not_name_is_refused_before_it_renders() -> Test {
+    // Long names, so that few files fill the journal.
+    let below = ["d".repeat(200), "e".repeat(200), "f".repeat(200)].join("/");
+    let name = |frame: usize| format!("{below}/{frame:0200}.png");
+    for (ask_first, more) in [(false, 0), (false, 1000), (true, 1)] {
+        let sand = Sandbox::new()?;
+        fs::create_dir_all(sand.real(&below))?;
+        let mut export = sand.journal().pending();
+        let length = |frames: usize| {
+            let left = json!({ FILE: u64::MAX, BYTES: u64::MAX, MODIFIED: u64::MAX, CHANGED: UNMOVED });
+            let own = json!({ EXPORT: export.export, PATH: format!("{below}/.craftbridge-export-0123456789abcdef") });
+            let frames = vec![json!({ EXPORT: export.export, LEFT: left, PATH: name(0) }); frames];
+            json!({ OUTPUTS: frames, OWN_FOLDERS: [own] }).to_string().len()
+        };
+        let fit = 1 + (usize::try_from(MAX_JOURNAL_BYTES)? - length(1)) / (length(2) - length(1));
+        let frames: Vec<PathBuf> = (0..fit + more).map(|frame| sand.real(&name(frame))).collect();
+        let listed = if ask_first {
+            export.own_folders(&frames[..1])?;
+            export.list(&frames)
+        } else {
+            // Until the ask they are files written in place, which take no names, so a thousand more than fit are listed.
+            export.list(&frames)?;
+            export.own_folders(&frames[..1]).map(drop)
+        };
+        let case = format!("{} frames, asked before it listed: {ask_first}", frames.len());
+        if more > 0 {
+            assert!(
+                matches!(&listed, Err(CraftError::Io { message }) if message.ends_with("the journal would grow past the 16777216 bytes it holds")),
+                "{case}: {listed:?}"
+            );
+            continue;
+        }
+        listed?;
+        let whole = fs::metadata(sand.put("finished.png", NEW))?;
+        let moves: Vec<Move<'_>> = frames.iter().map(|frame| (frame.as_path(), None, whole.clone())).collect();
+        assert_eq!(Listing { journal: export.journal.clone(), export: export.export }.names(&moves), Ok(()), "{case}");
     }
     Ok(())
 }

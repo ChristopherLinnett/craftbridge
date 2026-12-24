@@ -151,18 +151,27 @@ impl Place {
     ///
     /// Every place is looked at again before that, and once more just before its own move, and left as it is when
     /// it is no longer what it was. The system has no call for the look and the rename at once, so a file another
-    /// writer puts there between the two is replaced.
+    /// writer puts there between the two is replaced. The move does not wait until the disk holds the new file, so a
+    /// power cut just after may leave neither whole.
     ///
     /// # Errors
     ///
+    /// [`CraftError::InvalidParams`], with nothing moved, for the files of two exports.
+    ///
     /// [`CraftError::Io`] where another file stands at an output by now, or none does any more, where one may no
-    /// longer be replaced or lands outside the app's container, where the journal cannot be written, and for a disk
-    /// that refuses. Nothing has moved then, unless what is wrong came up between the moves: the files before that
-    /// one have gone to their outputs, and it and the rest are where they were, as their outputs are.
+    /// longer be replaced or lands outside the app's container, where what is to be moved is no regular file, where
+    /// the journal cannot be written, and for a disk that refuses. Nothing has moved then, unless what is wrong
+    /// came up between the moves: the files before that one have gone to their outputs, and it and the rest are
+    /// where they were, as their outputs are.
     pub fn put(moves: impl IntoIterator<Item = (Self, PathBuf)>) -> Result<()> {
         let moves: Vec<(Self, PathBuf)> = moves.into_iter().collect();
+        let listing = moves.first().and_then(|(place, _)| place.listing.as_ref());
+        // The names go to one export's entries, so another's file would stay however that one ends.
+        if moves.iter().any(|(place, _)| place.listing.as_ref() != listing) {
+            return Err(CraftError::invalid_params("the finished files of two exports cannot be moved together"));
+        }
         let named = moves.iter().map(|(place, finished)| place.named(finished)).collect::<Result<Vec<_>>>()?;
-        if let Some(listing) = moves.iter().find_map(|(place, _)| place.listing.as_ref()) {
+        if let Some(listing) = listing {
             listing.names(&named)?;
         }
         for (place, finished) in &moves {
@@ -177,8 +186,14 @@ impl Place {
     /// that leaves its size and time as they are, as the move does.
     fn named(&self, finished: &Path) -> Result<Move<'_>> {
         let earlier = self.stands()?;
-        let permitted = earlier.as_ref().map_or(Ok(()), |earlier| fs::set_permissions(finished, earlier.permissions()));
-        let whole = permitted.and_then(|()| fs::symlink_metadata(finished)).map_err(|error| self.unmoved(&error))?;
+        let whole = fs::symlink_metadata(finished).map_err(|error| self.unmoved(&error))?;
+        // A link's permissions are those of the file it leads to, and neither it nor a folder ever goes from an output.
+        if !whole.is_file() {
+            return Err(self.unmoved(&"it is no regular file"));
+        }
+        if let Some(earlier) = &earlier {
+            fs::set_permissions(finished, earlier.permissions()).map_err(|error| self.unmoved(&error))?;
+        }
         Ok((&self.output, earlier, whole))
     }
 
@@ -191,8 +206,8 @@ impl Place {
         Ok(standing)
     }
 
-    fn unmoved(&self, error: &io::Error) -> CraftError {
-        CraftError::io(format!("cannot move the finished file to {}: {error}", self.output.display()))
+    fn unmoved(&self, why: &dyn Display) -> CraftError {
+        CraftError::io(format!("cannot move the finished file to {}: {why}", self.output.display()))
     }
 }
 
