@@ -139,7 +139,7 @@ Presents into several surfaces share the engine's one thread: each renders its o
 
 A frame shown again takes its processed layers and its footage frames from memory, where the engine keeps them within one budget, and the least useful go first once it is full. The budget follows the phone's whole memory: all but 2.5 GiB of it is kept back for the system and the other apps, in whole gigabytes, at least 3 and at most 6; four fifths of the rest is the budget, half of that where the phone was short of memory as the engine started, and never less than 192 MiB. An app changes what is kept back with `exec` of `prefs.set` and the key `memory.ramReservedGb`, in whole gigabytes, and its value wins: no project carries a setting, and what another engine of the app keeps back changes nothing for this one. It stands until the engine is shut down, since the engine saves no settings, or until `prefs.reset` of every setting or of the `memory` page, which gives back the phone's own figure above.
 
-Two engines in one app share one budget, the budget of the one called last. The kept layers never cost an app an export: where they leave too little memory for the export's frame, they are let go before the export is refused.
+Two engines in one app share one budget, the budget of the one called last. The kept layers do not stand in an export's way: where they leave too little memory for its frame, as many as it lacks are let go before it begins, all but those another render is using at that moment, and it is refused only where that is not enough.
 
 ### When a preview call waits
 
