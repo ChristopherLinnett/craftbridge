@@ -216,6 +216,11 @@ installed_executable=""
 launch_status=0
 # How many launches of the Swift host this run has made, which names each one's results file.
 hosts_launched=0
+# The random end of this run's own work folder's name, which no run before it had: it is in every results name
+# because an install over an app keeps that app's Documents folder, so a name one run asked for may already
+# stand on the phone from a run that ended before its uninstall; the host refuses to write over a name that
+# stands, and a runner rereading that name would read the earlier run's lines and call them this run's.
+run_results_id="${work##*.}"
 
 # Every app still on the phone when the run ends, however it ends, is uninstalled.
 uninstall() {
@@ -361,14 +366,16 @@ launch() {
   shift
   if [ "$swift_mode" = yes ]; then
     hosts_launched=$((hosts_launched + 1))
-    results="results-$hosts_launched.txt"
+    results="results-$run_results_id-$hosts_launched.txt"
     environment+=("DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS=$results")
   fi
   launch_status=0
+  # The app's requests are read from the log from the launch's first moment, which can be before its output takes the
+  # place of a log an earlier launch left under the same name: a request in that one would be served to this app.
+  rm -f "$log" "$log.resume"
   env ${environment[@]+"${environment[@]}"} xcrun devicectl device process launch --console --terminate-existing \
     --start-stopped --timeout "$launch_limit" --device "$device" "$installed" "$@" >"$log" 2>&1 </dev/null &
   console=$!
-  rm -f "$log.resume"
   serve_requests "$console" "$log" &
   server=$!
   if resume_app "$console" "$log"; then
@@ -683,12 +690,14 @@ run_swift_suite() {
   failed=0
   # The package's binary target is the XCFramework nobody commits, and SwiftPM builds nothing without it.
   tools/build-xcframework.sh --keep-bindings >&2 || die "the XCFramework did not build"
+  products="$derived/Build/Products/Debug-iphoneos"
+  # The build folder outlives the run, and with it the bundles an earlier run built. None is there once this
+  # build starts, so a bundle found after it is this build's, and a test target it made none of stops the run.
+  rm -rf "$products"/*.xctest
   (cd ios/sdk && xcodebuild -scheme CraftBridge-Package -destination generic/platform=iOS -configuration Debug \
     -derivedDataPath .build/device-tests -quiet build-for-testing ARCHS=arm64 CODE_SIGNING_ALLOWED=NO) >&2 ||
     die "the build of the Swift package's tests for the device failed"
-  products="$derived/Build/Products/Debug-iphoneos"
-  # The bundles of the package's own test targets, as SwiftPM describes the package: the build folder keeps the
-  # bundle of a test target the package has since lost or renamed, which would otherwise run among its tests.
+  # Every test target of the package, as SwiftPM describes it: a target the build left out is named here alone.
   tests="$(cd ios/sdk && xcrun swift package describe --type json | jq -r '.targets[] | select(.type == "test") | .name')" ||
     die "SwiftPM did not describe the package's test targets"
   [ -n "$tests" ] || die "the package has no test target"
