@@ -93,10 +93,12 @@ impl Plan {
     /// Refuse, in the confinement's own words, a folder or a frame the session may not write, before
     /// anything is listed or started. The confinement checks an absolute path a call to the command
     /// names only as one it reads, a relative one not at all, and none when the command picks the
-    /// folder itself, and the session's file services write wherever they are told
-    /// (`crates/automation/src/confine.rs`:319-324, :360-366, :572-583). So without this a fill would
-    /// write into the bundle, into the process's working folder, or into the system's temporary
-    /// folder for a project with no file, wherever the engine keeps no journal to refuse its listing.
+    /// folder itself (`crates/automation/src/confine.rs`, `Confinement::check_command`), and a fill's
+    /// writes go past the session's file service, which would refuse them: the frames through the
+    /// runner's own writer ([`FrameWrites`]), the scratch file and the folders by the engine on the disk
+    /// itself. So without this a fill would write into the bundle, into the process's working folder, or
+    /// into the system's temporary folder for a project with no file, wherever the engine keeps no
+    /// journal to refuse its listing.
     /// Each frame is checked as well as the folder, so a frame whose name is a link out of the
     /// container is refused in the same words whether or not the engine keeps a journal, which
     /// refuses to list any link.

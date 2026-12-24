@@ -58,7 +58,7 @@ use serde_json::Value;
 use serde_json::map::Map;
 
 use crate::imports;
-use crate::methods::{empty_params, execute, failure, number_param, object, object_params, reject_unknown, string_param};
+use crate::methods::{BATCH, empty_params, execute, failure, number_param, object, object_params, reject_unknown, string_param};
 use crate::requests::{self, FrameRequest, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress, Rendered, all_or_nothing, session};
 use crate::shape::{Kind, Param, names};
@@ -545,7 +545,7 @@ fn replace_media(backend: &mut Backend, instance: &Value, control: &str, path: &
     // The set takes the item the import makes as the batch runs: `$1.items.0` is the first item the
     // batch's first step answers, a reference of the runner's own making, no caller's string.
     let steps = vec![step(FOOTAGE_IMPORT, footage_params(path)), step(SET, media_set(instance, control_id, Value::from("$1.items.0")))];
-    let batch = execute(backend, None, "engine.batch", object([("label", Value::from(REPLACE_MEDIA)), ("steps", Value::Array(steps))]), None)?;
+    let batch = execute(backend, None, BATCH, object([("label", Value::from(REPLACE_MEDIA)), ("steps", Value::Array(steps))]), None)?;
     batch.pointer("/results/1").cloned().ok_or_else(|| CraftError::internal(format!("`engine.batch` answered no result of `{SET}`: {batch}")))
 }
 

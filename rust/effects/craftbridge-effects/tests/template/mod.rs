@@ -889,3 +889,46 @@ fn a_template_output_that_queues_and_asks_for_hardware_is_refused_in_the_exports
     assert_eq!(refused.to_string(), "`template.render`: `output` cannot name `queue`: a template renders a new instance", "a queue alone is refused as before");
     engine.close().expect("the engine closes");
 }
+
+#[test]
+fn a_bundled_template_refused_after_its_import_leaves_the_session_as_it_was() {
+    // The runner puts the session back whole when a template call is refused after its import
+    // (`all_or_nothing`): a template of the app bundle, which the door stages before the call runs,
+    // refused by something only the engine or the file service answers after the media are already
+    // written beside the copy. The project, the history and the journal must be what they were, and
+    // the door's gate and file service must stand as they stood: nothing the rollback holds may come
+    // back different, and nothing it does not hold may go missing.
+    let scratch = Scratch::with_bundle().expect("a scratch folder");
+    let (_, _, in_bundle) = bundled_template(&scratch, "assets").expect("the template is bundled");
+    let mut app = scratch.app().expect("the app starts");
+    let outside = scratch.root().join("card.mp4").display().to_string();
+    let was = |app: &mut EffectCraftApp| {
+        let info = app.request("info", json!({})).expect("`info` answers");
+        let history = app.request("exec", json!({"command": "edit.history.list", "params": {}})).expect("the history lists");
+        let refused = app
+            .request("exec", json!({"command": "file.saveAs", "params": {"path": outside}}))
+            .expect_err("the file service refuses a save outside the container");
+        format!("{}{history}{refused}", info["project"])
+    };
+    let before = was(&mut app);
+    let render = |app: &mut EffectCraftApp, request: Value| {
+        app.request_with_progress(RENDER, call(&in_bundle, None, "output", request), &mut |_, _, _| true, &mut |_| Ok(()))
+    };
+    // A format nothing here knows: the export refuses it after the import has run and written the
+    // template's media beside its staged copy.
+    render(&mut app, json!({"output": scratch.path().join("card.mp4").display().to_string(), "format": "nope"})).expect_err("no such format");
+    assert!(!entries_under(&scratch.folders.staged, &[]).expect("the staged folder reads").is_empty(), "the template went unwritten before it was refused");
+    // An output the file service refuses: the export asks for it after the import, in the same call.
+    render(&mut app, json!({"output": outside.clone()})).expect_err("the output lies outside the container");
+    assert_eq!(was(&mut app), before, "a call refused after its import left the session otherwise");
+    // The journal, put back with the rest, holds none of what the refused calls ran to get there.
+    let journal = app.request("exec", json!({"command": "journal.export", "params": {}})).expect("the journal exports")["script"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(!journal.contains("importTemplate") && !journal.contains("layer.addItem"), "the refused calls stayed in the journal: {journal}");
+    // And the session answers as it did: a command passes the gate, its undo is there, and the file
+    // service still refuses outside the container and writes inside it.
+    app.request("exec", json!({"command": "comp.new", "params": {}})).expect("a command still passes the door");
+    app.request("exec", json!({"command": "edit.undo", "params": {}})).expect("the new comp is the undo step it made");
+}
