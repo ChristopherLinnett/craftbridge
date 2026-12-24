@@ -355,7 +355,7 @@ struct Sound {
 /// that waits for the others takes up more of their work meanwhile. Holding the movie, it could take up another
 /// frame of this export, which would wait for the movie for ever. No encoder waits for those threads either: the
 /// software one, whose work is spread over threads too, sees to that itself.
-fn push<B: craftbridge_media::Backend>(movie: &Mutex<Option<Movie<B, BufWriter<File>>>>, spec: &VideoSpec, index: u64, targa: &[u8]) -> Result<(), String> {
+fn push<B: Backend>(movie: &Mutex<Option<Movie<B, BufWriter<File>>>>, spec: &VideoSpec, index: u64, targa: &[u8]) -> Result<(), String> {
     let planes = planes_of(targa, spec.width, spec.height)?;
     match movie.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         Some(movie) => movie.push_frame(index, planes).map_err(describe),
@@ -547,8 +547,8 @@ impl Exporter for HardwareExporter {
 mod tests {
     use std::sync::atomic::AtomicUsize;
 
-    use craftbridge_media::{Failover, Packet, SoftwareEncoder};
-    use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse, TimeSpan};
+    use craftbridge_media::{Failover, Packet, Software, SoftwareEncoder};
+    use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse};
     use effectcraft_engine::project::{Comp, Footage, FootageKind, FrameBlend, ItemId, ItemKind, LayerId, LayerSource, Project, Proxy};
     use effectcraft_render::Image;
     use effectcraft_time::{FrameRate, Tick};
@@ -1158,6 +1158,28 @@ mod tests {
         assert!(error.starts_with("a rendered frame could not be read: "), "{error}");
     }
 
+    /// A device's encoder that has lost its session, as its first picture finds.
+    struct Gone;
+
+    impl Backend for Gone {
+        fn record(&self) -> Option<Vec<u8>> {
+            None
+        }
+        fn finish(&mut self) -> Result<Vec<Packet>, EncodeError> {
+            Ok(Vec::new())
+        }
+        fn encode(&mut self, _: u64, _: &Yuv420) -> Result<Vec<Packet>, EncodeError> {
+            Err(EncodeError::Failed("the session is gone".into()))
+        }
+    }
+
+    /// The movie of `job`, which `progress` may cancel, made by an exporter whose device has lost its encoder.
+    fn taken_over(job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
+        let plan = Plan::of(job).unwrap();
+        let encoder = Failover::<_, SoftwareEncoder>::new(Gone, plan.spec);
+        HardwareExporter::new(HardwareChoice::default()).movie(&plan, encoder, None, job, progress, Instant::now())
+    }
+
     /// Movies the software encoder took over at their first picture, on render threads of the tests' own.
     mod taken_over {
         use std::path::Path;
@@ -1165,24 +1187,7 @@ mod tests {
         use std::thread;
         use std::time::Duration;
 
-        use craftbridge_media::{Backend, Failover, Packet, Software, SoftwareEncoder};
-
         use super::*;
-
-        /// A device's encoder that has lost its session, as its first picture finds.
-        struct Gone;
-
-        impl Backend for Gone {
-            fn record(&self) -> Option<Vec<u8>> {
-                None
-            }
-            fn finish(&mut self) -> Result<Vec<Packet>, EncodeError> {
-                Ok(Vec::new())
-            }
-            fn encode(&mut self, _: u64, _: &Yuv420) -> Result<Vec<Packet>, EncodeError> {
-                Err(EncodeError::Failed("the session is gone".into()))
-            }
-        }
 
         /// Footage whose every frame is a grey of its own.
         struct Greys;
@@ -1194,68 +1199,58 @@ mod tests {
             }
         }
 
-        /// The movie of `plan`, begun at `path` with `encoder`.
-        fn begun<B: Backend>(encoder: B, plan: &Plan, path: &Path) -> Movie<B, BufWriter<File>> {
-            Movie::new(encoder, create(path.to_str().unwrap()).unwrap(), plan.spec, plan.frames, None).unwrap()
-        }
-
-        /// The bytes of `movie`'s file at `path`, once it is finished.
-        fn finished<B: Backend>(movie: Movie<B, BufWriter<File>>, path: &Path) -> Vec<u8> {
-            assert_eq!(movie.finish().unwrap().frames, 10);
-            std::fs::read(path).unwrap()
-        }
-
-        /// The frames of `job` rendered into the movie at `path`: the bytes of its file, or what ended it, and how
-        /// many frames it was handed. The job is cancelled at the first report of `until` frames or more.
-        fn taken_over(job: &ExportJob, path: &Path, until: u64) -> (Result<Vec<u8>, String>, usize) {
-            let plan = Plan::of(job).unwrap();
-            let encoder = Failover::<_, SoftwareEncoder>::new(Gone, plan.spec);
-            let movie = Arc::new(Mutex::new(Some(begun(encoder, &plan, path))));
-            let handed = Arc::new(AtomicUsize::new(0));
-            let (held, counted, spec) = (movie.clone(), handed.clone(), plan.spec);
-            let sink = move |path: &str, bytes: Vec<u8>| {
-                push(&held, &spec, number_of(path) as u64, &bytes).unwrap();
-                counted.fetch_add(1, Ordering::SeqCst);
-            };
-            let rendered = HardwareExporter::new(HardwareChoice::default()).frames(&plan, job, &Arc::default(), sink, &mut |done, _| done < until);
-            let movie = movie.lock().unwrap().take().unwrap();
-            (rendered.map(|_| finished(movie, path)), handed.load(Ordering::SeqCst))
-        }
-
-        /// What `movie` makes of a job of ten frames of 64 by 64, each a grey of its own, and of a file for its
-        /// movie, on a pool of `threads` render threads. It must be done within a minute, many times what it takes on
-        /// a busy machine: a movie that hangs fails its test, and holds no thread another test renders on.
-        fn on<R: Send + 'static>(threads: usize, movie: impl FnOnce(&ExportJob, &Path) -> R + Send + 'static) -> R {
+        /// What `movie` makes of a job of ten frames of 64 by 64, each a grey of its own, on a pool of `threads` render
+        /// threads. It must be done within a minute, many times what it takes on a busy machine: a movie that hangs
+        /// fails its test, and holds no thread another test renders on.
+        fn on<R: Send + 'static>(threads: usize, movie: impl FnOnce(&ExportJob) -> R + Send + 'static) -> R {
             let (answer, answered) = mpsc::channel();
             thread::spawn(move || {
                 let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
                 answer.send(pool.install(|| {
                     let folder = tempfile::tempdir().unwrap();
                     let (project, item) = showing(file("clip.mov", FootageKind::Video, "ProRes"), 0, false, None);
-                    with_footage(&project, &item, &Greys, false, |job| movie(job, &folder.path().join("movie.mp4")))
+                    let path = folder.path().join("movie.mp4");
+                    with_footage(&project, &item, &Greys, false, |job| movie(&ExportJob { path: path.to_str().unwrap(), label: job.label.clone(), ..*job }))
                 }))
             });
             answered.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|why| panic!("a movie on {threads} render threads: {why}"))
         }
 
         #[test]
+        fn a_frame_is_converted_while_another_thread_holds_the_movie() {
+            let spec = plan_of(64, 64, |_| ()).unwrap().spec;
+            let movie = Mutex::new(None::<Movie<Gone, _>>);
+            let held = movie.lock().unwrap();
+            let (answer, answered) = mpsc::channel();
+            thread::scope(|scope| {
+                scope.spawn(|| answer.send(push(&movie, &spec, 0, b"not a picture")).unwrap());
+                let converted = answered.recv_timeout(Duration::from_secs(60));
+                drop(held);
+                let refused = converted.expect("the conversion waited for the movie").unwrap_err();
+                assert!(refused.starts_with("a rendered frame could not be read: "), "{refused}");
+            });
+        }
+
+        #[test]
         fn it_ends_on_any_number_of_render_threads_with_every_frame_in_its_place() {
             // The software encoder's own movie of the frames, handed to it in order by one thread.
-            let in_order = on(1, |job, path| {
+            let in_order = on(1, |job| {
                 let frames = frames_of(job).0;
                 let plan = Plan::of(job).unwrap();
-                let mut movie = begun(SoftwareEncoder::start(plan.spec, None).unwrap(), &plan, path);
+                let encoder = SoftwareEncoder::start(plan.spec, None).unwrap();
+                let mut movie = Movie::new(encoder, create(job.path).unwrap(), plan.spec, plan.frames, None).unwrap();
                 for (index, targa) in frames {
                     movie.push_frame(index as u64, planes_of(&targa, 64, 64).unwrap()).unwrap();
                 }
-                finished(movie, path)
+                (movie.finish().unwrap().frames, std::fs::read(job.path).unwrap())
             });
+            assert_eq!(in_order.0, 10);
             // A render thread that took up another of the movie's frames while it holds the movie would hang here:
             // the fewer threads there are, the sooner, since each has more frames of its own waiting.
             for threads in [1, 2, 4, rayon::current_num_threads()] {
                 for repeat in 0..10 {
-                    let made = on(threads, |job, path| taken_over(job, path, u64::MAX));
-                    assert!(made == (Ok(in_order.clone()), 10), "movie {repeat} on {threads} render threads is another movie, of {} frames", made.1);
+                    let made = on(threads, |job| (taken_over(job, &mut |_, _| true).unwrap().frames, std::fs::read(job.path).unwrap()));
+                    assert!(made == in_order, "movie {repeat} on {threads} render threads is another movie, of {} frames", made.0);
                 }
             }
         }
@@ -1263,8 +1258,15 @@ mod tests {
         #[test]
         fn cancelled_it_ends_with_the_frames_that_were_already_rendering() {
             // EffectCraft asks whether to go on after every so many frames as it has threads, and two at least.
-            let (ended, handed) = on(2, |job, path| taken_over(job, path, 1));
-            assert_eq!((ended.unwrap_err().as_str(), handed), (CANCELLED, 2));
+            let (ended, asked, left) = on(2, |job| {
+                let mut asked = Vec::new();
+                let ended = taken_over(job, &mut |done, _| {
+                    asked.push(done);
+                    done == 0
+                });
+                (ended, asked, Path::new(job.path).exists())
+            });
+            assert_eq!((ended.unwrap_err().as_str(), asked.last(), left), (CANCELLED, Some(&2), false), "asked at {asked:?}");
         }
     }
 
@@ -1380,35 +1382,15 @@ mod tests {
         }
     }
 
-    /// A device's encoder whose session is lost before it has encoded a picture.
-    struct Lost;
-
-    impl Backend for Lost {
-        fn encode(&mut self, _: u64, _: &Yuv420) -> Result<Vec<Packet>, EncodeError> {
-            Err(EncodeError::Failed("the session is lost".into()))
-        }
-        fn finish(&mut self) -> Result<Vec<Packet>, EncodeError> {
-            Ok(Vec::new())
-        }
-        fn record(&self) -> Option<Vec<u8>> {
-            None
-        }
-    }
-
     #[test]
     fn a_finished_movie_answers_where_its_time_went_and_never_names_an_encoder_that_made_none_of_it() {
-        let (project, mut item) = project_with_comp(64, 64);
-        // One frame, so that none is left for a render thread to take up while it waits for the software encoder's
-        // own threads: it holds the movie then, and that frame's sink would wait for the movie for ever.
-        item.settings.time_span = TimeSpan::Custom { start: Tick::ZERO, end: Tick::from_seconds_f64(0.1) };
+        let (project, item) = project_with_comp(64, 64);
         let scratch = tempfile::tempdir().unwrap();
         let path = scratch.path().join("movie.mp4");
         with_job_at(&project, &item, None, path.to_str().unwrap(), |job| {
-            let (plan, started) = (Plan::of(job).unwrap(), Instant::now());
-            let encoder = Failover::<_, SoftwareEncoder>::new(Lost, plan.spec);
-            let done = HardwareExporter::new(HardwareChoice::default()).movie(&plan, encoder, None, job, &mut |_, _| true, started).unwrap();
+            let done = taken_over(job, &mut |_, _| true).unwrap();
             let (timing, effectcrafts) = (done.timing.expect("the export is timed"), effectcrafts_timing(job));
-            assert_eq!((timing.frames, timing.wall_seconds), (1, done.seconds), "the timing is the whole movie's");
+            assert_eq!((timing.frames, timing.wall_seconds), (10, done.seconds), "the timing is the whole movie's");
             assert_eq!((timing.frames, timing.frames_per_second), (done.frames, done.frames as f64 / done.seconds));
             assert!(timing.render_seconds > 0.0 && timing.render_seconds <= timing.wall_seconds, "{timing:?}");
             assert_eq!((timing.audio_seconds, timing.gpu_fallback_frames), (None, 0));
