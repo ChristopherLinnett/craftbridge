@@ -11,6 +11,7 @@
 //! finished footage check in the job log, and so does a call that failed, or a replay that reports a
 //! failure or hides one, after its opening, or one that saved the project elsewhere or read it again. A call
 //! that began a project checks it alike, and one that puts no project in the session runs no check.
+//! The states a call's edits left to undo to name the media as the project it left open does.
 //! A failed atomic batch that opened another project is the engine's fault the guides state: it leaves the
 //! session at the other project's file, and the call runs no check there.
 
@@ -105,11 +106,17 @@ impl Moved {
     }
 }
 
-/// Stand a project with a medium in each place, delete one of them, and move the container and the bundle
-/// to new paths, the bundle keeping its folder's name, as an iOS update moves both. Nothing that stood the project opened one, so the saving
-/// app holds no finished check. The confinement lets no app import what is not its own, so the project
-/// takes the two media that never were from the container, and its file then names them where they lie.
+/// A project with a medium in each place, moved, the one deleted and the two that never were the app's lost.
 fn a_moved_project() -> Result<Moved, String> {
+    moved_having_lost(&[GONE, NEIGHBOURS, ELSEWHERE])
+}
+
+/// Stand a project with the media that come along and those of `lost`, delete [`GONE`] when it is one of them, and
+/// move the container and the bundle to new paths, the bundle keeping its folder's name, as an iOS update moves
+/// both. Nothing that stood the project opened one, so the saving app holds no finished check. The confinement lets
+/// no app import what is not its own, so the project takes the media that never were from the container, and its
+/// file then names them where they lie.
+fn moved_having_lost(lost: &[&str]) -> Result<Moved, String> {
     let mut scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
     let (container, bundle) = (scratch.path().to_path_buf(), scratch.root().join("install-1/Card.app"));
     let (media, stock) = (container.join(MEDIA), container.join("stock"));
@@ -125,7 +132,8 @@ fn a_moved_project() -> Result<Moved, String> {
     let mut app = scratch.app().map_err(|error| format!("an app on the container: {error}"))?;
     call(&mut app, "exec", &json!({"command": "comp.new", "params": {"name": "Main", "width": 4, "height": 4, "duration": 2, "frameRate": 30}}))?;
     query(&mut app, "essential.importTemplate", &json!({"path": template}))?;
-    for (folder, medium) in [(&media, FOUND), (&media, GONE), (&bundle, BUNDLED), (&stock, NEIGHBOURS), (&stock, ELSEWHERE)] {
+    let stood = [(&media, FOUND), (&media, GONE), (&bundle, BUNDLED), (&stock, NEIGHBOURS), (&stock, ELSEWHERE)];
+    for (folder, medium) in stood.into_iter().filter(|(_, medium)| [FOUND, BUNDLED].contains(medium) || lost.contains(medium)) {
         std::fs::write(folder.join(medium), PIXEL).map_err(|error| format!("the {medium} medium: {error}"))?;
         let made = query(&mut app, "file.import", &json!({"paths": [folder.join(medium)]}))?;
         let item = made.pointer("/items/0").and_then(Value::as_u64).ok_or_else(|| format!("the {medium} import answers its item: {made}"))?;
@@ -134,20 +142,24 @@ fn a_moved_project() -> Result<Moved, String> {
     query(&mut app, "file.saveAs", &json!({"path": container.join(PROJECT)}))?;
     let summary = query(&mut app, "project.summary", &json!({}))?;
     let mut named = BTreeMap::new();
-    for medium in [FOUND, GONE, STAGED, BUNDLED] {
+    let own = [FOUND, STAGED, BUNDLED].into_iter().chain(lost.contains(&GONE).then_some(GONE));
+    for medium in own {
         let (_, meta) = medium_of(&mut app, &summary, medium)?;
         named.insert(medium, PathBuf::from(held(&meta, "path").as_str().unwrap_or_default()));
     }
     assert!(named.get(STAGED).is_some_and(|photo| photo.starts_with(&scratch.folders.staged)), "the template's medium is staged: {named:?}");
     let mut file = std::fs::read_to_string(container.join(PROJECT)).map_err(|error| format!("the saved project: {error}"))?;
-    for (medium, folder) in [(NEIGHBOURS, scratch.root().join("another-app/stock")), (ELSEWHERE, PathBuf::from("/Volumes/Elsewhere/stock"))] {
+    let never = [(NEIGHBOURS, scratch.root().join("another-app/stock")), (ELSEWHERE, PathBuf::from("/Volumes/Elsewhere/stock"))];
+    for (medium, folder) in never.into_iter().filter(|(medium, _)| lost.contains(medium)) {
         let (own, theirs) = (stock.join(medium).display().to_string(), folder.join(medium));
         assert!(file.contains(&own), "the project file names {own}");
         file = file.replace(&own, &theirs.display().to_string());
         named.insert(medium, theirs);
     }
     std::fs::write(container.join(PROJECT), file).map_err(|error| format!("the saved project: {error}"))?;
-    std::fs::remove_file(media.join(GONE)).map_err(|error| format!("the {GONE} medium deleted: {error}"))?;
+    if lost.contains(&GONE) {
+        std::fs::remove_file(media.join(GONE)).map_err(|error| format!("the {GONE} medium deleted: {error}"))?;
+    }
     let checks = finished_checks(&mut app)?;
     assert!(checks.is_empty(), "nothing that stood the project opened one, so no footage check ran: {checks:?}");
     let moved = Moved { new: scratch.root().join("moved"), bundle: scratch.root().join("install-2/Card.app"), scratch, named };
@@ -198,14 +210,21 @@ fn opened_and_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Re
 /// path and present there, the deleted one and those that were never the app's named as the project file names
 /// them and saying `missing`.
 fn media_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
-    let summary = query(app, "project.summary", &json!({}))?;
-    for medium in [FOUND, STAGED, BUNDLED] {
-        found(app, moved, &summary, medium, door)?;
-    }
+    let summary = all_found(app, moved, door)?;
     for medium in [GONE, NEIGHBOURS, ELSEWHERE] {
         gone(app, moved, &summary, medium, door)?;
     }
     Ok(())
+}
+
+/// Each medium that came along is named by its new path and is present there, in the project whose summary this
+/// answers.
+fn all_found(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<Value, String> {
+    let summary = query(app, "project.summary", &json!({}))?;
+    for medium in [FOUND, STAGED, BUNDLED] {
+        found(app, moved, &summary, medium, door)?;
+    }
+    Ok(summary)
 }
 
 /// A medium that came along is named by its new path and is present there.
@@ -476,6 +495,179 @@ fn a_checked_project_is_still_the_saved_one_and_keeps_the_calls_branches() -> Re
         dirty.push(held(&query(&mut app, "project.summary", &json!({}))?, "dirty").clone());
         assert_eq!((dirty, branches), (vec![json!(false); 3], json!(2)), "{told}: unsaved changes after the opening, the batch and the undo, and the branches");
         query(&mut app, "file.save", &json!({}))?;
+    }
+    Ok(())
+}
+
+/// A step that runs `command` with `params`.
+fn step(command: &str, params: &Value) -> Value {
+    json!({"command": command, "params": params})
+}
+
+/// A new composition called `name`, as a step.
+fn a_composition(name: &str) -> Value {
+    step("comp.new", &json!({"name": name}))
+}
+
+/// One way a call runs a list of steps.
+type Way = fn(&mut EffectCraftApp, &[Value]) -> Result<Value, String>;
+
+/// The ways one call runs steps, each with whether it leaves the edits after an opening among them as one step to
+/// undo. A batch does on a session that had no step to undo: it folds its steps from the last project it saw with
+/// the undo line as it was, which is then the one it opened. On a session that had one, the opening has emptied the
+/// line, the project it folds from is gone, and each edit stays a step of its own
+/// (`crates/engine/src/cmd/batch.rs`:72-101 and :141-148 at the pin).
+const WAYS: [(&str, bool, Way); 5] = [
+    ("a `run`", false, |app, steps| call(app, "run", &json!({"steps": steps}))),
+    ("a `replay`", false, replayed),
+    ("the line's `command_batch`", false, |app, steps| mcp_line(app, "command_batch", &json!({"steps": steps}))),
+    ("a batch", true, |app, steps| query(app, "engine.batch", &json!({"steps": steps}))),
+    ("a batch after an edit", false, |app, steps| {
+        call(app, "exec", &a_composition("Before"))?;
+        query(app, "engine.batch", &json!({"steps": steps}))
+    }),
+];
+
+/// Open the moved project and make `edits` in one call, each way a call runs steps, and look at the project with
+/// `look` after each step the call left is undone, and after each is made again. The call runs one check, and the
+/// project is the saved one again once all is undone.
+fn undone_and_redone(moved: &Moved, edits: &[Value], look: impl Fn(&mut EffectCraftApp, usize, &str) -> Result<(), String>) -> Result<(), String> {
+    let steps: Vec<Value> = std::iter::once(opening(&moved.project())).chain(edits.iter().cloned()).collect();
+    for (way, folds, runs) in WAYS {
+        let mut app = moved.app()?;
+        runs(&mut app, &steps).map_err(|error| format!("{way}: {error}"))?;
+        assert_eq!(finished_checks(&mut app)?, ["done"], "{way}: exactly one finished footage check");
+        let summary = query(&mut app, "project.summary", &json!({}))?;
+        let left = held(&summary, "undo").as_array().map_or(0, Vec::len);
+        assert_eq!(left, if folds { 1 } else { edits.len() }, "{way}: the steps the call left to undo: {summary}");
+        // How many of the edits still stand after each command.
+        let undone = (0..left).rev().map(|standing| ("edit.undo", standing));
+        for (command, standing) in undone.chain((1..=left).map(|standing| ("edit.redo", standing))) {
+            query(&mut app, command, &json!({}))?;
+            let standing = if folds { standing * edits.len() } else { standing };
+            let at = format!("{way}, {command}, edits standing: {standing}");
+            let summary = query(&mut app, "project.summary", &json!({}))?;
+            assert_eq!(held(&summary, "dirty"), &json!(standing > 0), "{at}: the project as it was opened is the saved one");
+            look(&mut app, standing, &at)?;
+        }
+    }
+    Ok(())
+}
+
+/// The ids of the items `footage.missing` lists, and of those `project.summary` says are missing.
+fn told_missing(app: &mut EffectCraftApp) -> Result<[Vec<Value>; 2], String> {
+    let (listed, summary) = (query(app, "footage.missing", &json!({}))?, query(app, "project.summary", &json!({}))?);
+    let rows = |answer: &Value, key: &str| held(answer, key).as_array().cloned().unwrap_or_default();
+    let listed = rows(&listed, "missing").iter().map(|row| held(row, "item").clone()).collect();
+    let said = rows(&summary, "items").iter().filter(|row| held(row, "missing") == &json!(true)).map(|row| held(row, "id").clone()).collect();
+    Ok([listed, said])
+}
+
+/// A call that opens a moved project and goes on to edit it leaves states to undo to that are the project as its
+/// edits found it. Each names the media where the opening found them, as the project the call left open does.
+#[test]
+fn an_undo_after_an_opening_keeps_the_media_the_opening_found() -> Result<(), String> {
+    let moved = moved_having_lost(&[])?;
+    undone_and_redone(&moved, &[a_composition("First"), a_composition("Second")], |app, _, at| {
+        all_found(app, &moved, at)?;
+        assert_eq!(told_missing(app)?, [Vec::<Value>::new(), Vec::new()], "{at}: no medium is missing");
+        Ok(())
+    })
+}
+
+/// A medium that is gone is gone from each of those states, and `project.summary` says so in each, as
+/// `footage.missing`, which asks the disk itself, does.
+#[test]
+fn a_medium_that_is_gone_is_told_in_every_state_an_opening_call_left() -> Result<(), String> {
+    let moved = moved_having_lost(&[GONE])?;
+    undone_and_redone(&moved, &[a_composition("First"), a_composition("Second")], |app, _, at| {
+        let summary = all_found(app, &moved, at)?;
+        gone(app, &moved, &summary, GONE, at)?;
+        let [listed, said] = told_missing(app)?;
+        assert_eq!((listed.len(), said), (1, listed), "{at}: the one item the summary and the list say is missing");
+        Ok(())
+    })
+}
+
+/// A medium the call's edits took out of the project they left, given another file or deleted, is in the states
+/// before them alone. It is found there too, or told as missing, once an undo brings it back.
+#[test]
+fn a_medium_an_opening_call_took_out_is_looked_for_in_the_states_that_hold_it() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut reads = moved.app()?;
+    query(&mut reads, "file.open", &json!({"path": moved.project()}))?;
+    let summary = query(&mut reads, "project.summary", &json!({}))?;
+    let mut item = |medium: &str| medium_of(&mut reads, &summary, medium).map(|(row, _)| held(&row, "id").clone());
+    let (clip, taken_out) = (item(FOUND)?, [item(STAGED)?, item(GONE)?]);
+    let another = moved.new.join("stock").join(NEIGHBOURS);
+    let edits = [step("file.replaceFootage", &json!({"item": clip, "path": another})), step("project.delete", &json!({"items": taken_out}))];
+    undone_and_redone(&moved, &edits, |app, standing, at| {
+        let summary = query(app, "project.summary", &json!({}))?;
+        match standing {
+            0 => media_checked(app, &moved, at),
+            1 => {
+                found(app, &moved, &summary, STAGED, at)?;
+                gone(app, &moved, &summary, GONE, at)
+            }
+            _ => found(app, &moved, &summary, BUNDLED, at),
+        }
+    })
+}
+
+/// If a call relinks the medium its opening moved, onto a file no root moves, the relink stands on both sides
+/// of an undo: the state before it names the medium where the opening found it, and redone the relinked medium
+/// is the project's again.
+#[test]
+fn a_relink_a_call_makes_after_its_opening_stands_on_both_sides_of_an_undo() -> Result<(), String> {
+    let moved = moved_having_lost(&[])?;
+    let plate = moved.new.join("elsewhere").join("plate.png");
+    std::fs::create_dir_all(plate.parent().expect("the plate's folder")).map_err(|error| format!("the plate's folder: {error}"))?;
+    std::fs::write(&plate, b"a plate").map_err(|error| format!("the plate: {error}"))?;
+    let mut reads = moved.app()?;
+    query(&mut reads, "file.open", &json!({"path": moved.project()}))?;
+    let summary = query(&mut reads, "project.summary", &json!({}))?;
+    let clip = held(&medium_of(&mut reads, &summary, FOUND)?.0, "id").clone();
+    drop(reads);
+    undone_and_redone(&moved, &[step("footage.relink", &json!({"item": clip, "path": plate.display().to_string()}))], |app, standing, at| {
+        let summary = query(app, "project.summary", &json!({}))?;
+        match standing {
+            0 => found(app, &moved, &summary, FOUND, at),
+            _ => {
+                let answer = query(app, "item.metadata", &json!({"item": clip}))?;
+                let clip = held(&answer, "item");
+                let named = Path::new(held(clip, "path").as_str().unwrap_or_default());
+                assert_eq!(resolved(named)?, resolved(&plate)?, "{at}: the state that holds the relink names its plate");
+                Ok(())
+            }
+        }
+    })
+}
+
+/// The history a call left is the one it saw: each state keeps the id the call read for it, and its place, on the
+/// line or on a branch that grew from a state before the last, so a jump to that id reaches it, with its media
+/// found; and the state the call saved is the saved one.
+#[test]
+fn the_states_an_opening_call_left_keep_their_ids_their_branches_and_the_saved_one() -> Result<(), String> {
+    let moved = moved_having_lost(&[])?;
+    let mut app = moved.app()?;
+    let none = json!({});
+    let after = [a_composition("Saved"), step("file.save", &none), a_composition("Undone"), step("edit.undo", &none), a_composition("Last")];
+    let steps: Vec<Value> = std::iter::once(opening(&moved.project())).chain(after).chain([step("edit.history.list", &none)]).collect();
+    let answers = call(&mut app, "run", &json!({"steps": steps}))?;
+    let read = answers.as_array().and_then(|answers| answers.last()).map(|last| held(last, "result")).ok_or("the run answers the history")?;
+    assert_eq!(&query(&mut app, "edit.history.list", &none)?, read, "the history after the call, and as the call read it");
+    let states: Vec<(&Value, bool)> =
+        held(read, "states").as_array().into_iter().flatten().map(|state| (held(state, "id"), held(state, "line") == &json!(true))).collect();
+    assert_eq!(
+        states.iter().map(|(_, line)| *line).collect::<Vec<_>>(),
+        [true, true, true, false],
+        "the opened, the saved and the last state, and the undone one on a branch: {read}"
+    );
+    for (nth, (id, _)) in states.into_iter().enumerate() {
+        query(&mut app, "edit.history.goto", &json!({"id": id}))?;
+        let at = format!("the state {nth} of the history");
+        let summary = all_found(&mut app, &moved, &at)?;
+        assert_eq!(held(&summary, "dirty"), &json!(nth != 1), "{at}: the state the call saved is the saved one");
     }
     Ok(())
 }

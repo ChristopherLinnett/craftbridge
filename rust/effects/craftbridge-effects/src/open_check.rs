@@ -28,18 +28,27 @@
 //! call began is checked as one it opened. Its media may need it as much, when they came in with a template or
 //! another project. Where they do not, the check asks the disk once for each, and reads a 3D model once more,
 //! since a model has no size to be saved with.
+//!
+//! An edit the call makes after its opening leaves the project from before it in the history, which names the
+//! media where the file does. So what was found for the project open is written into every other state its
+//! history holds, and a medium only such a state names, one the call deleted or gave another file, is looked for
+//! too ([`keep_in_history`]): an undo, a redo or a jump then leaves each medium where it was found. It is done as
+//! the call ends and not as the command after the opening is reached, since a batch with the opening among its
+//! steps leaves such states as well, and no gate is asked between two of them ([`crate::gate`]).
 
+use std::collections::BTreeMap;
 use std::iter;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use craftbridge_core::former_roots::FormerRoots;
-use effectcraft_engine::project::{Footage, ItemKind};
+use effectcraft_engine::history::History;
+use effectcraft_engine::project::{Footage, Item, ItemId, ItemKind, Project};
 use effectcraft_engine::{CommandGate, Event, Session, footage_check};
 use serde_json::Value;
 
 use crate::gate::{Gated, OnSession};
-use crate::session::{keep_branches, restate};
+use crate::session::{beside, keep_branches, restate};
 
 /// The command that opens the project at `path`, the one the MCP tool `open_project` runs for a path.
 pub(crate) const OPEN: &str = "file.open";
@@ -102,13 +111,12 @@ impl Opened {
     }
 }
 
-/// Run `call`, one call of an app, on `host`, asking `gate` of each command it reaches, and then check the
-/// project it put in the session and leaves open ([`Opened::is_live`]): the project's media are followed to
-/// where the app's roots, `former`, are now ([`follow_roots`]; a server no app holds has none), and
-/// EffectCraft's footage check, which looks for media beside the file the session stands at, runs over the
-/// whole project and is waited for, so its findings are written before the call answers. The call answers its
-/// own answer whatever the check found: how the check ended, done or failed, is written into the session's job
-/// log (`crates/engine/src/background/jobs.rs`:116-192), where `jobs.list` reads it.
+/// Run `call`, one call of an app, on `host`, asking `gate` of each command it reaches, and then look for the
+/// media of the project it put in the session and leaves open ([`Opened::is_live`], [`look`]), and of the states
+/// its edits left in the history ([`keep_in_history`]). `former` is where the app's roots have been, and a server
+/// no app holds has none. The call answers its own answer whatever the look found: how the check of the project
+/// open ended, done or failed, is written into the session's job log
+/// (`crates/engine/src/background/jobs.rs`:116-192), where `jobs.list` reads it.
 pub(crate) fn watching<H: OnSession, T>(host: &mut H, former: Option<&FormerRoots>, gate: Option<CommandGate>, call: impl FnOnce(&mut H) -> T) -> T {
     let opened = Arc::new(Mutex::new(Opened::default()));
     let noted = Arc::clone(&opened);
@@ -124,13 +132,108 @@ pub(crate) fn watching<H: OnSession, T>(host: &mut H, former: Option<&FormerRoot
         let mut opened = opened.lock().unwrap_or_else(PoisonError::into_inner);
         opened.ends(session);
         if opened.is_live(session) {
-            if let Some(former) = former {
-                follow_roots(session, former);
-            }
-            check(session);
+            let open = look(session, former);
+            keep_in_history(session, former, open);
         }
     }
     answered
+}
+
+/// A look for a project's media: the project as it was asked about, and as the look left it.
+struct Look {
+    asked: Arc<Project>,
+    found: Arc<Project>,
+}
+
+impl Look {
+    /// `item` as this look left it, when it was asked about that item with the media it has.
+    fn of(&self, item: &Item) -> Option<&Item> {
+        self.asked.items.get(&item.id).filter(|asked| media(asked) == media(item)).and_then(|_| self.found.items.get(&item.id))
+    }
+}
+
+/// Look for the media of the project `session` holds: they are followed to where the app's roots, `former`, are
+/// now ([`follow_roots`]), and EffectCraft's footage check, which looks for media beside the file the session
+/// stands at, runs over the whole project and is waited for, so its findings are written before this returns.
+fn look(session: &mut Session, former: Option<&FormerRoots>) -> Look {
+    let asked = Arc::clone(&session.project);
+    if let Some(former) = former {
+        follow_roots(session, former);
+    }
+    check(session);
+    Look { asked, found: Arc::clone(&session.project) }
+}
+
+/// The footage `item` names: its original and its proxy.
+fn media(item: &Item) -> [Option<&Footage>; 2] {
+    let original = if let ItemKind::Footage(footage) = &item.kind { Some(footage) } else { None };
+    [original, item.proxy.as_ref().map(|proxy| &proxy.footage)]
+}
+
+/// [`media`], to write.
+fn media_mut(item: &mut Item) -> [Option<&mut Footage>; 2] {
+    let original = if let ItemKind::Footage(footage) = &mut item.kind { Some(footage) } else { None };
+    [original, item.proxy.as_mut().map(|proxy| &mut proxy.footage)]
+}
+
+/// Write what `open`, the look at the project open, found into every other state the history of `session` holds.
+/// No state is made or dropped: each keeps its id, its place on the line or a branch, and whether it is the saved
+/// one.
+fn keep_in_history(session: &mut Session, former: Option<&FormerRoots>, open: Look) {
+    // A copy, so a panic on the way leaves the session the history it had.
+    let mut history = session.history.clone();
+    let mut looks = vec![open];
+    // Each state as it was and as it is now, the project open first, which is as it should be. A state that a
+    // branch grew from stands in more places than one, and the engine tells by its allocation that it is one.
+    let mut states = vec![(Arc::clone(&session.project), Arc::clone(&session.project))];
+    for place in places(&mut history) {
+        let known = states.iter().find(|(was, _)| Arc::ptr_eq(was, place)).map(|(_, now)| Arc::clone(now));
+        let now = known.unwrap_or_else(|| {
+            let now = as_found(session, former, place, &mut looks);
+            states.push((Arc::clone(place), Arc::clone(&now)));
+            now
+        });
+        *place = now;
+    }
+    for (was, now) in states.iter().filter(|(was, now)| !Arc::ptr_eq(was, now)) {
+        history.register(now, history.id_of(was));
+        if history.same_state(was, &session.saved_project) {
+            session.saved_project = Arc::clone(now);
+        }
+    }
+    session.history = history;
+}
+
+/// Every place `history` holds a state at: those to undo and to redo to, and on each branch the state it grew
+/// from and its own.
+fn places(history: &mut History) -> impl Iterator<Item = &mut Arc<Project>> {
+    let line = history.undo.iter_mut().chain(&mut history.redo).map(|(_, state)| state);
+    let branches = history.branches.iter_mut().flat_map(|branch| iter::once(&mut branch.parent).chain(branch.steps.iter_mut().map(|(_, state)| state)));
+    line.chain(branches)
+}
+
+/// `state` with its media as `looks` found them. A medium none of them was asked about is looked for first, on a
+/// session of its own ([`beside`]) and not on `session`, whose job log and messages are about the project open,
+/// which has no such medium.
+fn as_found(session: &Session, former: Option<&FormerRoots>, state: &Arc<Project>, looks: &mut Vec<Look>) -> Arc<Project> {
+    let unasked = |item: &Item| media(item) != [None, None] && looks.iter().all(|look| look.of(item).is_none());
+    let items: BTreeMap<ItemId, Item> = state.items.iter().filter(|(_, item)| unasked(item)).map(|(id, item)| (*id, item.clone())).collect();
+    if !items.is_empty() {
+        let mut aside = beside(session, Arc::clone(&session.services));
+        aside.stored_paths = session.stored_paths.clone();
+        aside.project = Arc::new(Project { items, ..Project::default() });
+        looks.push(look(&mut aside, former));
+    }
+    let mut now = Arc::clone(state);
+    for (id, item) in &state.items {
+        let Some(found) = looks.iter().find_map(|look| look.of(item)).filter(|found| media(found) != media(item)) else { continue };
+        if let Some(item) = Arc::make_mut(&mut now).items.get_mut(id) {
+            for (named, found) in media_mut(item).into_iter().flatten().zip(media(found).into_iter().flatten()) {
+                named.clone_from(found);
+            }
+        }
+    }
+    now
 }
 
 /// Run EffectCraft's footage check over the whole project, and wait for it. It writes into a project of a new
@@ -181,8 +284,7 @@ fn follow_roots(session: &mut Session, former: &FormerRoots) {
     let mut project = Arc::clone(&session.project);
     let mut moved = false;
     for item in Arc::make_mut(&mut project).items.values_mut() {
-        let original = if let ItemKind::Footage(footage) = &mut item.kind { Some(footage) } else { None };
-        for footage in original.into_iter().chain(item.proxy.as_mut().map(|proxy| &mut proxy.footage)) {
+        for footage in media_mut(item).into_iter().flatten() {
             if let Some(files) = now(footage) {
                 (footage.path, footage.sequence) = files;
                 moved = true;
@@ -296,6 +398,90 @@ mod tests {
             // The item's own path, and the frame it is.
             assert_eq!(*asked.paths.lock().expect("the record"), [at(&new, "f_1.png"), at(&new, "f_1.png")]);
         }
+    }
+
+    /// An undo leaves an item every file as the project open names it, each frame of its sequence and its proxy too.
+    #[test]
+    fn a_sequence_and_a_proxy_are_followed_in_the_history_whole() {
+        let (_scratch, old, new, former) = moved(|at| Folders::inside(at.to_path_buf(), ""));
+        let files = ["shot_1.png", "shot_2.png", "small.png"];
+        for file in files {
+            std::fs::write(new.join(file), b"a medium").expect("the medium is written");
+        }
+        let [first, second, small] = files.map(|file| at(&old, file));
+        let mut session = Session::new();
+        let shot = ItemKind::Footage(footage(first.clone(), vec![first, second]));
+        let id = Arc::make_mut(&mut session.project).add_item("shot", Label::None, None, shot);
+        if let Some(item) = Arc::make_mut(&mut session.project).items.get_mut(&id) {
+            item.proxy = Some(Box::new(Proxy { footage: footage(small, Vec::new()), enabled: true }));
+        }
+        session.execute("comp.new", json!({})).expect("the edit is made");
+        let open = look(&mut session, Some(&former));
+        keep_in_history(&mut session, Some(&former), open);
+        let named = |session: &Session| -> Vec<String> {
+            let footage = session.project.items.get(&id).into_iter().flat_map(media).flatten();
+            footage.flat_map(|footage| iter::once(&footage.path).chain(&footage.sequence)).cloned().collect()
+        };
+        let [first, second, small] = files.map(|file| at(&new, file));
+        assert_eq!(named(&session), [first.clone(), first, second, small]);
+        let open = named(&session);
+        session.execute("edit.undo", json!({})).expect("the edit is undone");
+        assert_eq!(named(&session), open);
+    }
+
+    /// The disk is asked for a medium once however many states of the history hold it, and for one that only a
+    /// state before the last holds as it is for one of the project open.
+    #[test]
+    fn a_medium_is_looked_for_once_whatever_the_calls_edits_left() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let asked_after = |edits: &[(&str, Value)]| {
+            let mut session = Session::new();
+            let asked = Arc::new(Asked { answer: true, paths: Mutex::default() });
+            session.services = Arc::clone(&asked) as Arc<dyn Services>;
+            for name in ["a.png", "b.png"] {
+                let medium = ItemKind::Footage(footage(at(scratch.path(), name), Vec::new()));
+                Arc::make_mut(&mut session.project).add_item(name, Label::None, None, medium);
+            }
+            for (command, params) in edits {
+                session.execute(command, params.clone()).expect("the edit is made");
+            }
+            asked.paths.lock().expect("the record").clear();
+            let open = look(&mut session, None);
+            keep_in_history(&mut session, None, open);
+            let mut paths = asked.paths.lock().expect("the record").clone();
+            paths.sort();
+            paths
+        };
+        let unedited = asked_after(&[]);
+        assert!(["a.png", "b.png"].map(|name| at(scratch.path(), name)).iter().all(|path| unedited.contains(path)), "each is looked for: {unedited:?}");
+        let made = ("comp.new", json!({}));
+        let branched = [made.clone(), made.clone(), ("edit.undo", json!({})), made.clone()];
+        assert_eq!(asked_after(&branched), unedited, "with states to undo to and one on a branch");
+        assert_eq!(asked_after(&[made, ("project.delete", json!({"items": ["a.png", "b.png"]}))]), unedited, "with both media deleted since");
+    }
+
+    /// A path the engine does not follow, as one on a share the project is not on, is not asked for
+    /// (`crates/engine/src/footage/doc_path.rs`), only looked for beside the project, for a medium the call deleted
+    /// as for one of the project open.
+    #[test]
+    fn a_path_the_engine_does_not_follow_is_not_asked_for_in_the_history_either() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let project = at(scratch.path(), "shared.ecproj");
+        let mut session = Session::new();
+        let shared = "//server/share/clip.png";
+        let medium = ItemKind::Footage(footage(shared.into(), Vec::new()));
+        Arc::make_mut(&mut session.project).add_item("clip", Label::None, None, medium);
+        session.execute("file.saveAs", json!({"path": project})).expect("the project is saved");
+        session.execute(OPEN, json!({"path": project})).expect("the project opens");
+        let asked = Arc::new(Asked { answer: false, paths: Mutex::default() });
+        session.services = Arc::clone(&asked) as Arc<dyn Services>;
+        session.execute("project.delete", json!({"items": ["clip"]})).expect("the medium is deleted");
+        let open = look(&mut session, None);
+        keep_in_history(&mut session, None, open);
+        let asked = asked.paths.lock().expect("the record").clone();
+        assert!(asked.contains(&at(scratch.path(), "clip.png")) && !asked.iter().any(|path| path == shared), "beside the project alone: {asked:?}");
+        session.execute("edit.undo", json!({})).expect("the medium is back");
+        assert!(session.project.items.values().any(Item::has_missing_footage), "it is told as missing");
     }
 
     /// A sequence is there while any of its frames is, so one whose first frame is gone is named where the
@@ -495,5 +681,72 @@ mod tests {
         for later in [("comp.new", json!({})), ("file.save", json!({})), save_as(&c)] {
             assert!(!leaves_live(&mut session, std::slice::from_ref(&later)), "a later call: {later:?}");
         }
+    }
+
+    /// A pass that finds nothing to write in a state leaves that very allocation alone: only media a look
+    /// found as other than the state holds are written, and a state with no such media stays as it was.
+    /// The pass also tells no caches, having changed nothing the session shows.
+    #[test]
+    fn a_state_with_nothing_to_find_keeps_its_allocation() {
+        let (_scratch, old, new, former) = moved(|at| Folders::inside(at.to_path_buf(), ""));
+        std::fs::write(new.join("clip.png"), b"a medium").expect("the medium is written");
+        let mut session = Session::new();
+        Arc::make_mut(&mut session.project).add_item("clip", Label::None, None, ItemKind::Footage(footage(at(&old, "clip.png"), Vec::new())));
+        session.execute("comp.new", json!({})).expect("the edit is made");
+        let open = look(&mut session, Some(&former));
+        keep_in_history(&mut session, Some(&former), open);
+        // Every medium a look could find is found: a pass over the same history writes nothing anywhere.
+        let held: Vec<Arc<Project>> = session.history.undo.iter().map(|(_, state)| Arc::clone(state)).collect();
+        assert!(!held.is_empty(), "the edit left states for the pass to pass over");
+        let open = look(&mut session, None);
+        let purges = session.events.iter().filter(|event| matches!(event, Event::PurgeCaches)).count();
+        keep_in_history(&mut session, None, open);
+        for (before, now) in held.iter().zip(session.history.undo.iter().map(|(_, state)| state)) {
+            assert!(Arc::ptr_eq(before, now), "a state with nothing to find kept its allocation");
+        }
+        assert_eq!(purges, session.events.iter().filter(|event| matches!(event, Event::PurgeCaches)).count(), "the pass told no caches");
+    }
+
+    /// A call writes no state left over from a project it did not open: an opening empties the session's
+    /// history, and items two projects share an id by carry no path the other's look could send across.
+    #[test]
+    fn states_from_a_project_the_call_did_not_open_hold_nothing_the_call_found() {
+        let (_scratch, old, new, former) = moved(|at| Folders::inside(at.to_path_buf(), ""));
+        for file in ["x.png", "p.png"] {
+            std::fs::write(new.join(file), b"a medium").expect("a medium is written");
+        }
+        let (x_file, p_file) = (new.join("x.ecproj"), new.join("p.ecproj"));
+        let mut first = Session::new();
+        let x_id = Arc::make_mut(&mut first.project).add_item("x", Label::None, None, ItemKind::Footage(footage(at(&old, "x.png"), Vec::new())));
+        first.execute("file.saveAs", json!({"path": x_file.display().to_string()})).expect("the first project is saved");
+        let mut second = Session::new();
+        let p_id = Arc::make_mut(&mut second.project).add_item("p", Label::None, None, ItemKind::Footage(footage(at(&old, "p.png"), Vec::new())));
+        second.execute("file.saveAs", json!({"path": p_file.display().to_string()})).expect("the second project is saved");
+        assert_eq!(x_id, p_id, "each project's only item took the same id");
+        // The session holds the first project from an earlier call, with an edit and a branch of its own.
+        let mut session = Session::new();
+        session.execute("file.open", json!({"path": x_file.display().to_string()})).expect("an earlier call opens the first project");
+        session.execute("comp.new", json!({})).expect("the edit is made");
+        session.execute("edit.undo", json!({})).expect("the edit is undone");
+        session.execute("comp.new", json!({})).expect("a branch grows from the undone step");
+        watching(&mut session, Some(&former), None, |session| -> Result<(), effectcraft_engine::EngineError> {
+            session.execute("file.open", json!({"path": p_file.display().to_string()}))?;
+            session.execute("comp.new", json!({})).map(|_| ())
+        })
+        .expect("the call opens the second project and edits");
+        let paths = |project: &Project| project.items.values().flat_map(media).flatten().map(|named| named.path.clone()).collect::<Vec<_>>();
+        let held: Vec<&Arc<Project>> = session
+            .history
+            .undo
+            .iter()
+            .map(|(_, state)| state)
+            .chain(session.history.redo.iter().map(|(_, state)| state))
+            .chain(session.history.branches.iter().flat_map(|branch| std::iter::once(&branch.parent).chain(branch.steps.iter().map(|(_, state)| state))))
+            .collect();
+        assert_eq!(held.len(), 1, "the opening emptied the first project's states, and the call's edit left one");
+        let [only] = held.as_slice() else { panic!("the call left exactly one state") };
+        let named = paths(only);
+        assert!(!named.iter().any(|path| path.contains("x.png")), "no state holds a word of the project the call did not open: {named:?}");
+        assert!(named.contains(&at(&new, "p.png")), "the state the call left names the medium it opened where the look found it: {named:?}");
     }
 }
