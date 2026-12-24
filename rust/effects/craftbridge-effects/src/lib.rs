@@ -39,6 +39,8 @@
 // none of them; a double that must answer every method takes the lint on itself.
 #![cfg_attr(not(test), deny(clippy::missing_trait_methods))]
 
+#[cfg(test)]
+mod allow_missing_tests;
 mod app;
 mod exporter;
 mod files;

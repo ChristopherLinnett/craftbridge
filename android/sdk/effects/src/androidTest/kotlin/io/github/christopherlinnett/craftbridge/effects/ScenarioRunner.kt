@@ -22,6 +22,12 @@ import java.io.File
 /** Where the scenario's folder goes in a text of the corpus: the engine takes absolute paths, and the folder is not known until the scenario runs. */
 private const val CONTAINER = "<container>"
 
+/**
+ * The fields a refused call prints of its failure, either of which an expectation states it by, as the desktop
+ * runner's table of failures has them.
+ */
+private val refusal = setOf("/kind", "/error")
+
 /** What one scenario came to: the failures it found, every one, and how much it ran and checked. */
 internal class Outcome {
     val failures = mutableListOf<String>()
@@ -136,7 +142,7 @@ internal class ScenarioRunner(
      * Every step of [scenario] made in [folder], which starts with the scenario's fixtures, each step on the GPU
      * its host asks for unless [gpu] is false: what each step printed, the failures of the plug-in, and where
      * each step that asked for the GPU rendered. Without the oracle to say a call should fail, only the
-     * scenario's own reading of its failure (`/kind`) makes one an answer; any other is the plug-in failing.
+     * scenario's own reading of its failure ([refusal]) makes one an answer; any other is the plug-in failing.
      */
     private suspend fun steps(
         scenario: Scenario,
@@ -159,7 +165,7 @@ internal class ScenarioRunner(
                 }
             outputs.add(printed.documents)
             printed.rendersOn?.let { rendersOn += it }
-            val read = scenario.expects.any { it.step == index && it.pointer == "/kind" }
+            val read = scenario.expects.any { it.step == index && it.pointer in refusal }
             if (printed.failed != null && !read) {
                 failures += "step $index: the plug-in failed: ${printed.failed.message.orEmpty()}"
             }
@@ -347,6 +353,10 @@ internal class ScenarioRunner(
             if (expect.length != null) {
                 val held = found.itemCount ?: return "$at: found ${found.shown}, which holds no items"
                 return if (held == expect.length) null else "$at: holds $held items, expected ${expect.length}"
+            }
+            if (expect.contains != null) {
+                val holds = found is JSONValue.Text && expect.contains in found.value
+                return if (holds) null else "$at: found ${found.shown}, which does not hold the text ${str(expect.contains).shown}"
             }
             return if (found == expect.equals) null else "$at: found ${found.shown}, expected ${expect.equals?.shown ?: "none"}"
         }

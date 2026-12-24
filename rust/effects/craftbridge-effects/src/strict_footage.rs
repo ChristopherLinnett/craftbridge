@@ -5,21 +5,23 @@
 //! frame without the picture, and tells neither its caller nor its sink. A strict job holds every frame
 //! back from its sink until the last has rendered, so the hardware path renders its frames in one that is
 //! not, and hands that job [`StrictFootage`] in place of the session's footage. Each read passes through as
-//! it came, and one a strict job would stop at stops the movie, in the words EffectCraft gives it.
+//! it came, and one a strict job would stop at stops the movie, in the words EffectCraft gives it. The job's
+//! project gives way to [`vectors_apart`]'s, by which a read says whether a vector was to be drawn in its place.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, ThreadId};
 
-use effectcraft_engine::project::{Footage, FootageKind, Item, ItemId};
+use effectcraft_engine::project::{Footage, FootageKind, Item, ItemId, ItemKind, Layer, LayerSource, Project, Uid, Value, essential};
 use effectcraft_model::Model;
 use effectcraft_raster::AuxChannels;
 use effectcraft_raster::channels3d::AuxNeed;
 use effectcraft_render::disk_cache::{DiskCache, Frame8};
 use effectcraft_render::reads::ReadLog;
-use effectcraft_render::{FloatCurve, FootageSource, Image, LocalizeConfig, LocalizeReport, RenderRead, is_vector_footage};
+use effectcraft_render::{FloatCurve, FootageSource, Image, LocalizeConfig, LocalizeReport, RenderRead, continuously_rasterised, is_vector_footage};
 use effectcraft_time::Tick;
 
 use crate::hardware::Failure;
@@ -34,11 +36,14 @@ use crate::hardware::Failure;
 /// (`sampleImage`) is required here too, where a strict export takes one that cannot be read as transparent.
 ///
 /// Whether a picture stands for a vector that could not be drawn is a matter of the layer that asks for it: two
-/// layers may show one item, and only one of them be continuously rasterised. No call names its layer, but a
-/// layer's draw and the read of what it shows instead are made one after the other, by one thread and into one
-/// [`ReadLog`], or both into none. The frames of a blend are read into a log of its own, but in a render that
-/// keeps nothing, such as `sampleImage`'s, where the first of them counts as what the layer shows. So a draw
-/// that failed is kept for its thread and its log until that read ([`Undrawn`]).
+/// layers may show one item, and only one of them be continuously rasterised. No call names its layer or its
+/// frame, and neither does its thread: one that waits for a loop over a layer's pixels takes up another frame
+/// meanwhile, and reads what that frame's layers show. The item tells them apart, since [`vectors_apart`] gives
+/// the layers that have a vector drawn an item no other layer shows. Such a layer's draw and the read of what it
+/// shows instead are made one after the other, by one thread and into one [`ReadLog`], or both into none. The
+/// frames of a blend are read into a log of its own, but in a render that keeps nothing, such as `sampleImage`'s,
+/// where the first of them counts as what the layer shows. So a draw that failed is kept for its thread and its
+/// log until a read of that item ([`Undrawn`]).
 pub(crate) struct StrictFootage<'a> {
     inner: &'a dyn FootageSource,
     failure: &'a Failure,
@@ -66,6 +71,63 @@ struct Undrawn {
     item: ItemId,
     file: String,
     log: Option<usize>,
+}
+
+/// What a vector's copy adds to the vector's id. EffectCraft keeps the pictures `sampleImage` takes from one job to
+/// the next, by the ids their layers name, so a copy's must name the same vector in every job and never an item of the
+/// session's. The project's next free id does neither: the session, which does not know it is taken, gives it to what
+/// it makes next. No session counts as far as this, and twice as far is still exact in the `f64` by which a Media
+/// Replacement names its item.
+const COPY: u64 = 1 << 52;
+
+/// `project`, with a copy of each vector that a layer has drawn continuously rasterised, which every such layer
+/// shows in place of the vector: a copy is read only where its own layer's draw has failed, whatever other layers
+/// show of the vector itself. The copies follow every other item, so an expression that asks for footage by its name
+/// still finds the vector. A project without such a layer is handed back as it is, and so is one whose file has its
+/// ids start past [`COPY`], where a read is told by its thread and its log alone.
+pub(crate) fn vectors_apart(project: &Project) -> Cow<'_, Project> {
+    let mut apart = Cow::Borrowed(project);
+    if project.next_id >= COPY {
+        return apart;
+    }
+    for (comp, layer) in project.comps().flat_map(|(id, comp)| comp.layers.iter().map(|layer| (*id, layer))) {
+        for (vector, replaces) in vectors_drawn(project, layer) {
+            let apart = apart.to_mut();
+            let copy = ItemId(COPY + vector.id.0);
+            apart.items.entry(copy).or_insert_with(|| Item { id: copy, ..vector.clone() });
+            let Some(shows) = apart.comp_mut(comp).and_then(|comp| comp.layer_mut(layer.id)) else { continue };
+            match replaces {
+                None => shows.source = LayerSource::Footage { item: copy },
+                Some(property) => {
+                    if let Some(media) = shows.props.find_mut(property) {
+                        media.value = Value::Scalar(copy.0 as f64);
+                    }
+                }
+            }
+        }
+    }
+    apart
+}
+
+/// The vectors drawn continuously rasterised that `layer` names: the footage it shows, or, of a layer that shows a
+/// composition, the footage its Media Replacement properties put into the layers in there, each with its property.
+fn vectors_drawn<'a>(project: &'a Project, layer: &Layer) -> Vec<(&'a Item, Option<Uid>)> {
+    let drawn = |by: &Layer, item| project.item(item).filter(|item| matches!(&item.kind, ItemKind::Footage(footage) if continuously_rasterised(by, footage)));
+    match layer.source {
+        LayerSource::Footage { item } => drawn(layer, item).map(|vector| (vector, None)).into_iter().collect(),
+        LayerSource::Comp { item } => {
+            let mut vectors = Vec::new();
+            let Some((shown, controls)) = project.comp(item).and_then(|comp| Some((comp, comp.essential.as_ref()?))) else { return vectors };
+            let Some(properties) = essential::group(layer) else { return vectors };
+            properties.walk("", &mut |_, property| {
+                let control = essential::control_of(&property.match_id).and_then(|id| controls.resolve(id)).map(|control| &control.kind);
+                let (Some(essential::EgKind::Media { layer }), Value::Scalar(item)) = (control, &property.value) else { return };
+                vectors.extend(shown.layer(*layer).and_then(|by| drawn(by, ItemId(*item as u64))).map(|vector| (vector, Some(property.uid))));
+            });
+            vectors
+        }
+        _ => Vec::new(),
+    }
 }
 
 impl<'a> StrictFootage<'a> {
@@ -237,7 +299,9 @@ impl FootageSource for StrictFootage<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use effectcraft_engine::project::{Comp, build};
     use effectcraft_render::{CancellableFootage, NoFootage};
+    use effectcraft_time::FrameRate;
 
     /// A source that notes each call it is asked, with its arguments, and gives each an answer that is not the
     /// trait's own, so a call answered anywhere else is told from one passed on.
@@ -519,5 +583,42 @@ mod tests {
         keep();
         read(ITEM);
         assert_eq!(failure.take(), None, "a read after the layer was kept");
+    }
+
+    #[test]
+    fn the_layers_that_have_a_vector_drawn_show_one_copy_of_it_and_every_other_layer_what_it_showed() {
+        let mut project = Project::default();
+        let still =
+            |path: &str, codec: &str| ItemKind::Footage(Footage { path: path.into(), kind: FootageKind::Still, codec: codec.into(), ..Footage::default() });
+        let vector = project.add_item("Art", Default::default(), None, still("art.svg", "SVG"));
+        let picture = project.add_item("Shot", Default::default(), None, still("shot.png", "PNG"));
+        let showing = |project: &mut Project, layers: &[(ItemId, bool)]| {
+            let mut comp = Comp::new(64, 64, FrameRate::FPS_30, Tick::from_seconds_f64(1.0));
+            for (item, continuous) in layers {
+                let mut layer = build::layer(project, &comp, "Shown", LayerSource::Footage { item: *item }, (64, 64), None);
+                layer.switches.collapse = *continuous;
+                comp.layers.push(layer);
+            }
+            project.add_item("Comp", Default::default(), None, ItemKind::Comp(comp.into()))
+        };
+        let undrawn = showing(&mut project, &[(vector, false), (picture, true)]);
+        assert!(matches!(vectors_apart(&project), Cow::Borrowed(_)), "a project with no vector to draw was copied");
+        let [both, drawn] = [&[(vector, true), (vector, false)][..], &[(vector, true)]].map(|layers| showing(&mut project, layers));
+        let apart = vectors_apart(&project);
+        let shown = |comp| apart.comp(comp).expect("the composition").layers.iter().filter_map(|layer| layer.source.item()).collect::<Vec<_>>();
+        let copy = shown(drawn)[0];
+        assert_eq!((shown(undrawn), shown(both), shown(drawn)), (vec![vector, picture], vec![copy, vector], vec![copy]));
+        assert!(project.items.keys().all(|item| *item < copy), "an item comes after the copy");
+        let original = project.item(vector).expect("the vector");
+        assert_eq!(apart.item(copy), Some(&Item { id: copy, ..original.clone() }));
+        assert_eq!(apart.item(vector), Some(original));
+        assert_eq!(copy.0 as f64 as u64, copy.0, "a Media Replacement cannot name the copy");
+        let copies = |project: &Project| vectors_apart(project).items.keys().filter(|item| !project.items.contains_key(item)).copied().collect::<Vec<_>>();
+        let mut later = project.clone();
+        let next = later.add_item("Next", Default::default(), None, still("next.png", "PNG"));
+        assert_eq!((copies(&project), copies(&later)), (vec![copy], vec![copy]), "the copy's id follows what the session made");
+        assert_ne!(next, copy, "the session gave an item the copy's id");
+        later.next_id = COPY;
+        assert!(matches!(vectors_apart(&later), Cow::Borrowed(_)), "a copy has an id the session may give");
     }
 }
