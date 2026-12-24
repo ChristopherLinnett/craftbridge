@@ -8,6 +8,7 @@
 //! answers through the same kind of server the plugin answers through.
 
 mod common;
+mod corpus;
 mod export;
 mod imports;
 mod media_template;

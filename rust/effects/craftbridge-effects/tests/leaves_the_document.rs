@@ -6,6 +6,7 @@
 //! which one list names with their reasons and the test checks both ways. The comparison must see a change
 //! in the calls that make one, so a comparison that reads nothing cannot pass.
 
+mod corpus;
 mod fixtures;
 mod media_template;
 mod scratch;

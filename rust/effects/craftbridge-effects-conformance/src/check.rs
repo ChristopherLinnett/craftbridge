@@ -293,6 +293,10 @@ fn expected(expect: &Expect, outputs: &[Outcome]) -> Option<String> {
             None => Some(format!("{at}: found {found}, which holds no items")),
         };
     }
+    if let Some(text) = &expect.contains {
+        let holds = found.as_str().is_some_and(|found| found.contains(text.as_str()));
+        return (!holds).then(|| format!("{at}: found {found}, which does not hold the text {}", Value::from(text.as_str())));
+    }
     let wanted = match serde_json::to_value(&expect.equals) {
         Ok(wanted) => wanted,
         Err(error) => return Some(format!("{at}: the expected value is not JSON: {error}")),
@@ -488,6 +492,18 @@ mod tests {
         assert!(alone(&replies, &scenario("oracle", &body(1, "/n/x", "length = 1"))).iter().any(|f| f.contains("holds no items")));
         assert!(alone(&replies, &scenario("oracle", &body(2, "/a", "equals = 1"))).iter().any(|f| f.contains("printed 2 documents, none at 2")));
         assert!(alone(&replies, &scenario("oracle", &body(0, "/a", "equals = 1"))).is_empty());
+    }
+
+    #[test]
+    fn a_text_is_looked_for_in_a_string_and_in_no_other_value() {
+        let printed = Fake::new("{\"error\":\"left out: a, b. More\",\"n\":[\"left out\"]}");
+        let held = |pointer: &str, text: &str| {
+            alone(&printed, &scenario("oracle", &format!("[[scenario.expect]]\nstep = 0\npointer = \"{pointer}\"\ncontains = \"{text}\"\n")))
+        };
+        assert_eq!(held("/error", "left out: a, b. "), Vec::<String>::new());
+        let missed = "oracle: step 0 /error: found \"left out: a, b. More\", which does not hold the text \"left out: a. \"";
+        assert_eq!(held("/error", "left out: a. "), [missed]);
+        assert_eq!(held("/n", "left out"), ["oracle: step 0 /n: found [\"left out\"], which does not hold the text \"left out\""]);
     }
 
     #[test]
