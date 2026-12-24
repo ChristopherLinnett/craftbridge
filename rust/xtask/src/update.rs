@@ -10,7 +10,7 @@
 //! 5. run the gate's stages [`GATE_STAGES`], the conformance suite among them, in one run of `tools/ci.sh`,
 //!    which writes each stage's verdict as the stage ends ([`Gate`]),
 //! 6. append the record to `docs/upstream-updates.md`,
-//! 7. name every version with a newer release ([`crate::versions`]), whatever step 5 said.
+//! 7. look up and name every version with a newer release ([`crate::versions`]), whatever step 5 said.
 //!
 //! A run on the revision the tree already holds stops after step 2: it fetches only what the cache lacks
 //! for steps 1 and 2, and looks up no release. It changes nothing in a tree the script wrote, and its last

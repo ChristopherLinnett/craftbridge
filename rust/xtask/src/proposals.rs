@@ -10,19 +10,24 @@
 //! hunks alone, and a line of it is carried only where the change added none that reads the same.
 //!
 //! An item its file no longer holds may live in another one now, so the files the same change added are asked for
-//! it by name, and the ones that declare it, or else the ones that name it, are named.
+//! it by what it is, wherever it stands ([`own`]), and the ones that declare it, or else the ones that name it, are
+//! told. Where it stood, its file and its modules, only chooses between two that declare it.
 
 use crate::adaptations::{Hunk, Repository, Revisions, Span};
 use crate::rust_syntax::{self, Declared};
 use crate::update::spoken;
+use std::collections::BTreeSet;
 use std::fmt;
 
 /// A file before and after the change, as its lines are proposed from.
 pub(crate) struct Versions {
+    file: String,
     /// The lines the old revision holds.
     lines: Vec<String>,
     old: Items,
     new: Items,
+    /// The words the new revision holds.
+    held: BTreeSet<String>,
     /// Why nothing of the file is left, where nothing is.
     emptied: Option<&'static str>,
 }
@@ -107,13 +112,31 @@ fn is_part(item: &Declared) -> bool {
     item.path.last().is_some_and(|name| name.starts_with("field ") || name.starts_with("variant "))
 }
 
-/// `items` once each, without any that stands inside another of them.
+/// Whether a part of an item's path says where the item stands and not what it is: a module, an `extern` block, or
+/// a macro call, whose name is the macro's and not that of anything it makes.
+fn is_place(part: &str) -> bool {
+    part.starts_with("mod ") || part.starts_with("extern ") || part.ends_with('!')
+}
+
+/// What `item` is wherever it stands: its path without the places in it. A method keeps its type or its trait, since
+/// many types have one of its name. Nothing for a place.
+fn own(item: &Declared) -> Vec<&str> {
+    match item.path.last() {
+        Some(last) if !is_place(last) => item.path.iter().map(String::as_str).filter(|part| !is_place(part)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// `items` once each, without any that stands inside another of them. A place gives way to the items inside it: it
+/// may stay when they leave, as `mod codec` does as `mod codec;`.
 fn outermost<'a>(items: impl Iterator<Item = &'a Declared>) -> Vec<&'a Declared> {
     let items: Vec<&Declared> = items.collect();
     let inside = |item: &Declared, outer: &Declared| outer.path.len() < item.path.len() && item.path.starts_with(&outer.path);
     let mut found: Vec<&Declared> = Vec::new();
     for item in &items {
-        if !found.contains(item) && !items.iter().any(|outer| inside(item, outer)) {
+        let place = |item: &Declared| own(item).is_empty();
+        let hides = |other: &&Declared| inside(item, other) && !place(other) || place(item) && inside(other, item);
+        if !found.contains(item) && !items.iter().any(hides) {
             found.push(item);
         }
     }
@@ -150,11 +173,14 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|character: char| !(character.is_alphanumeric() || character == '_')).filter(|word| !word.is_empty())
 }
 
-/// The names in an item's path: each kind of item is written before its name, and a type parameter's one letter
-/// names nothing a file could be told by.
-fn names_of(item: &Declared) -> Vec<String> {
-    let names = item.path.iter().filter_map(|part| part.split_once(' ')).flat_map(|(_, name)| words(name));
-    names.filter(|word| word.len() > 1 && *word != "for").map(str::to_string).collect()
+/// The names in parts of an item's path, each of which writes the kind of the item, if it has one, before its name.
+fn names_in<'a>(parts: impl IntoIterator<Item = &'a str>) -> impl Iterator<Item = &'a str> {
+    parts.into_iter().flat_map(|part| words(part.split_once(' ').map_or(part, |(_, name)| name)))
+}
+
+/// The words of where an item of path `path` stands: its file's and those of the places in it.
+fn stands<'a>(file: &'a str, path: &'a [String]) -> BTreeSet<&'a str> {
+    words(file).chain(names_in(path.iter().map(String::as_str).filter(|part| is_place(part)))).collect()
 }
 
 /// Whether a word of prose can only be a name in code: one with an underscore or a capital inside it.
@@ -173,7 +199,8 @@ impl Versions {
         let read = |text: &str| if file.ends_with(".rs") { rust_syntax::declared(text, file).ok() } else { None };
         // One version read as Rust beside one that cannot be would find every item gone.
         let (before, after) = read(old).zip(read(new.unwrap_or_default())).unwrap_or_default();
-        Self { lines: old.lines().map(str::to_string).collect(), old: Items(before), new: Items(after), emptied }
+        let held = words(new.unwrap_or_default()).map(str::to_string).collect();
+        Self { file: file.to_string(), lines: old.lines().map(str::to_string).collect(), old: Items(before), new: Items(after), held, emptied }
     }
 
     /// Where `span`, which `changes`, the hunks of its file, touched, may lie now.
@@ -217,11 +244,8 @@ impl Versions {
                     Err(format!("line {line} is an edge of {}, now at line {now}, and git pairs it with line {carried}", named(item)))
                 }
                 Some(_) => Ok(now),
-                // Syntax alone answers for a line the change rewrote. It cannot tell one of two items of one path
-                // from the other, nor whether the item now has part of itself in a new one written beside it.
-                None if self.old.called(&item.path).len() > 1 => {
-                    Err(format!("the change rewrote line {line}, an edge of {}, which the file writes more than once", named(item)))
-                }
+                // Syntax alone answers for a line the change rewrote, and cannot tell whether the item now has part
+                // of itself in a new one written beside it.
                 None => match self.written_by(&rewrote) {
                     Some(new) => Err(format!("the change that rewrote line {line} also wrote {}, which may hold part of {}", named(new), named(item))),
                     None => Ok(now),
@@ -229,10 +253,10 @@ impl Versions {
             };
         }
         let carried = carried.ok_or_else(|| format!("the change rewrote line {line}"))?;
-        let within = |items: &Items, line: u64| items.holding(line).map_or_else(|| "no item".to_string(), named);
-        let (was, is) = (within(&self.old, line), within(&self.new, carried));
+        let (was, is) = (holding.map(|item| self.counterpart(item)).transpose()?, self.new.holding(carried));
         if was != is {
-            return Err(format!("git pairs line {line}, in {was}, with line {carried}, in {is}"));
+            let within = |item: Option<&Declared>| item.map_or_else(|| "no item".to_string(), named);
+            return Err(format!("git pairs line {line}, in {}, with line {carried}, in {}", within(holding), within(is)));
         }
         // Git may have paired a line with either of two that read the same.
         let text = usize::try_from(line).ok().and_then(|line| self.lines.get(line.checked_sub(1)?)).map(|line| line.trim());
@@ -243,17 +267,16 @@ impl Versions {
         Ok(carried)
     }
 
-    /// The item of the new revision that is the old one's `item`: the only one of its path, or the one in its
-    /// place among as many.
+    /// The item of the new revision that is the old one's `item`. One the file writes twice, as under two `cfg`s, is
+    /// told from its twin by nothing here: not by their order, which a change that drops the one and adds a third
+    /// keeps, nor by git, which may pair the lines of either with the other's.
     fn counterpart(&self, item: &Declared) -> Result<&Declared, String> {
         let (before, now) = (self.old.called(&item.path), self.new.called(&item.path));
-        if now.is_empty() {
-            return Err(format!("{} is no longer in the file", named(item)));
+        match (before.as_slice(), now.as_slice()) {
+            (_, []) => Err(format!("{} is no longer in the file", named(item))),
+            ([_], [now]) => Ok(*now),
+            _ => Err(format!("the file writes {} {} times, and wrote it {}, so nothing tells which is which", named(item), now.len(), before.len())),
         }
-        let place = before.iter().position(|known| *known == item).filter(|_| before.len() == now.len());
-        place
-            .and_then(|place| now.get(place).copied())
-            .ok_or_else(|| format!("the file writes {} {} times, and wrote it {}", named(item), now.len(), before.len()))
     }
 
     /// The first item that `hunks` wrote and the old revision has none of.
@@ -262,91 +285,108 @@ impl Versions {
         self.new.0.iter().find(|item| wrote(item.head) && !self.old.has(item))
     }
 
-    /// The items the new revision no longer has of those lines `first` to `last` reach into, or of the one they lie
-    /// in.
-    fn gone(&self, first: u64, last: u64) -> Vec<&Declared> {
-        let mut asked: Vec<&Declared> = self.old.reached(first, last).collect();
-        if asked.is_empty() {
-            asked.extend(self.old.holding(first));
+    /// The items lines `first` to `last` reach into, or the one they lie in: never a place, and the type of a field or
+    /// a variant for the part.
+    fn told(&self, first: u64, last: u64) -> Vec<&Declared> {
+        let mut told: Vec<&Declared> = self.old.reached(first, last).collect();
+        if told.is_empty() {
+            told.extend(self.old.holding(first));
         }
-        let moves = asked.into_iter().filter_map(|item| match item.path.split_last() {
+        let whole = told.into_iter().filter_map(|item| match item.path.split_last() {
             Some((_, owner)) if is_part(item) => self.old.called(owner).first().copied(),
             _ => Some(item),
         });
-        outermost(moves.filter(|item| !self.new.has(item)))
+        whole.filter(|item| !own(item).is_empty()).collect()
     }
 
     /// What to say of the place of the listed `item` at `spans`, none for the whole file, whose file no longer holds
     /// what it did there: where each thing that is gone may live now.
     pub(crate) fn elsewhere(&self, item: &str, spans: &[&Span], revisions: &dyn Revisions) -> Result<Vec<String>, String> {
         let ranges: Vec<(u64, u64)> = if spans.is_empty() { vec![(1, u64::MAX)] } else { spans.iter().map(|span| span.ends()).collect() };
-        let mut asked: Vec<(String, Asked)> = Vec::new();
-        for item in outermost(ranges.iter().flat_map(|(first, last)| self.gone(*first, *last))) {
-            asked.push((format!("{} is no longer in the file", named(item)), Asked { names: names_of(item), item: Some(item) }));
+        let told: Vec<&Declared> = ranges.iter().flat_map(|(first, last)| self.told(*first, *last)).collect();
+        let mut asked: Vec<Asked> = Vec::new();
+        let gone = |item: &&Declared| !self.new.0.iter().any(|known| own(known) == own(item));
+        for item in outermost(told.iter().copied().filter(gone)) {
+            asked.push(Asked { shown: named(item), own: own(item), stood: stands(&self.file, &item.path) });
+        }
+        if told.is_empty() {
+            // The syntax tells nothing, so what the list calls the item is asked for, as far as the lines wrote it and
+            // the file holds it no more.
+            let here = |line: u64| ranges.iter().any(|(first, last)| *first <= line && line <= *last);
+            let wrote: BTreeSet<&str> = (1..).zip(&self.lines).filter(|(line, _)| here(*line)).flat_map(|(_, text)| words(text)).collect();
+            let names: BTreeSet<&str> = words(item).filter(|word| is_name(word) && wrote.contains(word) && !self.held.contains(*word)).collect();
+            asked.extend(names.into_iter().map(|name| Asked { shown: format!("`{name}`"), own: vec![name], stood: stands(&self.file, &[]) }));
         }
         if let (Some(why), true) = (self.emptied, asked.is_empty()) {
-            // Nothing says what the file declared, so what the list calls the item is asked for, as far as its lines
-            // wrote it.
-            let here = |line: u64| ranges.iter().any(|(first, last)| *first <= line && line <= *last);
-            let wrote: Vec<&str> = (1..).zip(&self.lines).filter(|(line, _)| here(*line)).flat_map(|(_, text)| words(text)).collect();
-            let names = words(item).filter(|word| is_name(word) && wrote.contains(word)).map(str::to_string).collect();
-            asked.push((why.to_string(), Asked { names, item: None }));
+            return Ok(vec![format!("{why}, and the item may now live in another: the list calls it by no name to look for")]);
         }
-        let files = added_files(asked.iter().map(|(_, asked)| asked), revisions)?;
+        let files = added_files(&asked, revisions)?;
         // A file listed whole loses items its adaptation may never have relied on, so only a find is worth a line.
         let silent = spans.is_empty() && self.emptied.is_none();
-        let said = asked.iter().filter_map(|(why, asked)| {
-            let none = || if asked.names.is_empty() { "the list calls it by no name to look for" } else { "no file the change added names it" }.to_string();
-            let found = asked.found_in(&files).or_else(|| (!silent).then(none))?;
-            Some(format!("{why}, and the item may now live in another: {found}"))
+        let said = asked.iter().filter_map(|asked| {
+            let (does, found) = asked.found_in(&files);
+            let found = match found.as_slice() {
+                [] if silent => return None,
+                [] => format!("no file the change added {does}s it"),
+                [file] => format!("{file}, which the change added, {does}s it"),
+                files => format!("{}, which the change added, {does} it", several(files)),
+            };
+            Some(format!("{} is no longer in the file, and the item may now live in another: {found}", asked.shown))
         });
         Ok(said.collect())
     }
 }
 
-/// A thing whose file no longer holds it, as the files the change added are asked for it.
+/// What the files the change added are asked for, since its own file no longer holds it.
 struct Asked<'a> {
-    /// The words a file that has it holds, every one of them.
-    names: Vec<String>,
-    /// The item itself, where the syntax says what it is.
-    item: Option<&'a Declared>,
+    /// As a message names it.
+    shown: String,
+    /// What it is wherever it stands, as [`own`] tells it, or its name alone where the list gives no more.
+    own: Vec<&'a str>,
+    /// The words of where it stood.
+    stood: BTreeSet<&'a str>,
 }
 
-/// A file the change added: as a message names it, its words, and the items it declares.
+/// A file the change added: as a message names it, its path, its words, and the items it declares.
 struct Added {
     shown: String,
+    file: String,
     text: String,
     items: Vec<Declared>,
 }
 
 impl Asked<'_> {
-    /// The name git is asked for: the longest, which is the likeliest to be this thing's alone.
-    fn rarest(&self) -> Option<&str> {
-        self.names.iter().max_by_key(|name| name.len()).map(String::as_str)
-    }
-
-    /// The files that declare it, or, where none does, those that hold its names; none for neither.
-    fn found_in(&self, files: &[Added]) -> Option<String> {
-        let shown = |found: Vec<&Added>| found.into_iter().map(|file| file.shown.clone()).collect::<Vec<_>>();
-        let said = |files: Vec<String>, does: &str| {
-            let one = if files.len() == 1 { "s" } else { "" };
-            (!files.is_empty()).then(|| format!("{}, which the change added, {does}{one} it", several(&files)))
+    /// The files that declare it, of several those that share the most words of where it stood, or, where none does,
+    /// those that hold its names; and which of the two, `declare` or `name`, was asked last. That a file holds a plain
+    /// word, as `now` is, tells nothing, so such a name is only looked for as declared.
+    fn found_in(&self, files: &[Added]) -> (&'static str, Vec<String>) {
+        let is = |known: &&Declared| {
+            let known = own(known);
+            known == self.own || known.last().is_some_and(|part| names_in([*part]).eq(self.own.iter().copied()))
         };
-        let declares = |file: &&Added| self.item.is_some_and(|item| file.items.iter().any(|known| known.path.ends_with(&item.path)));
-        let holds = |file: &&Added| !self.names.is_empty() && self.names.iter().all(|name| words(&file.text).any(|word| word == name));
-        said(shown(files.iter().filter(declares).collect()), "declare").or_else(|| said(shown(files.iter().filter(holds).collect()), "name"))
+        let near = |added: &Added| added.items.iter().filter(is).map(|known| stands(&added.file, &known.path).intersection(&self.stood).count()).max();
+        let nearest = files.iter().filter_map(near).max();
+        let plain = names_in(self.own.last().copied()).all(|name| name.chars().all(char::is_lowercase));
+        let holds = |added: &Added| names_in(self.own.iter().copied()).all(|name| words(&added.text).any(|word| word == name));
+        let shown = |found: &dyn Fn(&Added) -> bool| files.iter().filter(|added| found(added)).map(|added| added.shown.clone()).collect();
+        match nearest {
+            Some(_) => ("declare", shown(&|added| near(added) == nearest)),
+            None if plain => ("declare", Vec::new()),
+            None => ("name", shown(&holds)),
+        }
     }
 }
 
-/// The files the change added that hold the rarest name of anything in `asked`.
-fn added_files<'a>(asked: impl Iterator<Item = &'a Asked<'a>>, revisions: &dyn Revisions) -> Result<Vec<Added>, String> {
-    let names: Vec<&str> = asked.filter_map(Asked::rarest).collect();
+/// The files the change added that hold, of anything in `asked`, the longest of its names, which is the likeliest to
+/// be its alone.
+fn added_files(asked: &[Asked], revisions: &dyn Revisions) -> Result<Vec<Added>, String> {
+    let names: Vec<&str> = asked.iter().filter_map(|asked| names_in(asked.own.iter().copied()).max_by_key(|name| name.len())).collect();
     if names.is_empty() {
         return Ok(Vec::new());
     }
     let read = |(repository, file, text): (Repository, String, String)| {
         let items = if file.ends_with(".rs") { rust_syntax::declared(&text, &file).unwrap_or_default() } else { Vec::new() };
-        Added { shown: repository.shown(&file), text, items }
+        Added { shown: repository.shown(&file), file, text, items }
     };
     Ok(revisions.added(&names)?.into_iter().map(read).collect())
 }
@@ -492,18 +532,37 @@ fn done() {}
         assert_eq!(proposed("i.rs", "1-2", five, ends), "lines 1-2: none to propose: line 1 is now line 5, below line 2, now line 1");
     }
 
-    /// A file may write one item twice, as under two `cfg`s: git tells one from the other where it kept the line,
-    /// and nothing does where the change rewrote it, or where there are more or fewer of them now.
+    /// A file may write one item twice, as under two `cfg`s, and nothing tells which of them is the listed one: not
+    /// git, which may pair the lines of the one with the other's, nor their order, once one was dropped for a third.
     #[test]
-    fn an_item_written_twice_is_told_apart_by_git_alone() {
-        let old = "#[cfg(a)]\nfn f() {\n    one();\n}\n\n#[cfg(b)]\nfn f() {\n    two();\n}\n";
-        assert_eq!(proposed("f.rs", "6-9", old, &old.replace("two();", "two();\n    more();")), "lines 6-9: now 6-10, to confirm");
+    fn an_item_the_file_writes_twice_is_not_told_from_its_twin() {
+        let said = |lines: &str, now: usize| {
+            format!("lines {lines}: none to propose: the file writes `fn f` {now} times, and wrote it 2, so nothing tells which is which")
+        };
+        let of = |one: &str, first: &str, two: &str, second: &str| format!("#[cfg({one})]\nfn f() {{\n{first}}}\n\n#[cfg({two})]\nfn f() {{\n{second}}}\n");
+        let steps = |calls: &[&str]| calls.iter().map(|call| format!("    {call}();\n")).collect::<String>();
+        let (long, changed) = (steps(&["a", "b", "c", "d", "e", "g", "h", "i"]), steps(&["a", "b", "c", "changed", "e", "g", "h", "i"]));
+        let old = of("a", &long, "b", "    other();\n");
+        assert_eq!(proposed("f.rs", "3-10", &old, &of("a", "    new();\n", "b", &changed)), said("3-10", 2), "the body went to the other");
+        assert_eq!(proposed("f.rs", "3-10", &old, &of("b", &changed, "c", "    other();\n")), said("3-10", 2), "the second is the first now");
+        assert_eq!(proposed("f.rs", "1-11", &old, &of("a", &changed, "b", "    other();\n")), said("1-11", 2));
+        let third = format!("{}\n#[cfg(c)]\nfn f() {{}}\n", of("a", &changed, "b", "    other();\n"));
+        assert_eq!(proposed("f.rs", "3-10", &old, &third), said("3-10", 3));
+        // The other side is as silent as this one: the one write may have become two, and two may have
+        // become one, and either way nothing tells which is which.
+        let once = |body: &str| format!("#[cfg(a)]\nfn f() {{\n{body}}}\n");
+        let twin = |now: usize, wrote: usize| {
+            format!(
+                "lines 3-10: none to propose: the file writes `fn f` {now} times, \
+                 and wrote it {wrote}, so nothing tells which is which"
+            )
+        };
         assert_eq!(
-            proposed("f.rs", "6-9", old, &old.replace("cfg(b)", "cfg(c)")),
-            "lines 6-9: none to propose: the change rewrote line 6, an edge of `fn f`, which the file writes more than once"
+            proposed("f.rs", "3-10", &once(&long), &of("a", &changed, "b", "    other();\n")),
+            twin(2, 1),
+            "the one became two, and nothing says which of the two wrote the lines"
         );
-        let third = old.replace("two();\n}\n", "three();\n}\n\n#[cfg(c)]\nfn f() {}\n");
-        assert_eq!(proposed("f.rs", "6-9", old, &third), "lines 6-9: none to propose: the file writes `fn f` 3 times, and wrote it 2");
+        assert_eq!(proposed("f.rs", "3-10", &old, &once(&changed)), twin(1, 2), "one of the two is gone, and nothing says which of them wrote the lines");
     }
 
     /// A file that is no Rust is carried by its hunks alone.
@@ -572,15 +631,84 @@ fn done() {}
         );
     }
 
-    /// Where the file is no Rust, what the list calls the item is looked for, as far as it is a name in code that the
-    /// listed lines wrote.
+    /// The proposals and the lines on what is gone, for `item` at `lines` of `file` between two revisions.
+    fn split(item: &str, file: &str, lines: &str, old: &[(&str, &str)], new: &[(&str, &str)]) -> (String, Vec<String>) {
+        let touched = touched(item, file, &[lines], &[(Repository::Effectcraft, old, new)]);
+        (touched.proposed.iter().map(ToString::to_string).collect(), touched.elsewhere)
+    }
+
+    /// The line on `gone`, looked for with the answer `found`.
+    fn now_in(gone: &str, found: &str) -> String {
+        format!("`{gone}` is no longer in the file, and the item may now live in another: {found}")
+    }
+
+    /// An item is looked for by what it is, wherever it stood: a module that became a file is no part of it, and
+    /// only chooses between two files that declare the same. The type of a method is part of it, and a macro's call
+    /// is a place, whose name says nothing of what it made.
+    #[test]
+    fn where_an_item_stood_only_chooses_between_the_files_that_declare_it() {
+        let module = [("lib.rs", "mod codec {\n    pub struct Avc;\n}\n")];
+        let new = [("audio.rs", "pub struct Avc;\n"), ("codec.rs", "pub struct Avc;\n"), ("lib.rs", "mod audio;\nmod codec;\n")];
+        let codec = [now_in("mod codec / struct Avc", "codec.rs, which the change added, declares it")];
+        assert_eq!(split("Avc", "lib.rs", "2", &module, &new).1, codec);
+        let hollow = "lines 1-3: none to propose: lines 1 do not hold the same items in the same order";
+        assert_eq!(
+            split("Avc", "lib.rs", "1-3", &module, &[new[1], ("lib.rs", "mod codec;\n")]),
+            (hollow.to_string(), codec.to_vec()),
+            "`mod codec;` holds nothing of it"
+        );
+        let [audio, _, lib] = new;
+        assert_eq!(split("Avc", "lib.rs", "2", &module, &[audio, lib]).1, [codec[0].replace("codec.rs", "audio.rs")], "a module chooses, and never rules out");
+        assert_eq!(split("Avc", "lib.rs", "2", &module, &[("lib.rs", "pub struct Avc;\n"), audio]).1, Vec::<String>::new(), "the file still holds it");
+
+        let of = |name: &str| format!("impl {name} {{\n    fn open() {{}}\n}}\n");
+        let (avc, hevc) = (of("Avc"), of("Hevc"));
+        let both = [avc.as_str(), hevc.as_str()].concat();
+        let new = [("a.rs", "struct Z;\n"), ("avc.rs", &avc), ("hevc.rs", &hevc)];
+        assert_eq!(split("Hevc", "a.rs", "5", &[("a.rs", &both)], &new).1, [now_in("impl Hevc / fn open", "hevc.rs, which the change added, declares it")]);
+        let new = [("a.rs", "struct Z;\n"), ("avc.rs", &avc)];
+        assert_eq!(split("Hevc", "a.rs", "5", &[("a.rs", &both)], &new).1, [now_in("impl Hevc / fn open", "no file the change added declares it")]);
+
+        let cell = |name: &str| format!("thread_local! {{\n    static {name}: u8 = 1;\n}}\n");
+        let (held, other) = (cell("HELD_ONCE"), cell("OTHER"));
+        let new = [("a.rs", "struct Z;\n"), ("b.rs", other.as_str()), ("c.rs", held.as_str())];
+        let found = split("the cell HELD_ONCE", "a.rs", "1-3", &[("a.rs", &[held.as_str(), "struct Z;\n"].concat())], &new).1;
+        assert_eq!(found, [now_in("HELD_ONCE", "c.rs, which the change added, names it")]);
+    }
+
+    /// That an added file holds a plain word is no sign of an item of that name, and an item renamed as it moved is
+    /// found nowhere: the search that was made is the one the line tells.
+    #[test]
+    fn an_item_no_added_file_declares_is_not_placed_by_a_plain_word() {
+        let new = [("a.rs", "struct Z;\n"), ("b.rs", "// It runs now, as start_all did.\nstruct AvcBox;\n")];
+        let said = |old: &str| split("the item", "a.rs", "1", &[("a.rs", &format!("{old}\nstruct Z;\n"))], &new).1;
+        assert_eq!(said("fn now() {}"), [now_in("fn now", "no file the change added declares it")]);
+        assert_eq!(said("fn start_all() {}"), [now_in("fn start_all", "b.rs, which the change added, names it")]);
+        assert_eq!(said("struct Avc;"), [now_in("struct Avc", "no file the change added names it")]);
+    }
+
+    /// Where the syntax tells nothing, as of a file that is no Rust, what the list calls the item is looked for, as
+    /// far as it is a name in code that the listed lines wrote and the file holds no more, whatever else it keeps.
     #[test]
     fn a_file_that_is_no_rust_is_asked_for_the_names_the_list_gives() {
-        let old = [("prelude.js", "function run_script(path) {\n}\n")];
-        let new = [("lib/run.js", "function run_script(path) {}\n")];
-        let said = |item: &str| touched(item, "prelude.js", &["1-2"], &[(Repository::Effectcraft, &old, &new)]).elsewhere;
-        let gone = "the new revision has no such file, and the item may now live in another";
-        assert_eq!(said("run_script, which AppRuns calls"), [format!("{gone}: lib/run.js, which the change added, names it")]);
-        assert_eq!(said("the function a script runs through"), [format!("{gone}: the list calls it by no name to look for")]);
+        let old = [("prelude.js", "function run_script(path) {\n}\nfunction stay_here() {}\n")];
+        let run = ("lib/run.js", "function run_script(path) {}\n");
+        let said = |item: &str, new: &[(&str, &str)]| split(item, "prelude.js", "1-2", &old, new).1;
+        let (named, unnamed) = ("run_script, which AppRuns calls beside stay_here", "the function a script runs through");
+        let found = [now_in("run_script", "lib/run.js, which the change added, names it")];
+        let keeps = ("prelude.js", "function stay_here() {}\n");
+        assert_eq!(said(named, &[run]), found, "the file is gone");
+        assert_eq!(said(named, &[run, ("prelude.js", "")]), found, "the file is empty");
+        assert_eq!(said(named, &[run, keeps]), found, "the file keeps other code");
+        assert_eq!(
+            said(named, &[("lib/run.rs", "pub fn run_script() {}\n"), keeps]),
+            [now_in("run_script", "lib/run.rs, which the change added, declares it")]
+        );
+        assert_eq!(said(named, &[keeps]), [now_in("run_script", "no file the change added names it")]);
+        let still = ("prelude.js", "function run_script(path, args) {\n}\nfunction stay_here() {}\n");
+        assert_eq!(said(named, &[run, still]), Vec::<String>::new(), "the file still holds the name");
+        assert_eq!(said(unnamed, &[run, keeps]), Vec::<String>::new());
+        let nameless = "the new revision has no such file, and the item may now live in another: the list calls it by no name to look for";
+        assert_eq!(said(unnamed, &[run]), [nameless]);
     }
 }
