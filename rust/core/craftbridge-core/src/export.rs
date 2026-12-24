@@ -213,7 +213,7 @@ impl FinishedFiles {
     ///
     /// [`CraftError::Io`], naming it, for a file the disk will not let go of or will not tell from another
     /// writer's. It stays listed, and the next start tries again. Also for another writer's file that the next
-    /// start may delete, where the journal could not be written since before the export finished.
+    /// start may delete, where the journal could be written neither as the export finished nor now.
     pub fn take_back(mut self) -> Result<()> {
         self.listed.take().map_or(Ok(()), Pending::remove)
     }

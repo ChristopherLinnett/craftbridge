@@ -257,8 +257,8 @@ impl Confined {
     /// reaches, and its own name kept as it is, never followed, so a file someone replaced with a
     /// link is looked at as the link and nothing it points at is reached. `relative` is a plain name
     /// below the root, every part a name: an absolute path, `..`, or nothing at all names no file the
-    /// root holds and is refused unread, and so does one below what is now a file. Each folder is resolved
-    /// once for the entries beside it.
+    /// root holds and is refused unread, and so is one whose folder's path names none now ([`names_nothing`]).
+    /// Each folder is resolved once for the entries beside it.
     pub(crate) fn entry(&self, root: &Path, relative: &Path) -> Result<PathBuf, NoPlace> {
         let plain = !relative.as_os_str().is_empty() && relative.components().all(|part| matches!(part, Component::Normal(_)));
         let (true, Some(name), Some(parent)) = (plain, relative.file_name(), root.join(relative).parent().map(Path::to_path_buf)) else {
@@ -270,7 +270,7 @@ impl Confined {
         };
         let folder = self.folder(&parent).map_err(|error| {
             let why = unresolved_folder(&parent, &error);
-            if error.kind() == io::ErrorKind::NotADirectory { NoPlace::Refused(why) } else { NoPlace::Unread(why) }
+            if names_nothing(&error) { NoPlace::Refused(why) } else { NoPlace::Unread(why) }
         })?;
         if !folder.at.starts_with(root) {
             return Err(NoPlace::Refused(outside_the_container(relative, root)));
@@ -288,6 +288,14 @@ impl Confined {
         self.folders.borrow_mut().insert(folder.to_path_buf(), known.clone());
         Ok(known)
     }
+}
+
+/// Whether `error`, the disk's answer to a path it will not resolve, says that the path as it stands names nothing,
+/// so asking again says no more: part of it is now a file or a link that leads round to itself, or it is no name a
+/// disk takes. Any other failure may pass.
+fn names_nothing(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotADirectory | io::ErrorKind::InvalidFilename | io::ErrorKind::InvalidInput)
+        || error.raw_os_error() == Some(libc::ELOOP)
 }
 
 /// The failure of an output file's folder the disk will not resolve.
