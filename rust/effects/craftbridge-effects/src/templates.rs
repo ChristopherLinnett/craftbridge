@@ -37,7 +37,9 @@
 //! draws from a counter of its own as it writes, so no listing could name it.
 //!
 //! `warnings` lists the template's text layers whose font the phone lacks, as EffectCraft's own
-//! `file.findMissing` reports them: the engine substitutes a fallback face and says nothing else.
+//! `file.findMissing` reports them: the engine substitutes a fallback face and says nothing else. An
+//! export that was allowed to leave effects out lists the template's layers that lost one as well, in that
+//! report's form, since the engine leaves them out as silently.
 
 use std::path::Path;
 
@@ -52,7 +54,7 @@ use serde_json::map::Map;
 use crate::imports;
 use crate::methods::{empty_params, execute, failure, number_param, object, object_params, reject_unknown, string_param};
 use crate::requests::{self, FrameRequest, RenderRequest};
-use crate::runner::{self, ListOutputs, Progress, session};
+use crate::runner::{self, ListOutputs, Progress, Rendered, session};
 use crate::shape::{Kind, Param, names};
 use crate::staging;
 
@@ -213,13 +215,15 @@ pub(crate) fn render_request(params: &Value) -> Option<&Value> {
 
 /// `template.render`: export the instance. The request under `output` is `export`'s, bar the two fields
 /// the command line refuses beside `--template`, which renders a new instance and so names neither a
-/// comp nor the queue; the answer is `export`'s with the template's `warnings` beside `rendered`.
+/// comp nor the queue; the answer is `export`'s with the template's `warnings` beside `rendered`: its
+/// missing fonts, then its layers that lost an effect, the only ones this render shows.
 pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
     let (call, request) = read_render(params)?;
-    let set_up = prepare(backend, &call)?;
-    let mut answer = runner::export(backend, &request, on_progress, list_outputs)?;
+    let mut warnings = prepare(backend, &call)?.warnings;
+    let Rendered { mut answer, left_out } = runner::render(backend, &request, on_progress, list_outputs)?;
+    warnings.extend(left_out);
     if let Some(rendered) = answer.as_object_mut() {
-        rendered.insert("warnings".to_string(), Value::Array(set_up.warnings));
+        rendered.insert("warnings".to_string(), Value::Array(warnings));
     }
     Ok(answer)
 }
