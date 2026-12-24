@@ -48,12 +48,15 @@
 # runner in CRAFTBRIDGE_RUNNER_RESULTS, which the runner copies off once the launch has ended and reads as it
 # reads a Rust binary's output: on the console, where the tests, Swift Testing and the system write at the same
 # time, one's line cuts another's. A launch whose bundle holds nothing the filters name runs nothing, which is no
-# failure; a failure, a hang, or a launch that ends with no result line fails the run, which then names the test
-# that was running, and each launch reports under its bundle's name. The flags are Swift Testing's own (`--filter`,
-# `--skip`), and the runner always passes `--no-parallel`, as the Rust runs pass `--test-threads=1`: no test runs
-# beside the one that sends the app to the background, whose trip would otherwise interrupt a render or an export
-# another test has in flight. The host keeps the screen from locking, since a locked phone suspends an app and
-# every test in it hangs, and it fails by name a test that runs past CRAFTBRIDGE_DEVICE_TEST_LIMIT. A test that
+# failure; a failure, a hang, or a launch whose host wrote no last line whole fails the run, which then names the test
+# that was running, and each launch reports under its bundle's name. However a launch ends, its bundle's counts add
+# up to the tests its host announced: passed, failed, left out by a condition of their own, and never ran. A test
+# that never ran fails the run, whose last lines then name the last test that began. The flags are Swift Testing's
+# own (`--filter`, `--skip`), and the runner always passes `--no-parallel`, as the Rust runs pass
+# `--test-threads=1`: no test runs beside the one that sends the app to the background, whose trip would otherwise
+# interrupt a render or an export another test has in flight. The host keeps the screen from locking, since a locked
+# phone suspends an app and every test in it hangs, and it fails by name a test that runs past
+# CRAFTBRIDGE_DEVICE_TEST_LIMIT, which ends the app and leaves the tests after it unrun. A test that
 # needs the app in the background prints the line the runner put in its environment
 # (CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST), with ` for <n> seconds` after it for a stay of its own, and the runner
 # then brings a second app of its own, the host's executable under another bundle id, to the front for those
@@ -215,6 +218,9 @@ on_phone=()
 installed=""
 # The installed app's executable as the phone names it, from the end of its path: `<bundle folder>/<executable>`.
 installed_executable=""
+# What the installed app was made from, the arguments of `install_app`, and how many apps were made again from them.
+installed_from=()
+installed_anew=0
 launch_status=0
 # Whether the last launch let its app run (`resume_app`).
 app_ran=no
@@ -265,13 +271,15 @@ app_processes() {
 # Resumes the app a launch started, for as long as the launch's devicectl, `<devicectl pid>`, waits on it:
 # every process the phone lists for the app and did not list `<before>` the launch is resumed (one whose resume
 # fails is tried again at the next read), and the list is read every second until one is resumed and every five
-# seconds after. A process listed before the launch is none of its own, and one a failed launch left there,
-# stopped, would run that launch's tests, which nothing reads, until this launch's `--terminate-existing` ended
-# it. Of the others the list cannot tell the launch's own: the phone may start another process of an app just
-# after it ends, which stays listed for seconds, and which may be listed alone before the launch's own shows. So
-# resuming only the one process found, or stopping at the first resume or the first output (devicectl writes
-# lines of its own into the log before the app starts), would leave the app stopped until the launch limit.
-# Resuming the other too harms nothing, since it has ended, runs on, or is ended by `--terminate-existing`.
+# seconds after. A process listed before the launch is none of its own, and one an earlier run left there,
+# stopped, would run tests nothing reads until this launch's `--terminate-existing` ended it. One a launch of
+# this run left stopped may be listed only later, and is of another app (`install_anew`). Of the others neither
+# the list nor devicectl, whose words on the console name the bundle alone, tells the launch's own: the phone may
+# start another process of an app just after it ends, which stays listed for seconds, and which may be listed alone
+# before the launch's own shows. So resuming only the one process found, or stopping at the first resume or the
+# first output (devicectl writes lines of its own into the log before the app starts), would leave the app stopped
+# until the launch limit. Resuming the other too harms nothing, since no launch left it stopped: it has ended, runs
+# on, or is ended by `--terminate-existing`.
 # Each resume's output goes to `<log>.resume`, and `app_ran` says from the first one asked for that the app may
 # have run: the phone may have done what a resume that failed asked. `resume_app <devicectl pid> <log> <before>`
 # fails when no process of the app could be resumed in 60 reads of the list, or the launch ended with none
@@ -389,7 +397,7 @@ launch() {
   # place of a log an earlier launch left under the same name: a request in that one would be served to this app.
   # Results an earlier launch left there would be read as this one's, were none copied over them.
   rm -f "$log" "$log.resume" "$log.results"
-  # Without the list, a process an earlier launch left could not be told from this launch's own.
+  # Without the list, a process an earlier run left could not be told from this launch's own.
   if ! before="$(app_processes | tr '\n' ' ')"; then
     launch_status=1
     echo "ios-device-test: the phone did not say which processes run on it, so the app was not launched" >"$log"
@@ -404,7 +412,7 @@ launch() {
     wait "$console" || launch_status=$?
   else
     # An app never resumed would wait, stopped, until the launch limit, so its launch ends here as a failed one;
-    # the next launch's `--terminate-existing`, or the uninstall, ends the app.
+    # the uninstall ends the app.
     kill -KILL "$console" 2>/dev/null || true
     # Without the shell's own line that it killed the job, which says nothing the log does not.
     wait "$console" 2>/dev/null || true
@@ -436,7 +444,7 @@ started() { grep -Eqs '^running [0-9]+ tests?$' "$(results_of "$1")"; }
 # stops the run, since no test after it would run either. An app that was let run may have run its tests, whatever
 # the runner could read of them, and failed one: a second launch that passed would pass over that. So a launch that
 # was to run tests is not made again once its app ran, and the run stops there. Listing tests runs none, so that is
-# asked again either way:
+# asked again either way. A launch made again is of an app of its own (`install_anew`):
 # `launched <check> <what failed> <log> <environment word>… -- <harness argument>…`.
 launched() {
   local check="$1" what="$2" log="$3" attempt=1 unread=""
@@ -451,6 +459,7 @@ launched() {
     [ "$attempt" -lt 3 ] || break
     attempt=$((attempt + 1))
     sleep 5
+    install_anew
   done
   cat "$log" >&2
   die "$what on the phone$unread: see $log. $phone_hint"
@@ -507,6 +516,19 @@ install_app() {
   on_phone+=("$bundle")
   installed="$bundle"
   installed_executable="${app##*/}/$name"
+  installed_from=("$@")
+}
+
+# Installs the installed app once more under a name no app of this run had, for a launch that is made again: the
+# failed launch may have left its app on the phone, stopped, and the phone may list that process at any moment after,
+# so no list tells it from the next launch's own but by the app it is of. Let run, it would run its tests with
+# nothing to read them, and what failed in them would be lost behind a launch that passes. The uninstall that ends
+# the run ends it, with every other app of the run's.
+install_anew() {
+  local -a from=("${installed_from[@]}")
+  installed_anew=$((installed_anew + 1))
+  install_app "${from[0]}.again$installed_anew" "${from[@]:1}"
+  installed_from=("${from[@]}")
 }
 
 # The counts of a harness's last `test result:` line in its results, `passed failed`, or nothing when they have
@@ -536,27 +558,63 @@ failed_tests() {
   grep '^test .* \.\.\. FAILED$' "$1" | sed 's/^test \(.*\) \.\.\. FAILED$/  FAILED \1/' || true
 }
 
-# What a Swift launch the app's end cut short left undone, from the host's results: a line for each test that had
-# begun and never ended, which failed with the app, and one for how many of the run's tests were never reached.
-# `cut_short <results>`.
-cut_short() {
-  awk '
-    /^running [0-9]+ tests?$/ { planned = $2 }
-    /^begun / { begun[++count] = substr($0, 7) }
+# What became of each test a Swift launch's host announced, from the host's results and by one rule however the launch
+# ended: a test is told by its own lines, and never by the host's last one, which a host that stops at a test's time
+# limit writes too, over the tests that ended by then. A test that began and has no result failed as the app ended;
+# one that neither began nor has a result never ran. A failure under a name that is no test's, the host's own or a
+# suite's, is outside every test, and so is an app's end before its host's that no test was running at. A test's name
+# ends in its place in the source, which a suite's does not, and which tells a test that failed in place of beginning.
+#
+# The first line is the counts, `<passed> <failed> <left out> <never ran> <outside every test> <announced>`, of which
+# the first four add up to the last; the second is the last test that began, or none; the rest are a line for each
+# failure. `<host ended>`, `yes` or `no`, is whether `result_of` finds the host's last line in the results: the caller
+# asks that once, for what it says of the launch and for these counts, so the two never disagree.
+# `account_for <results> <host ended>`.
+account_for() {
+  awk -v ended="$2" '
+    function told(name, how) {
+      if (!(name in outcome)) names[++count] = name
+      if (outcome[name] != "FAILED") outcome[name] = how
+    }
+    /^running [0-9]+ tests?$/ { announced = $2 }
+    /^begun / {
+      last = substr($0, 7)
+      begun[last] = 1
+      if (!(last in outcome)) told(last, "begun")
+    }
     /^test .* \.\.\. (ok|FAILED|ignored)$/ {
+      how = $NF
       sub(/^test /, "")
       sub(/ \.\.\. [A-Za-z]+$/, "")
-      ended[$0] = 1
-      reached++
+      told($0, how)
     }
     END {
       for (i = 1; i <= count; i++) {
-        if (begun[i] in ended) continue
-        print "  FAILED " begun[i] ": the app ended while it ran"
-        reached++
+        name = names[i]
+        how = outcome[name]
+        if (how == "ok") passed++
+        else if (how == "ignored") left_out++
+        else {
+          if (how == "begun") cut_short = 1
+          failures = failures "  FAILED " name (how == "begun" ? ": the app ended while it ran" : "") "\n"
+          if ((name in begun) || name ~ /:[0-9]+:[0-9]+$/) failed++
+          else outside++
+        }
       }
-      if (planned > reached) print "  " planned - reached " of the " planned " tests never ran"
+      if (ended != "yes" && !cut_short) outside++
+      print passed + 0, failed + 0, left_out + 0, announced - passed - failed - left_out, outside + 0, announced
+      print (last == "" ? "none" : last)
+      printf "%s", failures
     }' "$1"
+}
+
+# The counts of a Swift run's tests in words: `counted <passed> <failed> <left out> <never ran> <outside every test>`.
+counted() {
+  local sums="$1 passed, $2 failed"
+  [ "$3" -eq 0 ] || sums+=", $3 left out"
+  [ "$4" -eq 0 ] || sums+=", $4 never ran"
+  [ "$5" -eq 0 ] || sums+=", $5 failed outside every test"
+  printf '%s' "$sums"
 }
 
 # Run one test binary, wrapped as the installed app: `run_binary <package> <target> <executable>`. Prints one
@@ -707,13 +765,12 @@ test_libraries() {
 
 # Run the Swift package's Swift Testing suite on the phone, as the header says: one launch of the host per test
 # bundle, each naming its own bundle for the host to load. Prints the lines the host printed that name a
-# failure's cause and one line of verdict per bundle, and sets `passed` and `failed` to the sum over the
-# bundles for the caller.
+# failure's cause and one line of verdict per bundle, and at the end where a bundle stopped that did not run every
+# test and the sums over the bundles. Ends the run with status 1 where a bundle failed or no test passed.
 run_swift_suite() {
   local derived=ios/sdk/.build/device-tests products tests target xctest binary minimum payload host log results
-  local undone ended_with_the_app bundle_passed bundle_failed sum_passed=0 sum_failed=0
-  passed=0
-  failed=0
+  local host_ended account passed failed left_out never_ran outside announced last failures sums stopped="" verdict=0
+  local all_passed=0 all_failed=0 all_left_out=0 all_never_ran=0 all_outside=0
   # Every run in this checkout builds the one XCFramework and into the one build folder, a run for another phone among
   # them, which this phone's lock does not hold back: it would replace the XCFramework under this run's build, or
   # remove the bundles this run built before this run has taken them. So the checkout's one lock is held from the
@@ -760,35 +817,43 @@ run_swift_suite() {
       "CRAFTBRIDGE_RUNNER_TEST_LIMIT=$test_limit" "CRAFTBRIDGE_RUNNER_BUNDLE=$target.xctest" -- \
       --no-parallel ${harness_flags[@]+"${harness_flags[@]}"}
     results="$(results_of "$log")"
-    undone=""
-    if read_results "$results"; then
-      bundle_failed=$failed
+    if [ -n "$(result_of "$results")" ]; then
+      host_ended=yes
     else
+      host_ended=no
       echo "  $target: the app ended before its host did (killed by the system, or past the launch limit): see $log"
-      undone="$(cut_short "$results")"
-      # An app that ends between two tests fails its run too.
-      ended_with_the_app="$(grep -c '^  FAILED ' <<<"$undone" || true)"
-      bundle_failed=$((failed + (ended_with_the_app > 0 ? ended_with_the_app : 1)))
     fi
-    bundle_passed=$passed
+    account="$(account_for "$results" "$host_ended")" || die "cannot read what $target ran in $results"
+    {
+      read -r passed failed left_out never_ran outside announced
+      IFS= read -r last
+      failures="$(cat)"
+    } <<<"$account"
     grep '^cases ' "$results" | sed 's/^cases \(.*\): \([0-9]*\)$/  \1: \2 cases/' || true
     grep '^the Swift run takes ' "$log" | sed 's/^/  /' || true
     grep '^failure ' "$results" | sed 's/^failure /  cause of /' || true
-    failed_tests "$results"
-    [ -z "$undone" ] || printf '%s\n' "$undone"
-    if [ "$bundle_failed" -gt 0 ]; then
-      echo "swift-tests $target: FAILED ($bundle_passed passed, $bundle_failed failed)"
-    elif [ "$bundle_passed" -gt 0 ]; then
-      echo "swift-tests $target: ok ($bundle_passed passed)"
+    [ -z "$failures" ] || printf '%s\n' "$failures"
+    sums="$(counted "$passed" "$failed" "$left_out" "$never_ran" "$outside")"
+    if [ "$failed" -ne 0 ] || [ "$never_ran" -ne 0 ] || [ "$outside" -ne 0 ]; then
+      echo "swift-tests $target: FAILED ($sums)"
+      verdict=1
+    elif [ "$passed" -gt 0 ]; then
+      echo "swift-tests $target: ok (${sums/, 0 failed/})"
     else
       echo "swift-tests $target: no test ran"
     fi
-    sum_passed=$((sum_passed + bundle_passed))
-    sum_failed=$((sum_failed + bundle_failed))
+    [ "$never_ran" -eq 0 ] ||
+      stopped+="  $target: $never_ran of its $announced tests never ran, and the last that began was $last"$'\n'
+    all_passed=$((all_passed + passed))
+    all_failed=$((all_failed + failed))
+    all_left_out=$((all_left_out + left_out))
+    all_never_ran=$((all_never_ran + never_ran))
+    all_outside=$((all_outside + outside))
   done <<<"$tests"
-  passed=$sum_passed
-  failed=$sum_failed
   uninstall
+  printf '%s' "$stopped"
+  echo "swift-tests: $(counted "$all_passed" "$all_failed" "$all_left_out" "$all_never_ran" "$all_outside")"
+  [ "$verdict" -eq 0 ] && [ "$all_passed" -gt 0 ] || exit 1
 }
 
 total_tests=0
@@ -798,8 +863,6 @@ echo "ios-device-test: the output of each launch is kept in $logs"
 if [ "$swift_mode" = yes ]; then
   echo "swift-tests"
   run_swift_suite
-  echo "swift-tests: $passed passed, $failed failed"
-  [ "$failed" -eq 0 ] && [ "$passed" -gt 0 ] || exit 1
   craftbridge_passed=1
   exit 0
 fi
