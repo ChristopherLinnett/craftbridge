@@ -65,16 +65,14 @@ fn header(language: &str) -> String {
     )
 }
 
-/// Every file under `folder`, as a path from it, and every link there as one: what it leads to lies elsewhere.
+/// Every file under `folder`, as a path from it.
 pub(crate) fn files_under(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let mut files = Vec::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(dir) = pending.pop() {
-        let unread = |error: std::io::Error| format!("{}: {error}", dir.display());
-        for entry in std::fs::read_dir(&dir).map_err(unread)? {
-            let entry = entry.map_err(unread)?;
-            let path = entry.path();
-            if entry.file_type().map_err(unread)?.is_dir() {
+        for entry in std::fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))? {
+            let path = entry.map_err(|error| format!("{}: {error}", dir.display()))?.path();
+            if path.is_dir() {
                 pending.push(path);
             } else {
                 files.push(path.strip_prefix(folder).unwrap_or(&path).to_path_buf());

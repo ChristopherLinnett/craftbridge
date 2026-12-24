@@ -45,12 +45,7 @@ enum Entry {
 
 /// Names a directory listing may hold that no rule cares about: macOS writes `.DS_Store` into any folder
 /// Finder opens, whatever the repository asks, and git ignores it.
-const IGNORED_NAMES: &[&str] = &[".DS_Store"];
-
-/// Whether `path`'s name is one of [`IGNORED_NAMES`].
-pub(crate) fn ignored(path: &Path) -> bool {
-    path.file_name().is_some_and(|name| IGNORED_NAMES.iter().any(|ignored| name == *ignored))
-}
+pub(crate) const IGNORED_NAMES: &[&str] = &[".DS_Store"];
 
 /// Check one directory against an allowlist, returning one error per unexpected entry and per allowed
 /// name of the wrong kind. `hint` finishes the sentence so the root and the platform folders share this
@@ -69,7 +64,7 @@ fn entries_violations(root: &Path, dir: &Path, allowed: &[(&str, Entry)], hint: 
     names.sort();
     let prefix = if dir == root { String::new() } else { format!("{}/", crate::report::shown(root, dir)) };
     let mut errors = Vec::new();
-    for name in names.iter().filter(|name| !ignored(Path::new(name))) {
+    for name in names.iter().filter(|name| !IGNORED_NAMES.contains(&name.as_str())) {
         match allowed.iter().find(|(allowed, _)| allowed == name) {
             None => errors.push(format!("{prefix}{name} is not allowed here: {hint}")),
             Some((_, kind)) => {

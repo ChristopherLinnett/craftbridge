@@ -334,9 +334,9 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
 const UNFINISHED: &str = "the tree holds the new pin and the surface regenerated for it, and a run on the revision the tree holds stops as up to date: put back what this run changed (git status names it) before running it again";
 
 /// Everything steps 1 to 4 may write, as paths from the root: the files steps 1 and 2 write, and the folder of
-/// every generator step 4 runs, which `generate` puts in place together once every generator has succeeded, so a
-/// step 4 killed among its moves can leave some of them written for the new pin, and one that ends at a line it
-/// cannot say leaves all of them so.
+/// every generator step 4 runs, which `generate` puts in place one after another once every generator has
+/// succeeded, so a step 4 stopped among those moves can leave some of them written for the new pin, and one that
+/// ends at a line it cannot say leaves all of them so.
 fn written_before_the_gate() -> Vec<&'static str> {
     let registry = crate::generate::generators();
     crate::upstream::PIN_FILES.into_iter().chain(registry.iter().map(|generator| generator.output_dir)).collect()
@@ -402,9 +402,8 @@ pub(crate) fn refuse_unfinished(root: &Path) -> Result<(), String> {
 /// (`--differs`): a change in the work tree or in the index, a file git does not track, an ignored one and
 /// Finder's `.DS_Store` included, and a file whose bytes differ from those a checkout of the commit writes,
 /// which names a change git reads as none, one its filters undo or one to a file its index marks. The start
-/// asks the put-back's own question, so the put-back reads, and puts back, every file the start let pass; and
-/// `crate::swap` asks it, to leave as they are the outputs a checkout or a put-back has made `HEAD`'s.
-pub(crate) fn differs(root: &Path, commit: &str, paths: &[&str]) -> Result<Vec<String>, String> {
+/// asks the put-back's own question, so the put-back reads, and puts back, every file the start let pass.
+fn differs(root: &Path, commit: &str, paths: &[&str]) -> Result<Vec<String>, String> {
     let output = Command::new(root.join(PUT_BACK))
         .arg("--differs")
         .arg(commit)
@@ -992,14 +991,6 @@ pub(crate) fn run(root: &Path, rev: &str) -> ExitCode {
     ExitCode::from(code_of(&result))
 }
 
-/// Write this repository's own [`PUT_BACK`] in `scratch`, with the environment it sources.
-#[cfg(test)]
-pub(crate) fn put_back_in(scratch: &crate::scratch::Scratch) {
-    for script in ["tools/env.sh", PUT_BACK] {
-        crate::scratch::script_in(scratch, script, &[]);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1203,7 +1194,9 @@ mod tests {
                 tree.write(&format!("{}/old.txt", generator.output_dir), old_generated_text(generator.output_dir));
             }
             tree.write(crate::effects_api::SURFACE_FILE, OLD_SURFACE);
-            put_back_in(&tree);
+            for script in ["tools/env.sh", PUT_BACK] {
+                crate::scratch::script_in(&tree, script, &[]);
+            }
             crate::git::committed(&tree.0);
             std::fs::write(git_dir(&tree.0).unwrap().join(UPDATE_LOCK), "").unwrap();
             Self::in_tree(Arc::new(tree))
@@ -1425,7 +1418,9 @@ mod tests {
         let fixture = crate::upstream::hand_edited_patch("update-live-hand-edit");
         fixture.tree.write(crate::adaptations::LIST, "[[adaptation]]\nid = \"AD1\"\nretired = \"0d1e2f3a4b5c\"\n");
         fixture.tree.write(crate::effects_api::SURFACE_FILE, "{}\n");
-        put_back_in(&fixture.tree);
+        for script in ["tools/env.sh", PUT_BACK] {
+            crate::scratch::script_in(&fixture.tree, script, &[]);
+        }
         crate::git::committed(&fixture.tree.0);
         let lock = git_dir(&fixture.tree.0).unwrap().join(UPDATE_LOCK);
         std::fs::write(&lock, "").unwrap();
@@ -2420,7 +2415,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         changed.extend([crate::effects_api::SURFACE_FILE.to_string(), format!("{surface}/old.txt")]);
         assert_eq!(stopped.put_back(), (Some(0), put_back_said(&stopped.head(), &changed)));
         assert_eq!(stopped.holds(&format!("{surface}/old.txt")), old_generated_text(surface), "the folder stands as the commit holds it");
-        assert_eq!(next_turn_says(&stopped.tree.0), Vec::<String>::new(), "the folder stands as the commit holds it, so the old one stays out of it");
+        assert_eq!(next_turn_says(&stopped.tree.0), Vec::<String>::new(), "the folder stands, so the entry it was moved aside into goes unread");
         assert_eq!(stopped.changed(), Vec::<String>::new(), "byte for byte as HEAD holds it, with no entry of the swap's left");
         let mut again = Fake::in_tree(Arc::clone(&stopped.tree));
         again.surface_writes = writes_two_folders;
@@ -2852,7 +2847,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         let staged = turn.stage(Path::new(crate::generate::generators()[0].output_dir)).unwrap();
         std::fs::create_dir_all(staged.tree()).unwrap();
         std::fs::write(staged.tree().join("alone.txt"), "a run alone's\n").unwrap();
-        turn.publish(vec![staged], crate::swap::Times::Now).unwrap();
+        turn.publish(staged, crate::swap::Times::Now).unwrap();
         told.send(PUBLISHED.to_string()).unwrap();
     }
 

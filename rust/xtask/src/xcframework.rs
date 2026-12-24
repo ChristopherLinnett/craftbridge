@@ -178,7 +178,7 @@ fn join(xcodebuild: &Path, turn: &Turn, framework: &Path, libraries: &[(PathBuf,
     }
     // The copies keep the times `xcodebuild` gave them, their libraries' own, which is how the next run's
     // check knows a library it holds already ([`holds_already`]).
-    turn.publish(vec![staged], Times::Kept)
+    turn.publish(staged, Times::Kept)
 }
 
 /// Build the libraries and their headers, and join them unless the framework holds them already. Returns

@@ -223,7 +223,7 @@ fn check_against(root: &Path, outputs: &[&str]) -> Result<Vec<String>, String> {
     for entry in std::fs::read_dir(root).map_err(|error| format!("{}: {error}", root.display()))? {
         let path = entry.map_err(|error| format!("{}: {error}", root.display()))?.path();
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        if path.is_file() && name != ".git" && !crate::layout::ignored(&path) {
+        if path.is_file() && name != ".git" && !crate::layout::IGNORED_NAMES.contains(&name.as_str()) {
             root_files.push(path);
         }
     }
