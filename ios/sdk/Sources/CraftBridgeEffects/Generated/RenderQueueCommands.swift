@@ -677,7 +677,7 @@ extension EffectsEngine.RenderQueueCommands {
         audioChannels: JSONValue? = nil,
         audioFormat: JSONValue? = nil,
         loop: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.add",
@@ -833,7 +833,7 @@ extension EffectsEngine.RenderQueueCommands {
         audioChannels: JSONValue? = nil,
         audioFormat: JSONValue? = nil,
         loop: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.add",
@@ -910,7 +910,7 @@ extension EffectsEngine.RenderQueueCommands {
         renderSettings: JSONValue? = nil,
         outputModule: JSONValue? = nil,
         module: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.applyTemplate",
@@ -946,7 +946,7 @@ extension EffectsEngine.RenderQueueCommands {
         renderSettings: JSONValue? = nil,
         outputModule: JSONValue? = nil,
         module: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.applyTemplate",
@@ -975,7 +975,7 @@ extension EffectsEngine.RenderQueueCommands {
     public func deleteTemplate(
         kind: DeleteTemplateKind,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.deleteTemplate",
@@ -999,7 +999,7 @@ extension EffectsEngine.RenderQueueCommands {
     public static func deleteTemplateStep(
         kind: DeleteTemplateKind,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.deleteTemplate",
@@ -1024,7 +1024,7 @@ extension EffectsEngine.RenderQueueCommands {
     public func duplicate(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.duplicate",
@@ -1048,7 +1048,7 @@ extension EffectsEngine.RenderQueueCommands {
     public static func duplicateStep(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.duplicate",
@@ -1068,7 +1068,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func formats(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.formats",
@@ -1084,7 +1084,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func formatsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.formats",
@@ -1101,7 +1101,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.list",
@@ -1117,7 +1117,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.list",
@@ -1143,7 +1143,7 @@ extension EffectsEngine.RenderQueueCommands {
         index: JSONValue? = nil,
         items: JSONValue? = nil,
         to: Double,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.move",
@@ -1173,7 +1173,7 @@ extension EffectsEngine.RenderQueueCommands {
         index: JSONValue? = nil,
         items: JSONValue? = nil,
         to: Double,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.move",
@@ -1195,7 +1195,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func progress(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.progress",
@@ -1211,7 +1211,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func progressStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.progress",
@@ -1235,7 +1235,7 @@ extension EffectsEngine.RenderQueueCommands {
         item: JSONValue? = nil,
         index: Double? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.remove",
@@ -1262,7 +1262,7 @@ extension EffectsEngine.RenderQueueCommands {
         item: JSONValue? = nil,
         index: Double? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.remove",
@@ -1298,7 +1298,7 @@ extension EffectsEngine.RenderQueueCommands {
         from: JSONValue? = nil,
         module: JSONValue? = nil,
         params: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.saveTemplate",
@@ -1337,7 +1337,7 @@ extension EffectsEngine.RenderQueueCommands {
         from: JSONValue? = nil,
         module: JSONValue? = nil,
         params: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.saveTemplate",
@@ -1371,7 +1371,7 @@ extension EffectsEngine.RenderQueueCommands {
         index: JSONValue? = nil,
         items: JSONValue? = nil,
         log: SetLogLog,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setLog",
@@ -1401,7 +1401,7 @@ extension EffectsEngine.RenderQueueCommands {
         index: JSONValue? = nil,
         items: JSONValue? = nil,
         log: SetLogLog,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setLog",
@@ -1426,7 +1426,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setNotify(
         notify: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setNotify",
@@ -1447,7 +1447,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setNotifyStep(
         notify: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setNotify",
@@ -1479,7 +1479,7 @@ extension EffectsEngine.RenderQueueCommands {
         module: Double? = nil,
         path: JSONValue? = nil,
         folder: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setOutput",
@@ -1515,7 +1515,7 @@ extension EffectsEngine.RenderQueueCommands {
         module: Double? = nil,
         path: JSONValue? = nil,
         folder: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setOutput",
@@ -1614,7 +1614,7 @@ extension EffectsEngine.RenderQueueCommands {
         audioFormat: JSONValue? = nil,
         loop: Bool? = nil,
         output: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setOutputModule",
@@ -1743,7 +1743,7 @@ extension EffectsEngine.RenderQueueCommands {
         audioFormat: JSONValue? = nil,
         loop: Bool? = nil,
         output: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setOutputModule",
@@ -1801,7 +1801,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setOverflowFolders(
         folders: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setOverflowFolders",
@@ -1822,7 +1822,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setOverflowFoldersStep(
         folders: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setOverflowFolders",
@@ -1850,7 +1850,7 @@ extension EffectsEngine.RenderQueueCommands {
         index: JSONValue? = nil,
         items: JSONValue? = nil,
         render: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setRender",
@@ -1880,7 +1880,7 @@ extension EffectsEngine.RenderQueueCommands {
         index: JSONValue? = nil,
         items: JSONValue? = nil,
         render: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setRender",
@@ -1947,7 +1947,7 @@ extension EffectsEngine.RenderQueueCommands {
         frameRate: JSONValue? = nil,
         skipExisting: Bool? = nil,
         storageOverflow: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setRenderSettings",
@@ -2031,7 +2031,7 @@ extension EffectsEngine.RenderQueueCommands {
         frameRate: JSONValue? = nil,
         skipExisting: Bool? = nil,
         storageOverflow: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setRenderSettings",
@@ -2078,7 +2078,7 @@ extension EffectsEngine.RenderQueueCommands {
         kind: SetTemplateDefaultKind,
         slot: SetTemplateDefaultSlot,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.setTemplateDefault",
@@ -2105,7 +2105,7 @@ extension EffectsEngine.RenderQueueCommands {
         kind: SetTemplateDefaultKind,
         slot: SetTemplateDefaultSlot,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.setTemplateDefault",
@@ -2126,7 +2126,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func stop(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.stop",
@@ -2142,7 +2142,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func stopStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.stop",
@@ -2159,7 +2159,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func templates(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "renderQueue.templates",
@@ -2175,7 +2175,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func templatesStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "renderQueue.templates",

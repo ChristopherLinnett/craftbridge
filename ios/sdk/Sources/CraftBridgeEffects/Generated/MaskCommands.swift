@@ -107,7 +107,7 @@ extension EffectsEngine.MaskCommands {
         `in` inValue: JSONValue? = nil,
         out: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.addVertex",
@@ -143,7 +143,7 @@ extension EffectsEngine.MaskCommands {
         `in` inValue: JSONValue? = nil,
         out: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.addVertex",
@@ -176,7 +176,7 @@ extension EffectsEngine.MaskCommands {
         mask: JSONValue,
         index: JSONValue,
         smooth: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.convertVertex",
@@ -206,7 +206,7 @@ extension EffectsEngine.MaskCommands {
         mask: JSONValue,
         index: JSONValue,
         smooth: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.convertVertex",
@@ -231,7 +231,7 @@ extension EffectsEngine.MaskCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func deleteVertices(
         vertices: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.deleteVertices",
@@ -252,7 +252,7 @@ extension EffectsEngine.MaskCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deleteVerticesStep(
         vertices: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.deleteVertices",
@@ -280,7 +280,7 @@ extension EffectsEngine.MaskCommands {
         mask: JSONValue,
         segment: JSONValue,
         t: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.insertVertex",
@@ -310,7 +310,7 @@ extension EffectsEngine.MaskCommands {
         mask: JSONValue,
         segment: JSONValue,
         t: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.insertVertex",
@@ -359,7 +359,7 @@ extension EffectsEngine.MaskCommands {
         matchingMethod: InterpolateMatchingMethod? = nil,
         oneToOne: JSONValue? = nil,
         firstVerticesMatch: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.interpolate",
@@ -416,7 +416,7 @@ extension EffectsEngine.MaskCommands {
         matchingMethod: InterpolateMatchingMethod? = nil,
         oneToOne: JSONValue? = nil,
         firstVerticesMatch: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.interpolate",
@@ -468,7 +468,7 @@ extension EffectsEngine.MaskCommands {
         matchingMethod: InterpolationOptionsMatchingMethod? = nil,
         oneToOne: JSONValue? = nil,
         firstVerticesMatch: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.interpolationOptions",
@@ -516,7 +516,7 @@ extension EffectsEngine.MaskCommands {
         matchingMethod: InterpolationOptionsMatchingMethod? = nil,
         oneToOne: JSONValue? = nil,
         firstVerticesMatch: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.interpolationOptions",
@@ -551,7 +551,7 @@ extension EffectsEngine.MaskCommands {
         vertices: JSONValue? = nil,
         delta: JSONValue,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.moveVertices",
@@ -578,7 +578,7 @@ extension EffectsEngine.MaskCommands {
         vertices: JSONValue? = nil,
         delta: JSONValue,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.moveVertices",
@@ -612,7 +612,7 @@ extension EffectsEngine.MaskCommands {
         outTangents: JSONValue? = nil,
         closed: JSONValue? = nil,
         mode: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.new",
@@ -648,7 +648,7 @@ extension EffectsEngine.MaskCommands {
         outTangents: JSONValue? = nil,
         closed: JSONValue? = nil,
         mode: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.new",
@@ -677,7 +677,7 @@ extension EffectsEngine.MaskCommands {
     public func remove(
         layer: ItemReference? = nil,
         mask: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.remove",
@@ -701,7 +701,7 @@ extension EffectsEngine.MaskCommands {
     public static func removeStep(
         layer: ItemReference? = nil,
         mask: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.remove",
@@ -724,7 +724,7 @@ extension EffectsEngine.MaskCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func removeAll(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.removeAll",
@@ -745,7 +745,7 @@ extension EffectsEngine.MaskCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeAllStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.removeAll",
@@ -771,7 +771,7 @@ extension EffectsEngine.MaskCommands {
         vertices: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.selectVertices",
@@ -798,7 +798,7 @@ extension EffectsEngine.MaskCommands {
         vertices: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.selectVertices",
@@ -826,7 +826,7 @@ extension EffectsEngine.MaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue,
         closed: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.setClosed",
@@ -853,7 +853,7 @@ extension EffectsEngine.MaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue,
         closed: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.setClosed",
@@ -881,7 +881,7 @@ extension EffectsEngine.MaskCommands {
         layer: JSONValue? = nil,
         mask: JSONValue,
         roundness: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.setRoundness",
@@ -908,7 +908,7 @@ extension EffectsEngine.MaskCommands {
         layer: JSONValue? = nil,
         mask: JSONValue,
         roundness: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.setRoundness",
@@ -944,7 +944,7 @@ extension EffectsEngine.MaskCommands {
         `in` inValue: JSONValue? = nil,
         out: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.setVertex",
@@ -983,7 +983,7 @@ extension EffectsEngine.MaskCommands {
         `in` inValue: JSONValue? = nil,
         out: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.setVertex",

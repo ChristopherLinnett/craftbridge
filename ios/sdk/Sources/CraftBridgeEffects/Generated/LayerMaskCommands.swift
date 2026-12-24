@@ -124,7 +124,7 @@ extension EffectsEngine.LayerMaskCommands {
         comp: ItemReference? = nil,
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.bounds",
@@ -151,7 +151,7 @@ extension EffectsEngine.LayerMaskCommands {
         comp: ItemReference? = nil,
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.bounds",
@@ -179,7 +179,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         mode: FeatherFalloffMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.featherFalloff",
@@ -206,7 +206,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         mode: FeatherFalloffMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.featherFalloff",
@@ -230,7 +230,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func hideLocked(
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.hideLocked",
@@ -251,7 +251,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func hideLockedStep(
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.hideLocked",
@@ -277,7 +277,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.invert",
@@ -304,7 +304,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.invert",
@@ -332,7 +332,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.lock",
@@ -359,7 +359,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.lock",
@@ -385,7 +385,7 @@ extension EffectsEngine.LayerMaskCommands {
     public func lockOthers(
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.lockOthers",
@@ -409,7 +409,7 @@ extension EffectsEngine.LayerMaskCommands {
     public static func lockOthersStep(
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.lockOthers",
@@ -436,7 +436,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         mode: ModeMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.mode",
@@ -463,7 +463,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         mode: ModeMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.mode",
@@ -491,7 +491,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         mode: MotionBlurMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.motionBlur",
@@ -518,7 +518,7 @@ extension EffectsEngine.LayerMaskCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         mode: MotionBlurMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.motionBlur",
@@ -544,7 +544,7 @@ extension EffectsEngine.LayerMaskCommands {
     public func remove(
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.remove",
@@ -568,7 +568,7 @@ extension EffectsEngine.LayerMaskCommands {
     public static func removeStep(
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.remove",
@@ -591,7 +591,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func removeAll(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.removeAll",
@@ -612,7 +612,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeAllStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.removeAll",
@@ -636,7 +636,7 @@ extension EffectsEngine.LayerMaskCommands {
     public func reset(
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.reset",
@@ -660,7 +660,7 @@ extension EffectsEngine.LayerMaskCommands {
     public static func resetStep(
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.reset",
@@ -683,7 +683,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func selectNext(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.selectNext",
@@ -704,7 +704,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectNextStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.selectNext",
@@ -726,7 +726,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func selectPrevious(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.selectPrevious",
@@ -747,7 +747,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectPreviousStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.selectPrevious",
@@ -775,7 +775,7 @@ extension EffectsEngine.LayerMaskCommands {
         mask: JSONValue? = nil,
         field: SetField,
         value: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.set",
@@ -805,7 +805,7 @@ extension EffectsEngine.LayerMaskCommands {
         mask: JSONValue? = nil,
         field: SetField,
         value: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.set",
@@ -840,7 +840,7 @@ extension EffectsEngine.LayerMaskCommands {
         bounds: JSONValue? = nil,
         rect: JSONValue? = nil,
         shape: ShapeShape? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.shape",
@@ -876,7 +876,7 @@ extension EffectsEngine.LayerMaskCommands {
         bounds: JSONValue? = nil,
         rect: JSONValue? = nil,
         shape: ShapeShape? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.shape",
@@ -903,7 +903,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func unlockAll(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.unlockAll",
@@ -924,7 +924,7 @@ extension EffectsEngine.LayerMaskCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func unlockAllStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.unlockAll",

@@ -29,7 +29,7 @@ extension EffectsEngine.CommandCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func describe(
         command: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "command.describe",
@@ -50,7 +50,7 @@ extension EffectsEngine.CommandCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func describeStep(
         command: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "command.describe",
@@ -76,7 +76,7 @@ extension EffectsEngine.CommandCommands {
         filter: JSONValue? = nil,
         enabledOnly: JSONValue? = nil,
         schemas: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "command.list",
@@ -103,7 +103,7 @@ extension EffectsEngine.CommandCommands {
         filter: JSONValue? = nil,
         enabledOnly: JSONValue? = nil,
         schemas: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "command.list",

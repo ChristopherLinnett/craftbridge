@@ -81,7 +81,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func cancel(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.cancel",
@@ -97,7 +97,7 @@ extension EffectsEngine.RotoCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cancelStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.cancel",
@@ -125,7 +125,7 @@ extension EffectsEngine.RotoCommands {
         frame: JSONValue? = nil,
         kind: JSONValue? = nil,
         object: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.clearStrokes",
@@ -158,7 +158,7 @@ extension EffectsEngine.RotoCommands {
         frame: JSONValue? = nil,
         kind: JSONValue? = nil,
         object: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.clearStrokes",
@@ -188,7 +188,7 @@ extension EffectsEngine.RotoCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.freeze",
@@ -215,7 +215,7 @@ extension EffectsEngine.RotoCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.freeze",
@@ -236,7 +236,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func models(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.models",
@@ -252,7 +252,7 @@ extension EffectsEngine.RotoCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func modelsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.models",
@@ -286,7 +286,7 @@ extension EffectsEngine.RotoCommands {
         boundaryColor: JSONValue? = nil,
         autoPropagate: JSONValue? = nil,
         object: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.options",
@@ -328,7 +328,7 @@ extension EffectsEngine.RotoCommands {
         boundaryColor: JSONValue? = nil,
         autoPropagate: JSONValue? = nil,
         object: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.options",
@@ -365,7 +365,7 @@ extension EffectsEngine.RotoCommands {
         direction: PropagateDirection? = nil,
         to: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.propagate",
@@ -398,7 +398,7 @@ extension EffectsEngine.RotoCommands {
         direction: PropagateDirection? = nil,
         to: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.propagate",
@@ -430,7 +430,7 @@ extension EffectsEngine.RotoCommands {
         effect: JSONValue? = nil,
         start: JSONValue? = nil,
         end: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.span",
@@ -460,7 +460,7 @@ extension EffectsEngine.RotoCommands {
         effect: JSONValue? = nil,
         start: JSONValue? = nil,
         end: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.span",
@@ -495,7 +495,7 @@ extension EffectsEngine.RotoCommands {
         matte: JSONValue? = nil,
         compute: JSONValue? = nil,
         compareTo: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.status",
@@ -531,7 +531,7 @@ extension EffectsEngine.RotoCommands {
         matte: JSONValue? = nil,
         compute: JSONValue? = nil,
         compareTo: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.status",
@@ -570,7 +570,7 @@ extension EffectsEngine.RotoCommands {
         radius: JSONValue? = nil,
         effect: JSONValue? = nil,
         object: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.stroke",
@@ -609,7 +609,7 @@ extension EffectsEngine.RotoCommands {
         radius: JSONValue? = nil,
         effect: JSONValue? = nil,
         object: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.stroke",
@@ -639,7 +639,7 @@ extension EffectsEngine.RotoCommands {
     public func unfreeze(
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.unfreeze",
@@ -663,7 +663,7 @@ extension EffectsEngine.RotoCommands {
     public static func unfreezeStep(
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.unfreeze",

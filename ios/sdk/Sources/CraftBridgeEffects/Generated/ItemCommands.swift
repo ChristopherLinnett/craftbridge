@@ -29,7 +29,7 @@ extension EffectsEngine.ItemCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func metadata(
         item: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "item.metadata",
@@ -50,7 +50,7 @@ extension EffectsEngine.ItemCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func metadataStep(
         item: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "item.metadata",

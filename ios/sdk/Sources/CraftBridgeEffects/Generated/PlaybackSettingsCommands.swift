@@ -107,7 +107,7 @@ extension EffectsEngine.PlaybackSettingsCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func get(
         shortcut: GetShortcut? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "playback.settings.get",
@@ -128,7 +128,7 @@ extension EffectsEngine.PlaybackSettingsCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func getStep(
         shortcut: GetShortcut? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "playback.settings.get",
@@ -190,7 +190,7 @@ extension EffectsEngine.PlaybackSettingsCommands {
         fullScreen: JSONValue? = nil,
         playCachedFrames: JSONValue? = nil,
         moveTimeToPreviewTime: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "playback.settings.set",
@@ -271,7 +271,7 @@ extension EffectsEngine.PlaybackSettingsCommands {
         fullScreen: JSONValue? = nil,
         playCachedFrames: JSONValue? = nil,
         moveTimeToPreviewTime: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "playback.settings.set",

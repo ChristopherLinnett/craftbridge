@@ -78,9 +78,8 @@ extension JSONValue {
 
     /// Hands `change` the value `tokens`, as ``pointerTokens(_:)`` reads them, name in this one, in place, and
     /// answers whether this one holds a value there; `change` is not called where it holds none. A member of an
-    /// object is named by its key's Unicode scalars, as the desktop runner's `serde_json` and Kotlin name one:
-    /// Swift's own `String` equality, which a `String`-keyed subscript uses, takes canonically equivalent spellings
-    /// for one key, a composed and a decomposed accent alike. An item of an array is named by its index as RFC 6901
+    /// object is named by its key's Unicode scalars, as ``JSONKey`` compares keys and as the desktop runner's
+    /// `serde_json` and Kotlin name one. An item of an array is named by its index as RFC 6901
     /// writes one (``arrayIndex(_:)``). Set to nil, the value is taken out of its object, or left null in its
     /// array, so the items after it keep their places. It is the one walk a pointer's tokens take, a reading among
     /// them, made on a copy, so what a token names is decided here alone.
@@ -101,11 +100,9 @@ extension JSONValue {
         }
         switch value {
         case .object(var fields)?:
-            // The key found is the dictionary's own, so the subscript then reaches that member and no other.
-            guard let key = fields.keys.first(where: { $0.unicodeScalars.elementsEqual(token.unicodeScalars) }) else {
-                return false
-            }
-            var inner = fields[key]
+            let key = JSONKey(token)
+            guard let member = fields[key] else { return false }
+            var inner: JSONValue? = member
             guard resolve(&inner, tokens.dropFirst(), change) else { return false }
             fields[key] = inner
             value = .object(fields)
@@ -191,7 +188,7 @@ extension Call {
                 throw CraftError.InvalidParams(detail: "`\(method)`: parameters that take a file must be an object")
             }
             do {
-                fields[name] = .string(try read(folder.appending(path: path)))
+                fields[JSONKey(name)] = .string(try read(folder.appending(path: path)))
             } catch {
                 throw CraftError.Io(detail: "cannot read \(path): \(error.localizedDescription)")
             }
@@ -220,7 +217,7 @@ extension Call {
                         """)
             }
             // Made from the whole number, so a negative zero goes as 0, which `JSONEncoder` would write `-0`.
-            fields[name] = .number(Double(reference))
+            fields[JSONKey(name)] = .number(Double(reference))
         }
         return .object(fields)
     }
@@ -244,11 +241,11 @@ extension JSONValue {
     }
 }
 
-/// Whether `one` comes before `other` in the order of their Unicode scalars, which is UTF-8 byte order and the
-/// order every runner takes names in: Swift's own `<` orders canonically equivalent spellings as one, the Kelvin
+/// Whether the name `one` comes before `other` in the order every runner takes names in, that of their Unicode
+/// scalars, as ``JSONKey`` orders keys: Swift's own `<` orders canonically equivalent spellings as one, the Kelvin
 /// sign as a K.
 func inScalarOrder(_ one: String, _ other: String) -> Bool {
-    one.unicodeScalars.lexicographicallyPrecedes(other.unicodeScalars)
+    JSONKey(one) < JSONKey(other)
 }
 
 /// `text` as a JSON string literal, the one way every runner writes a pointer or a name in a failure: as the
