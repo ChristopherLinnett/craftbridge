@@ -10,6 +10,7 @@
 //! once the call it is in returns; if that is never, it and the encoder are left as they are, since nothing can end
 //! a call from outside it.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
@@ -17,13 +18,15 @@ use std::time::Duration;
 
 use crate::encode::{EncodeError, Yuv420};
 use crate::movie::{Backend, Packet};
+use crate::panic_words::panic_words;
 
-/// How long an encoder is given for one answer. Android's gives up by itself, and says why, after two waits of
-/// five seconds at most, which this leaves it the time to.
+/// How long an encoder is given for one answer. One in order needs a fraction of a second. Android's gives up by
+/// itself, and says why, after two waits of five seconds at most, which this leaves it the time to.
 pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 
 /// How long the end of a movie waits for its encoder to be let go of, so that the next movie finds the hardware
-/// free. The movie is whole by then, so this is no more than an encoder in order needs.
+/// free. An encoder in order needs some milliseconds, and the movie is whole by then, so nothing is lost with one
+/// that needs longer.
 const LETTING_GO: Duration = Duration::from_secs(2);
 
 /// The part of a wait that is asked for at once. The clock runs on while the system has the app suspended and
@@ -112,12 +115,17 @@ impl OwnThread {
 
     /// What comes of `answers` within `limit`.
     fn wait(&self, limit: Duration) -> Result<Answer, RecvTimeoutError> {
-        let mut left = limit;
-        loop {
-            match self.answers.recv_timeout(left.min(PART)) {
-                Err(RecvTimeoutError::Timeout) if left > PART => left = left.saturating_sub(PART),
-                came => return came,
-            }
+        in_parts(limit, |part| self.answers.recv_timeout(part))
+    }
+}
+
+/// What `wait` gives within `limit`, which it is asked for a [`PART`] at a time.
+fn in_parts<T>(limit: Duration, mut wait: impl FnMut(Duration) -> Result<T, RecvTimeoutError>) -> Result<T, RecvTimeoutError> {
+    let mut left = limit;
+    loop {
+        match wait(left.min(PART)) {
+            Err(RecvTimeoutError::Timeout) if left > PART => left = left.saturating_sub(PART),
+            came => return came,
         }
     }
 }
@@ -133,23 +141,38 @@ impl Drop for OwnThread {
 
 /// What the encoder's thread does: starts it, answers each call, and lets go of it once nobody calls any more.
 fn serve<H: Backend>(start: impl FnOnce() -> Result<H, EncodeError>, calls: &Receiver<Call>, answers: Sender<Answer>) {
-    let mut encoder = match start() {
+    let mut encoder = match caught(start) {
         Ok(encoder) => encoder,
         Err(error) => {
             let _ = answers.send(Answer { packets: Err(error), record: None });
             return;
         }
     };
-    let mut packets = Ok(Vec::new());
-    while answers.send(Answer { packets, record: encoder.record() }).is_ok() {
-        packets = match calls.recv() {
-            Ok(Call::Encode(index, picture)) => encoder.encode(index, &picture),
-            Ok(Call::Finish) => encoder.finish(),
+    let mut answer = answer_of(&mut encoder, |_| Ok(Vec::new()));
+    while answers.send(answer).is_ok() {
+        answer = match calls.recv() {
+            Ok(Call::Encode(index, picture)) => answer_of(&mut encoder, |encoder| encoder.encode(index, &picture)),
+            Ok(Call::Finish) => answer_of(&mut encoder, H::finish),
             Err(_) => break,
         };
     }
     drop(encoder);
     drop(answers);
+}
+
+/// What `encoder` answers to `call`. One that panicked is asked nothing more, not even for its record.
+fn answer_of<H: Backend>(encoder: &mut H, call: impl FnOnce(&mut H) -> Result<Vec<Packet>, EncodeError>) -> Answer {
+    let answer = caught(|| {
+        let packets = call(encoder);
+        Ok(Answer { packets, record: encoder.record() })
+    });
+    answer.unwrap_or_else(|stopped| Answer { packets: Err(stopped), record: None })
+}
+
+/// What `call` gives, a panic in it as the encoder's failure in the panic's own words. Left to end the thread, it
+/// would be told only once the encoder is let go of, which may be never.
+fn caught<T>(call: impl FnOnce() -> Result<T, EncodeError>) -> Result<T, EncodeError> {
+    catch_unwind(AssertUnwindSafe(call)).unwrap_or_else(|panic| Err(EncodeError::Failed(format!("the encoder stopped unexpectedly: {}", panic_words(&*panic)))))
 }
 
 #[cfg(test)]
@@ -186,11 +209,16 @@ pub(crate) mod tests {
     struct Stand {
         stuck: Option<(Stage, Receiver<()>)>,
         gone: Arc<AtomicBool>,
+        panicked: bool,
     }
 
     impl Stand {
+        fn new(stuck: Option<(Stage, Receiver<()>)>, gone: Arc<AtomicBool>) -> Self {
+            Self { stuck, gone, panicked: false }
+        }
+
         fn start(stuck: Option<(Stage, Receiver<()>)>) -> Result<Self, EncodeError> {
-            let stand = Self { stuck, gone: Arc::default() };
+            let stand = Self::new(stuck, Arc::default());
             stand.reaches(Stage::Start);
             Ok(stand)
         }
@@ -208,7 +236,10 @@ pub(crate) mod tests {
             match frame.y.first() {
                 Some(1) => Err(EncodeError::Invalid("not a picture".into())),
                 Some(2) => Err(EncodeError::Failed("the session is gone".into())),
-                Some(3) => panic!("the encoder panics"),
+                Some(3) => {
+                    self.panicked = true;
+                    panic!("the encoder panics")
+                }
                 _ => Ok(vec![packet(index)]),
             }
         }
@@ -217,6 +248,7 @@ pub(crate) mod tests {
             Ok(vec![packet(99)])
         }
         fn record(&self) -> Option<Vec<u8>> {
+            assert!(!self.panicked, "an encoder that panicked was asked for its record");
             Some(b"record".to_vec())
         }
     }
@@ -243,6 +275,11 @@ pub(crate) mod tests {
         Err(EncodeError::Failed(words.into()))
     }
 
+    /// Whether an encoder that is let go of on its own thread, which nobody waits for, is `gone` in the end.
+    fn goes(gone: &AtomicBool) -> bool {
+        craftbridge_process::poll_until(Duration::from_secs(30), || gone.load(Ordering::SeqCst))
+    }
+
     const LOST_BEFORE: &str = "the encoder was lost at an earlier call";
     const NO_ANSWER: &str = "the encoder gave no answer in 300ms";
 
@@ -250,7 +287,7 @@ pub(crate) mod tests {
     fn every_call_is_answered_and_the_encoder_is_gone_when_its_owner_is() {
         let gone = Arc::new(AtomicBool::new(false));
         let told = gone.clone();
-        let mut encoder = OwnThread::start(PATIENCE, move || Ok(Stand { stuck: None, gone: told })).unwrap();
+        let mut encoder = OwnThread::start(PATIENCE, move || Ok(Stand::new(None, told))).unwrap();
         assert_eq!(encoder.encode(0, picture(0)), Ok(vec![packet(0)]));
         // A request that was wrong is the caller's, and the encoder goes on.
         assert_eq!(encoder.encode(1, picture(1)), Err(EncodeError::Invalid("not a picture".into())));
@@ -281,16 +318,69 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_answer_that_comes_late_is_nobodys_and_its_encoder_is_let_go_of_then() {
+        for stage in [Stage::Encode, Stage::Finish] {
+            let (open, never) = mpsc::channel();
+            let (gone, first_picture) = (Arc::new(AtomicBool::new(false)), picture(0));
+            let told = gone.clone();
+            let mut encoder = OwnThread::start(SHORT, move || Ok(Stand::new(Some((stage, never)), told))).unwrap();
+            let first = if stage == Stage::Encode { encoder.encode(0, first_picture.clone()) } else { encoder.finish() };
+            assert_eq!(first, failed(NO_ANSWER), "{stage:?}");
+            // The call returns now, with its packet, while the encoder still has its owner.
+            drop(open);
+            assert!(goes(&gone), "{stage:?}: the encoder was kept after its call returned");
+            assert_eq!([encoder.encode(1, picture(0)), encoder.finish()], [failed(LOST_BEFORE), failed(LOST_BEFORE)], "{stage:?}");
+            assert_eq!(Arc::strong_count(&first_picture), 1, "{stage:?}: the picture was kept");
+        }
+    }
+
+    #[test]
+    fn an_encoder_that_starts_late_is_let_go_of() {
+        let (open, never) = mpsc::channel::<()>();
+        let gone = Arc::new(AtomicBool::new(false));
+        let told = gone.clone();
+        let started = OwnThread::start(SHORT, move || {
+            let _ = never.recv();
+            Ok(Stand::new(None, told))
+        });
+        assert_eq!(started.map(|_| Vec::new()), failed(NO_ANSWER));
+        assert!(!gone.load(Ordering::SeqCst));
+        drop(open);
+        assert!(goes(&gone), "the hardware stays taken by an encoder nobody has");
+    }
+
+    #[test]
+    fn a_limit_is_not_reached_by_the_time_the_app_is_suspended_in() {
+        // The system suspends the app in the first part, which the clock then finds over long after the whole limit.
+        let mut parts = Vec::new();
+        let came = in_parts(PART * 5 / 2, |part| {
+            parts.push(part);
+            match parts.len() {
+                1 => {
+                    thread::sleep(PART * 5);
+                    Err(RecvTimeoutError::Timeout)
+                }
+                2 => Err(RecvTimeoutError::Timeout),
+                _ => Ok("the answer"),
+            }
+        });
+        assert_eq!((came, parts), (Ok("the answer"), vec![PART, PART, PART / 2]));
+        assert_eq!(in_parts(PART * 5 / 2, |_| Err::<(), _>(RecvTimeoutError::Timeout)), Err(RecvTimeoutError::Timeout));
+    }
+
+    #[test]
     fn nobody_waits_for_a_lost_encoder_to_be_let_go_of() {
-        let (lost, waited) = beside_a_call_that_never_returns(|never| {
+        let (lost, waited, holders) = beside_a_call_that_never_returns(|never| {
             let mut encoder = OwnThread::start(PATIENCE, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
-            let lost = encoder.encode(0, picture(2));
+            let last_picture = picture(2);
+            let lost = encoder.encode(0, last_picture.clone());
             let since = Instant::now();
             drop(encoder);
-            (lost, since.elapsed())
+            (lost, since.elapsed(), Arc::strong_count(&last_picture))
         });
         assert_eq!(lost, failed("the session is gone"));
         assert!(waited < LETTING_GO, "the movie stood still for {waited:?}");
+        assert_eq!(holders, 1, "the picture stays with an encoder that is never let go of");
     }
 
     #[test]
@@ -307,9 +397,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_encoder_that_panics_is_lost() {
-        let mut encoder = OwnThread::start(PATIENCE, || Stand::start(None)).unwrap();
-        assert_eq!(encoder.encode(0, picture(3)), failed("the encoder's thread stopped unexpectedly"));
-        assert_eq!(encoder.finish(), failed(LOST_BEFORE));
+    fn an_encoder_that_panics_is_lost_at_once_though_it_is_never_let_go_of() {
+        let answers = beside_a_call_that_never_returns(|never| {
+            let mut encoder = OwnThread::start(PATIENCE, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
+            ([encoder.encode(0, picture(3)), encoder.finish()], encoder.record())
+        });
+        assert_eq!(answers, ([failed("the encoder stopped unexpectedly: the encoder panics"), failed(LOST_BEFORE)], Some(b"record".to_vec())));
+        let started = OwnThread::start(PATIENCE, || -> Result<Stand, _> { panic!("the start panics") });
+        assert_eq!(started.map(|_| Vec::new()), failed("the encoder stopped unexpectedly: the start panics"));
     }
 }

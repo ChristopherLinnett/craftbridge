@@ -231,8 +231,8 @@ fn surface(spec: &VideoSpec, frame: &Yuv420) -> Result<CFRetained<CVPixelBuffer>
     Ok(buffer)
 }
 
-/// The VideoToolbox encoder of one movie. Any call on its session, letting go of it above all, may never return
-/// once the system has taken the hardware away, so an export keeps it on a thread of its own ([`crate::own_thread`]).
+/// The VideoToolbox encoder of one movie. The call that lets go of its session may never return once the system has
+/// taken the hardware away, so an export keeps it on a thread of its own ([`crate::own_thread`]).
 pub(crate) struct Encoder {
     session: CFRetained<VTCompressionSession>,
     spec: VideoSpec,
