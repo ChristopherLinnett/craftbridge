@@ -503,7 +503,9 @@ extension EffectsEngine {
     /// Replays the repro `script` through the engine's `replay` and answers the report. The script is
     /// the line-per-step text the desktop's `replay` reads; `keepGoing` runs the whole of it even when
     /// a step fails. A step that fails is no error of the call: the report says so, its `ok` false and
-    /// its first failure named, as the desktop's report does.
+    /// its first failure named, as the desktop's report does. A line this build refuses, such as one that
+    /// reads or writes a file outside the engine's folders, is such a step, in the words `exec` refuses it
+    /// in: it runs nothing, and the lines before it have run and stay.
     public func replay(_ script: String, keepGoing: Bool = false) async throws -> JSONValue {
         try await request("replay", ["script": .string(script), "keepGoing": .bool(keepGoing)])
     }

@@ -25,6 +25,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::hardware::{HardwareChoice, HardwareExporter};
+use crate::services::{StandIn, Writes};
 use crate::{fonts, plugins};
 
 /// The most bytes one read of a model's files asks for, a PhotoCraft document's apart ([`read_limit`]):
@@ -80,14 +81,12 @@ impl MediaImporter {
         effectcraft_media::MODEL_EXTENSIONS.contains(&extension(path).as_str())
     }
 
-    /// One read of a file of a model. The confinement refuses a file outside its roots, before anything of
-    /// it is read, with the error EffectCraft's confined services give a read they refuse
-    /// (`crates/automation/src/confine.rs`, `ConfinedServices::read_file`); the services' own bounded
-    /// read then takes the file only within [`read_limit`], and the native services weigh the opened
+    /// One read of a file of a model. The confinement refuses a file outside its roots ([`permit`]), before
+    /// anything of it is read; the services' own bounded read then takes the file only within [`read_limit`], and the native services weigh the opened
     /// file before reading a byte of it (`crates/engine/src/services.rs`, `FsServices::read_file_bounded`).
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
         if let Some(confinement) = &self.confinement {
-            confinement.check(path, Access::Read).map_err(|error| std::io::Error::new(std::io::ErrorKind::PermissionDenied, error.to_string()))?;
+            permit(confinement, path, Access::Read)?;
         }
         self.services.read_file_bounded(path, read_limit(path))
     }
@@ -284,16 +283,42 @@ impl Importer for MediaImporter {
     fn add_frames(&self, _: &[String]) {}
 }
 
-/// Confine the session `backend` runs, as [`Backend::confine`] does, and make its importer again over
-/// the file services from before the confinement, with the confinement (AD26): an importer over those
-/// services alone would read a model's files past the confinement, and one over the confined services
-/// that take their place would read a file whole before weighing it against its bound. The one place
-/// the app confines its session.
+/// The confinement's check of a file a service is asked for, refused with the error EffectCraft's confined
+/// services give a read they refuse (`crates/automation/src/confine.rs`, `ConfinedServices::read_file`).
+fn permit(confinement: &Confinement, path: &str, access: Access) -> std::io::Result<()> {
+    confinement.check(path, access).map(drop).map_err(|error| std::io::Error::new(std::io::ErrorKind::PermissionDenied, error.to_string()))
+}
+
+/// How a confined session's file service writes: only where the confinement lets a file be written.
+/// EffectCraft's confined services pass each write on unchecked and leave it to the check of the command's
+/// parameters (`crates/automation/src/confine.rs`, `ConfinedServices`), which name no file a command
+/// writes beside one the project shows, such as each image of a vector file it converts.
+struct WritesInside(Confinement);
+
+impl Writes for WritesInside {
+    fn write_file(&self, own: &dyn Services, path: &str, data: &[u8]) -> std::io::Result<()> {
+        permit(&self.0, path, Access::Write)?;
+        own.write_file(path, data)
+    }
+    // Checked before `own` is asked, which makes the file's folder first.
+    fn store_file(&self, own: &dyn Services, path: &str, data: &[u8]) -> std::io::Result<()> {
+        permit(&self.0, path, Access::Write)?;
+        own.store_file(path, data)
+    }
+}
+
+/// Confine the session `backend` runs, as [`Backend::confine`] does, with two things of our own. Its file
+/// service refuses a write outside the write roots too ([`WritesInside`]), whichever command makes it and
+/// however the command was reached (AD9). And its importer is made again over the file services from before
+/// the confinement, with the confinement (AD26): an importer over those services alone would read a
+/// model's files past the confinement, and one over the confined services that take their place would read
+/// a file whole before weighing it against its bound. The one place the app confines its session.
 pub(crate) fn confine(backend: &mut Backend, confinement: Confinement) {
     let services = backend.session().map(|session| session.services.clone());
     backend.confine(confinement.clone());
     if let (Some(session), Some(services)) = (backend.session(), services) {
-        session.importer = Some(Arc::new(MediaImporter { services, confinement: Some(confinement) }));
+        session.importer = Some(Arc::new(MediaImporter { services, confinement: Some(confinement.clone()) }));
+        session.services = Arc::new(StandIn { own: session.services.clone(), writes: WritesInside(confinement) });
     }
 }
 
@@ -819,6 +844,90 @@ pub(crate) mod tests {
         let large = [buffer.to_string_lossy().into_owned(), library.to_string_lossy().into_owned()];
         let reads: Vec<Read> = noted.reads().into_iter().filter(|(file, ..)| large.contains(file)).collect();
         assert_eq!(reads, [(large[0].clone(), Some(MODEL_READ_MAX_BYTES), 0), (large[1].clone(), Some(PCRAFT_MAX_INPUT), 0)]);
+    }
+
+    /// A confined session's file service writes in the container alone, by each way it has to write: a new file,
+    /// one over a file that is there, one a link inside the container leads to and, for a store, one whose
+    /// folder it makes. A write into the bundle, which the session only reads, or outside both, by a link, a
+    /// `..` or a relative path among them, is refused in the confinement's words and leaves nothing, not even a
+    /// folder; and the bundle still reads.
+    #[test]
+    fn a_confined_sessions_file_service_writes_in_the_container_alone() {
+        type Write = fn(&dyn Services, &str, &[u8]) -> std::io::Result<()>;
+        let ways: [(&str, Write); 2] =
+            [("write_file", |services, path, data| services.write_file(path, data)), ("store_file", |services, path, data| services.store_file(path, data))];
+        for (way, write) in ways {
+            let (_dir, [container, bundle, outside], confinement) = crate::imports::tests::roots();
+            let there = [container.join("there.txt"), bundle.join("there.txt"), outside.join("there.txt")];
+            for file in &there {
+                std::fs::write(file, "as it was").unwrap();
+            }
+            std::fs::create_dir(container.join("kept")).unwrap();
+            for (link, to) in [("within", container.join("kept")), ("without", outside.clone()), ("file", there[2].clone())] {
+                std::os::unix::fs::symlink(to, container.join(link)).unwrap();
+            }
+            let mut backend = Backend::headless(Session::new());
+            confine(&mut backend, confinement.clone());
+            let services = backend.session().unwrap().services.clone();
+            let mut lands = vec![(container.join("new.txt"), container.join("new.txt")), (there[0].clone(), there[0].clone())];
+            lands.push((container.join("within/new.txt"), container.join("kept/new.txt")));
+            if way == "store_file" {
+                lands.push((container.join("made/for it/new.txt"), container.join("made/for it/new.txt")));
+            }
+            for (path, file) in lands {
+                write(&*services, &path.to_string_lossy(), b"written").unwrap_or_else(|error| panic!("{way} {}: {error}", path.display()));
+                assert_eq!(std::fs::read(&file).unwrap(), b"written", "{way} {}", path.display());
+            }
+            let elsewhere = [&bundle, &outside, &container.join("without"), &container.join("../outside")].map(|folder| folder.join("new.txt"));
+            let made = [&bundle, &outside, &container.join("without")].map(|folder| folder.join("made/for it/new.txt"));
+            let over = [there[1].clone(), there[2].clone(), container.join("file"), std::path::PathBuf::from("new.txt")];
+            for path in elsewhere.iter().chain(&made).chain(&over) {
+                let path = path.to_string_lossy();
+                let refused = write(&*services, &path, b"written").err().map(|error| (error.kind(), error.to_string()));
+                let words = confinement.check(&path, Access::Write).unwrap_err().to_string();
+                assert_eq!(refused, Some((std::io::ErrorKind::PermissionDenied, words)), "{way} {path}");
+            }
+            for (folder, file) in [(&bundle, &there[1]), (&outside, &there[2])] {
+                let found: Vec<std::path::PathBuf> = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()).collect();
+                assert_eq!(found, std::slice::from_ref(file), "{way}: something was left in {}", folder.display());
+                assert_eq!(std::fs::read(file).unwrap(), b"as it was", "{way} {}", file.display());
+            }
+            assert_eq!(services.read_file(&there[1].to_string_lossy()).unwrap(), b"as it was", "{way}: the bundle reads");
+        }
+    }
+
+    /// A root of the confinement given in another spelling is the folder it points at: a root with a
+    /// trailing slash, a link to it, and, where the disk does not tell cases apart, its folder's name
+    /// spelt in another case are the container, so writes land in it and a folder outside it is still
+    /// refused in the confinement's words. Where the disk does tell cases apart, a root spelt in
+    /// another case names no folder and is not asked: it is no spelling of this one.
+    #[test]
+    fn a_root_of_the_confinement_spelt_another_way_is_the_folder_it_points_at() {
+        let dir = tempfile::tempdir().unwrap();
+        let (container, outside) = (dir.path().join("container"), dir.path().join("outside"));
+        std::fs::create_dir_all(&container).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(container.join("probe.txt"), b"as it was").unwrap();
+        let case_blind = container.join("PROBE.TXT").try_exists().unwrap_or(false);
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&container, &link).unwrap();
+        let mut roots: Vec<(&str, std::path::PathBuf)> =
+            vec![("itself", container.clone()), ("a trailing slash", std::path::PathBuf::from(format!("{}/", container.display()))), ("a link to it", link)];
+        if case_blind {
+            roots.push(("another case", std::path::PathBuf::from(container.to_string_lossy().to_uppercase())));
+        }
+        for (way, root) in roots {
+            let confinement = Confinement::new(std::slice::from_ref(&root), std::slice::from_ref(&root)).unwrap();
+            let mut backend = Backend::headless(Session::new());
+            confine(&mut backend, confinement.clone());
+            let services = backend.session().unwrap().services.clone();
+            let there = container.join("there.txt");
+            services.write_file(&there.to_string_lossy(), b"written").unwrap_or_else(|error| panic!("a root given as {way}: {error}"));
+            assert_eq!(std::fs::read(&there).unwrap(), b"written", "a root given as {way}");
+            let elsewhere = outside.join("there.txt");
+            let refused = services.write_file(&elsewhere.to_string_lossy(), b"written").err().map(|error| error.kind());
+            assert_eq!(refused, Some(std::io::ErrorKind::PermissionDenied), "a root given as {way}: {elsewhere:?}");
+        }
     }
 
     /// An import's note tells of the same reading of a model's files as the item it makes: a material

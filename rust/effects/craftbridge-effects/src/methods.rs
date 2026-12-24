@@ -150,11 +150,11 @@ fn exec_on_engine(backend: &mut Backend, command: &str, params: &Value, step: Op
 /// container — is the phone's way to get weights, and stays open.
 const NO_PROCESS: [&str; 2] = ["roto.model.download", "face.model.download"];
 
-/// The door itself, which every path that hands a command to the engine passes before the engine
-/// sees it — `exec`, each step of `run`, each line of a `replay` and each tool call of `mcp`: a call
-/// that reaches a model download, or a render or a fill nothing has listed, by whichever way, is refused as
-/// `Unsupported`, and a step of `run` puts the step's command and index around the words, as it does
-/// every other row's.
+/// The door on `exec` and each step of `run`, which a command passes before the engine sees it: a call
+/// that reaches a model download, or a render or a fill nothing has listed, is refused as `Unsupported`,
+/// and a step of `run` puts the step's command and index around the words, as it does every other row's.
+/// A line of a `replay` and a tool call of `mcp` are refused by the same reader ([`withheld`]), each as
+/// its own path refuses a call.
 pub(crate) fn refuse_process(command: &str, params: &Value, step: Option<u32>) -> Result<()> {
     match withheld(command, params) {
         Some(words) => Err(CraftError::unsupported(said(command, words, step))),
@@ -170,32 +170,14 @@ pub(crate) fn withheld(command: &str, params: &Value) -> Option<String> {
 
 /// Whether the door withholds `command` whatever it is given, so that every path that hands an app's
 /// call of it to the engine — `exec`, each step of `run`, each line of `replay`, each tool call of
-/// `mcp`, and each step of an `engine.batch` in any of them — answers `Unsupported` before the engine
-/// sees it: a model download, or a render or a fill nothing has listed, which only a runner starts,
-/// past the door, once it has listed ([`execute_listed`]). The API surface marks each such command,
-/// and neither facade offers a method for it, since every call of one could only be refused (plan
-/// §21). It is the door's own answer, [`withheld`], for the command given nothing, less the one command
-/// whose own parameters can let it through ([`read_by_its_parameters`]): no list is kept here beside
-/// the door's.
+/// `mcp`, and each step of an `engine.batch` in any of them — refuses it before the command runs: a
+/// model download, or a render or a fill nothing has listed, which only a runner starts, past the
+/// door, once it has listed ([`execute_listed`]). The API surface marks each such command, and neither
+/// facade offers a method for it, since every call of one could only be refused (plan §21). It is the
+/// door's own answer, [`withheld`], for the command given nothing, less the one command whose own
+/// parameters can let it through ([`read_by_its_parameters`]): no list is kept here beside the door's.
 pub fn withheld_outright(command: &str) -> bool {
     withheld(command, &Value::Null).is_some() && !read_by_its_parameters(command)
-}
-
-/// What the confinement refuses of a command that is to run later, asked without running it, for
-/// the paths that run commands past [`Backend::exec`] and so past the checks it makes (`replay`
-/// runs its lines on the session itself). The confinement already checks commands that run later
-/// than its check: the steps of an `engine.batch` (`crates/automation/src/confine.rs`:297-318). So the
-/// command is checked as the one step of a batch, in the confinement's own rule and words: as
-/// `Backend::exec` checks it, and a command whose destination only a live lookup can tell — Save,
-/// Increment and Save, rendering the queue — refused, since the lookup would be of a document the
-/// earlier lines have not yet made.
-pub(crate) fn check_unrun(backend: &Backend, command: &str, params: &Value) -> Result<()> {
-    let Some(confinement) = backend.confinement() else { return Ok(()) };
-    let as_a_step = object([("steps", Value::Array(vec![object([("command", Value::from(command)), ("params", params.clone())])]))]);
-    match confinement.check_command("engine.batch", &as_a_step) {
-        Ok(_) => Ok(()),
-        Err(error) => Err(failure(error, command, params, false)),
-    }
 }
 
 /// The command that starts a render, and names a render's failures.

@@ -2,25 +2,43 @@
 //! session (plan §14).
 //!
 //! `replay::run` executes each line on the session itself, so a line never passes the checks
-//! `Backend::exec` makes — the confinement's, and the door that withholds the model downloads
-//! and the renders and fills no one has listed (AD11, AD3, AD20). The method therefore reads the script's lines
-//! before running any of them and refuses the whole call if either check refuses one of them, the way `run` checks its whole batch before its
-//! first step: a refused line must not leave the earlier lines' work behind. The lines then pass the
-//! door that hands a command writing beside its source the copy to read (AD22), and a line whose
-//! parameters it rewrote is written again in the script the replay runs. A script whose lines all
-//! succeed and leave open the project its `start` line or a later line opened checks that project's
-//! media before the report is answered (AD25).
+//! `Backend::exec` makes. Each is checked instead by the engine's own gate, which the session asks
+//! before it runs a command (`Session::command_gate`), set for the length of the replay ([`Gated`]):
+//! the door that withholds the model downloads and the renders and fills no one has listed (AD11, AD3,
+//! AD20), then the confinement (`Confinement::gate`), in the order and the words `exec` answers in,
+//! and then what only the project the lines before it made can tell, whether a conversion would write
+//! beside footage in a folder the session may not write (AD22, below). A line is checked as the replay
+//! reaches it, on the session the lines before it have made, so a command whose destination only the
+//! open project can tell, Save among them, runs as it runs through `exec`; a line the gate refuses is
+//! a step that failed, as a command that fails is one: the report names the line and gives the
+//! refusal's words, what the lines before it did stays, each its own undo step, and the replay stops
+//! there unless the call asks it to go on.
+//!
+//! Before it runs, the script's lines pass the door that hands a command writing beside its source the
+//! copy to read (AD22), and a line whose parameters it rewrote is written again in the script the
+//! replay runs; a line the door or the confinement would refuse is handed none, so its source is
+//! neither read nor copied. What the copies' door refuses, a script that opens a project and converts
+//! what it shows or a copy the disk will not take, is refused before any line runs. It reads what the
+//! lines name, so footage they bring in unnamed, from the template of the new project a script with no
+//! `start` project begins on or from a folder missing footage is looked for in, is left to the gate,
+//! which refuses the line that would convert it. A script whose lines all succeed and leave open the
+//! project its `start` line or a later line opened checks that project's media before the report is
+//! answered (AD25). Neither that door nor that check runs a command on the session, so the gate is set
+//! after the one and gone before the other.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use craftbridge_core::{CraftError, Result};
 use effectcraft_automation::Backend;
-use effectcraft_engine::replay;
+use effectcraft_automation::confine::Confinement;
+use effectcraft_engine::guard::guarded;
+use effectcraft_engine::{CommandGate, EngineError, Session, replay};
 use serde_json::Value;
 
 use crate::app::Kept;
 use crate::imports;
-use crate::methods::{bool_param, check_unrun, empty_params, object_params, refuse_process, reject_unknown, string_param};
+use crate::methods::{bool_param, empty_params, object_params, reject_unknown, string_param, withheld};
 use crate::shape::{Kind, Param, names};
 
 /// The method's name, and the parameter that holds its script.
@@ -36,19 +54,22 @@ pub(crate) const REPLAY: [Param; 2] = [Param::new(SCRIPT, Kind::Str).required(),
 type Found = (usize, String, Value, Option<&'static str>);
 
 /// `replay`: `{script, keepGoing?}`, answering the report EffectCraft's replay makes — what the command
-/// line prints with `--json`. A script whose steps fail is an answer, `ok: false` with the first
-/// failure named, as it is the command line's report; a script a check refuses is an error, and runs
-/// nothing. A line that would write beside a source in a folder the session may not write reads a
-/// copy in the app's staged folder.
+/// line prints with `--json`. A script whose steps fail is an answer, `ok: false` with the first failure
+/// named, as it is the command line's report, and a line the door or the confinement refuses is such a
+/// step: it runs nothing, its `error` is the words `exec` refuses the command in, cut at the length the
+/// report cuts every error at, and the lines before it have run and stay, as they do before any step that
+/// fails; `keepGoing` runs the lines after it, each checked as it is reached. A line that would write
+/// beside a source in a folder the session may not write reads a copy in the app's staged folder; a script
+/// that door cannot hand its copies is an error, and runs nothing, and a line that would convert a source
+/// no line names, which that door cannot see, is such a step as a refused line, bar a batch that brings the
+/// source in itself: it runs, and the images it may not write there are left out, which the report, holding no
+/// command's answer, cannot say.
 pub(crate) fn replay(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<Value> {
     let obj = object_params(params, "replay")?;
     reject_unknown(&obj, "replay", &names(&REPLAY))?;
     let script = string_param(&obj, SCRIPT, "replay")?.ok_or_else(|| CraftError::invalid_params("`replay`: needs a `script`"))?;
     let options = replay::Options { keep_going: bool_param(&obj, "keepGoing", "replay")?.unwrap_or(false), base_dir: None };
     let mut found = commands_of(script);
-    for (line, command, step_params, _) in &found {
-        refuse_process(command, step_params, None).and_then(|()| check_unrun(backend, command, step_params)).map_err(|error| on_line(error, *line))?;
-    }
     // Every line the replay could run goes to the door, the `start` project's `file.open` among them:
     // it is a command the call reaches, and a conversion later in the script cannot be handed a copy of
     // what that project shows. What the door changes of a line whose parameters it builds itself is not
@@ -58,12 +79,68 @@ pub(crate) fn replay(backend: &mut Backend, kept: &Kept, params: &Value) -> Resu
     let mut calls: Vec<(&str, &mut Value)> = found.iter_mut().map(|(_, command, step_params, _)| (command.as_str(), step_params)).collect();
     let staged = imports::staged(backend, Some(&kept.staged), &mut calls)?;
     let script = if staged.rewritten() { Cow::Owned(rewritten(script, &found)) } else { Cow::Borrowed(script) };
+    let gate = checks(backend.confinement().cloned());
     let session = backend.session().ok_or_else(|| CraftError::internal("`replay`: the backend holds no session"))?;
-    let report = replay::run(session, &script, &options);
+    let report = run_gated(session, gate, &script, &options);
     staged.finish(backend);
     let (succeeded, commands) = ran(&report, &script, &found);
     crate::open_check::after_call(backend, Some(&kept.former), succeeded, &commands);
     serde_json::to_value(&report).map_err(|error| CraftError::internal(format!("`replay`: the report cannot be written: {error}")))
+}
+
+/// What the session asks of each line before it runs it, in the words `exec` refuses a command in: the
+/// door's refusal ([`withheld`]), which every path asks first, then the confinement's own gate, which
+/// looks up on the session what the parameters do not say, such as the file a Save writes, and last whether
+/// a conversion would write beside footage the lines before it brought in from where the session may not
+/// write ([`imports::left_without_a_copy`]), which only the project they made can tell.
+fn checks(confinement: Option<Confinement>) -> CommandGate {
+    let confined = confinement.map(|confinement| (confinement.clone().gate(), confinement));
+    Arc::new(move |session: &mut Session, command: &str, params: &Value| {
+        if let Some(words) = withheld(command, params) {
+            return Err(words);
+        }
+        let Some((gate, confinement)) = &confined else { return Ok(()) };
+        gate(session, command, params)?;
+        imports::left_without_a_copy(session, confinement, command, params).map_or(Ok(()), Err)
+    })
+}
+
+/// The engine's replay of `script`, each command it runs on the session checked by `gate` first. The
+/// session asks the gate of the commands a line names, not of those a command runs in turn, which are
+/// part of the command checked.
+fn run_gated(session: &mut Session, gate: CommandGate, script: &str, options: &replay::Options) -> replay::Report {
+    let gated = Gated::set(session, gate);
+    replay::run(gated.session, script, options)
+}
+
+/// A session whose commands a gate checks for as long as this lives, and which is given back the gate
+/// it had when this goes. The gate goes back on the drop, not after the call, so a panic that ends the
+/// call leaves the session, which the engine thread keeps, with the gate it came with.
+struct Gated<'a> {
+    session: &'a mut Session,
+    before: Option<CommandGate>,
+}
+
+impl<'a> Gated<'a> {
+    /// Set `gate` in the place of the session's own, which is not asked while this lives. A panic inside
+    /// `gate` is answered as a refusal: the session holds its gate out while it asks it, and a panic that
+    /// went through would leave the lines after it, which a replay that keeps going runs, checked by none.
+    /// It is caught by the engine's own guard, which logs it and counts it, so the report still marks the
+    /// line as one that panicked: a fault of ours never reads as a plain refusal.
+    fn set(session: &'a mut Session, gate: CommandGate) -> Self {
+        let closed: CommandGate = Arc::new(move |session: &mut Session, command: &str, params: &Value| {
+            let check = || gate(session, command, params).map_err(EngineError::Other);
+            guarded(&format!("the check of `{command}`"), check).map_err(|refused| refused.to_string())
+        });
+        let before = session.command_gate.replace(closed);
+        Self { session, before }
+    }
+}
+
+impl Drop for Gated<'_> {
+    fn drop(&mut self) {
+        self.session.command_gate = self.before.take();
+    }
 }
 
 /// The commands a request of `method` given `params` hands the engine in a script it takes as text, each as
@@ -106,10 +183,13 @@ fn ran(report: &replay::Report, script: &str, found: &[Found]) -> (bool, Vec<(St
 /// itself, from the format its own documentation gives (`crates/engine/src/replay.rs`:1-27): a
 /// command is a line's `command`, a query assertion's `expect.query` and a `start` object's
 /// `project`, which opens it. This reads every line for all three, whichever position the line
-/// holds, so it names every command the replay can run and may name one it would not, such as a
-/// `start` that is not the first line: a check that refuses a command the replay would not run is
-/// harmless, one that missed a command it runs is not. Blank lines, `//` and `#` comments, a leading
-/// byte order mark and the replay's limits on size and lines are skipped as the replay skips them;
+/// holds, so it names every command a line gives with its parameters and may name one the replay would not
+/// run, such as a `start` that is not the first line. The new or the demo project the replay begins on when
+/// no line names one is not among them, since no line holds a file of it. No line is let through by this
+/// reading, which the session's gate does as each is reached: it tells the door that hands out copies what
+/// the script reads, where a command too many costs a copy no line reads, or a refusal of what the script
+/// would do in two calls, and one missed goes without its copy. Blank lines, `//` and `#` comments, a
+/// leading byte order mark and the replay's limits on size and lines are skipped as the replay skips them;
 /// a script past the size limit holds no step, because the replay refuses it unread.
 fn commands_of(script: &str) -> Vec<Found> {
     if script.len() > replay::MAX_SCRIPT_BYTES {
@@ -168,26 +248,91 @@ fn params_of(params: Option<&Value>) -> Value {
     }
 }
 
-/// The refusal of a line, with the line named in its words as the report names a failed one.
-fn on_line(error: CraftError, line: usize) -> CraftError {
-    let at = |message: String| format!("line {line}: {message}");
-    match error {
-        CraftError::InvalidParams { message } => CraftError::invalid_params(at(message)),
-        CraftError::NotFound { message } => CraftError::not_found(at(message)),
-        CraftError::Unsupported { message } => CraftError::unsupported(at(message)),
-        CraftError::Io { message } => CraftError::io(at(message)),
-        CraftError::Gpu { message } => CraftError::gpu(at(message)),
-        CraftError::Internal { message } => CraftError::internal(at(message)),
-        CraftError::Busy { message } => CraftError::busy(at(message)),
-        CraftError::CommandFailed { command, message, step } => CraftError::command_failed(command, at(message), step),
-        CraftError::Cancelled => CraftError::Cancelled,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::{StandIn, Writes};
+    use effectcraft_engine::Services;
     use serde_json::json;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    /// A file service that panics when it is asked to write, so a line that saves panics.
+    struct NeverWrites;
+
+    impl Writes for NeverWrites {
+        fn write_file(&self, _: &dyn Services, path: &str, _: &[u8]) -> std::io::Result<()> {
+            panic!("asked to write {path}")
+        }
+
+        fn store_file(&self, own: &dyn Services, path: &str, data: &[u8]) -> std::io::Result<()> {
+            self.write_file(own, path, data)
+        }
+    }
+
+    /// The gate a session had before a replay, a caller's own, is the one it has after it, and one that had
+    /// none has none: when the script was answered, when a line was refused, when a line's command panicked,
+    /// after which the next lines are still checked, and when a panic ends the call itself.
+    #[test]
+    fn a_session_has_the_gate_it_had_whatever_ends_the_replay() {
+        let callers: CommandGate = Arc::new(|_: &mut Session, command: &str, _: &Value| Err(format!("the caller's gate was asked of `{command}`")));
+        let download = json!({"command": "roto.model.download", "params": {"id": "no-such-model"}});
+        let answered = json!({"command": "comp.new"}).to_string();
+        let refused = format!("{download}\n{answered}");
+        let panicked = format!("{}\n{download}\n{answered}", json!({"command": "file.saveAs", "params": {"path": "/a/b.ecproj"}}));
+        let options = replay::Options { keep_going: true, base_dir: None };
+        for before in [None, Some(callers)] {
+            let mut session = Session::new();
+            session.services = Arc::new(StandIn { own: session.services.clone(), writes: NeverWrites });
+            session.command_gate = before.clone();
+            let as_before = |session: &Session| match (&before, &session.command_gate) {
+                (None, None) => true,
+                (Some(before), Some(now)) => Arc::ptr_eq(before, now),
+                _ => false,
+            };
+            // The refused line is told by the door's words: the command would fail without the door too.
+            let words = withheld("roto.model.download", &Value::Null);
+            for (script, panics, refuses) in [(&answered, None, None), (&refused, None, Some(1)), (&panicked, Some(1), Some(2))] {
+                let report = run_gated(&mut session, checks(None), script, &options);
+                let first = |test: &dyn Fn(&replay::StepReport) -> bool| report.steps.iter().find(|step| test(step)).map(|step| step.line);
+                assert_eq!(
+                    (first(&|step| step.panicked), first(&|step| step.error.is_some() && step.error == words)),
+                    (panics, refuses),
+                    "{script}: {report:?}"
+                );
+                assert_eq!(session.project.items.len(), 1, "{script}: the line after each failed one ran");
+                assert!(as_before(&session), "{script}: the session has another gate than it had");
+            }
+            let ended = catch_unwind(AssertUnwindSafe(|| {
+                let gated = Gated::set(&mut session, checks(None));
+                assert!(gated.session.command_gate.is_some(), "the replay's gate is set");
+                panic!("the call ends here");
+            }));
+            assert!(ended.is_err() && as_before(&session), "a panic that ends the call leaves the session another gate than it had");
+        }
+    }
+
+    /// A gate that panics refuses the command it was asked of, its line marked as one that panicked with the
+    /// panic's words in its error, and is asked of the next one all the same: a session that lost its gate to
+    /// the panic would run the line after it unchecked.
+    #[test]
+    fn a_gate_that_panics_refuses_and_is_asked_of_the_next_line() {
+        let gate: CommandGate = Arc::new(|_: &mut Session, command: &str, _: &Value| match command {
+            "comp.info" => panic!("no answer for `{command}`"),
+            "comp.new" => Err("no compositions".to_string()),
+            _ => Ok(()),
+        });
+        let mut session = Session::new();
+        let options = replay::Options { keep_going: true, base_dir: None };
+        let report = run_gated(&mut session, gate, "{\"command\": \"comp.info\"}\n{\"command\": \"comp.new\"}", &options);
+        let ended: Vec<(bool, Option<&str>)> = report.steps.iter().map(|step| (step.panicked, step.error.as_deref())).collect();
+        assert!(
+            matches!(ended.as_slice(), [(false, None), (true, Some(words)), (false, Some("no compositions"))] if words.contains("no answer for `comp.info`")),
+            "{report:?}"
+        );
+        assert!(report.panicked, "the report says a line panicked");
+        assert!(session.project.items.is_empty(), "the line after the panic ran unchecked");
+        assert!(session.command_gate.is_none(), "the session had no gate before the replay");
+    }
 
     /// Each spelling a replay script gives a command, and each line it skips.
     #[test]

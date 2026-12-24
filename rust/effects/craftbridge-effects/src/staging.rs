@@ -3,18 +3,18 @@
 //!
 //! Some of EffectCraft's imports write beside the file they read, in the folder that holds it as it
 //! is named: a template's import writes its media to `<stem> Media/` there. A file in the app bundle,
-//! a root the session may read and never write, would have those writes land in the bundle: on iOS
-//! they fail without a word and what they carry comes out missing, and on Android, where the bundle's
-//! unpacked assets can be written, they escape the confinement. So such a file is copied first into
-//! the app's staged folder, inside the container, and the command reads the copy, whose writes then
-//! land beside it inside the container. The copies belong to what a saved project may name, so they
-//! sit where the system will not clear them as it may clear the cache. [`stage`] knows nothing of
-//! what the file is: each caller names the source a command reads, and hands the command the path it
-//! answers. The callers are the template runner ([`crate::templates`]) and the imports that write beside
-//! the file they read: the images beside a Lottie or a vector file and the media beside a template
-//! ([`crate::imports`]). Each is handed the staged folder with the call it serves, as a parameter passed
-//! down from the app's own call, never as state of the thread or the process, so only a call of the app
-//! that owns the folder can copy into it.
+//! a root the session may read and never write, would have those writes refused: by the disk on iOS, and
+//! by the session's file service everywhere ([`crate::session::confine`]), on Android too, where the
+//! bundle's unpacked assets can be written. What they carry then comes out missing, most of it without a
+//! word. So such a file is copied first into the app's staged folder, inside the container, and the
+//! command reads the copy, whose writes then land beside it inside the container. The copies belong to
+//! what a saved project may name, so they sit where the system will not clear them as it may clear the
+//! cache. [`stage`] knows nothing of what the file is: each caller names the source a command reads, and
+//! hands the command the path it answers. The callers are the template runner ([`crate::templates`]) and
+//! the imports that write beside the file they read: the images beside a Lottie or a vector file and the
+//! media beside a template ([`crate::imports`]). Each is handed the staged folder with the call it serves,
+//! as a parameter passed down from the app's own call, never as state of the thread or the process, so
+//! only a call of the app that owns the folder can copy into it.
 //!
 //! A copy is named by what it holds, never by where its source sits. An app update installs the
 //! bundle at a new path on iOS, and may change a file at the same path on Android: a copy named by its

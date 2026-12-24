@@ -123,6 +123,56 @@ fn the_bundle_is_read_and_never_written() {
     assert!(!copy.exists(), "nothing new is written into the bundle");
 }
 
+/// The session's file service writes in the container alone, and every command that writes a file through it
+/// still does there: at the path it is given, beside the project, and in a folder it makes, as a project made
+/// from a template does for the footage the template holds. The images and media an import writes beside its
+/// source have tests of their own.
+#[test]
+fn every_command_that_writes_a_file_writes_it_in_the_container() {
+    let (scratch, mut app) = text_layer_project().expect("a project with one text layer");
+    let at = |name: &str| scratch.path().join(name).display().to_string();
+    let steps = [
+        ("comp.saveFrameAs", json!({"comp": 1, "path": at("frame.png")}), vec!["frame.png"]),
+        ("comp.saveFrameAsPsd", json!({"comp": 1, "path": at("frame.psd")}), vec!["frame.psd"]),
+        ("comp.saveFrameAsExr", json!({"comp": 1, "path": at("frame.exr")}), vec!["frame.exr"]),
+        ("file.import", json!({"paths": [at("frame.png")], "sequence": false}), vec![]),
+        ("layer.addItem", json!({"comp": 1, "item": "frame.png", "time": 0}), vec![]),
+        ("view.addGuide", json!({}), vec![]),
+        ("view.exportGuides", json!({"path": at("guides.json")}), vec!["guides.json"]),
+        ("prop.select", json!({"layer": "Hi", "path": "transform/opacity"}), vec![]),
+        ("anim.savePreset", json!({"path": at("fade.ecpreset")}), vec!["fade.ecpreset"]),
+        ("shortcuts.export", json!({"path": at("keys.json")}), vec!["keys.json"]),
+        ("file.saveAs", json!({"path": at("card.ecproj")}), vec!["card.ecproj"]),
+        ("file.save", json!({}), vec!["card.ecproj"]),
+        ("file.saveCopy", json!({"path": at("copy.ecproj")}), vec!["copy.ecproj"]),
+        ("file.saveCopyAsXml", json!({"path": at("copy.ecprojx")}), vec!["copy.ecprojx"]),
+        ("file.collectFiles", json!({"folder": at("collected")}), vec!["collected/card.ecproj", "collected/(Footage)/frame.png"]),
+        ("file.exportLottie", json!({"comp": 1, "path": at("card.json")}), vec!["card.json"]),
+        ("file.exportAep", json!({"path": at("card.aep"), "allowLosses": true}), vec!["card.aep"]),
+        ("file.exportTimeline", json!({"comp": 1, "path": at("card.xml"), "prerender": "none"}), vec!["card.xml"]),
+        ("help.exportRepro", json!({"path": at("repro.jsonl")}), vec!["repro.jsonl"]),
+        ("essential.addProperty", json!({"comp": 1, "layer": "Hi", "path": "transform/opacity", "name": "Opacity"}), vec![]),
+        ("essential.exportTemplate", json!({"comp": 1, "path": at("card.ectemplate")}), vec!["card.ectemplate"]),
+        ("file.incrementAndSave", json!({}), vec!["card 2.ecproj"]),
+        ("templates.create", json!({"path": at("card.ectemplate"), "projectPath": at("made.ecproj")}), vec!["made.ecproj", "made Footage/frame.png"]),
+        ("templates.create", json!({"path": at("card.ectemplate"), "footageDir": at("kept")}), vec!["kept/frame.png"]),
+    ];
+    for (command, params, writes) in steps {
+        let files: Vec<_> = writes.into_iter().map(|name| scratch.path().join(name)).collect();
+        // A file that is there already is written over: emptied first, it tells a write from none.
+        for file in files.iter().filter(|file| file.exists()) {
+            std::fs::write(file, "").expect("the file is emptied");
+        }
+        let answer = request(&mut app, "exec", json!({"command": command, "params": params})).unwrap_or_else(|error| panic!("{command} {params}: {error}"));
+        for file in files {
+            assert!(std::fs::metadata(&file).is_ok_and(|found| found.len() > 0), "`{command}` wrote no {}: {answer}", file.display());
+        }
+    }
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "render_frame", "arguments": {"path": at("tool.png")}}});
+    let reply = app.mcp(&call.to_string()).expect("the line is answered");
+    assert!(scratch.path().join("tool.png").is_file(), "the tool wrote no picture: {}", reply.chars().take(400).collect::<String>());
+}
+
 #[test]
 fn confinement_reads_inside_the_container_are_allowed() {
     // The same call the refusal test makes, aimed inside the container: refused for being no
