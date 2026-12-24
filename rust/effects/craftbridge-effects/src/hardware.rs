@@ -550,6 +550,7 @@ impl Exporter for HardwareExporter {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;
+    use std::time::Duration;
 
     use craftbridge_media::{Failover, Packet, Software, SoftwareEncoder};
     use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse};
@@ -1616,22 +1617,30 @@ mod tests {
         assert!(!folder.exists(), "the refused export made its movie's folder, so something of it was written first");
     }
 
-    /// What the caches let go of is the room of the export under way, and they hold nothing more to give: an export
-    /// weighed a second time, on the path it takes, would be refused.
+    /// By the time its frames render an export has opened its movie, and one there before is gone. An export weighed
+    /// again then would be refused, or would wait where its caller can stop it: what the caches let go of is the room of
+    /// the export under way, and of the memory that was there as it was let in another app may have taken any part.
     #[test]
-    fn an_export_the_caches_made_room_for_runs_on_either_path_on_that_one_weighing() {
-        // A frame of 64 by 64 needs 64 items, and lacks all but one on a phone of 65.
+    fn an_export_let_in_runs_on_either_path_on_that_one_weighing() {
+        // A frame of 64 by 64 needs 64 items.
         static CACHES: Accountant = Accountant::new(64 * ITEM);
+        static READINGS: AtomicUsize = AtomicUsize::new(0);
+        type Figure = fn() -> Result<u64, String>;
+        let roomed: Figure = || phone(65, &CACHES);
+        let at_once: Figure = || Ok(if READINGS.fetch_add(1, Ordering::SeqCst) == 0 { 64 * ITEM as u64 } else { 0 });
         let (project, item) = project_with_comp(64, 64);
         let scratch = tempfile::tempdir().expect("a scratch folder");
-        for hardware in [false, true] {
+        for (hardware, figure) in [(false, roomed), (true, roomed), (false, at_once), (true, at_once)] {
+            READINGS.store(0, Ordering::SeqCst);
             let _cache = Cache::of(64, &CACHES);
             let choice = HardwareChoice::default();
-            let exporter =
-                HardwareExporter::over(PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), || phone(65, &CACHES), WITHIN), choice.clone());
+            let exporter = HardwareExporter::over(PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), figure, WITHIN), choice.clone());
             let _chosen = choice.scope(hardware);
             let path = scratch.path().join(format!("{hardware}.mp4"));
-            let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut |_, _| true));
+            let begun = Instant::now();
+            // Weighed again beside itself, it would wait for its own end.
+            let mut hook = |_, _| begun.elapsed() < Duration::from_secs(20);
+            let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut hook));
             assert_eq!(done.expect("the export runs").frames, 10, "hardware chosen: {hardware}");
         }
     }

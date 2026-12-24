@@ -14,6 +14,9 @@
 
 use std::time::Duration;
 
+#[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
+use mach2::task_info::{TASK_VM_INFO, task_vm_info};
+
 /// The memory the platform says the app may still allocate, in bytes:
 ///
 /// - on an iPhone, `os_proc_available_memory()`: what the app may allocate before the system's per-app
@@ -91,8 +94,9 @@ impl TotalMemory {
 /// The memory the platform states in all, the figure whose share stays within what the app may ever hold:
 ///
 /// - on an iPhone, the app's own limit: what the app holds now (its physical footprint, which the system
-///   holds to the limit) and what it may still allocate (`os_proc_available_memory()`), together. Never the
-///   memory installed: the system ends an app that passes its limit however much of the phone is free, and
+///   holds to the limit) and what it may still allocate, together, both from one answer of the kernel's
+///   (`task_info`), so that memory the app takes or frees meanwhile moves neither alone. Never the memory
+///   installed: the system ends an app that passes its limit however much of the phone is free, and
 ///   the limit lies far below what is installed (an iPhone with 6 GB gives an app about 3 GiB), so a cache
 ///   kept to a share of the installed memory could grow past all the app may ever have. An app past its
 ///   limit, and a process that is no app and has none, may allocate nothing more, so the figure is what it
@@ -112,10 +116,8 @@ pub fn total_memory() -> Result<TotalMemory, String> {
 /// An iPhone's own limit for the app.
 #[cfg(all(target_os = "ios", not(target_env = "sim")))]
 fn platform_total() -> Result<TotalMemory, String> {
-    // What the app holds is read first: memory it takes between the two reads makes the limit read low by
-    // that much, never high.
-    let held = app_footprint()?;
-    app_limit(held, platform_figure()?)
+    let (held, left) = app_memory()?;
+    app_limit(held, left)
 }
 
 /// The kernel's `MemTotal`, from the report [`platform_figure`] reads.
@@ -307,34 +309,47 @@ fn app_memory_left() -> usize {
     unsafe { os_proc_available_memory_raw() }
 }
 
-/// What the app holds now, in bytes, as the system counts it against the app's limit: its physical footprint.
-/// A Mac's kernel answers the same question of a process of its own, so a Mac's tests, and the Simulator's,
-/// make the call an iPhone's figure rests on.
+/// What the app holds now and what it may still allocate, in bytes, as the system counts both against the app's
+/// limit: its physical footprint, and the figure `os_proc_available_memory` answers, which Apple's `<os/proc.h>`
+/// says this call answers as well. A Mac's kernel answers the same question of a process of its own, so a Mac's
+/// tests, and the Simulator's, make the call an iPhone's figure rests on.
 #[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
-fn app_footprint() -> Result<u64, String> {
-    use mach2::task_info::{TASK_VM_INFO, task_vm_info};
+fn app_memory() -> Result<(u64, u64), String> {
     let mut info = task_vm_info::default();
-    let mut count = VM_INFO_WORDS;
+    let mut count = words(size_of::<task_vm_info>());
     // SAFETY: `mach_task_self` names this process's own task and takes nothing; `task_info` writes at most
     // `count` words into `info`, which holds that many, and sets `count` to the words it wrote. `info` is
     // plain numbers, all of them set before the call, so a field an older kernel leaves out reads 0.
     let status = unsafe { mach2::task::task_info(mach2::traps::mach_task_self(), TASK_VM_INFO, (&raw mut info).cast(), &raw mut count) };
-    footprint_answered(status, info.phys_footprint)
+    app_memory_answered(status, count, info.phys_footprint, info.limit_bytes_remaining)
 }
 
-/// The words of the answer [`app_footprint`] asks for, the unit the kernel counts it in.
+/// `bytes` of an answer of `task_info`, in the words the kernel counts one in.
 #[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
-const VM_INFO_WORDS: u32 = (size_of::<mach2::task_info::task_vm_info>() / size_of::<mach2::vm_types::natural_t>()) as u32;
+const fn words(bytes: usize) -> u32 {
+    (bytes / size_of::<mach2::vm_types::natural_t>()) as u32
+}
 
-/// The footprint of a call that ended with `status`, or why there is none: a call the kernel refused, and one
-/// that left the footprint out, which no process that runs has at 0.
-#[cfg(any(all(target_os = "ios", not(target_env = "sim")), test))]
-fn footprint_answered(status: i32, footprint: u64) -> Result<u64, String> {
-    match (status, footprint) {
-        (0, 0) => Err("task_info(TASK_VM_INFO) answered no footprint".to_string()),
-        (0, bytes) => Ok(bytes),
-        (refused, _) => Err(format!("task_info(TASK_VM_INFO) answered {refused}")),
+/// The words an answer has at the least where it holds what the app may still allocate, which the kernel fills
+/// from iOS 13 on (`TASK_VM_INFO_REV4_COUNT` in `<mach/task_info.h>`).
+#[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
+const WITH_WHAT_IS_LEFT: u32 = words(std::mem::offset_of!(task_vm_info, limit_bytes_remaining) + size_of::<u64>());
+
+/// The footprint `held` and what is `left` of a call that ended with `status` and answered `count` words, or why there
+/// are none: a call the kernel refused, one whose answer ends before what is left, which would read as an app with
+/// nothing left, and one that left the footprint out, which no process that runs has at 0.
+#[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
+fn app_memory_answered(status: i32, count: u32, held: u64, left: u64) -> Result<(u64, u64), String> {
+    if status != 0 {
+        return Err(format!("task_info(TASK_VM_INFO) answered {status}"));
     }
+    if count < WITH_WHAT_IS_LEFT {
+        return Err(format!("task_info(TASK_VM_INFO) answered {count} words, which hold nothing of what the app may still allocate"));
+    }
+    if held == 0 {
+        return Err("task_info(TASK_VM_INFO) answered no footprint".to_string());
+    }
+    Ok((held, left))
 }
 
 #[cfg(test)]
@@ -379,11 +394,20 @@ mod tests {
         );
     }
 
+    #[cfg(target_vendor = "apple")]
     #[test]
-    fn a_footprint_the_kernel_did_not_give_answers_why() {
-        assert_eq!(footprint_answered(0, 120 << 20), Ok(120 << 20));
-        assert_eq!(footprint_answered(4, 120 << 20), Err("task_info(TASK_VM_INFO) answered 4".to_string()));
-        assert_eq!(footprint_answered(0, 0), Err("task_info(TASK_VM_INFO) answered no footprint".to_string()));
+    fn a_figure_the_kernel_left_out_of_an_apps_memory_answers_why() {
+        // The words of Apple's own header, apart from the core's count of them: 93 in all, less the four, two and one that
+        // came after what is left.
+        assert_eq!((words(size_of::<task_vm_info>()), WITH_WHAT_IS_LEFT), (93, 86));
+        assert_eq!(app_memory_answered(0, 86, 120 << 20, 2928 << 20), Ok((120 << 20, 2928 << 20)));
+        assert_eq!(app_memory_answered(0, 93, 2100 << 20, 0), Ok((2100 << 20, 0)), "an app past its limit");
+        assert_eq!(
+            app_memory_answered(0, 84, 120 << 20, 0),
+            Err("task_info(TASK_VM_INFO) answered 84 words, which hold nothing of what the app may still allocate".to_string())
+        );
+        assert_eq!(app_memory_answered(4, 93, 120 << 20, 2928 << 20), Err("task_info(TASK_VM_INFO) answered 4".to_string()));
+        assert_eq!(app_memory_answered(0, 93, 0, 2928 << 20), Err("task_info(TASK_VM_INFO) answered no footprint".to_string()));
     }
 
     /// The footprint is this process's own, in bytes: no less than what the process has written and still
@@ -393,7 +417,8 @@ mod tests {
     #[test]
     fn the_footprint_counts_what_the_process_holds() {
         let held = std::hint::black_box(vec![1_u8; 64 << 20]);
-        let footprint = app_footprint().expect("the kernel answers a process of its own memory");
+        let (footprint, left) = app_memory().expect("the kernel answers a process of its own memory");
+        eprintln!("the process holds {footprint} bytes and may allocate {left} more");
         let installed = sysctl_number(WHOLE_MEMORY).expect("the kernel answers the memory installed");
         assert!((held.len() as u64..installed).contains(&footprint), "{footprint} bytes, {} of them held here, of {installed} installed", held.len());
     }
@@ -724,8 +749,11 @@ mod tests {
         #[cfg(all(target_os = "ios", not(target_env = "sim")))]
         {
             let installed = sysctl_number(WHOLE_MEMORY).expect("the kernel answers the memory installed");
-            eprintln!("hw.memsize = {installed}, the app's footprint = {:?}", app_footprint());
             assert!(matches!(total, TotalMemory::AppLimit(limit) if limit < installed), "{total:?} of {installed} bytes installed");
+            // Two calls, so what the process took or freed between them stands between the answers.
+            let (held, also_left) = app_memory().expect("the kernel answers a process of its own memory");
+            eprintln!("hw.memsize = {installed}, the app's footprint = {held}, limit_bytes_remaining = {also_left}");
+            assert!(also_left.abs_diff(left) < 64 << 20, "task_info says {also_left} are left, and os_proc_available_memory {left}");
         }
         #[cfg(not(all(target_os = "ios", not(target_env = "sim"))))]
         assert!(matches!(total, TotalMemory::Machine(_)), "{total:?}");
@@ -737,7 +765,7 @@ mod tests {
         #[cfg(target_os = "android")]
         let held = meminfo_figure(std::fs::read_to_string("/proc/self/status"), "RssAnon");
         #[cfg(target_os = "ios")]
-        let held = app_footprint();
+        let held = app_memory().map(|(held, _)| held);
         held.expect("the phone says what the process holds")
     }
 

@@ -549,7 +549,8 @@ fn assert_refused_as_in_use(answer: &Result<Value, CraftError>, folder: &Path) {
     );
 }
 
-/// An app with two documents open has two engines, whose exports may run at the same time. EffectCraft's
+/// An app with two documents open has two engines, whose exports may run at the same time, as these small ones do:
+/// there is memory for both, without which the second would wait for the first to end. EffectCraft's
 /// exporter keeps a folder to one export: another export into it is refused, in words that name the folder,
 /// and writes nothing, and the one that was there goes on. It can go into a folder of its own at once, or into
 /// this one when the other export has answered. An export to the very file the other writes is refused as the

@@ -475,7 +475,7 @@ pub(crate) mod tests {
     use effectcraft_render::memory::Accountant;
 
     use crate::exporter::PooledExporter;
-    use crate::exporter::tests::{Cache, ITEM, WITHIN, one_waits};
+    use crate::exporter::tests::{Cache, ITEM, WITHIN, let_in, until};
     use crate::outputs::tests::files_below;
 
     /// How long the fake exporter takes over a frame: the code under test is slowed, never the
@@ -728,28 +728,86 @@ pub(crate) mod tests {
         assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "a refused export writes nothing");
     }
 
+    /// A 16 by 16 frame lacks two of its four items, so its export waits: for the platform to show them, or for the
+    /// export that is under way to end.
     #[test]
     fn an_export_cancelled_while_it_waits_for_its_memory_ends_there_and_writes_nothing() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static LOOKS: AtomicU64 = AtomicU64::new(0);
+        let figure = || {
+            LOOKS.fetch_add(1, Ordering::SeqCst);
+            Ok(2 * ITEM as u64)
+        };
         let _cache = Cache::of(36, &CACHES);
-        // The frame lacks two of its four items, whatever the caches let go of.
-        let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), || Ok(2 * ITEM as u64), WITHIN)));
-        let output = out(&rig, "card.png");
-        let mut asked = None;
-        let answer = export(
-            &mut rig.backend,
-            &serde_json::json!({"output": output, "format": "png"}),
-            &mut |_, _, _| {
-                asked = one_waits(&CACHES).then(Instant::now);
-                asked.is_none()
-            },
-            &mut unlisted,
-        );
-        assert_eq!(answer, Err(CraftError::Cancelled));
-        let took = asked.expect("the export waited as it was cancelled").elapsed();
-        assert!(took < Duration::from_secs(5), "the cancel was answered after {took:?}");
-        assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the cancelled export reached the exporter that writes");
-        assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "a cancelled export leaves no file");
+        for beside_another in [false, true] {
+            let _other = beside_another.then(|| let_in(&CACHES, || Ok(4 * ITEM as u64), 4, &mut |_, _| true).expect("there is memory for one"));
+            LOOKS.store(0, Ordering::SeqCst);
+            let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), figure, WITHIN)));
+            let output = out(&rig, "card.png");
+            let mut asked = None;
+            let answer = export(
+                &mut rig.backend,
+                &serde_json::json!({"output": output, "format": "png"}),
+                &mut |_, _, _| {
+                    asked = (LOOKS.load(Ordering::SeqCst) >= 3).then(Instant::now);
+                    asked.is_none()
+                },
+                &mut unlisted,
+            );
+            assert_eq!(answer, Err(CraftError::Cancelled));
+            let took = asked.expect("the export waited as it was cancelled").elapsed();
+            assert!(took < Duration::from_secs(5), "the cancel was answered after {took:?}");
+            assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the cancelled export reached the exporter that writes");
+            assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "a cancelled export leaves no file");
+        }
+    }
+
+    #[test]
+    fn an_engine_closes_while_its_export_waits_for_another_engines_to_end() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static LOOKS: AtomicU64 = AtomicU64::new(0);
+        let figure = || {
+            LOOKS.fetch_add(1, Ordering::SeqCst);
+            Ok(4 * ITEM as u64)
+        };
+        let _other = let_in(&CACHES, figure, 4, &mut |_, _| true).expect("there is memory for one");
+        let Rig { backend, dir, started, .. } = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), figure, WITHIN)));
+        let folders = folders_in(&dir);
+        let engine = Engine::start_in(&folders, Behind::over(backend), GpuChoice::CpuOnly).expect("the engine starts");
+        let request = serde_json::json!({"output": folders.container.join("a.mp4"), "format": "h264"});
+        let (answered, closed) = std::thread::scope(|together| {
+            let export = together.spawn(|| engine.request_with_progress("export runs", request, |_, _, _| {}, &CancelToken::new()));
+            // Closed either way, since an export nobody stops waits for the other as long as this test holds it.
+            let waited = std::panic::catch_unwind(|| until("the export waits", || LOOKS.load(Ordering::SeqCst) >= 4));
+            let closed = engine.close();
+            let answered = export.join().expect("the export answers");
+            waited.unwrap_or_else(|why| std::panic::resume_unwind(why));
+            (answered, closed)
+        });
+        assert_eq!((answered, closed), (Err(CraftError::Cancelled), Ok(())));
+        assert_eq!(started.load(Ordering::SeqCst), 0, "the export never began");
+    }
+
+    /// The first export's frames render on a thread of their own while its listener waits, so it comes to its end, and the
+    /// second begins.
+    #[test]
+    fn an_export_a_listener_starts_and_waits_for_waits_for_the_one_it_listens_to_and_runs() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        // Frames enough for the first to be under way at a beat of its listener.
+        let rig = || rig_on(10, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), || Ok(4 * ITEM as u64), WITHIN)));
+        let (mut first, mut second) = (rig(), rig());
+        let request = |rig: &Rig| serde_json::json!({"output": out(rig, "a.mp4"), "format": "h264"});
+        let (one, two) = (request(&first), request(&second));
+        let (started, mut inside) = (first.started.clone(), None);
+        let mut listener = |_, _, _| {
+            if inside.is_none() && started.load(Ordering::SeqCst) == 1 {
+                let begun = Instant::now();
+                inside = Some(export(&mut second.backend, &two, &mut |_, _, _| begun.elapsed() < Duration::from_secs(10), &mut unlisted));
+            }
+            true
+        };
+        export(&mut first.backend, &one, &mut listener, &mut unlisted).expect("the first export ends");
+        inside.expect("the listener started another").expect("the second export runs once the first has ended");
     }
 
     #[test]

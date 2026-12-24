@@ -1,7 +1,6 @@
 //! [`EffectCraftApp`]: the construction of plan §19 and the dispatch of the §14 method table.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use craftbridge_core::folders::Folders;
 use craftbridge_core::former_roots::FormerRoots;
@@ -68,29 +67,26 @@ pub(crate) struct Kept {
     /// The places the container and the bundle have had, from which an opening follows the media a
     /// project saved before they moved names ([`crate::open_check`]).
     pub(crate) former: FormerRoots,
-    /// The gigabytes of the memory the session keeps out of its caches' reach until an app says otherwise,
-    /// which a reset of the settings gives it back ([`session::keep_back_again`]).
+    /// The gigabytes of the memory the session keeps out of its caches' reach until an app says otherwise
+    /// ([`session::keep_back_own_share`]).
     kept_back_gb: u32,
 }
 
 /// Run `call`, one call of an app that runs commands the app names, on `host`, as every door runs one, asking `gate`
-/// of each command it reaches: the project it leaves open has its footage checked ([`open_check::watching`]), and a
-/// reset of the settings gives the session its own share of the memory again ([`session::keep_back_again`]). `kept`
-/// is what the app keeps, which a server no app holds has none of.
+/// of each command it reaches: the project it leaves open has its footage checked ([`open_check::watching`]), and
+/// wherever the settings stand at EffectCraft's own share of the memory, as each command is reached and as the call
+/// ends, the session has its own ([`session::keep_back_own_share`]). `kept` is what the app keeps, which a server no
+/// app holds has none of.
 pub(crate) fn watching<H: OnSession, T>(host: &mut H, kept: Option<&Kept>, gate: Option<CommandGate>, call: impl FnOnce(&mut H) -> T) -> T {
     let Some(kept) = kept else { return open_check::watching(host, None, gate, call) };
-    let reset = Arc::new(AtomicBool::new(false));
-    let noted = Arc::clone(&reset);
-    let noting: CommandGate = Arc::new(move |session: &mut Session, command: &str, params: &Value| {
-        gate.as_ref().map_or(Ok(()), |gate| gate(session, command, params))?;
-        noted.store(session::stands_reset(noted.load(Ordering::Relaxed), command, params), Ordering::Relaxed);
-        Ok(())
+    let own_share = kept.kept_back_gb;
+    let keeping: CommandGate = Arc::new(move |session: &mut Session, command: &str, params: &Value| {
+        session::keep_back_own_share(session, own_share);
+        gate.as_ref().map_or(Ok(()), |gate| gate(session, command, params))
     });
-    let answered = open_check::watching(host, Some(&kept.former), Some(noting), call);
-    if reset.load(Ordering::Relaxed)
-        && let Some(session) = host.on_session()
-    {
-        session::keep_back_again(session, kept.kept_back_gb);
+    let answered = open_check::watching(host, Some(&kept.former), Some(keeping), call);
+    if let Some(session) = host.on_session() {
+        session::keep_back_own_share(session, own_share);
     }
     answered
 }
@@ -555,11 +551,16 @@ mod tests {
             assert_eq!(reply.pointer("/result/isError"), Some(&json!(false)), "{reply}");
         };
         type Door<'a> = (&'a str, &'a dyn Fn(&mut EffectCraftApp));
-        let doors: [Door; 9] = [
+        let doors: [Door; 10] = [
             ("exec", &|app| drop(app.request("exec", json!({"command": "prefs.reset"})).expect("the reset"))),
             ("exec of the page", &|app| drop(app.request("exec", json!({"command": "prefs.reset", "params": {"page": "memory"}})).expect("the reset"))),
             ("exec of a batch", &|app| {
                 drop(app.request("exec", json!({"command": "engine.batch", "params": {"steps": [{"command": "prefs.reset"}]}})).expect("the batch's reset"))
+            }),
+            // EffectCraft puts back the project of a batch that fails, and no setting.
+            ("a batch that fails after it", &|app| {
+                let steps = json!([{"command": "prefs.reset"}, {"command": "none"}]);
+                drop(app.request("exec", json!({"command": "engine.batch", "params": {"steps": steps}})).expect_err("no such command"))
             }),
             ("run", &|app| drop(app.request("run", json!({"steps": [{"command": "prefs.reset"}]})).expect("the reset"))),
             ("a run that fails after it", &|app| {
@@ -590,15 +591,38 @@ mod tests {
             reset(&mut app);
             assert_eq!(kept_back(&mut app), 1, "{door}");
         }
-        set(&mut app, 2);
-        app.request("run", json!({"steps": [{"command": "none"}, {"command": "prefs.reset"}]})).expect_err("no such command");
-        assert_eq!(kept_back(&mut app), 2, "a run that stops before its reset resets nothing");
         set(&mut app, 6);
-        assert_eq!(kept_back(&mut app), 6, "an app may ask for EffectCraft's own default");
-        let refused = json!({"command": "engine.batch", "params": {"steps": [{"command": "prefs.reset"}, {"command": "script.run", "params": {"code": "1"}}]}});
-        let report = app.request("replay", json!({"script": refused.to_string()})).expect("a report");
-        assert_eq!(report["ok"], json!(false), "{report}");
-        assert_eq!(kept_back(&mut app), 6, "a line refused before it runs resets nothing");
+        assert_eq!(kept_back(&mut app), 1, "EffectCraft's own default stands for the session's share, whoever sets it");
+        // A value the app set stays where a reset did not run, or ran before it.
+        let steps = |steps: Value| json!({"command": "engine.batch", "params": {"steps": steps}});
+        for (method, request) in [
+            ("run", json!({"steps": [{"command": "none"}, {"command": "prefs.reset"}]})),
+            ("exec", steps(json!([{"command": "none"}, {"command": "prefs.reset"}]))),
+            ("exec", steps(json!([{"command": "prefs.reset"}, {"command": "script.run", "params": {"code": "1"}}]))),
+        ] {
+            set(&mut app, 2);
+            app.request(method, request.clone()).expect_err("a step that fails or is refused");
+            assert_eq!(kept_back(&mut app), 2, "{method} {request}");
+        }
+        app.request("run", json!({"steps": [{"command": "prefs.reset"}, {"command": "prefs.set", "params": {"key": "memory.ramReservedGb", "value": 2}}]}))
+            .expect("both run");
+        assert_eq!(kept_back(&mut app), 2, "a value set after the reset");
+    }
+
+    /// The next command of the same call reads what the session keeps back, as the next call does. The steps of one
+    /// `engine.batch` are one command to the session, so a step after a reset reads what the reset left.
+    #[test]
+    fn a_command_after_a_reset_reads_the_sessions_own_share() {
+        let scratch = Scratch::new(false, None);
+        let mut app = scratch.app(Platform::current());
+        app.kept.kept_back_gb = 1;
+        let reset = json!({"command": "prefs.reset"});
+        let read = json!({"command": "prefs.get", "params": {"key": "memory.ramReservedGb"}});
+        let run = app.request("run", json!({"steps": [reset, read]})).expect("both run");
+        assert_eq!(run.pointer("/1/result"), Some(&json!(1)), "{run}");
+        let batch = app.request("exec", json!({"command": "engine.batch", "params": {"steps": [reset, read]}})).expect("both run");
+        assert_eq!(app.request("exec", read).expect("the setting"), json!(1), "after {batch}");
+        assert_eq!(batch.pointer("/results/1"), Some(&json!(6)), "{batch}");
     }
 
     /// The exporter a caller wraps is the one the session exports through, and the wrapper's answer is used

@@ -28,7 +28,6 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::hardware::{HardwareChoice, HardwareExporter};
-use crate::methods::reached;
 use crate::services::{StandIn, Writes};
 use crate::{fonts, plugins};
 
@@ -427,34 +426,13 @@ pub(crate) fn call_begins(backend: &mut Backend) {
     }
 }
 
-/// The page of EffectCraft's settings that holds what the session keeps back, and the setting's own key.
-const MEMORY_PAGE: &str = "memory";
-const KEPT_BACK: &str = "memory.ramReservedGb";
-
-/// Whether what the session keeps back stands as a `prefs.reset`, of every setting or of the memory page, left it,
-/// once `command` has run with `params`, given whether it stood so before (`reset`): a `prefs.set` that names it or
-/// its page sets it anew (`crates/engine/src/cmd/settings.rs`, `prefs_set` and `prefs_reset`).
-pub(crate) fn stands_reset(reset: bool, command: &str, params: &Value) -> bool {
-    reached(command, params).fold(reset, |reset, (command, params)| {
-        let text = |field: &str| params.get(field).and_then(Value::as_str);
-        match command {
-            "prefs.reset" => reset || text("page").is_none_or(|page| page == MEMORY_PAGE),
-            "prefs.set" => {
-                let values = params.get("values").and_then(Value::as_object);
-                let mut keys = values.into_iter().flat_map(|values| values.keys().map(String::as_str)).chain(text("key"));
-                reset && !keys.any(|key| key == KEPT_BACK || key == MEMORY_PAGE)
-            }
-            _ => reset,
-        }
-    })
-}
-
-/// Give the session back what it kept back of the memory as it was built, `kept_back_gb`, after a call in which a
-/// reset of the settings stood last ([`stands_reset`]), and not EffectCraft's own default, a computer's, which would
-/// hold most phones' caches to the least budget. A command that failed may not have reset them, so the setting is
-/// asked too: what a reset leaves is that default, and any other value is one an app set.
-pub(crate) fn keep_back_again(session: &mut Session, kept_back_gb: u32) {
-    if session.prefs.memory.ram_reserved_gb == Prefs::default().memory.ram_reserved_gb {
+/// Have the session keep back its own share of the memory, `kept_back_gb`, wherever the setting stands at EffectCraft's
+/// own default. That is a computer's, which would hold most phones' caches to the least budget, and it is what every
+/// reset of the settings leaves. Only the setting is asked, never which command left it so: the default stands for the
+/// session's own share, whoever set it.
+pub(crate) fn keep_back_own_share(session: &mut Session, kept_back_gb: u32) {
+    let reserved = session.prefs.memory.ram_reserved_gb;
+    if reserved != kept_back_gb && reserved == Prefs::default().memory.ram_reserved_gb {
         session.prefs.memory.ram_reserved_gb = kept_back_gb;
         session.prefs_changed();
     }
@@ -712,46 +690,17 @@ pub(crate) mod tests {
         }
     }
 
+    /// Every command an app runs asks, so a session whose own share is the default itself, a larger machine's, is not
+    /// put through a change of its settings by each.
     #[test]
-    fn a_reset_of_the_memory_settings_is_told_from_a_value_an_app_set_after_it() {
-        let step = |command: &'static str, params: Value| (command, params);
-        let set = |key: &str| step("prefs.set", serde_json::json!({"key": key, "value": 6}));
-        let set_all = |key: &str| step("prefs.set", serde_json::json!({"values": {key: 6}}));
-        let reset = |page: Value| step("prefs.reset", serde_json::json!({"page": page}));
-        let every = || step("prefs.reset", Value::Null);
-        let batch = |steps: Value| step("engine.batch", serde_json::json!({"steps": steps}));
-        for (commands, is_reset) in [
-            (vec![every()], true),
-            (vec![reset(Value::Null)], true),
-            (vec![reset("memory".into())], true),
-            (vec![reset("general".into())], false),
-            (vec![set(KEPT_BACK), every()], true),
-            (vec![every(), reset("general".into())], true),
-            (vec![every(), set("general.undoLevels")], true),
-            (vec![every(), set(KEPT_BACK)], false),
-            (vec![every(), set_all(KEPT_BACK)], false),
-            (vec![every(), set_all(MEMORY_PAGE)], false),
-            (vec![every(), set(KEPT_BACK), every()], true),
-            (vec![batch(serde_json::json!([{"command": "prefs.reset"}]))], true),
-            (vec![batch(serde_json::json!([{"id": "prefs.reset"}, {"command": "prefs.set", "params": {"key": KEPT_BACK, "value": 6}}]))], false),
-            (vec![step("comp.new", Value::Null)], false),
-        ] {
-            let left = commands.iter().fold(false, |reset, (command, params)| stands_reset(reset, command, params));
-            assert_eq!(left, is_reset, "{commands:?}");
-        }
-    }
-
-    /// The session is given its kept-back gigabytes again only where the setting is EffectCraft's own default: a
-    /// reset that failed may have left the value the app set, which then stands.
-    #[test]
-    fn keep_back_again_returns_only_where_a_reset_actually_stands() {
+    fn a_session_whose_own_share_is_the_default_goes_through_no_change() {
         let mut session = built_with(None);
         session.prefs.memory.ram_reserved_gb = default_reserve_gb();
-        keep_back_again(&mut session, 1);
-        assert_eq!(session.prefs.memory.ram_reserved_gb, 1, "what a standing reset leaves gives the session back what it kept");
-        session.prefs.memory.ram_reserved_gb = 2;
-        keep_back_again(&mut session, 1);
-        assert_eq!(session.prefs.memory.ram_reserved_gb, 2, "a value the app itself set stands against giving it back");
+        let before = session.prefs_revision;
+        for (share, changes) in [(default_reserve_gb(), 0), (1, 1), (1, 1)] {
+            keep_back_own_share(&mut session, share);
+            assert_eq!((session.prefs.memory.ram_reserved_gb, session.prefs_revision - before), (share, changes));
+        }
     }
 
     /// The memory `build` states is the platform's own total: the machine's to the byte, and on an iPhone,
