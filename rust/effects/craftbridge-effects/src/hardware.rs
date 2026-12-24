@@ -532,7 +532,7 @@ impl Exporter for HardwareExporter {
         // The memory is asked before either path starts anything: the hardware path starts the device's
         // encoder, encodes the sound and makes the movie's file and folder before its frames reach the
         // pool, so a frame the memory refuses is refused here, while nothing of the export exists.
-        let admitted = Self::over(self.pooled.admit(job)?, self.choice.clone());
+        let admitted = Self::over(self.pooled.admit(job, progress)?, self.choice.clone());
         if admitted.choice.chosen()
             && let Some(done) = admitted.hardware(job, progress)
         {
@@ -560,7 +560,7 @@ mod tests {
     use image::ImageEncoder;
 
     use super::*;
-    use crate::exporter::tests::{Cache, ITEM, project_with_comp, with_job, with_job_at};
+    use crate::exporter::tests::{Cache, ITEM, WITHIN, phone, project_with_comp, with_job, with_job_at};
 
     /// The plan the job for `item` over a `width` by `height` composition gets.
     fn plan_of(width: u32, height: u32, change: impl FnOnce(&mut RenderQueueItem)) -> Result<Plan, Decline> {
@@ -1616,23 +1616,44 @@ mod tests {
         assert!(!folder.exists(), "the refused export made its movie's folder, so something of it was written first");
     }
 
-    /// The platform's figure never shows here what the caches let go of, and they hold nothing more to give: an
-    /// export weighed a second time, on the path it takes, would be refused.
+    /// What the caches let go of is the room of the export under way, and they hold nothing more to give: an export
+    /// weighed a second time, on the path it takes, would be refused.
     #[test]
     fn an_export_the_caches_made_room_for_runs_on_either_path_on_that_one_weighing() {
-        // A frame of 64 by 64 needs 64 items, and lacks all but one.
+        // A frame of 64 by 64 needs 64 items, and lacks all but one on a phone of 65.
         static CACHES: Accountant = Accountant::new(64 * ITEM);
         let (project, item) = project_with_comp(64, 64);
         let scratch = tempfile::tempdir().expect("a scratch folder");
         for hardware in [false, true] {
             let _cache = Cache::of(64, &CACHES);
             let choice = HardwareChoice::default();
-            let exporter = HardwareExporter::over(PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), || Ok(ITEM as u64)), choice.clone());
+            let exporter =
+                HardwareExporter::over(PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), || phone(65, &CACHES), WITHIN), choice.clone());
             let _chosen = choice.scope(hardware);
             let path = scratch.path().join(format!("{hardware}.mp4"));
             let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut |_, _| true));
             assert_eq!(done.expect("the export runs").frames, 10, "hardware chosen: {hardware}");
         }
+    }
+
+    #[test]
+    fn a_stop_reaches_an_export_that_waits_for_its_memory() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let _cache = Cache::of(36, &CACHES);
+        let (project, item) = project_with_comp(16, 16);
+        // The frame lacks two of its four items, whatever the caches let go of.
+        let exporter = HardwareExporter::over(
+            PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), || Ok(2 * ITEM as u64), WITHIN),
+            HardwareChoice::default(),
+        );
+        let mut looks = 0;
+        let stopped = with_job(&project, &item, |job| {
+            exporter.export(job, &mut |_, _| {
+                looks += 1;
+                looks < 3
+            })
+        });
+        assert_eq!((stopped.map(drop), looks), (Err(CANCELLED.to_string()), 3));
     }
 
     /// Where EffectCraft's own encoders say the time of their export of `job` went.

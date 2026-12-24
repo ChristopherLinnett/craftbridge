@@ -341,7 +341,7 @@ fn kept_back_gb(total: TotalMemory, default_gb: u32) -> u32 {
 
 /// The memory the platform states: its total, and how much of it is available. Nothing where it states no
 /// total. A platform that states its total and not what is available is taken to have none to spare, for
-/// which the engine halves the budget: the budget for unknown memory is a desktop's, and past most phones'.
+/// which the engine halves the budget.
 fn stated_memory() -> Option<(TotalMemory, u64)> {
     let total = total_memory().ok()?;
     Some((total, available_memory().unwrap_or(0)))
@@ -350,18 +350,18 @@ fn stated_memory() -> Option<(TotalMemory, u64)> {
 /// Give the session's caches the one budget they share, as EffectCraft's host gives a headless session's
 /// (`crates/host/src/lib.rs`, `headless_session`): the footage frames capped, since a render reads each about
 /// once; the layer cache put in the memory accountant with the others; and one reading of the memory
-/// `stated`, a share of which the budget then is. With none stated no reading is taken, and the budget is
-/// the engine's for unknown memory.
+/// `stated`, a share of which the budget then is. With none stated the reading is of a single byte, which has the
+/// least budget: without a reading, and for a total of 0, the engine takes the memory for unknown, whose budget is a
+/// desktop's and more than an iPhone lets an app hold.
 ///
 /// The accountant is one for the process, so the sessions of two engines share one budget rather than take
 /// one each: together their caches are kept within the budget of the one that was called last ([`call_begins`]).
 fn share_memory(session: &mut Session, stated: Option<(TotalMemory, u64)>) {
     session.footage_cap = Some(usize::try_from(HEADLESS_MEDIA_CACHE).unwrap_or(usize::MAX));
-    if let Some((total, available)) = stated {
-        // The session is new, so its settings are EffectCraft's own defaults.
-        session.prefs.memory.ram_reserved_gb = kept_back_gb(total, session.prefs.memory.ram_reserved_gb);
-        session.take_memory_reading(Some(SysMemory { total: total.bytes(), available }));
-    }
+    let (total, available) = stated.unwrap_or((TotalMemory::Machine(0), 0));
+    // The session is new, so its settings are EffectCraft's own defaults.
+    session.prefs.memory.ram_reserved_gb = kept_back_gb(total, session.prefs.memory.ram_reserved_gb);
+    session.take_memory_reading(Some(SysMemory { total: total.bytes().max(1), available }));
     // After the reading, which applies a budget only where it changes one: another engine may be rendering
     // within the accountant's budget, and the one for unknown memory must not stand even for that moment.
     session.apply_cache_budgets();
@@ -657,16 +657,18 @@ pub(crate) mod tests {
         }
     }
 
-    /// A platform that states no memory, and one whose total is nothing.
+    /// The engine takes unknown memory for a desktop's, and gives its caches more than an iPhone lets an app hold.
     #[test]
-    fn a_platform_that_states_no_memory_gives_the_budget_for_unknown_memory() {
-        let unknown = Prefs::default().memory_budget(None, false);
-        assert_eq!((unknown.installed, unknown.bytes), (None, 5 << 30));
+    fn a_platform_that_states_no_memory_gives_the_caches_the_least_budget() {
+        const LEAST: usize = 192 << 20;
+        assert_eq!(Prefs::default().memory_budget(None, false).bytes, 5 << 30);
         for stated in [None, Some((TotalMemory::Machine(0), 0)), Some((TotalMemory::AppLimit(0), 0))] {
             let session = built_with(stated);
-            assert_eq!(session.memory_budget(), unknown, "{stated:?}");
-            assert_eq!(session.layer_cache.budget(), unknown.bytes, "{stated:?}");
-            assert_eq!(session.footage.cache_budget(), Some(FOOTAGE_CAP), "{stated:?}");
+            assert_eq!(session.memory_budget().bytes, LEAST, "{stated:?}");
+            assert_eq!(session.layer_cache.budget(), LEAST, "{stated:?}");
+            assert_eq!(session.footage.cache_budget(), Some(LEAST), "{stated:?}");
+            assert_eq!(session.export_cache_budget(), LEAST, "{stated:?}");
+            assert!(session.prefs.process_limits(session.sys_memory).is_some(), "{stated:?}: the caches give way as the app grows");
         }
     }
 

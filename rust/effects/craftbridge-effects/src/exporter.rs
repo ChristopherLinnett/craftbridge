@@ -20,7 +20,9 @@
 //! What the session's caches hold is memory the platform does not count as available, and they may hold
 //! most of what the app may have: they are there to save work, never to stop it. So a frame that lacks
 //! only what they can let go of is not refused: they make it room, for as long as its export runs ([`Room`]).
-//! It renders once they have made it and not before, since they count what they cannot let go of as well.
+//! It renders once they have made it and the platform, where its figure shows that at all, counts it as available,
+//! and not before: they count what they cannot let go of as well, and the app's allocator keeps some of what they do
+//! ([`memory_left`]). Its caller can stop it while it waits, and it holds no other export up that fits.
 //!
 //! A job the memory does not hold back runs on the threads its caller already has, exactly as
 //! EffectCraft's exporter alone runs it. A smaller pool is kept from job to job rather than started
@@ -28,13 +30,14 @@
 //! once and never frees it, as it expects its threads to live on), so a pool started for every job
 //! would build that state again for each job and leave it behind when its threads end.
 
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::{Duration, Instant};
 
-use craftbridge_core::available_memory;
+use craftbridge_core::{FREED_MEMORY_SHOWS_WITHIN, available_memory, give_back_freed_memory};
 use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings};
-use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter, LocalFuture};
+use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture};
 use effectcraft_render::memory::{Accountant, Candidate, MemoryHolder};
 
 /// The bytes a pixel of a frame takes in the compositors: four `f32` channels, the number EffectCraft's
@@ -180,13 +183,33 @@ const ROOM: &str = "export frames";
 /// the caches have the whole budget again. Of two exports at once each has a room of its own.
 struct Room {
     caches: &'static Accountant,
-    left: usize,
-    /// What the frame needs, all of it memory the export was let in on.
+    left: AtomicUsize,
+    /// What the frame needs, all of it memory the export is let in on.
     need: u64,
+    /// Whether the export still waits for that memory. One waits at a time beside the same caches.
+    waits: AtomicBool,
+    /// Whether the frame has taken it, so that the platform's figure leaves it out.
+    taken: AtomicBool,
 }
 
-/// The rooms of the exports under way, held while an export is weighed, so that no two are let in on one memory.
+/// The rooms of the exports under way, locked for each reading of the platform's figure, so that no two exports are
+/// let in on one memory, and never while one waits.
 static ROOMS: Mutex<Vec<Weak<Room>>> = Mutex::new(Vec::new());
+
+/// The rooms, those of the exports that have ended left out.
+fn rooms() -> MutexGuard<'static, Vec<Weak<Room>>> {
+    let mut rooms = ROOMS.lock().unwrap_or_else(PoisonError::into_inner);
+    rooms.retain(|room| room.strong_count() > 0);
+    rooms
+}
+
+/// What the platform reports as available beside `caches` and is another export's: of those let in, until their frames
+/// have taken it, or of the one that `waits` for it.
+fn spoken_for(rooms: &[Weak<Room>], caches: &Accountant, waits: bool) -> u64 {
+    let others = rooms.iter().filter_map(Weak::upgrade).filter(|room| std::ptr::eq(room.caches, caches));
+    let theirs = others.filter(|room| room.waits.load(Ordering::SeqCst) == waits && !room.taken.load(Ordering::SeqCst));
+    theirs.fold(0, |all: u64, room| all.saturating_add(room.need))
+}
 
 /// How long an export waits before each look at whether the caches have made its room. The first look follows a
 /// freeing on the export's own thread, and settles it unless another thread is freeing them already, which then makes
@@ -194,12 +217,37 @@ static ROOMS: Mutex<Vec<Weak<Room>>> = Mutex::new(Vec::new());
 /// comes is refused soon.
 const LOOKS: [Duration; 4] = [Duration::ZERO, Duration::from_millis(10), Duration::from_millis(40), Duration::from_millis(160)];
 
+/// How often an export that waits for memory looks for it.
+const LOOKS_AGAIN: Duration = Duration::from_millis(50);
+
+/// Stands still for `time`, unless the export's caller stops it first: `progress` is the way it is told of a cancel, and
+/// no frame is counted yet.
+fn pause(time: Duration, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> {
+    if !progress(0, 0) {
+        return Err(CANCELLED.into());
+    }
+    std::thread::sleep(time);
+    Ok(())
+}
+
+/// The platform's figure, with the allocator asked for the freed memory it keeps, which the platform counts as the
+/// app's.
+fn memory_left() -> Result<u64, String> {
+    give_back_freed_memory();
+    available_memory()
+}
+
+/// What the caches `caches` counts hold. What an export's room takes of the budget is nothing a cache could give.
+fn held_by(caches: &Accountant) -> usize {
+    caches.holdings().into_iter().filter(|(name, _)| *name != ROOM).fold(0, |held: usize, (_, bytes)| held.saturating_add(bytes))
+}
+
 impl MemoryHolder for Room {
     fn name(&self) -> &'static str {
         ROOM
     }
     fn bytes(&self) -> usize {
-        self.caches.budget().saturating_sub(self.left)
+        self.caches.budget().saturating_sub(self.left.load(Ordering::SeqCst))
     }
     fn oldest(&self) -> Option<Candidate> {
         None
@@ -212,12 +260,28 @@ impl MemoryHolder for Room {
     }
 }
 
+/// Where an export's frame goes, as one reading of the platform's figure has it.
+enum Place {
+    /// In the memory there is, on so many threads.
+    Fits(usize),
+    /// In this room, as soon as the caches have made it. The memory it takes is reported already, for an export that
+    /// waits for more, and the caches make up for it.
+    Beside(Arc<Room>),
+    /// In this room, once the caches have made it and the platform has back what they let go of: the bytes the frame
+    /// lacks, and the refusal where they do not come.
+    Waits(Arc<Room>, u64, String),
+    /// Nowhere yet: another export waits for its memory, and how much this one lacks is known once that one has it.
+    Later,
+}
+
 /// The exporter a session holds: every job goes to `inner` inside a pool of the size [`pool_size`]
 /// gives for the memory `memory` reports as the job starts, or is refused before it starts.
 #[derive(Clone)]
 pub(crate) struct PooledExporter {
     inner: Arc<dyn Exporter>,
     memory: fn() -> Result<u64, String>,
+    /// How long `memory` may take to count what the caches let go of, or `None` where it never shows it.
+    shows_within: Option<Duration>,
     /// Who counts the caches that make room for a frame they leave none.
     caches: &'static Accountant,
     /// The pool the last job the memory held back ran on, for the next job that needs one of its size.
@@ -231,12 +295,13 @@ impl PooledExporter {
     /// EffectCraft's file exporter, the one the command line exports through, on the memory the phone
     /// reports.
     pub(crate) fn new() -> Self {
-        Self::beside(Accountant::global(), Arc::new(effectcraft_host::FileExporter::default()), available_memory)
+        Self::beside(Accountant::global(), Arc::new(effectcraft_host::FileExporter::default()), memory_left, FREED_MEMORY_SHOWS_WITHIN)
     }
 
-    /// `inner` on the memory `memory` reports, beside the caches `caches` counts.
-    pub(crate) fn beside(caches: &'static Accountant, inner: Arc<dyn Exporter>, memory: fn() -> Result<u64, String>) -> Self {
-        Self { inner, memory, caches, kept: Arc::default(), room: None }
+    /// `inner` on the memory `memory` reports, which counts what the caches `caches` counts let go of `shows_within` that
+    /// time.
+    pub(crate) fn beside(caches: &'static Accountant, inner: Arc<dyn Exporter>, memory: fn() -> Result<u64, String>, shows_within: Option<Duration>) -> Self {
+        Self { inner, memory, shows_within, caches, kept: Arc::default(), room: None }
     }
 
     /// A pool of `threads` threads: the kept one when it has that many, or a new one, kept in its place.
@@ -252,13 +317,9 @@ impl PooledExporter {
 
     /// The exporter that runs `job`, and whatever jobs are made of it, in the room the caches made for its frame
     /// where they had to; or why it may not run at all, decided before anything of it renders or is written.
-    pub(crate) fn admit(&self, job: &ExportJob) -> Result<Self, String> {
-        self.weigh(job).map(|(_, room)| Self { room, ..self.clone() })
-    }
-
-    /// What the caches hold. What an export's room takes of the budget is nothing a cache could give.
-    fn held(&self) -> usize {
-        self.caches.holdings().into_iter().filter(|(name, _)| *name != ROOM).fold(0, |held: usize, (_, bytes)| held.saturating_add(bytes))
+    /// `progress` can stop it while it waits for that room.
+    pub(crate) fn admit(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Self, String> {
+        self.weigh(job, progress).map(|(_, room)| Self { room, ..self.clone() })
     }
 
     /// The threads `job` may run on, with the room the caches made where its frame lacked no more than they
@@ -267,7 +328,7 @@ impl PooledExporter {
     /// and the system would end the app mid-render — losing the user's work in the app, not just the
     /// export. A job that renders no frame has nothing to hold to the memory and keeps every core; for one
     /// that does, a figure the platform cannot give fails the job with the platform's reason.
-    fn weigh(&self, job: &ExportJob) -> Result<(usize, Option<Arc<Room>>), String> {
+    fn weigh(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(usize, Option<Arc<Room>>), String> {
         // The pool's ceiling is the size of the pool a thread outside any pool would run on, which is
         // what EffectCraft's own rule counts threads in: the machine's cores, or the count rayon's
         // environment variables set.
@@ -275,54 +336,120 @@ impl PooledExporter {
         let Some(frame) = frame_of(job) else { return Ok((cores, None)) };
         if self.room.is_some() {
             // The room is one frame's need, and it is made: a second weighing would ask the caches for it again.
-            return Ok((1, None));
+            return Ok((1, self.room.clone()));
         }
-        let need = frame_need(&frame);
-        let mut rooms = ROOMS.lock().unwrap_or_else(PoisonError::into_inner);
-        rooms.retain(|room| room.strong_count() > 0);
-        let before = self.held();
-        let reported = (self.memory)().map_err(|why| unread(&frame, &why))?;
-        // The platform counts what another export was let in on as available until its frame takes it.
-        let promised = rooms
-            .iter()
-            .filter_map(Weak::upgrade)
-            .filter(|room| std::ptr::eq(room.caches, self.caches))
-            .fold(0, |all: u64, room| all.saturating_add(room.need));
-        let available = reported.saturating_sub(promised);
-        let threads = pool_size(available, need, cores);
-        let Some(mut refused) = refusal(available, &frame, threads) else { return Ok((threads, None)) };
-        if promised > 0 {
-            refused.push_str(" beside the frame of another export");
+        loop {
+            match self.place(&frame, cores)? {
+                Place::Fits(threads) => return Ok((threads, None)),
+                Place::Waits(room, lacks, refused) => return self.wait(&frame, &room, lacks, refused, progress).map(|()| (1, Some(room))),
+                Place::Beside(room) => {
+                    if self.made(&room, progress)? {
+                        return Ok((1, Some(room)));
+                    }
+                }
+                Place::Later => {}
+            }
+            pause(LOOKS_AGAIN, progress)?;
         }
-        // The lesser of what they held before the figure and after it, so nothing they let go of or took on
-        // between the two is counted twice.
-        let held = self.held().min(before);
-        let Some(left) = usize::try_from(need.saturating_sub(available)).ok().and_then(|short| held.checked_sub(short)) else { return Err(refused) };
-        let room = self.make_room(left, need).ok_or(refused)?;
-        rooms.push(Arc::downgrade(&room));
-        Ok((threads, Some(room)))
     }
 
-    /// The room for a frame that needs `need` bytes and leaves the caches `left`, once they are within that; none
-    /// where they do not come to it.
-    fn make_room(&self, left: usize, need: u64) -> Option<Arc<Room>> {
-        let room = Arc::new(Room { caches: self.caches, left, need });
+    /// Where `frame` goes by the platform's figure as it is now, on `cores` threads at most, or why it goes nowhere.
+    fn place(&self, frame: &Frame, cores: usize) -> Result<Place, String> {
+        let need = frame_need(frame);
+        let mut rooms = rooms();
+        let before = held_by(self.caches);
+        let reported = (self.memory)().map_err(|why| unread(frame, &why))?;
+        let (theirs, awaited) = (spoken_for(&rooms, self.caches, false), spoken_for(&rooms, self.caches, true));
+        let there = reported.saturating_sub(theirs);
+        let available = there.saturating_sub(awaited);
+        let threads = pool_size(available, need, cores);
+        let Some(mut refused) = refusal(available, frame, threads) else { return Ok(Place::Fits(threads)) };
+        // The lesser of what they held before the figure and after it, so nothing they let go of or took on
+        // between the two is counted twice.
+        let held = held_by(self.caches).min(before);
+        let short = need.saturating_sub(available);
+        let left = usize::try_from(short).ok().and_then(|short| held.checked_sub(short));
+        if awaited > 0 && (there < need || left.is_none()) {
+            return Ok(Place::Later);
+        }
+        if theirs > 0 {
+            refused.push_str(" beside the frame of another export");
+        }
+        let Some(left) = left else { return Err(refused) };
+        let room = Arc::new(Room { caches: self.caches, left: left.into(), need, waits: (awaited == 0).into(), taken: false.into() });
         let holder: Arc<dyn MemoryHolder> = room.clone();
         self.caches.register(&holder);
-        LOOKS
-            .into_iter()
-            .any(|wait| {
-                std::thread::sleep(wait);
-                self.caches.balance();
-                self.held() <= left
-            })
-            .then_some(room)
+        rooms.push(Arc::downgrade(&room));
+        Ok(if awaited > 0 { Place::Beside(room) } else { Place::Waits(room, short, refused) })
+    }
+
+    /// Whether the caches come within what `room` leaves them.
+    fn made(&self, room: &Room, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<bool, String> {
+        for wait in LOOKS {
+            pause(wait, progress)?;
+            self.caches.balance();
+            if held_by(self.caches) <= room.left.load(Ordering::SeqCst) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Waits until the platform has the memory for `frame`, which lacks `lacks` bytes, or answers why it does not run.
+    /// The figure may rise by less than the caches let go of, as another app takes some of it, so they are asked again
+    /// for what is lacking still: as long as they hold it, and as asking them helps.
+    fn wait(&self, frame: &Frame, room: &Room, mut lacks: u64, refused: String, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> {
+        let mut others = spoken_for(&rooms(), self.caches, false);
+        while self.made(room, progress)? {
+            let mut begun = Instant::now();
+            let still = loop {
+                let (still, theirs) = self.lacks(frame, room)?;
+                if still == 0 {
+                    return Ok(());
+                }
+                if theirs > others {
+                    // Another export has begun beside this one, and what the caches let go of for it is on its way too.
+                    begun = Instant::now();
+                }
+                others = theirs;
+                if Some(begun.elapsed()) >= self.shows_within {
+                    break still;
+                }
+                pause(LOOKS_AGAIN, progress)?;
+            };
+            let left = usize::try_from(still).ok().and_then(|still| held_by(self.caches).checked_sub(still));
+            let Some(left) = left.filter(|_| still < lacks) else { break };
+            room.left.store(left, Ordering::SeqCst);
+            lacks = still;
+        }
+        Err(refused)
+    }
+
+    /// The bytes the platform's figure lacks of what `frame` needs in the `room` the caches have made, none where it
+    /// would never show them, and what other exports count on beside it. The export is let in as it lacks none.
+    fn lacks(&self, frame: &Frame, room: &Room) -> Result<(u64, u64), String> {
+        let rooms = rooms();
+        let reported = (self.memory)().map_err(|why| unread(frame, &why))?;
+        let theirs = spoken_for(&rooms, self.caches, false);
+        let lacks = self.shows_within.map_or(0, |_| room.need.saturating_add(theirs).saturating_sub(reported));
+        room.waits.store(lacks > 0, Ordering::SeqCst);
+        Ok((lacks, theirs))
     }
 
     /// `job` through `inner`, on the pool the memory allows: the one place a job's pool is chosen, so the
     /// exports CraftBridge makes of its own (plan §18) are held to the memory as EffectCraft's are.
     pub(crate) fn run(&self, inner: &dyn Exporter, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
-        let (threads, _room) = self.weigh(job)?;
+        let (threads, room) = self.weigh(job, progress)?;
+        let progress = &mut |done, total| {
+            // A frame that is out has had its memory. One counted because its file stands already never rendered.
+            if done > 0
+                && !job.item.settings.skip_existing
+                && let Some(room) = &room
+            {
+                room.taken.store(true, Ordering::SeqCst);
+            }
+            progress(done, total)
+        };
         if threads == rayon::current_num_threads() {
             // The caller's own pool already has that many threads, so the job runs there, as
             // EffectCraft's exporter alone runs it: a job the memory does not hold back keeps its
@@ -374,8 +501,8 @@ impl Exporter for PooledExporter {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::sync::OnceLock;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicU64;
+    use std::sync::{Once, OnceLock};
     use std::thread::ThreadId;
 
     use effectcraft_automation::Backend;
@@ -441,7 +568,7 @@ pub(crate) mod tests {
         /// `inner` on the memory `memory` reports, with no caches beside it, so that no test empties another's.
         pub(crate) fn over(inner: Arc<dyn Exporter>, memory: fn() -> Result<u64, String>) -> Self {
             static NONE: Accountant = Accountant::new(usize::MAX);
-            Self::beside(&NONE, inner, memory)
+            Self::beside(&NONE, inner, memory, None)
         }
     }
 
@@ -662,33 +789,69 @@ pub(crate) mod tests {
         }
     }
 
-    /// An exporter whose one export is what it holds.
+    /// An exporter whose one export is what it holds, given the hook its frames are reported to.
     struct Doing<F>(Mutex<Option<F>>);
 
-    impl<F: FnOnce() -> Result<(), String> + Send> Exporter for Doing<F> {
+    impl<F: FnOnce(&mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> + Send> Exporter for Doing<F> {
         fn formats(&self) -> Vec<OutputFormat> {
             Vec::new()
         }
-        fn export(&self, job: &ExportJob, _: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
+        fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
             let export = self.0.lock().unwrap().take().expect("one export");
-            export().map(|()| ExportResult { path: job.path.to_string(), ..Default::default() })
+            export(progress).map(|()| ExportResult { path: job.path.to_string(), ..Default::default() })
         }
     }
+
+    /// The time a phone of these tests has to show what its caches let go of: far more than any of them takes.
+    pub(crate) const WITHIN: Option<Duration> = Some(Duration::from_secs(10));
 
     /// The export of a `width` by `height` frame beside `caches`, on the memory `memory` reports, whose render is
     /// `export`.
     fn export_beside(
         caches: &'static Accountant,
         memory: fn() -> Result<u64, String>,
-        (width, height): (u32, u32),
+        size: (u32, u32),
         export: impl FnOnce() -> Result<(), String> + Send + 'static,
     ) -> Result<ExportResult, String> {
-        let exporter = PooledExporter::beside(caches, Arc::new(Doing(Mutex::new(Some(export)))), memory);
-        let (project, item) = project_with_comp(width, height);
-        with_job(&project, &item, |job| exporter.export(job, &mut |_, _| true))
+        export_within(WITHIN, caches, memory, size, &mut |_, _| true, move |_| export())
     }
 
-    /// The figure of a platform where a 16 by 16 frame lacks two of its four items.
+    /// [`export_beside`] where the memory shows what the caches let go of `shows_within` that time, whose caller
+    /// answers `progress` and whose render reports to the hook it is given.
+    fn export_within(
+        shows_within: Option<Duration>,
+        caches: &'static Accountant,
+        memory: fn() -> Result<u64, String>,
+        (width, height): (u32, u32),
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+        export: impl FnOnce(&mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> + Send + 'static,
+    ) -> Result<ExportResult, String> {
+        let exporter = PooledExporter::beside(caches, Arc::new(Doing(Mutex::new(Some(export)))), memory, shows_within);
+        let (project, item) = project_with_comp(width, height);
+        with_job(&project, &item, |job| exporter.export(job, progress))
+    }
+
+    /// Whether an export waits for the platform to have back what `caches` let go of for it.
+    pub(crate) fn one_waits(caches: &Accountant) -> bool {
+        let waiting =
+            |room: Arc<Room>| std::ptr::eq(room.caches, caches) && room.waits.load(Ordering::SeqCst) && held_by(caches) <= room.left.load(Ordering::SeqCst);
+        rooms().iter().filter_map(Weak::upgrade).any(waiting)
+    }
+
+    fn until_one_waits(caches: &Accountant) {
+        let begun = Instant::now();
+        while !one_waits(caches) {
+            assert!(begun.elapsed() < Duration::from_secs(5), "no export waits for its memory");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The figure of a phone of `items` items that the caches `caches` counts alone take from.
+    pub(crate) fn phone(items: usize, caches: &Accountant) -> Result<u64, String> {
+        Ok((items * ITEM).saturating_sub(held_by(caches)) as u64)
+    }
+
+    /// The figure of a platform where a 16 by 16 frame lacks two of its four items, whatever the caches let go of.
     fn two_short() -> Result<u64, String> {
         Ok(2 * ITEM as u64)
     }
@@ -698,15 +861,20 @@ pub(crate) mod tests {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         let cache = Cache::of(36, &CACHES);
         let kept = cache.clone();
-        export_beside(&CACHES, two_short, (16, 16), move || {
-            assert_eq!(kept.items(), 30, "two items have gone, and the tenth of its budget the accountant frees with them");
-            for budget in [40, 20, 80] {
-                CACHES.set_budget(budget * ITEM);
-                let kept = kept.fill(&CACHES);
-                assert!((1..=budget.min(34)).contains(&kept), "{kept} items kept of a budget of {budget}, where the frame left 34");
-            }
-            Ok(())
-        })
+        export_beside(
+            &CACHES,
+            || phone(38, &CACHES),
+            (16, 16),
+            move || {
+                assert_eq!(kept.items(), 30, "two items have gone, and the tenth of its budget the accountant frees with them");
+                for budget in [40, 20, 80] {
+                    CACHES.set_budget(budget * ITEM);
+                    let kept = kept.fill(&CACHES);
+                    assert!((1..=budget.min(34)).contains(&kept), "{kept} items kept of a budget of {budget}, where the frame left 34");
+                }
+                Ok(())
+            },
+        )
         .expect("the caches make the frame its room");
         assert_eq!((CACHES.budget(), cache.fill(&CACHES)), (80 * ITEM, 72), "the budget is the engine's, and the caches have all of it again");
     }
@@ -718,7 +886,7 @@ pub(crate) mod tests {
         let ends: [(&str, fn() -> Result<(), String>); 3] =
             [("done", || Ok(())), ("failed or cancelled", || Err(CANCELLED.into())), ("panicked", || panic!("the render fails"))];
         for (end, export) in ends {
-            let _ = std::panic::catch_unwind(|| export_beside(&CACHES, two_short, (16, 16), export));
+            let _ = std::panic::catch_unwind(|| export_beside(&CACHES, || phone(38, &CACHES), (16, 16), export));
             assert_eq!(cache.items(), 30, "the caches made room for the export that {end}");
             assert_eq!(cache.fill(&CACHES), 36, "{end}");
         }
@@ -738,11 +906,15 @@ pub(crate) mod tests {
     fn a_frame_is_let_in_only_once_the_caches_have_made_its_room() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         static UNBOUNDED: Accountant = Accountant::new(usize::MAX);
+        type Figure = fn() -> Result<u64, String>;
+        let (beside_caches, beside_unbounded): (Figure, Figure) = (|| phone(38, &CACHES), || phone(38, &UNBOUNDED));
         // The frame leaves the caches 34 of their 36 items.
-        for (caches, in_use, made) in [(&CACHES, 34, true), (&CACHES, 35, false), (&UNBOUNDED, 0, false)] {
+        for (caches, available, in_use, made) in
+            [(&CACHES, beside_caches, 34, true), (&CACHES, beside_caches, 35, false), (&UNBOUNDED, beside_unbounded, 0, false)]
+        {
             let cache = Cache::with(36, in_use, false, caches);
             let kept = cache.clone();
-            let export = export_beside(caches, two_short, (16, 16), move || {
+            let export = export_beside(caches, available, (16, 16), move || {
                 assert_eq!(kept.items(), 34);
                 Ok(())
             });
@@ -756,12 +928,16 @@ pub(crate) mod tests {
     fn a_frame_that_lacks_all_that_a_playing_preview_shows_next_has_it() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         let cache = Cache::with(36, 0, true, &CACHES);
-        // A frame of 64 by 64 needs 64 items.
-        let available = || Ok(28 * ITEM as u64);
-        export_beside(&CACHES, available, (64, 64), move || {
-            assert_eq!(cache.items(), 0);
-            Ok(())
-        })
+        // A frame of 64 by 64 needs 64 items, all the phone has.
+        export_beside(
+            &CACHES,
+            || phone(64, &CACHES),
+            (64, 64),
+            move || {
+                assert_eq!(cache.items(), 0);
+                Ok(())
+            },
+        )
         .expect("the preview's frames make the export's its room");
     }
 
@@ -770,9 +946,13 @@ pub(crate) mod tests {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         static CACHE: OnceLock<Arc<Cache>> = OnceLock::new();
         let cache = CACHE.get_or_init(|| Cache::of(30, &CACHES));
+        static TAKEN_ON: Once = Once::new();
         let figure = || {
-            CACHE.get().unwrap().items.fetch_add(5, Ordering::SeqCst);
-            two_short()
+            let figure = phone(32, &CACHES);
+            TAKEN_ON.call_once(|| {
+                CACHE.get().unwrap().items.fetch_add(5, Ordering::SeqCst);
+            });
+            figure
         };
         export_beside(&CACHES, figure, (16, 16), || {
             assert!(cache.items() <= 28, "{} items kept, where they held 30 as two were available and the frame needs four", cache.items());
@@ -797,19 +977,24 @@ pub(crate) mod tests {
     #[test]
     fn of_two_exports_at_once_each_has_its_own_room_and_lets_go_of_no_other() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
+        // Two items are available as each export is weighed: the frames before it have taken the rest.
+        static ITEMS: AtomicUsize = AtomicUsize::new(38);
+        let available = || phone(ITEMS.load(Ordering::SeqCst), &CACHES);
         let cache = Cache::of(36, &CACHES);
         let kept = cache.clone();
-        export_beside(&CACHES, two_short, (16, 16), move || {
+        export_beside(&CACHES, available, (16, 16), move || {
             assert_eq!(kept.items(), 30);
+            ITEMS.store(32, Ordering::SeqCst);
             let beside_both = kept.clone();
-            export_beside(&CACHES, two_short, (16, 16), move || {
+            export_beside(&CACHES, available, (16, 16), move || {
                 let kept = beside_both.fill(&CACHES);
                 assert!((1..=26).contains(&kept), "{kept} items kept, where the first export left 34 and the second 26");
                 Ok(())
             })?;
             assert_eq!(kept.fill(&CACHES), 30, "the first export's room stands once the second has ended");
             kept.items.store(1, Ordering::SeqCst);
-            export_beside(&CACHES, two_short, (16, 16), || Ok(())).expect_err("the caches hold one of the items the frame lacks");
+            ITEMS.store(3, Ordering::SeqCst);
+            export_beside(&CACHES, available, (16, 16), || Ok(())).expect_err("the caches hold one of the items the frame lacks");
             Ok(())
         })
         .expect("the caches make each export its room");
@@ -820,13 +1005,12 @@ pub(crate) mod tests {
     #[test]
     fn no_export_is_let_in_on_the_memory_the_caches_made_room_in_for_another() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
-        static CACHE: OnceLock<Arc<Cache>> = OnceLock::new();
-        // A phone of 50 items that the cache alone takes from, and frames of 32 by 32, which need 16.
-        let cache = CACHE.get_or_init(|| Cache::of(36, &CACHES));
-        let available = || Ok(((50 - CACHE.get().unwrap().items()) * ITEM) as u64);
+        // Frames of 32 by 32 need 16 items.
+        let cache = Cache::of(36, &CACHES);
+        let available = || phone(50, &CACHES);
         export_beside(&CACHES, available, (32, 32), move || {
             assert_eq!(available(), Ok(20 * ITEM as u64), "as much as a second frame needs");
-            export_beside(&CACHES, available, (32, 32), || {
+            export_beside(&CACHES, available, (32, 32), move || {
                 assert!(cache.items() + 2 * 16 <= 50, "{} items kept beside two frames", cache.items());
                 Ok(())
             })?;
@@ -882,19 +1066,255 @@ pub(crate) mod tests {
         CACHES.register(&holder);
         let freeing = std::thread::spawn(|| CACHES.balance());
         is_asked.recv().expect_err("the other thread stands where it asks what may go");
-        // The export reads what they hold before the platform's figure, after it, and at its first look for the room.
-        *held.reads.lock().unwrap() = Some((2, go, freeing));
-        let none = || Ok(0);
-        export_beside(&CACHES, none, (16, 16), move || {
-            // The budget alone lets the caches keep 18.
-            assert!((1..=17).contains(&cache.items()), "{} items kept, where the frame left 17", cache.items());
-            Ok(())
-        })
+        // The export reads what they hold before the platform's figure, in this phone's figure, after it, and at its
+        // first look for the room.
+        *held.reads.lock().unwrap() = Some((3, go, freeing));
+        export_beside(
+            &CACHES,
+            || phone(21, &CACHES),
+            (16, 16),
+            move || {
+                // The budget alone lets the caches keep 18.
+                assert!((1..=17).contains(&cache.items()), "{} items kept, where the frame left 17", cache.items());
+                Ok(())
+            },
+        )
         .expect("the frame is not refused for what another thread is doing");
     }
 
-    /// A phone has back what the caches let go of by the time a frame let in on it renders. The figure of a Mac and
-    /// of a simulator is a whole percent of the machine's memory, too coarse to show it.
+    /// The allocator keeps what the caches let go of for a while, and the platform counts it as the app's: a frame that
+    /// rendered sooner would take the app past its limit.
+    #[test]
+    fn a_frame_is_let_in_only_once_the_platform_has_back_what_the_caches_let_go_of() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static LOOKS: AtomicUsize = AtomicUsize::new(0);
+        let cache = Cache::of(36, &CACHES);
+        let kept = cache.clone();
+        // Weighed at the first look, and the memory back in part at the third and whole at the fourth.
+        let figure = || match LOOKS.fetch_add(1, Ordering::SeqCst) {
+            0 | 1 => two_short(),
+            2 => two_short().map(|short| short + ITEM as u64),
+            _ => phone(38, &CACHES),
+        };
+        export_beside(&CACHES, figure, (16, 16), move || {
+            assert_eq!((LOOKS.load(Ordering::SeqCst), kept.items()), (4, 30));
+            Ok(())
+        })
+        .expect("the frame waits for its memory");
+    }
+
+    #[test]
+    fn a_frame_whose_memory_never_comes_back_is_refused_and_the_caches_have_their_budget_again() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        const SOON: Duration = Duration::from_millis(300);
+        let cache = Cache::of(36, &CACHES);
+        let begun = Instant::now();
+        let refused =
+            export_within(Some(SOON), &CACHES, two_short, (16, 16), &mut |_, _| true, |_| Ok(())).expect_err("the platform never has the frame's memory");
+        assert!(refused.ends_with("the device reports 8192 bytes available"), "{refused}");
+        assert!(begun.elapsed() >= SOON, "the export waited {:?}", begun.elapsed());
+        assert_eq!(cache.items(), 30, "asking the caches brought nothing, so they were asked once");
+        assert_eq!(cache.fill(&CACHES), 36);
+    }
+
+    /// Another app may take some of what the caches let go of, and memory the system had compressed gives back less
+    /// than it holds.
+    #[test]
+    fn the_caches_are_asked_again_while_the_platform_has_back_less_than_they_let_go_of() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let _cache = Cache::of(36, &CACHES);
+        // Half of what they let go of comes back: ten items for the frame of sixteen at first.
+        let half = || -> Result<u64, String> { Ok((36 * ITEM - held_by(&CACHES)) as u64 / 2) };
+        export_within(Some(Duration::from_millis(100)), &CACHES, half, (32, 32), &mut |_, _| true, move |_| {
+            assert!(half()? >= 16 * ITEM as u64, "{:?} bytes available", half());
+            Ok(())
+        })
+        .expect("the caches hold what the frame lacks");
+    }
+
+    /// A Mac's figure stays where it was whatever the caches let go of, and says nothing for or against the frame.
+    #[test]
+    fn a_frame_begins_as_the_caches_have_made_its_room_where_the_platform_never_shows_it() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let cache = Cache::of(36, &CACHES);
+        export_within(None, &CACHES, two_short, (16, 16), &mut |_, _| true, move |_| {
+            assert_eq!(cache.items(), 30);
+            // A second one waits for the caches alone as well, not for the first to end.
+            let mut looks = 0;
+            let mut hook = |_, _| {
+                looks += 1;
+                looks < 20
+            };
+            export_within(None, &CACHES, two_short, (16, 16), &mut hook, |_| Ok(())).map(drop)
+        })
+        .expect("the caches made each frame its room");
+    }
+
+    /// What an export lacks beside one that waits for its memory is known once that one has it: this one neither begins on
+    /// memory that is not there yet nor is refused for want of it.
+    #[test]
+    fn an_export_weighed_while_another_waits_for_its_memory_is_not_refused_for_what_is_on_its_way() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static ITEMS: AtomicUsize = AtomicUsize::new(0);
+        let figure = || Ok((ITEMS.load(Ordering::SeqCst) * ITEM) as u64);
+        // The first frame, the caches, what is available beside them and what is once the memory is back: two items, which
+        // do not hold the second frame, and then ten, which do, but the caches have none left to make up for them.
+        for (size, held, there, back) in [((16, 16), 12, 2, 8), ((32, 32), 7, 10, 20)] {
+            ITEMS.store(there, Ordering::SeqCst);
+            let _cache = Cache::of(held, &CACHES);
+            let (first, second) = std::thread::scope(|together| {
+                let first = together.spawn(move || export_beside(&CACHES, figure, size, || Ok(())));
+                until_one_waits(&CACHES);
+                let mut looks = 0;
+                let mut hook = |_, _| {
+                    looks += 1;
+                    ITEMS.store(if looks < 3 { there } else { back }, Ordering::SeqCst);
+                    true
+                };
+                let second = export_within(WITHIN, &CACHES, figure, (16, 16), &mut hook, move |_| {
+                    assert_eq!(ITEMS.load(Ordering::SeqCst), back);
+                    Ok(())
+                });
+                (first.join().expect("the first export ends"), second)
+            });
+            first.expect("the first frame has its memory");
+            second.expect("the second frame has its memory");
+        }
+    }
+
+    /// Whatever fits runs, as it would were no export waiting: what it takes of the waiting one's memory the caches make
+    /// up for, and the waiting one counts on none of it and has its whole time again for that memory to come.
+    #[test]
+    fn an_export_that_fits_begins_while_another_waits_for_its_memory() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static OTHERS: Accountant = Accountant::new(40 * ITEM);
+        static ITEMS: AtomicUsize = AtomicUsize::new(9);
+        let figure = || Ok((ITEMS.load(Ordering::SeqCst) * ITEM) as u64);
+        let cache = Cache::of(36, &CACHES);
+        let _others = Cache::of(36, &OTHERS);
+        let (begun, begins) = mpsc::channel();
+        std::thread::scope(|together| {
+            // A frame of 32 by 32 needs 16 items.
+            let waiting = together.spawn(move || {
+                export_within(Some(Duration::from_secs(3)), &CACHES, figure, (32, 32), &mut |_, _| true, move |_| {
+                    let _ = begun.send(ITEMS.load(Ordering::SeqCst));
+                    Ok(())
+                })
+            });
+            until_one_waits(&CACHES);
+            std::thread::sleep(Duration::from_secs(2));
+            let kept = cache.items();
+            export_beside(&OTHERS, || phone(38, &OTHERS), (16, 16), || Ok(())).expect("an export beside other caches has nothing to wait for");
+            export_beside(&CACHES, figure, (16, 16), move || {
+                assert_eq!(rayon::current_num_threads(), 1, "it takes one frame's memory of nine items, for four each");
+                assert!(cache.items() + 4 <= kept, "{} items kept of {kept}", cache.items());
+                let timeout = Err(mpsc::RecvTimeoutError::Timeout);
+                // Past the three seconds the waiting one had as it began, and within those it has since this one did.
+                assert_eq!(begins.recv_timeout(Duration::from_secs(2)), timeout, "the waiting export ended before its time");
+                ITEMS.store(19, Ordering::SeqCst);
+                assert_eq!(begins.recv_timeout(Duration::from_millis(200)), timeout, "it began on the four items this one is about to take");
+                ITEMS.store(20, Ordering::SeqCst);
+                assert_eq!(begins.recv_timeout(Duration::from_secs(5)), Ok(20));
+                Ok(())
+            })
+            .expect("the frame fits");
+            waiting.join().expect("the waiting export ends").expect("it has its memory");
+        });
+    }
+
+    /// The caller can stop an export wherever it waits: for the caches, for the platform and for another export.
+    #[test]
+    fn an_export_stopped_while_it_waits_ends_there_and_the_caches_have_their_budget_again() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let stopped_at = |look: usize| {
+            let (mut asked, begun) = (0, Instant::now());
+            let mut hook = |done, total| {
+                asked += 1;
+                assert_eq!((done, total), (0, 0));
+                asked < look
+            };
+            let stopped = export_within(WITHIN, &CACHES, two_short, (16, 16), &mut hook, |_| panic!("a stopped export renders nothing"));
+            assert_eq!((stopped.expect_err("the hook stops it"), asked), (CANCELLED.to_string(), look));
+            assert!(begun.elapsed() < Duration::from_secs(5), "the stop was answered after {:?}", begun.elapsed());
+        };
+        let in_use = Cache::with(36, 36, false, &CACHES);
+        for look in 1..=LOOKS.len() {
+            stopped_at(look);
+        }
+        drop(in_use);
+        let cache = Cache::of(36, &CACHES);
+        for look in 1..=4 {
+            stopped_at(look);
+        }
+        assert_eq!(cache.fill(&CACHES), 36);
+        cache.items.store(4, Ordering::SeqCst);
+        let goes_on = AtomicBool::new(true);
+        std::thread::scope(|together| {
+            let first = together.spawn(|| export_within(WITHIN, &CACHES, two_short, (16, 16), &mut |_, _| goes_on.load(Ordering::SeqCst), |_| Ok(())));
+            until_one_waits(&CACHES);
+            stopped_at(3);
+            goes_on.store(false, Ordering::SeqCst);
+            assert_eq!(first.join().expect("the first export ends").map(drop), Err(CANCELLED.to_string()));
+        });
+        assert_eq!(cache.fill(&CACHES), 36);
+    }
+
+    /// The platform's figure leaves out what a frame that has rendered holds. A frame that is counted because its file
+    /// stands already has not rendered.
+    #[test]
+    fn a_frame_waits_no_longer_for_what_another_exports_frame_has_taken() {
+        for skip_existing in [false, true] {
+            static CACHES: Accountant = Accountant::new(40 * ITEM);
+            static TAKEN: AtomicUsize = AtomicUsize::new(0);
+            TAKEN.store(0, Ordering::SeqCst);
+            // Frames of 32 by 32 need 16 items.
+            let figure = || phone(50 - TAKEN.load(Ordering::SeqCst), &CACHES);
+            let _cache = Cache::of(36, &CACHES);
+            let first = move |first: &mut dyn FnMut(u64, u64) -> bool| {
+                let mut hook = |_, _| {
+                    TAKEN.store(16, Ordering::SeqCst);
+                    first(1, 2)
+                };
+                export_within(Some(Duration::from_millis(100)), &CACHES, figure, (32, 32), &mut hook, move |_| {
+                    let both = figure()? >= 2 * 16 * ITEM as u64;
+                    assert_eq!(both, skip_existing, "{:?} bytes available beside the first frame", figure());
+                    Ok(())
+                })
+                .map(drop)
+            };
+            let exporter = PooledExporter::beside(&CACHES, Arc::new(Doing(Mutex::new(Some(first)))), figure, WITHIN);
+            let (project, mut item) = project_with_comp(32, 32);
+            item.settings.skip_existing = skip_existing;
+            with_job(&project, &item, |job| exporter.export(job, &mut |_, _| true)).expect("both frames have their memory");
+        }
+    }
+
+    /// The memory another export was let in on is available to the platform until its frame takes it, and what the
+    /// caches let go of for this one comes back beside it.
+    #[test]
+    fn a_frame_waits_for_its_own_memory_and_not_for_what_another_export_was_let_in_on() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static LOOKS: AtomicUsize = AtomicUsize::new(0);
+        let _cache = Cache::of(36, &CACHES);
+        export_beside(
+            &CACHES,
+            || phone(38, &CACHES),
+            (16, 16),
+            || {
+                // The first frame's four items and none for the second, then seven and at last the eight of both.
+                let figure = || Ok([4, 7, 8][LOOKS.fetch_add(1, Ordering::SeqCst).min(2)] * ITEM as u64);
+                export_beside(&CACHES, figure, (16, 16), || {
+                    assert_eq!(LOOKS.load(Ordering::SeqCst), 3);
+                    Ok(())
+                })
+                .map(drop)
+            },
+        )
+        .expect("the caches make each export its room");
+    }
+
+    /// A phone has back what the caches let go of by the time a frame is let in on it. The figure of a Mac and of a
+    /// simulator is a whole percent of the machine's memory, too coarse to show it.
     #[cfg(any(target_os = "android", all(target_os = "ios", not(target_env = "sim"))))]
     #[test]
     fn a_phone_has_back_what_the_caches_let_go_of() {
@@ -916,25 +1336,30 @@ pub(crate) mod tests {
             }
         }
         static CACHES: Accountant = Accountant::new(32 * BLOCK);
+        /// What the phone reported at the export's last look: what its frame was let in on, which nothing that runs
+        /// beside this test moves afterwards.
+        static LAST: AtomicU64 = AtomicU64::new(0);
+        let figure = || memory_left().inspect(|&figure| LAST.store(figure, Ordering::SeqCst));
         let blocks = Arc::new(Blocks(Mutex::new((0..32).map(|_| vec![1; BLOCK]).collect())));
         let holder: Arc<dyn MemoryHolder> = blocks.clone();
         CACHES.register(&holder);
         let full = available_memory().unwrap();
         // A frame that lacks half of what the caches hold: 64 bytes for each pixel of rows a mebibyte long.
         let need = (full + 16 * BLOCK as u64).next_multiple_of(MIB);
-        export_beside(&CACHES, available_memory, (16_384, (need / MIB) as u32), move || {
-            let now = available_memory()?;
-            eprintln!("available_memory() = {full} beside 256 MiB of caches, {now} beside the {} bytes they keep", blocks.bytes());
-            assert!(now >= need, "{now} bytes of {need}");
+        let begun = Instant::now();
+        export_within(FREED_MEMORY_SHOWS_WITHIN, &CACHES, figure, (16_384, (need / MIB) as u32), &mut |_, _| true, move |_| {
+            let let_in_on = LAST.load(Ordering::SeqCst);
+            let kept = blocks.bytes();
+            eprintln!("{full} bytes available beside 256 MiB of caches, {let_in_on} beside the {kept} they keep, after {:?}", begun.elapsed());
+            assert!(let_in_on >= need, "{let_in_on} bytes of {need}");
             Ok(())
         })
         .expect("the caches make the frame its room");
     }
 
     /// Two engines' exports begun together, whose rooms neither cache can make, each cache holding in use more
-    /// than any room may leave behind: both wait out their four looks, both are refused, and both end. The one
-    /// that finds the rooms of other exports locked by the other waits at them too, so the two waits add rather
-    /// than overlap; neither pays with the memory it never got.
+    /// than any room may leave behind: both wait out their four looks, both are refused, and both end. Neither pays
+    /// with the memory it never got.
     #[test]
     fn two_exports_on_two_engines_whose_rooms_never_come_are_both_refused_and_both_end() {
         static FIRST: Accountant = Accountant::new(20 * ITEM);
@@ -953,8 +1378,7 @@ pub(crate) mod tests {
         });
         assert!(one.0 && two.0, "neither cache could make a room: {one:?} and {two:?}");
         assert_eq!((first.items(), second.items()), (21, 21), "rooms that never came took nothing");
-        // No refusal comes before its four looks are spent, whichever export's turn at the rooms came first:
-        // the one begun beside a waiting one waits that whole wait at the rooms, and its own after it.
+        // No refusal comes before its four looks are spent.
         assert!(one.1.min(two.1) >= Duration::from_millis(200), "a refusal before its looks were spent: {one:?} and {two:?}");
     }
 
@@ -985,7 +1409,7 @@ pub(crate) mod tests {
 
     /// A holder that panics the first time it is asked what it holds, and holds nothing after.
     #[derive(Default)]
-    struct Fails(std::sync::atomic::AtomicBool);
+    struct Fails(AtomicBool);
 
     impl MemoryHolder for Fails {
         fn name(&self) -> &'static str {
@@ -1017,16 +1441,23 @@ pub(crate) mod tests {
         assert!(stopped.is_err(), "the holder's panic reaches the export that asked what it holds");
         drop(holder);
         let kept = cache.clone();
-        export_beside(&CACHES, two_short, (16, 16), move || {
-            assert_eq!(kept.items(), 30, "the export after the panic has the room the caches can make");
-            Ok(())
-        })
+        export_beside(
+            &CACHES,
+            || phone(38, &CACHES),
+            (16, 16),
+            move || {
+                assert_eq!(kept.items(), 30, "the export after the panic has the room the caches can make");
+                Ok(())
+            },
+        )
         .expect("the export after the panic is weighed and runs");
     }
 
     #[test]
     fn a_sessions_exporter_has_its_room_from_the_process_s_caches() {
-        assert!(std::ptr::eq(PooledExporter::new().caches, Accountant::global()));
+        let exporter = PooledExporter::new();
+        assert!(std::ptr::eq(exporter.caches, Accountant::global()));
+        assert_eq!(exporter.shows_within, FREED_MEMORY_SHOWS_WITHIN);
     }
 
     #[test]
@@ -1239,7 +1670,7 @@ pub(crate) mod tests {
     /// An exporter that goes on reporting until the hook says to stop, counting the reports it made.
     #[derive(Default)]
     struct Counting {
-        reports: std::sync::atomic::AtomicU64,
+        reports: AtomicU64,
     }
 
     impl Exporter for Counting {

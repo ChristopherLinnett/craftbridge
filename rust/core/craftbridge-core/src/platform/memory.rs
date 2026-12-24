@@ -12,6 +12,8 @@
 //! `/proc/meminfo` line says and in what unit, how the kernel's answers read, what an iPhone's two numbers
 //! come to, and the words of each failure. Only the calls into the system, which answer numbers, are `unsafe`.
 
+use std::time::Duration;
+
 /// The memory the platform says the app may still allocate, in bytes:
 ///
 /// - on an iPhone, `os_proc_available_memory()`: what the app may allocate before the system's per-app
@@ -22,6 +24,9 @@
 ///   memory, the host's own figure: the share of its memory the kernel counts as available
 ///   (`kern.memorystatus_level`, in whole percents of `hw.memsize`).
 ///
+/// A phone counts memory the app has freed as held for as long as the app's allocator keeps it, so a figure
+/// read just after a large freeing may not have moved: [`give_back_freed_memory`] says when it does.
+///
 /// # Errors
 ///
 /// Why the platform gives no figure, in words: its report cannot be read or holds no figure, or the
@@ -29,6 +34,38 @@
 pub fn available_memory() -> Result<u64, String> {
     platform_figure()
 }
+
+/// Asks the app's allocator to give the phone back the memory the app has freed. The allocator keeps some of it
+/// for the next allocations, and the phone counts that as the app's: an iPhone ends an app past its limit with
+/// freed memory still in the allocator's hands.
+///
+/// - On an iPhone nothing asks for it outright: `malloc_zone_pressure_relief` finds nothing to give there. The
+///   allocator lets go of what it keeps a share at a time, about once a second, and of large blocks only as the
+///   app allocates and frees: an idle app's stay with it. So each call allocates and frees a small block, and a
+///   caller that waits for the memory calls this until [`available_memory`] shows it, for as long as
+///   [`FREED_MEMORY_SHOWS_WITHIN`] says.
+/// - On Android the allocator returns a large block as it is freed, and this has it return the small ones it
+///   keeps (`mallopt` with `M_PURGE`), at once.
+/// - Anywhere else this does nothing: the figure there is a whole machine's.
+pub fn give_back_freed_memory() {
+    platform_give_back();
+}
+
+/// How long [`available_memory`] may take to count memory the app has freed, while [`give_back_freed_memory`] is called
+/// again and again:
+///
+/// - on an iPhone, the allocator's last share comes three to four seconds after the freeing, however much it is, and
+///   the time leaves it two shares more;
+/// - on Android and on Linux the figure moves as the memory is freed, and the time is for a kernel that is busy;
+/// - `None` elsewhere: a Mac's figure is a percentage of the machine's memory, and stays where it was as one process
+///   frees gigabytes, so there is nothing to wait for.
+pub const FREED_MEMORY_SHOWS_WITHIN: Option<Duration> = if cfg!(all(target_os = "ios", not(target_env = "sim"))) {
+    Some(Duration::from_secs(6))
+} else if cfg!(any(target_os = "android", target_os = "linux")) {
+    Some(Duration::from_secs(1))
+} else {
+    None
+};
 
 /// The memory a platform states in all ([`total_memory`]), by whose it is: a caller that takes a share of it
 /// leaves room for the system and the other apps only where they take from the same memory.
@@ -135,6 +172,35 @@ const WHOLE_MEMORY: &std::ffi::CStr = c"hw.memsize";
 #[cfg(not(any(target_os = "ios", target_os = "android", target_os = "linux", target_os = "macos")))]
 fn platform_figure() -> Result<u64, String> {
     Err("this platform gives no figure for the memory an app may still allocate".to_string())
+}
+
+/// One allocation and one freeing, each of them a moment at which an iPhone's allocator may let go of what it
+/// keeps. The block is of whole pages, since those are what the allocator keeps.
+#[cfg(all(target_os = "ios", not(target_env = "sim")))]
+fn platform_give_back() {
+    drop(std::hint::black_box(vec![1_u8; 64 << 10]));
+}
+
+/// Android's own call for it, whose option every Android the SDK runs on knows (API 28 and later).
+#[cfg(target_os = "android")]
+fn platform_give_back() {
+    // SAFETY: the function takes two numbers, reads no memory of ours and may be called at any time from any
+    // thread; `M_PURGE` ignores the second.
+    unsafe { mallopt(M_PURGE, 0) };
+}
+
+/// A machine's figure, which no one process's freed memory moves enough to ask for.
+#[cfg(not(any(all(target_os = "ios", not(target_env = "sim")), target_os = "android")))]
+fn platform_give_back() {}
+
+/// `<malloc.h>`'s option to release the memory not in use back to the kernel, which `libc` does not declare.
+#[cfg(target_os = "android")]
+const M_PURGE: std::ffi::c_int = -101;
+
+#[cfg(target_os = "android")]
+unsafe extern "C" {
+    /// `mallopt` from `<malloc.h>`, in the C library every Android process links from API 26 on.
+    fn mallopt(option: std::ffi::c_int, value: std::ffi::c_int) -> std::ffi::c_int;
 }
 
 /// Where Android's and Linux's kernels report their memory.
@@ -663,6 +729,41 @@ mod tests {
         }
         #[cfg(not(all(target_os = "ios", not(target_env = "sim"))))]
         assert!(matches!(total, TotalMemory::Machine(_)), "{total:?}");
+    }
+
+    /// What this process holds by the phone's own account of it, which no other app moves.
+    #[cfg(any(target_os = "android", all(target_os = "ios", not(target_env = "sim"))))]
+    fn held_now() -> u64 {
+        #[cfg(target_os = "android")]
+        let held = meminfo_figure(std::fs::read_to_string("/proc/self/status"), "RssAnon");
+        #[cfg(target_os = "ios")]
+        let held = app_footprint();
+        held.expect("the phone says what the process holds")
+    }
+
+    /// A phone has back what the app has freed once the allocator is asked for it: in blocks of a small layer,
+    /// which Android's allocator keeps, and in blocks of a 1080p one, which an iPhone's keeps as well.
+    #[cfg(any(target_os = "android", all(target_os = "ios", not(target_env = "sim"))))]
+    #[test]
+    fn a_phone_has_back_what_the_app_has_freed() {
+        const FREED: usize = 256 << 20;
+        for block in [64 << 10, 32 << 20] {
+            let before = held_now();
+            let blocks: Vec<Vec<u8>> = (0..FREED / block).map(|_| vec![1; block]).collect();
+            let full = held_now();
+            drop(blocks);
+            let (kept, begun) = (held_now(), std::time::Instant::now());
+            while held_now() > before + FREED as u64 / 16 {
+                assert!(
+                    Some(begun.elapsed()) < FREED_MEMORY_SHOWS_WITHIN,
+                    "{} bytes held, where {before} were before {FREED} were taken and freed",
+                    held_now()
+                );
+                give_back_freed_memory();
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            eprintln!("blocks of {block}: {before} held before, {full} with them, {kept} as they were freed, {} after {:?}", held_now(), begun.elapsed());
+        }
     }
 
     /// On a phone, the figure the platform gives is a real, plausible one: more than a page and below

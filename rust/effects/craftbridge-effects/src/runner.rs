@@ -472,7 +472,10 @@ pub(crate) mod tests {
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice, JOURNAL_FILE};
     use effectcraft_engine::project::ItemId;
     use effectcraft_engine::render_queue::CANCELLED;
+    use effectcraft_render::memory::Accountant;
 
+    use crate::exporter::PooledExporter;
+    use crate::exporter::tests::{Cache, ITEM, WITHIN, one_waits};
     use crate::outputs::tests::files_below;
 
     /// How long the fake exporter takes over a frame: the code under test is slowed, never the
@@ -702,7 +705,7 @@ pub(crate) mod tests {
     /// listed either.
     #[test]
     fn an_export_the_memory_cannot_hold_is_listed_before_it_is_refused_and_writes_nothing() {
-        let mut rig = rig_on(1, |slow| Arc::new(crate::exporter::PooledExporter::over(Arc::new(slow), too_little_memory)));
+        let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::over(Arc::new(slow), too_little_memory)));
         let output = out(&rig, "card.png");
         let mut listed = 0;
         let answer = export(&mut rig.backend, &serde_json::json!({"output": output, "format": "png"}), &mut |_, _, _| true, &mut |paths| {
@@ -723,6 +726,30 @@ pub(crate) mod tests {
         );
         assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the refused export reached the exporter that writes");
         assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "a refused export writes nothing");
+    }
+
+    #[test]
+    fn an_export_cancelled_while_it_waits_for_its_memory_ends_there_and_writes_nothing() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let _cache = Cache::of(36, &CACHES);
+        // The frame lacks two of its four items, whatever the caches let go of.
+        let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), || Ok(2 * ITEM as u64), WITHIN)));
+        let output = out(&rig, "card.png");
+        let mut asked = None;
+        let answer = export(
+            &mut rig.backend,
+            &serde_json::json!({"output": output, "format": "png"}),
+            &mut |_, _, _| {
+                asked = one_waits(&CACHES).then(Instant::now);
+                asked.is_none()
+            },
+            &mut unlisted,
+        );
+        assert_eq!(answer, Err(CraftError::Cancelled));
+        let took = asked.expect("the export waited as it was cancelled").elapsed();
+        assert!(took < Duration::from_secs(5), "the cancel was answered after {took:?}");
+        assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the cancelled export reached the exporter that writes");
+        assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "a cancelled export leaves no file");
     }
 
     #[test]
