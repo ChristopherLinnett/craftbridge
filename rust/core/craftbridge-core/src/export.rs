@@ -16,7 +16,8 @@
 //!   the first beat after it, or after a close began, so an app that reports every
 //!   [`PROGRESS_INTERVAL`] and stops at the first `false` stops within one interval (plan §16). A stop
 //!   asked after the last beat finds no beat to answer it, so the engine reads the stop once more as the
-//!   app's call returns, and a success that arrived behind it is answered `Cancelled`;
+//!   app's call returns, and a success that arrived behind it is answered `Cancelled`. One asked later
+//!   still finds the answer on its way, and is the caller's own to settle ([`FinishedFiles`]);
 //! * **`info`**: the one request answered during an export. At each beat the engine drains its
 //!   inbox, answers queued `info` calls at once, and keeps every other call waiting in order. The
 //!   answer is the one the app gave when the export began, asked of it then because it cannot be
@@ -113,17 +114,116 @@ pub(crate) struct ExportCall {
     params: Value,
     cancel: CancelToken,
     progress: Box<dyn FnMut(u64, u64, Option<f64>) + Send>,
-    answer: Answering<Value>,
+    /// Sends the caller its answer: dropped with the call unrun, it lets the channel go, which the caller
+    /// hears as the engine's close.
+    answer: Box<dyn FnOnce(Result<Finished>) + Send>,
 }
 
 impl ExportCall {
-    /// The export of `method`, built once the engine gives it the channel its answer goes back on.
+    /// The export of `method`, built once the engine gives it the channel its answer goes back on. The
+    /// engine keeps the files of one that succeeds before it answers.
     pub(crate) fn message<F>(method: &str, params: Value, on_progress: F, cancel: &CancelToken) -> impl FnOnce(Answering<Value>) -> Message
     where
         F: FnMut(u64, u64, Option<f64>) + Send + 'static,
     {
-        let (method, cancel) = (method.to_string(), cancel.clone());
-        move |answer| Message::Export { call: ExportCall { method, params, cancel, progress: Box::new(on_progress), answer } }
+        Self::answering(method, params, on_progress, cancel, |ended| ended.and_then(|Finished { answer, files }| files.keep().map(|()| answer)))
+    }
+
+    /// The export of `method` as [`ExportCall::message`] builds it, whose caller says what becomes of its
+    /// files ([`FinishedFiles`]).
+    pub(crate) fn message_holding_files<F>(method: &str, params: Value, on_progress: F, cancel: &CancelToken) -> impl FnOnce(Answering<Finished>) -> Message
+    where
+        F: FnMut(u64, u64, Option<f64>) + Send + 'static,
+    {
+        Self::answering(method, params, on_progress, cancel, |mut ended| {
+            if let Ok(Finished { files: FinishedFiles { listed: Some(listed) }, .. }) = &mut ended {
+                listed.await_delivery();
+            }
+            ended
+        })
+    }
+
+    fn answering<T, F>(
+        method: &str,
+        params: Value,
+        on_progress: F,
+        cancel: &CancelToken,
+        end: fn(Result<Finished>) -> Result<T>,
+    ) -> impl FnOnce(Answering<T>) -> Message
+    where
+        T: Send + 'static,
+        F: FnMut(u64, u64, Option<f64>) + Send + 'static,
+    {
+        let (method, cancel, progress) = (method.to_string(), cancel.clone(), Box::new(on_progress));
+        move |answer| {
+            let answer = Box::new(move |ended| drop(answer.send(end(ended))));
+            Message::Export { call: ExportCall { method, params, cancel, progress, answer } }
+        }
+    }
+}
+
+/// What an export that finished answers a caller that says itself what becomes of its files:
+/// [`crate::Engine::send_request_with_progress_holding_files`].
+#[derive(Debug)]
+pub struct Finished {
+    /// The app's answer, as [`crate::Engine::request_with_progress`] gives it.
+    pub answer: Value,
+    /// What the export wrote.
+    pub files: FinishedFiles,
+}
+
+/// What a finished export wrote, until its caller says whether it stays. The engine reads a cancel for the
+/// last time as the app's work ends, and its answer has still to reach whoever asked: a caller cancelled
+/// in that instant is told so with the export finished behind it, and takes the files back here. In order:
+///
+/// 1. Held, the files stay listed in the pending-export journal, so when the process is killed before its
+///    caller has the answer the next start deletes them, as it does a killed export's. They keep no later
+///    export from their paths, and one that finishes there owns what it wrote: neither call below
+///    touches it.
+/// 2. [`FinishedFiles::keep`] ends the listing, and only then is the caller told of the files.
+/// 3. [`FinishedFiles::take_back`] deletes them instead, by the rules a cancelled export's go by: a file the
+///    app listed again as finished stays, and so does one another writer has put in a file's place since. One
+///    that is still the export's and that a running export has listed goes over to that export: it stays if
+///    that export finishes it, and goes if it does not. An earlier file the export replaced is gone either
+///    way, since nothing keeps it.
+///
+/// Dropped without either, the files are kept, the side that loses no work. Neither call is one of the
+/// engine: each works on the calling thread, after the engine's end too, and waits only for the journal's
+/// lock, which an export holds as it lists its files and as it ends and never while it runs. A start
+/// without the app's folders keeps no journal, and then there is nothing to take back.
+#[derive(Debug)]
+pub struct FinishedFiles {
+    listed: Option<Pending>,
+}
+
+impl FinishedFiles {
+    /// Keep the files: the export's caller has its answer.
+    ///
+    /// # Errors
+    ///
+    /// [`CraftError::Io`] when the journal cannot be written: the next start may then delete the files, so
+    /// the caller must hear it in place of the answer.
+    pub fn keep(mut self) -> Result<()> {
+        self.listed.take().map_or(Ok(()), Pending::clear)
+    }
+
+    /// Take the files back: the export's caller was told it was cancelled.
+    ///
+    /// # Errors
+    ///
+    /// [`CraftError::Io`], naming it, for a file the disk will not let go of. It stays listed, and the next
+    /// start tries again.
+    pub fn take_back(mut self) -> Result<()> {
+        self.listed.take().map_or(Ok(()), Pending::remove)
+    }
+}
+
+impl Drop for FinishedFiles {
+    fn drop(&mut self) {
+        if let Some(listed) = self.listed.take() {
+            // Nobody waits for the answer, and what cannot be cleared stays listed.
+            let _ = listed.clear();
+        }
     }
 }
 
@@ -148,7 +248,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     let stop_asked = || cancel.is_cancelled() || side.closing.is_cancelled();
     // An export asked to stop before its turn came is answered without running anything.
     if stop_asked() {
-        let _ = answer.send(Err(CraftError::Cancelled));
+        answer(Err(CraftError::Cancelled));
         let_go_of_the_listener(progress);
         return;
     }
@@ -201,9 +301,10 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     };
     // The claim is let go of inside `cleared`, before the answer is sent: should its writer have ended
     // meanwhile, the entries are handed over by the time the caller hears the answer.
-    let _ = answer.send(match listed {
-        Some(listed) => cleared(outcome, listed, outlived),
-        None => outcome,
+    answer(match (outcome, listed) {
+        (Ok(answer), listed) => Ok(Finished { answer, files: FinishedFiles { listed } }),
+        (Err(ended), Some(listed)) => Err(cleared(ended, listed, outlived)),
+        (Err(ended), None) => Err(ended),
     });
     let_go_of_the_listener(progress);
 }
@@ -215,27 +316,22 @@ fn let_go_of_the_listener(progress: impl Send) {
     let _ = dispose(Ok(()), move || drop(progress));
 }
 
-/// Settle the export's entries now it has ended, whatever its outcome. A success keeps its files and
-/// clears its entries; one whose entries cannot be cleared is answered as the failure to clear, since
-/// the entries would make the next start delete the finished files and the app must hear that rather
-/// than a success. Every other end, a `Cancelled`, a failure the app answered and a panic the guard
-/// caught alike, first deletes what the call listed, but for the files it listed again as finished,
-/// which a panic never keeps, since nothing the app held is trusted after one, so a file at an output
-/// path always means a finished render. A call whose work `outlived` it deletes nothing, and its
-/// entries are settled as [`work_outlives_the_call`] says. The caller hears the export's own error
-/// unchanged. A file the disk will not let go of stays listed for the next start and is said as well:
-/// after the error's own message, or in place of `Cancelled`, which carries none
-/// ([`CraftError::and_left`]).
-fn cleared(outcome: Result<Value>, listed: Pending, outlived: Option<Arc<Claim>>) -> Result<Value> {
-    match outcome {
-        Ok(value) => listed.clear().map(|()| value),
-        Err(ended) => match match outlived {
-            Some(claim) => listed.leave(&claim),
-            None => listed.remove(),
-        } {
-            Ok(()) => Err(ended),
-            Err(left) => Err(ended.and_left(&left)),
-        },
+/// Settle the entries of an export that `ended` without a success, and answer what its caller hears; those
+/// of one that succeeded are settled by whoever sends its answer ([`FinishedFiles`]). Every such end, a
+/// `Cancelled`, a failure the app answered and a panic the guard caught alike, first deletes what the call
+/// listed, but for the files it listed again as finished, which a panic never keeps, since nothing the app
+/// held is trusted after one, so a file at an output path always means a finished render. A call whose
+/// work `outlived` it deletes nothing, and its entries are settled as [`work_outlives_the_call`] says. The
+/// caller hears the export's own error unchanged. A file the disk will not let go of stays listed for the
+/// next start and is said as well: after the error's own message, or in place of `Cancelled`, which
+/// carries none ([`CraftError::and_left`]).
+fn cleared(ended: CraftError, listed: Pending, outlived: Option<Arc<Claim>>) -> CraftError {
+    match match outlived {
+        Some(claim) => listed.leave(&claim),
+        None => listed.remove(),
+    } {
+        Ok(()) => ended,
+        Err(left) => ended.and_left(&left),
     }
 }
 

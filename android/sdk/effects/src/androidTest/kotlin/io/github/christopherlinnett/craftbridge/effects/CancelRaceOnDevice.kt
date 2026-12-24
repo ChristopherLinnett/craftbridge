@@ -1,9 +1,12 @@
 // The meeting of a cancel and the engine's answer, made on a running call the check releases by hand: a cancel
-// that comes before the call has its answer ends it, and one that comes after changes nothing, as on iOS.
+// that comes before the call has its answer ends it, and leaves no file of an export that had finished, and
+// one that comes after changes nothing, as on iOS.
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.CancelledException
 import io.github.christopherlinnett.craftbridge.core.Engine
+import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.core.IoException
 import io.github.christopherlinnett.craftbridge.ffi.core.CancelToken
 import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
@@ -19,11 +22,16 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.File
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as BoundaryException
 import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngine
 
 /** Far longer than any meeting here takes once the check releases it, so a stuck one fails instead of hanging the run. */
 private const val MEETING_MILLIS = 30_000L
+
+/** The files of the exports whose finished answer a check holds, and how many frames, a file each, they have. */
+private const val HELD = "kotlin-held"
+private const val HELD_FRAMES = 4
 
 /** What the gated engine answers with success, as an export that had finished its work does. */
 private const val ANSWER = """{"rendered":[{"comp":"race"}]}"""
@@ -31,9 +39,13 @@ private const val ANSWER = """{"rendered":[{"comp":"race"}]}"""
 /**
  * A boundary engine that holds a call with progress from the moment it takes it and gives its answer
  * only when the check completes it: the check holds the engine's answer and the cancel and can let either
- * go first, so the race is settled on purpose and not by luck. Nothing else is ever asked of it.
+ * go first, so the race is settled on purpose and not by luck. With a real engine [behind] it, the call is
+ * that engine's, and has arrived once it has finished there, so the answer held is a finished call's. Nothing
+ * else is ever asked of it.
  */
-private class GatedBoundary : BoundaryEngine(NoHandle) {
+private class GatedBoundary(
+    private val behind: BoundaryEngine? = null,
+) : BoundaryEngine(NoHandle) {
     val arrived = CompletableDeferred<Unit>()
     val answer = CompletableDeferred<String>()
 
@@ -42,11 +54,13 @@ private class GatedBoundary : BoundaryEngine(NoHandle) {
         params: String,
         listener: ProgressListener,
         cancel: CancelToken,
-    ): String {
-        arrived.complete(Unit)
+    ): String =
         // The real call's future cannot be cancelled either: its answer comes when the engine sends it.
-        return withContext(NonCancellable) { answer.await() }
-    }
+        withContext(NonCancellable) {
+            behind?.requestWithProgress(method, params, listener, cancel)
+            arrived.complete(Unit)
+            answer.await()
+        }
 
     override suspend fun request(
         method: String,
@@ -84,14 +98,17 @@ private class GatedBoundary : BoundaryEngine(NoHandle) {
 
 /**
  * How a call the SDK makes of a [GatedBoundary] ended, once [meet] had let the answer and the cancel of the
- * coroutine the call runs in go in the order it checks.
+ * coroutine the call runs in go in the order it checks. The call is an export of [params].
  */
-private suspend fun callWhere(meet: suspend GatedBoundary.(call: Job) -> Unit): Result<String>? =
+private suspend fun callWhere(
+    boundary: GatedBoundary = GatedBoundary(),
+    params: String = "{}",
+    meet: suspend GatedBoundary.(call: Job) -> Unit,
+): Result<String>? =
     withTimeout(MEETING_MILLIS) {
-        val boundary = GatedBoundary()
         val engine = Engine.fromBoundary(boundary)
         var ended: Result<String>? = null
-        val call = launch { ended = runCatching { engine.requestWithProgress("export", "{}") { _, _, _ -> } } }
+        val call = launch { ended = runCatching { engine.requestWithProgress("export", params) { _, _, _ -> } } }
         boundary.arrived.await()
         boundary.meet(call)
         call.join()
@@ -142,5 +159,33 @@ internal val cancelRaceChecks: List<Case> =
                     },
                 ).cause
             require(cause is IoException) { "the engine's own failure did not stand as the cause: $cause" }
+        },
+        Case("a cancel that finds the export finished takes its files back, never those a later export finished at its path") { context ->
+            onBoundary(context) { boundary ->
+                boundary.request("run", compRequest(HELD_FRAMES))
+                val output = exportInto(context, "$HELD.png")
+                val left = { exportsNamed(output, HELD).size }
+                removeExports(output, HELD)
+                val alone = callWhere(GatedBoundary(boundary), exportRequest(output)) { answer.complete(ANSWER) }
+                require(alone?.getOrNull() == ANSWER && left() == HELD_FRAMES) { "an export left alone ended $alone with ${left()} files" }
+                val journal = File(Folders.appDefault(context).config, "pending-exports.json")
+                require(!journal.exists()) { "the app has its files, and a kill would still have them deleted: ${journal.readText()}" }
+                for (later in listOf(false, true)) {
+                    val ended =
+                        callWhere(GatedBoundary(boundary), exportRequest(output)) { call ->
+                            require(left() == HELD_FRAMES) { "the export had not finished when its answer was held" }
+                            if (later) {
+                                Engine.fromBoundary(boundary).requestWithProgress("export", exportRequest(output)) { _, _, _ -> }
+                            }
+                            call.cancel()
+                            answer.complete(ANSWER)
+                        }
+                    val stop = requireCancelled(ended).cause
+                    require(stop is CancelledException && stop.message == "cancelled") { "the cancel carries $stop" }
+                    val kept = if (later) HELD_FRAMES else 0
+                    require(left() == kept) { "a later export finished: $later, and ${left()} files are left, not $kept" }
+                }
+                removeExports(output, HELD)
+            }
         },
     )

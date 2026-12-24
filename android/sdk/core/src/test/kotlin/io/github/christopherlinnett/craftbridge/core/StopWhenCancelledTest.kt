@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -151,13 +152,43 @@ class StopWhenCancelledTest {
     }
 
     /**
-     * How a call of [Gated] work, made in a coroutine of its own, ended as that coroutine saw it, once
-     * [meet] had let the answer and the cancel of the coroutine go in the order it tests.
+     * What a call that finished left behind, and what became of it: each of its two ends gives its thread up
+     * once before it is done, where a cancel would cut it short if it could. A take-back ends the call as
+     * [undelivered], and a keep ends it so only when [unkept].
      */
-    private suspend fun CoroutineScope.endWhere(meet: suspend Gated.(call: Job) -> Unit): Result<String>? {
+    private class Left(
+        private val undelivered: CraftException = CancelledException("cancelled"),
+        private val unkept: CraftException? = null,
+    ) {
+        val became = mutableListOf<String>()
+        val keeping = CompletableDeferred<Unit>()
+
+        suspend fun keep() {
+            keeping.complete(Unit)
+            yield()
+            became += "kept"
+            unkept?.let { throw it }
+        }
+
+        suspend fun takeBack() {
+            yield()
+            became += "taken back"
+            throw undelivered
+        }
+    }
+
+    /**
+     * How a call of [Gated] work, made in a coroutine of its own, ended as that coroutine saw it, once
+     * [meet] had let the answer and the cancel of the coroutine go in the order it tests. The work leaves
+     * [left] behind.
+     */
+    private suspend fun CoroutineScope.endWhere(
+        left: Left = Left(),
+        meet: suspend Gated.(call: Job) -> Unit,
+    ): Result<String>? {
         val gated = Gated()
         var ended: Result<String>? = null
-        val call = launch { ended = runCatching { stopWhenCancelled(stop = {}) { gated.run() } } }
+        val call = launch { ended = runCatching { stopWhenCancelled(stop = {}, left::keep, left::takeBack) { gated.run() } } }
         gated.arrived.await()
         gated.meet(call)
         call.join()
@@ -188,16 +219,57 @@ class StopWhenCancelledTest {
         }
 
     @Test
-    fun aCancelThatComesWhileTheAnswerIsOnItsWayToTheCallerEndsTheCallCancelled(): Unit =
+    fun aCancelThatComesWhileTheAnswerIsOnItsWayToTheCallerTakesBackWhatTheCallLeft(): Unit =
         bounded {
+            val left = Left()
             val ended =
-                endWhere { call ->
+                endWhere(left) { call ->
                     // Every coroutine here runs on this one thread, so the answer has left the engine and
                     // has not reached the caller when the cancel comes.
                     answer.complete("rendered")
                     call.cancel()
                 }
-            assertIs<CancellationException>(ended?.exceptionOrNull(), "a cancelled coroutine was handed an answer: $ended")
+            assertEndedAsTheCancelOf(ended?.exceptionOrNull())
+            assertEquals(listOf("taken back"), left.became, "the caller was told of a cancel, and what the call left")
+        }
+
+    @Test
+    fun whatCouldNotBeTakenBackIsTheCancelsCause(): Unit =
+        bounded {
+            val refusal = IoException("card.mp4", "card.mp4 could not be removed")
+            val ended =
+                endWhere(Left(undelivered = refusal)) { call ->
+                    answer.complete("rendered")
+                    call.cancel()
+                }?.exceptionOrNull()
+            assertIs<CancellationException>(ended, "the call did not end as the cancel it was: $ended")
+            assertEquals(refusal, ended.cause, "the file left behind was not named")
+        }
+
+    @Test
+    fun aCallHandsItsAnswerBackOnlyOnceWhatItLeftIsKept(): Unit =
+        bounded {
+            val left = Left()
+            val ended = endWhere(left) { answer.complete("rendered") }
+            assertEquals("rendered", ended?.getOrNull())
+            assertEquals(listOf("kept"), left.became)
+            val refusal = IoException("the journal", "the journal could not be written")
+            val unkept = endWhere(Left(unkept = refusal)) { answer.complete("rendered") }
+            assertEquals(refusal, unkept?.exceptionOrNull(), "files the next start may delete were handed over without a word")
+        }
+
+    @Test
+    fun aCancelThatComesOnceTheAnswerIsBeingHandedOverIsTooLate(): Unit =
+        bounded {
+            val left = Left()
+            val ended =
+                endWhere(left) { call ->
+                    answer.complete("rendered")
+                    left.keeping.await()
+                    call.cancel()
+                }
+            assertEquals("rendered", ended?.getOrNull(), "the files were kept and the caller was not told of them")
+            assertEquals(listOf("kept"), left.became)
         }
 
     @Test

@@ -370,6 +370,17 @@ internal val boundarySmokeChecks: List<Case> =
                 require(written == EXPORT_FRAMES) { "the export wrote $written of $EXPORT_FRAMES frames" }
                 removeExports(output, "kotlin-boundary-smoke")
 
+                // A token that holds a finished call's files: kept once, and then taken back.
+                val short = """{"output":"${output.path}","format":"png","end":0.1}"""
+                val holding = called.made("CancelToken.holding_files") { CancelToken.holdingFiles() }
+                boundary.requestWithProgress("export", short, heard, holding)
+                called.made("CancelToken.keep_files") { holding.keepFiles() }
+                require(exportsNamed(output, "kotlin-boundary-smoke").isNotEmpty()) { "the files a token kept are gone" }
+                boundary.requestWithProgress("export", short, heard, holding)
+                called.made("CancelToken.take_back_files") { holding.takeBackFiles() }
+                val left = exportsNamed(output, "kotlin-boundary-smoke")
+                require(left.isEmpty()) { "the files a token took back are still there: ${left.map { it.name }}" }
+
                 // Ending is not an error twice, every call after it is refused in the core's words, and
                 // recovery is what the start already did: it answers the same once the engine is ended,
                 // because the ending changes nothing of it.

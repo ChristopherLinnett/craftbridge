@@ -35,9 +35,13 @@ private let jobFolders = "exportjob"
     }
 
     @Test func anExportLeftAloneAnswersWhatItRendered() async throws {
-        let rig = try await Rig(seconds: 1, folders: .isolated(jobFolders))
+        let folders = Folders.isolated(jobFolders)
+        let rig = try await Rig(seconds: 1, folders: folders)
         let job = try ExportJob(engine: rig.engine, method: "export", params: rig.export)
         let answer = try await job.result
+        #expect(
+            !FileManager.default.fileExists(atPath: "\(folders.config)/pending-exports.json"),
+            "the app has its files, and a kill would still have them deleted")
         guard case .object(let fields) = answer, case .array(let rendered) = fields["rendered"] else {
             Issue.record("the export answered \(answer)")
             return
@@ -45,6 +49,29 @@ private let jobFolders = "exportjob"
         #expect(rendered.count == 1)
         #expect(!job.isCancelled)
         #expect(try await job.result == answer, "a result can be awaited again")
+        try await rig.finish()
+    }
+
+    /// A cancel that finds the export finished, its answer held on the way to the job, ends the job cancelled and
+    /// deletes the files the job wrote, never those a later export finished at the same path meanwhile.
+    @Test(arguments: [false, true]) func aCancelThatFindsTheExportFinishedTakesItsFilesBack(later: Bool) async throws {
+        let rig = try await Rig(seconds: 1, folders: .isolated(jobFolders))
+        let arrived = Latch()
+        let release = Latch()
+        let held = gatedEngine(arrived: arrived, release: release) { "{}" }
+        held.behind = rig.engine
+        let output = rig.output.path(percentEncoded: false)
+        let files = { try FileManager.default.contentsOfDirectory(atPath: output).count }
+        let job = try ExportJob(engine: held, method: "export", params: rig.export)
+        await arrived.wait()
+        #expect(try files() == 30, "the export had not finished when its answer was held")
+        if later {
+            _ = try await ExportJob(engine: rig.engine, method: "export", params: rig.export).result
+        }
+        job.cancel()
+        await release.open()
+        await #expect(throws: CraftError.Cancelled) { try await job.result }
+        #expect(try files() == (later ? 30 : 0))
         try await rig.finish()
     }
 }
@@ -80,22 +107,6 @@ private let jobFolders = "exportjob"
         await #expect(throws: CraftError.Internal(detail: "the engine answered with text that is not JSON")) {
             try await job.result
         }
-    }
-
-    /// An engine that answers only when the test opens `release`, opening `arrived` on its way in:
-    /// the test holds the answer and the cancel in either order. `answer` says what it answers then.
-    private func gatedEngine(
-        arrived: Latch,
-        release: Latch,
-        answer: @escaping @Sendable () async throws -> String
-    ) -> FakeEngine {
-        let engine = FakeEngine()
-        engine.answer = { _, _ in
-            await arrived.open()
-            await release.wait()
-            return try await answer()
-        }
-        return engine
     }
 
     @Test func aCancelTheEngineReadsAsItAnswersEndsTheJobCancelled() async throws {
@@ -134,6 +145,22 @@ private let jobFolders = "exportjob"
         await release.open()
         await #expect(throws: refusal) { try await job.result }
     }
+}
+
+/// An engine that answers only when the test opens `release`, opening `arrived` on its way in:
+/// the test holds the answer and the cancel in either order. `answer` says what it answers then.
+private func gatedEngine(
+    arrived: Latch,
+    release: Latch,
+    answer: @escaping @Sendable () async throws -> String
+) -> FakeEngine {
+    let engine = FakeEngine()
+    engine.answer = { _, _ in
+        await arrived.open()
+        await release.wait()
+        return try await answer()
+    }
+    return engine
 }
 
 /// A gate for the order a test puts things in: whoever waits passes when the test opens it, and a

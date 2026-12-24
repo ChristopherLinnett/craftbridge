@@ -62,6 +62,12 @@
     },
     {
       "kind": "constructor",
+      "name": "holding_files",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "CancelToken"
+    },
+    {
+      "kind": "constructor",
       "name": "new",
       "namespace": "craftbridge_core_ffi",
       "owner": "CancelToken"
@@ -75,6 +81,18 @@
     {
       "kind": "method",
       "name": "is_cancelled",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "CancelToken"
+    },
+    {
+      "kind": "method",
+      "name": "keep_files",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "CancelToken"
+    },
+    {
+      "kind": "method",
+      "name": "take_back_files",
       "namespace": "craftbridge_core_ffi",
       "owner": "CancelToken"
     },

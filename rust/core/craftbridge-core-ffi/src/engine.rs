@@ -9,7 +9,7 @@ use crate::native_reply::NativeReply;
 use crate::progress::ProgressListener;
 use crate::recovery::Recovery;
 use crate::tasks::TaskListener;
-use craftbridge_core::{Answer, Attaching, Receipt};
+use craftbridge_core::{Answer, Attaching, Finished, Receipt};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -127,6 +127,8 @@ impl Engine {
     /// Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
     /// with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
     /// its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
+    /// One set once it has answered finds its files kept, unless `cancel` holds them for the caller to
+    /// settle ([`CancelToken::holding_files`]).
     pub async fn request_with_progress(
         &self,
         method: String,
@@ -135,8 +137,16 @@ impl Engine {
         cancel: Arc<CancelToken>,
     ) -> Result<String, CraftError> {
         let report = move |done, total, seconds_left| listener.progress(done, total, seconds_left);
-        let answer = self.core.send_request_with_progress(&method, parse(&params)?, report, &cancel.core())?;
-        self.carry_answer(answer.answered().await?)
+        let params = parse(&params)?;
+        if !cancel.holds_files() {
+            let answer = self.core.send_request_with_progress(&method, params, report, &cancel.core())?;
+            return self.carry_answer(answer.answered().await?);
+        }
+        let answer = self.core.send_request_with_progress_holding_files(&method, params, report, &cancel.core())?;
+        let Finished { answer, files } = answer.answered().await?;
+        let answer = self.carry_answer(answer)?;
+        cancel.hold(files);
+        Ok(answer)
     }
 
     /// Render one frame as `format`. The bytes are copied as they cross, and a frame the boundary
