@@ -1500,8 +1500,9 @@ impl Journal {
         if own.is_empty() {
             return own;
         }
-        let running: Vec<Entry> = state.exports().collect();
-        self.deal_with_all(&self.paths(), own, &running, &mut Recovery::default())
+        // The export's own listing keeps none of them: a file it lists in one goes with it.
+        let others: Vec<Entry> = state.exports().filter(|entry| entry.export != Some(export)).collect();
+        self.deal_with_all(&self.paths(), own, &others, &mut Recovery::default())
     }
 
     /// What the journal holds, read by a process that has just taken it, when no export of any process
@@ -2026,17 +2027,19 @@ impl Pending {
     pub(crate) fn await_delivery(&mut self) {
         let mut known = lock(&KNOWN);
         let Some(state) = known.get_mut(&self.journal.file) else { return };
-        // Looked at before anything else: removing a folder of many files takes seconds, and what another writer
-        // put at an output meanwhile would be taken for the export's.
-        for entry in state.running.iter_mut().filter(|entry| entry.export == Some(self.export) && matches!(entry.kind, Kind::File(_))) {
+        let mut ended = state.taken_out(self.export, |_| true);
+        for entry in ended.iter_mut().filter(|entry| matches!(entry.kind, Kind::File(_))) {
             entry.left = Some(Left::at(&self.journal.root.join(&entry.path)));
         }
-        // One the disk keeps stays this export's: taken back, it may have to keep the folder it lies in listed.
-        let kept = self.journal.remove_own_folders(state, self.export);
-        let ended = state.taken_out(self.export, |_| true);
         state.yield_finished(&ended, &self.journal);
-        state.undelivered.extend(ended.into_iter().chain(kept));
+        state.undelivered.extend(ended);
         self.unrecorded = self.journal.write(&state.entries(), &state.taken).is_err();
+        // Last, since removing a folder of many files takes seconds, and what another writer puts at an output
+        // meanwhile is to be told from the export's, by a start after a kill too. The journal names one that has
+        // gone until it is next written, which a start passes over. One the disk keeps stays this export's: taken
+        // back, it may have to keep the folder it lies in listed.
+        let kept = self.journal.remove_own_folders(state, self.export);
+        state.undelivered.extend(kept);
     }
 
     /// Remove the export's entries, because it has ended. When they cannot be cleared they stay
@@ -2047,14 +2050,15 @@ impl Pending {
         self.end(Ending::Succeeded, None)
     }
 
-    /// End an export that did not succeed, cancelled or failed: delete what it wrote by the rules a
-    /// start deletes by (a file it wrote, its own folders with all they hold, a folder it made that holds
-    /// nothing now; a file still as it was when it was listed, and a folder that holds anything else,
-    /// stay), then clear its entries. A file the export listed again once it was finished is its own and
-    /// stays. A file the disk will not let go of stays listed for the next start, and the error names it,
-    /// since the caller must not hear the export's end alone while a file of the export is still there. A
-    /// folder the disk will not remove, which then holds no file the export listed, stays listed for the
-    /// next start too, and like entries that cannot be cleared once every file has gone, it is no error.
+    /// End an export that did not succeed, cancelled or failed: delete what it wrote by the rules a start
+    /// deletes by (a file it wrote, its own folders with all they hold, a folder it made that holds nothing
+    /// now; a file still as it was when it was listed, an own folder that holds a file another export still has
+    /// listed, and a folder it made that holds anything else, stay), then clear its entries. A file the export
+    /// listed again once it was finished is its own and stays. A file the disk will not let go of stays listed
+    /// for the next start, and the error names it, since the caller must not hear the export's end alone while
+    /// a file of the export is still there. A folder the disk will not remove, which then holds no file the
+    /// export listed, stays listed for the next start too, and like entries that cannot be cleared once every
+    /// file has gone, it is no error.
     ///
     /// One that had finished ([`Pending::await_delivery`]) is taken back by the same rules, but for what
     /// may have come after it. A file a later export has finished is that export's. One another writer has
@@ -2123,11 +2127,14 @@ impl Pending {
         // handle drops ([`Claim`]), not now.
         if ending == Ending::Removed {
             let paths = journal.paths();
+            let needed = Claims::of(&paths, &state.exports().collect::<Vec<_>>());
+            // An own folder goes with all it holds, so one with a file in it that another export still has listed is
+            // left, one that has finished and whose caller has no answer yet among them.
+            unfinished.retain(|entry| entry.kind != Kind::OwnFolder || !needed.by(&paths, entry));
             if awaited {
                 unfinished = handed_over(&unfinished, &mut state.running, &paths);
                 // A folder the files of another export lie in was there when that export listed them, so
                 // no end of it removes the folder: it waits for a start.
-                let needed = Claims::of(&paths, &state.exports().collect::<Vec<_>>());
                 state.held.extend(unfinished.extract_if(.., |entry| entry.kind == Kind::Folder && needed.by(&paths, entry)));
             }
             let held = journal.deal_with_all(&paths, unfinished, &state.running, &mut removal);

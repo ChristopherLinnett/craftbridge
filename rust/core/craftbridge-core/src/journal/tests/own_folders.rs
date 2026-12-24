@@ -68,7 +68,8 @@ fn a_start_removes_a_killed_exports_own_folder_with_all_it_holds() -> Test {
 }
 
 /// The acceptance: however an export ends, its own folder has gone when its caller hears the answer, one whose
-/// caller holds its finished files included, and its outputs are dealt with as they are without one.
+/// caller holds its finished files included, and its outputs are dealt with as they are without one. No file it
+/// listed in that folder keeps the folder.
 #[test]
 fn every_end_of_an_export_removes_its_own_folder() -> Test {
     for (how, holds) in [("finishes", false), ("finishes", true), ("fails", false), ("cancels", false), ("panics", false)] {
@@ -78,6 +79,7 @@ fn every_end_of_an_export_removes_its_own_folder() -> Test {
         let engine = sand.start_running(Box::new(move |_, list_outputs| {
             list_outputs(from_ref(&at))?;
             let own = own_folders(from_ref(&at))?.of(&at).unwrap().to_path_buf();
+            list_outputs(&[own.join("card.mp4")])?;
             leave_things_in(&own, &outside).unwrap();
             fs::rename(own.join("card.mp4"), &at).unwrap();
             made.send(own).unwrap();
@@ -90,7 +92,6 @@ fn every_end_of_an_export_removes_its_own_folder() -> Test {
         }
         assert!(!folder.recv()?.exists(), "{how}, its files held: {holds}: the folder was there when the caller had the answer");
         assert!(output.exists() == (how == "finishes") && sand.outside.join("photo.jpg").is_file(), "{how}, its files held: {holds}");
-        assert!(!holds || journal(&sand)?.get(OWN_FOLDERS).is_none(), "the journal lists a folder that went as the export finished");
         drop(held.transpose()?);
         assert!(!sand.file().exists(), "{how}, its files held: {holds}: an entry outlived the export");
     }
@@ -414,12 +415,42 @@ fn a_folder_a_finished_export_made_waits_for_an_own_folder_another_has_in_it() -
     Ok(())
 }
 
+/// An own folder does not go with its export, nor at a start after it, while a file another export has listed lies
+/// in it, one that runs or one that has finished and whose caller has no answer yet: that file is no writing of
+/// the export that ended.
+#[test]
+fn an_own_folder_stays_while_a_file_of_another_export_lies_in_it() -> Test {
+    for (how, theirs_finished) in ["succeeds", "fails", "its writer outlives it"].into_iter().flat_map(|how| [(how, false), (how, true)]) {
+        let sand = Sandbox::new()?;
+        let ((export, own), mut other) = (running(&sand)?, sand.journal().pending());
+        let theirs = own.join("theirs.mp4");
+        other.list(from_ref(&theirs))?;
+        fs::write(&theirs, b"a finished movie")?;
+        if theirs_finished {
+            other.await_delivery();
+        }
+        match how {
+            "succeeds" => export.clear()?,
+            "fails" => export.remove()?,
+            _ => {
+                let writer = Claim::default();
+                export.leave(&writer)?;
+                drop(writer);
+                sand.start()?;
+            }
+        }
+        other.clear()?;
+        assert!(theirs.is_file() && !sand.file().exists(), "the export {how}, the other has finished: {theirs_finished}");
+    }
+    Ok(())
+}
+
 /// A journal that cannot be written as an export finishes still lists the folder that has just gone. That is
 /// nothing to tell anyone: the caller hears of its file alone, where that is at risk, and a start after a kill
 /// deals with the file as a killed export's and names no folder.
 #[test]
 fn an_own_folder_gone_from_a_journal_that_cannot_be_written_is_named_to_nobody() -> Test {
-    for how in ["kept", "taken back", "killed"] {
+    for (how, keeps) in [("succeeds", true), ("kept", true), ("taken back", false), ("killed", false)] {
         let sand = Sandbox::new()?;
         if !permissions_hold(&sand)? {
             return Ok(());
@@ -427,9 +458,11 @@ fn an_own_folder_gone_from_a_journal_that_cannot_be_written_is_named_to_nobody()
         let (mut export, own) = running(&sand)?;
         let (card, new) = (sand.real("exports/new/card.mp4"), sand.real("exports/new"));
         set_mode(&sand.folders.config, 0o500)?;
-        export.await_delivery();
+        if how != "succeeds" {
+            export.await_delivery();
+        }
         let ended = match how {
-            "kept" => export.clear(),
+            "succeeds" | "kept" => export.clear(),
             "taken back" => export.remove(),
             _ => {
                 export.killed();
@@ -440,8 +473,8 @@ fn an_own_folder_gone_from_a_journal_that_cannot_be_written_is_named_to_nobody()
         assert!(!own.exists() && journal(&sand)?.get(OWN_FOLDERS).is_some(), "{how}: the folder stayed, or the journal was written");
         let named = format!("may delete {}: copy", card.display());
         match &ended {
-            Err(CraftError::Io { message }) => assert!(how == "kept" && message.contains(&named), "{how}: {message}"),
-            _ => assert!(how != "kept" && ended.is_ok(), "{how}: {ended:?}"),
+            Err(CraftError::Io { message }) => assert!(keeps && message.contains(&named), "{how}: {message}"),
+            _ => assert!(!keeps && ended.is_ok(), "{how}: {ended:?}"),
         }
         let removed = if how == "taken back" { vec![] } else { vec![card, new] };
         assert_eq!(sand.start()?.recovery(), &Recovery { removed, ..Recovery::default() }, "{how}");
@@ -451,33 +484,44 @@ fn an_own_folder_gone_from_a_journal_that_cannot_be_written_is_named_to_nobody()
 }
 
 /// Removing an own folder of many files takes a while, and another writer may put a file at the output
-/// meanwhile. The export's file was looked at before, so that one is not taken for it.
+/// meanwhile. The export's file was looked at before, and the journal says so by then, so neither a take-back nor
+/// the start after a kill in that moment takes the other one for it.
 #[test]
 fn a_file_put_at_the_output_while_an_own_folder_goes_is_not_the_exports() -> Test {
     const MANY: usize = 3000;
-    let sand = Sandbox::new()?;
-    let (mut export, own) = running(&sand)?;
-    for part in 0..MANY {
-        fs::write(own.join(format!("part_{part}")), b"half")?;
+    for killed in [false, true] {
+        let sand = Sandbox::new()?;
+        let (mut export, own) = running(&sand)?;
+        for part in 0..MANY {
+            fs::write(own.join(format!("part_{part}")), b"half")?;
+        }
+        let (card, theirs) = (sand.real("exports/new/card.mp4"), sand.put("theirs.mp4", b"a movie of another writer"));
+        let finished = AtomicBool::new(false);
+        let then = std::thread::scope(|threads| {
+            let put = threads.spawn(|| {
+                // Until the folder has begun to go.
+                while !finished.load(Ordering::Relaxed) && fs::read_dir(&own).is_ok_and(|parts| parts.count() >= MANY) {
+                    std::thread::yield_now();
+                }
+                fs::rename(&theirs, &card).and_then(|()| fs::read(sand.file()))
+            });
+            export.await_delivery();
+            finished.store(true, Ordering::Relaxed);
+            put.join()
+        })
+        .map_err(|_| "the other writer panicked")??;
+        if killed {
+            export.killed();
+            fs::write(sand.file(), then)?;
+            // The folder has gone, though the journal lists it: a start passes over it.
+            let recovery = sand.start()?.recovery().clone();
+            assert!(recovery.removed.is_empty() && recovery.refused.is_empty() && recovery.failed.is_empty(), "{recovery:?}");
+        } else {
+            export.remove()?;
+        }
+        assert_eq!(fs::read(&card).ok().as_deref(), Some(&b"a movie of another writer"[..]), "killed: {killed}");
+        assert!(!own.exists() && !sand.file().exists(), "killed: {killed}");
     }
-    let (card, theirs) = (sand.real("exports/new/card.mp4"), sand.put("theirs.mp4", b"a movie of another writer"));
-    let finished = AtomicBool::new(false);
-    std::thread::scope(|threads| {
-        let put = threads.spawn(|| {
-            // Until the folder has begun to go.
-            while !finished.load(Ordering::Relaxed) && fs::read_dir(&own).is_ok_and(|parts| parts.count() >= MANY) {
-                std::thread::yield_now();
-            }
-            fs::rename(&theirs, &card)
-        });
-        export.await_delivery();
-        finished.store(true, Ordering::Relaxed);
-        put.join()
-    })
-    .map_err(|_| "the other writer panicked")??;
-    export.remove()?;
-    assert_eq!(fs::read(&card)?, b"a movie of another writer");
-    assert!(!own.exists() && !sand.file().exists());
     Ok(())
 }
 
