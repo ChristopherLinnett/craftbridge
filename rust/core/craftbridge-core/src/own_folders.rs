@@ -119,8 +119,10 @@ impl OwnFolders {
             }
             let there = lands.ancestors().skip(1).find(|folder| root.join(folder).is_dir()).unwrap_or(Path::new(""));
             let folder = root.join(chosen.entry(there.to_path_buf()).or_insert_with(|| there.join(drawn())));
-            if links {
-                leading.insert(output.clone(), root.join(&lands));
+            // A link to nothing resolves to a link, its own place in another spelling than its caller's.
+            let reached = root.join(&lands);
+            if links && !reached.is_symlink() {
+                leading.insert(output.clone(), reached);
             }
             let landed = if links { Some(lands.as_path()) } else { lands.parent() };
             beside.extend(landed.map(|landed| (root.join(landed), folder.clone())));

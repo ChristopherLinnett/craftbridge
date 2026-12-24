@@ -141,7 +141,7 @@ fn an_output_that_may_not_be_replaced_is_refused_before_the_render() -> Test {
 }
 
 /// An output that is a link is told with the file it leads to, and any other as itself, as is a link that leads to
-/// nothing, which stays refused. A file goes through the link to that one, or takes the link's own place and leaves
+/// nothing, in the spelling it was handed over in, which stays refused. A file goes through the link to that one, or takes the link's own place and leaves
 /// what it leads to; where the link leads elsewhere by then, it does neither. What is no link is refused as it is
 /// where none may be replaced.
 #[test]
@@ -151,13 +151,18 @@ fn a_finished_file_goes_through_a_link_or_in_its_place() -> Test {
     for name in ["else/there.mp4", "else/other.mp4", "folder/kept.mp4"] {
         sand.put(name, EARLIER);
     }
-    for (link, to) in [("through.mp4", "else/other.mp4"), ("link.mp4", "else/there.mp4"), ("turned.mp4", "else/there.mp4"), ("dangling.mp4", "nowhere")] {
+    for (link, to) in
+        [("through.mp4", "else/other.mp4"), ("link.mp4", "else/there.mp4"), ("turned.mp4", "else/there.mp4"), ("way", "else"), ("way/dangling.mp4", "nowhere")]
+    {
         symlink(at(to), at(link))?;
     }
-    let folders = own_folders(&["through.mp4", "link.mp4", "turned.mp4", "dangling.mp4", "card.mp4"].map(at))?;
+    let folders = own_folders(&["through.mp4", "link.mp4", "turned.mp4", "way/dangling.mp4", "card.mp4"].map(at))?;
     let leads = |name: &str| folders.leads_to(&at(name)).to_path_buf();
-    assert_eq!(["through.mp4", "link.mp4", "dangling.mp4", "card.mp4"].map(leads), ["else/other.mp4", "else/there.mp4", "dangling.mp4", "card.mp4"].map(at));
-    assert!(folders.replaceable(&leads("dangling.mp4")).is_err());
+    assert_eq!(
+        ["through.mp4", "link.mp4", "way/dangling.mp4", "card.mp4"].map(leads),
+        ["else/other.mp4", "else/there.mp4", "way/dangling.mp4", "card.mp4"].map(at)
+    );
+    assert!(folders.replaceable(&leads("way/dangling.mp4")).is_err());
 
     let is_link = |name: &str| fs::symlink_metadata(at(name)).map(|found| found.is_symlink());
     finish(&folders, &leads("through.mp4"), NEW)?;

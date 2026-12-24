@@ -138,6 +138,7 @@ mod tests {
     use crate::runner::export;
     use crate::session;
     use effectcraft_automation::Backend;
+    use effectcraft_engine::project::ItemId;
     use effectcraft_engine::project::render_queue::OutputFormat;
     use serde_json::{Value, json};
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -327,24 +328,44 @@ mod tests {
         );
     }
 
+    /// An item whose composition is gone fails in EffectCraft's own words: the queue refuses it and never calls the
+    /// exporter for it, so no call lacks an output to have a folder beside. The item after it renders.
+    #[test]
+    fn an_item_whose_composition_is_gone_fails_in_effectcrafts_words() {
+        let mut rig = rig();
+        let log = rig.earlier("seq_RenderLog.txt");
+        let sequence = json!({"output": rig.at("seq.png"), "format": "png", "log": "plusSettings"});
+        rig.backend.exec("renderQueue.add", sequence).expect("the item is queued");
+        Arc::make_mut(&mut rig.backend.session().expect("a session").project).render_queue[0].comp = ItemId(9999);
+        let error = rig.export(&[json!({"output": "movie.mp4", "format": "h264"})], false).expect_err("the first item fails");
+        assert_eq!(error, CraftError::command_failed("renderQueue.render", "?: composition missing", None));
+        assert_eq!((rig.files(), fs::read(log).expect("the earlier log")), (vec!["movie.mp4".to_string(), "seq_RenderLog.txt".to_string()], EARLIER.to_vec()));
+    }
+
     /// A strict export refuses a link at its output before it renders, and one with `allowMissing` replaces the file
-    /// the link leads to, in another folder too. A link at the render log is replaced itself.
+    /// the link leads to, in another folder too, and refuses one that leads to nothing, making no file where it
+    /// leads. A link at the render log is replaced itself.
     #[test]
     fn a_link_at_an_output_is_refused_or_written_through_as_the_exporter_does() {
-        for allow_missing in [false, true] {
+        for (allow_missing, dangling) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut rig = rig();
             fs::create_dir(rig.at("else")).expect("another folder");
-            let (movie, log) = (rig.earlier("else/movie.mp4"), rig.earlier("else/log.txt"));
+            let (movie, log) = (rig.at("else/movie.mp4"), rig.earlier("else/log.txt"));
+            if !dangling {
+                rig.earlier("else/movie.mp4");
+            }
             symlink(&movie, rig.at("linked.mp4")).expect("a link at the output");
             symlink(&log, rig.at("linked_RenderLog.txt")).expect("a link at the render log");
             let answer = rig.export(&[json!({"output": "linked.mp4", "format": "h264", "log": "plusSettings"})], allow_missing);
             let link = rig.at("linked.mp4");
             let words = format!("A: i/o: {0}: cannot replace a non-regular file: {0}", link.display());
-            assert_eq!(answer.err(), (!allow_missing).then(|| CraftError::command_failed("renderQueue.render", words, None)));
-            assert_eq!(fs::read(&movie).expect("the movie") != EARLIER, allow_missing);
-            assert_eq!((link.is_symlink(), rig.at("linked_RenderLog.txt").is_symlink()), (true, !allow_missing));
+            let renders = allow_missing && !dangling;
+            assert_eq!(answer.err(), (!renders).then(|| CraftError::command_failed("renderQueue.render", words, None)));
+            assert_eq!(fs::read(&movie).ok().map(|movie| movie != EARLIER), (!dangling).then_some(renders));
+            assert_eq!((link.is_symlink(), rig.at("linked_RenderLog.txt").is_symlink()), (true, !renders));
             assert_eq!(fs::read(log).expect("what the log's link leads to"), EARLIER);
-            assert_eq!(rig.files(), ["else/log.txt", "else/movie.mp4", "linked.mp4", "linked_RenderLog.txt"]);
+            let there = ["else/log.txt", "else/movie.mp4", "linked.mp4", "linked_RenderLog.txt"];
+            assert_eq!(rig.files(), there.into_iter().filter(|file| !dangling || *file != "else/movie.mp4").collect::<Vec<_>>());
         }
     }
 

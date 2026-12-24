@@ -39,9 +39,10 @@ const CASES: [&str; 6] = ["single", "sequence", "segmented", "queue", "template"
 
 const FILL: &str = "contentFill.generate";
 
-/// The beginning of the name of the folder EffectCraft's exporter makes for itself beside a file it
-/// makes new, and removes, empty, as the export ends.
-const EXPORTERS_FOLDER: &str = ".effectcraft-cleanup-";
+/// The beginnings of the two names of the folder EffectCraft's exporter makes for itself beside a file it
+/// makes new: the one it is made under, and the one it is given, empty, as the export of that file ends, for
+/// the moment before it is removed.
+const EXPORTERS_FOLDER: [&str; 2] = [".effectcraft-cleanup-", ".effectcraft-retire-"];
 
 /// The frames of the `frames` case, enough that their moves take far longer than a kill.
 const FRAMES: usize = 4000;
@@ -303,9 +304,11 @@ fn a_killed_render_leaves_no_partial_file_after_a_restart() {
         let scratch = Scratch::new().expect("a scratch folder");
         let case = case_in(&scratch, name).expect("a case of that name");
         std::fs::write(scratch.path().join("kept.txt"), b"not an output").expect("a file the export has no part in");
-        // Nothing tells a folder of the exporter's name that no export made from one an export of a build without
-        // folders of its own left, so no start takes one.
-        std::fs::create_dir(scratch.path().join(format!("{EXPORTERS_FOLDER}unmade"))).expect("an empty folder no export made");
+        // Nothing tells a folder of either of the exporter's names that no export made from one an export of a
+        // build without folders of its own left, so no start takes one.
+        for start in EXPORTERS_FOLDER {
+            std::fs::create_dir(scratch.path().join(format!("{start}unmade"))).expect("an empty folder no export made");
+        }
         let before = contents_in(&scratch).expect("the container reads");
         let left = killed_part_way(&scratch, &case, &before).expect("the render is killed part-way");
         assert!(name == "fill" || left.iter().any(|path| is_own_folder(path)), "{name}: the render wrote outside a folder of its own: {left:?}");
