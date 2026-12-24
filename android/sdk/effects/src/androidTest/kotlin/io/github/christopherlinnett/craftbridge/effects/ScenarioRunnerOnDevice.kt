@@ -73,6 +73,9 @@ private val expectationChecks =
                     "step = 0\npointer = \"/version\"\nequals = \"0.24.1\"",
                     "step = 0\npointer = \"/items\"\nlength = 2",
                     "step = 0\npointer = \"/n\"\nequals = 90",
+                    "step = 0\npointer = \"/version\"\ncontains = \"24.\"",
+                    "step = 0\npointer = \"/version\"\ncontains = \"25.\"",
+                    "step = 0\npointer = \"/n\"\ncontains = \"9\"",
                 ).joinToString("") { "[[scenario.expect]]\n$it\n" },
             )
         val outputs =
@@ -87,6 +90,8 @@ private val expectationChecks =
                 "step 0 /nothing: the output has no such value",
                 "step 1 : the step did not run",
                 "step 0 : the step printed 1 documents, none at 4",
+                "step 0 /version: found \"0.24.1\", which does not hold the text \"25.\"",
+                "step 0 /n: found 90, which does not hold the text \"9\"",
             ),
             "the failures",
         )
@@ -265,9 +270,10 @@ private val failureChecks =
         val refused = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"nothing\"\n"
         val unread = outcomeOf(context, scenarioWith(refused))
         require(unread.failures.size == 1 && unread.failures.single().startsWith("step 0: the plug-in failed: ")) { "${unread.failures}" }
-        val read =
-            outcomeOf(context, scenarioWith(refused, "[[scenario.expect]]\nstep = 0\npointer = \"/kind\"\nequals = \"Unsupported\"\n"))
-        require(read.failures.isEmpty() && read.steps == 1 && read.checks == 1) { "${read.failures}" }
+        for (stated in listOf("pointer = \"/kind\"\nequals = \"Unsupported\"", "pointer = \"/error\"\ncontains = \"nothing\"")) {
+            val read = outcomeOf(context, scenarioWith(refused, "[[scenario.expect]]\nstep = 0\n$stated\n"))
+            require(read.failures.isEmpty() && read.steps == 1 && read.checks == 1) { "$stated: ${read.failures}" }
+        }
     }
 
 /**
