@@ -38,7 +38,7 @@ private struct AnyKey: CodingKey {
 
 extension Decoder {
     /// The container of the table being read, once every key it holds is one of `known`.
-    fileprivate func table<Key: CodingKey>(_ keys: Key.Type, allowing known: Set<String>) throws
+    public func table<Key: CodingKey>(_ keys: Key.Type, allowing known: Set<String>) throws
         -> KeyedDecodingContainer<Key>
     {
         let held = try container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
@@ -52,7 +52,7 @@ extension Decoder {
 }
 
 /// The keys a table's own `CodingKeys` name.
-private func names<Key: CaseIterable & CodingKey>(_ keys: Key.Type) -> Set<String> {
+public func names<Key: CaseIterable & CodingKey>(_ keys: Key.Type) -> Set<String> {
     Set(keys.allCases.map(\.stringValue))
 }
 
@@ -104,7 +104,7 @@ public struct Corpus: Decodable, Sendable {
     }
 
     /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
-    /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
+    /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison names
     /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``) or expectation of an empty text, each refusal
     /// naming its scenario and where in it the refused text stands. So no scenario meets a malformed pointer when it
     /// runs, and none states an expectation that checks nothing. A figure an expectation names has its value in
@@ -127,7 +127,7 @@ public struct Corpus: Decodable, Sendable {
         for scenario in scenarios {
             let read = scenario.expects.map { ("the expectation of step \($0.step)", $0.pointer) }
             let setAside = scenario.sames.flatMap { same in
-                same.omit.map { ("the comparison of step \(same.step)", $0) }
+                same.pointers.map { ("the comparison of step \(same.step)", $0) }
             }
             for (place, pointer) in read + setAside {
                 if let why = try refusal(ofPointer: pointer) {
@@ -603,8 +603,17 @@ public struct Same: Decodable, Sendable {
     public let step: Int
     /// The pointers (RFC 6901) of the values an `output` rule leaves out of the comparison.
     public let omit: [String]
+    /// Every pointer the rule names: ``omit``, then where it looks for the entries of an array and for the document
+    /// a string holds, each with what it leaves out there.
+    let pointers: [String]
 
     private enum CodingKeys: String, CodingKey, CaseIterable { case kind, step, omit, entries, within }
+
+    /// The keys of a rule for the entries of an array whose `key` starts with `prefix`.
+    private enum EntriesKeys: String, PlaceKeys { case pointer, key, prefix, omit }
+
+    /// The keys of a rule for the document a string holds.
+    private enum WithinKeys: String, PlaceKeys { case pointer, omit }
 
     /// Reads one rule's table, refusing a key its kind does not have.
     public init(from decoder: any Decoder) throws {
@@ -615,6 +624,28 @@ public struct Same: Decodable, Sendable {
         )
         step = try table.decode(Int.self, forKey: .step)
         omit = try table.decodeIfPresent([String].self, forKey: .omit) ?? []
+        let entries = try table.decodeIfPresent([Place<EntriesKeys>].self, forKey: .entries) ?? []
+        let within = try table.decodeIfPresent([Place<WithinKeys>].self, forKey: .within) ?? []
+        pointers = omit + entries.flatMap(\.pointers) + within.flatMap(\.pointers)
+    }
+}
+
+/// The keys of a ``Place``, each but `omit` a text.
+private protocol PlaceKeys: CodingKey, CaseIterable {
+    static var pointer: Self { get }
+    static var omit: Self { get }
+}
+
+/// Where in a document a comparison looks and what it leaves out there, as the pointers it names, in order.
+private struct Place<Keys: PlaceKeys>: Decodable {
+    let pointers: [String]
+
+    init(from decoder: any Decoder) throws {
+        let table = try decoder.table(Keys.self, allowing: names(Keys.self))
+        for key in Keys.allCases where key.stringValue != Keys.omit.stringValue {
+            _ = try table.decode(String.self, forKey: key)
+        }
+        pointers = [try table.decode(String.self, forKey: .pointer)] + (try table.decode([String].self, forKey: .omit))
     }
 }
 

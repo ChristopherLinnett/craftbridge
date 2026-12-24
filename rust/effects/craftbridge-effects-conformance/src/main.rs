@@ -50,6 +50,7 @@ mod oracle;
 mod plugin;
 mod pointer;
 mod replies;
+mod rules;
 #[cfg(test)]
 mod testing;
 mod timings;

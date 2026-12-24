@@ -7,15 +7,6 @@ import CraftBridgeEffectsConformance
 import Foundation
 import Testing
 
-/// The cases of the table `name` of `runner-rules.toml` beside the corpus, which says what each of its tables holds.
-private func runnerRules<Case: Decodable>(_ name: String) throws -> [Case] {
-    let text = try String(contentsOf: conformanceFile("runner-rules.toml"), encoding: .utf8)
-    let table = try #require(try JSONValue(toml: text, of: "runner-rules.toml").value(at: "/\(name)"))
-    let cases = try JSONDecoder().decode([Case].self, from: Data(try table.jsonText().utf8))
-    try #require(!cases.isEmpty, "the table `\(name)` holds no case")
-    return cases
-}
-
 /// The name this suite's folders are made under and removed under together.
 private let scenarioFoldersName = "runner-rules"
 
@@ -54,6 +45,84 @@ private let scenarioFoldersName = "runner-rules"
             case .failure(let refused):
                 let wanted = one.fails.map { RunnerFailure(description: $0) }
                 #expect(refused as? RunnerFailure == wanted, "\(one.expect)")
+            }
+        }
+    }
+
+    @Test func everyPointerOfAComparisonIsReadAsTheTableSays() throws {
+        struct Case: Decodable {
+            let rule, refused: String
+
+            private enum Keys: String, CodingKey, CaseIterable {
+                case rule, refused
+            }
+
+            init(from decoder: any Decoder) throws {
+                let row = try decoder.table(Keys.self, allowing: names(Keys.self))
+                rule = try row.decode(String.self, forKey: .rule)
+                refused = try row.decode(String.self, forKey: .refused)
+            }
+        }
+        struct Table: Decodable {
+            let corpus: String
+            let cases: [Case]
+
+            private enum Keys: String, CodingKey, CaseIterable {
+                case corpus, cases
+            }
+
+            init(from decoder: any Decoder) throws {
+                let row = try decoder.table(Keys.self, allowing: names(Keys.self))
+                corpus = try row.decode(String.self, forKey: .corpus)
+                cases = try row.decode([Case].self, forKey: .cases)
+            }
+        }
+        for table in try runnerRules("same") as [Table] {
+            #expect(throws: Never.self) { try Corpus(toml: table.corpus) }
+            for one in table.cases {
+                #expect(throws: RunnerFailure(description: one.refused)) { try Corpus(toml: table.corpus + one.rule) }
+            }
+        }
+    }
+
+    @Test func everyAnswerIsJudgedAsTheTableSays() throws {
+        struct Case: Decodable {
+            let prints: [[String]]
+            let says: String?
+            let step, output: Int?
+            let own, beside: [String]?
+
+            private enum Keys: String, CodingKey, CaseIterable {
+                case prints, says, step, output, own, beside
+            }
+
+            init(from decoder: any Decoder) throws {
+                let row = try decoder.table(Keys.self, allowing: names(Keys.self))
+                prints = try row.decode([[String]].self, forKey: .prints)
+                says = try row.decodeIfPresent(String.self, forKey: .says)
+                step = try row.decodeIfPresent(Int.self, forKey: .step)
+                output = try row.decodeIfPresent(Int.self, forKey: .output)
+                own = try row.decodeIfPresent([String].self, forKey: .own)
+                beside = try row.decodeIfPresent([String].self, forKey: .beside)
+            }
+        }
+        for one in try runnerRules("answer") as [Case] {
+            let outputs = try one.prints.map { try $0.map { try JSONValue(jsonText: $0) } }
+            let said = one.says.map { [$0] } ?? []
+            func judged(_ pointer: String) throws -> [String] {
+                let expect: JSONValue = [
+                    "step": .number(Double(one.step ?? 0)), "output": .number(Double(one.output ?? 0)),
+                    "pointer": .string(pointer), "length": 1,
+                ]
+                let read = try JSONDecoder().decode(Expect.self, from: Data(try expect.jsonText().utf8))
+                return try ReportedFailure.unstated(by: [read], in: outputs)
+            }
+            #expect(try ReportedFailure.unstated(by: [], in: outputs) == said, "\(one.prints), stated nowhere")
+            for pointer in one.own ?? [] {
+                #expect(try judged(pointer).isEmpty, "\(one.prints), stated at `\(pointer)`")
+            }
+            for pointer in one.beside ?? [] {
+                #expect(try judged(pointer) == said, "\(one.prints): `\(pointer)` states nothing of the failure")
             }
         }
     }

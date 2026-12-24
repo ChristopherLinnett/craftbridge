@@ -187,7 +187,7 @@ mod tests {
     /// Every value of `runner-rules.toml` is written as it says, which every runner's tests hold theirs to.
     #[test]
     fn every_value_is_written_as_the_table_says() {
-        for case in crate::testing::runner_rules::<BTreeMap<String, String>>("value") {
+        for case in crate::rules::runner_rules::<BTreeMap<String, String>>("value").expect("the table reads") {
             let read = stream(&case["json"]).expect("JSON");
             assert_eq!(read.iter().map(canonical).collect::<Vec<_>>(), [case["text"].as_str()], "{}", case["json"]);
         }

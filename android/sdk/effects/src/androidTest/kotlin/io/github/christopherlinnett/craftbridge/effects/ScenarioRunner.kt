@@ -4,8 +4,8 @@
 // other for (`same`, and the comparisons of files) is the desktop runner's; here a comparison's file must
 // be there and hold something. The one comparison a phone can make on its own is the compositor's GPU
 // tolerance: the oracle renders on the CPU, so a scenario that asks for the GPU is made a second time on
-// the CPU and its files are held to that. Every other check, the expectations and what the folders hold,
-// is the corpus's own and is made as the desktop makes it.
+// the CPU and its files are held to that. Every other check, the expectations, the failures an answer reports
+// and what the folders hold, is the corpus's own and is made as the desktop makes it.
 
 package io.github.christopherlinnett.craftbridge.effects
 
@@ -22,12 +22,6 @@ import java.io.File
 /** Where the scenario's folder goes in a text of the corpus: the engine takes absolute paths, and the folder is not known until the scenario runs. */
 internal const val CONTAINER = "<container>"
 
-/**
- * The fields a refused call prints of its failure, either of which an expectation states it by, as the desktop
- * runner's table of failures has them.
- */
-private val refusal = setOf("/kind", "/error")
-
 /** What one scenario came to: the failures it found, every one, and how much it ran and checked. */
 internal class Outcome {
     val failures = mutableListOf<String>()
@@ -43,10 +37,9 @@ internal class Outcome {
     val rendersOn = mutableListOf<JSONValue>()
 }
 
-/** What one step printed: its documents, the failure that ended it if one did, and where it rendered if it asked for the GPU. */
+/** What one step printed: its documents, and where it rendered if it asked for the GPU. */
 private class Printed(
     val documents: List<JSONValue>,
-    val failed: CraftException?,
     val rendersOn: JSONValue?,
 )
 
@@ -102,6 +95,9 @@ internal class ScenarioRunner(
     private val context: Context,
     private val root: File,
 ) {
+    /** Read in the run, so a table that does not read is the run's failure. */
+    private val reported by lazy { ReportedFailures(context) }
+
     /**
      * Runs every step of [scenario] in a folder of its own in [root], removed when it ends, and checks what the
      * corpus says of the outputs and the folder. Every failure is found, not only the first: a step that cannot
@@ -113,16 +109,17 @@ internal class ScenarioRunner(
         val folder = File(root, scenario.id)
         val onTheCPU = if (heldToTheCPU(scenario)) File(root, "${scenario.id} on the CPU") else null
         try {
-            val (outputs, failed, rendersOn) = steps(scenario, folder, gpu = true)
-            outcome.failures += failed
-            outcome.rendersOn += rendersOn
-            if (onTheCPU != null) {
-                val (_, reference, referenceRendersOn) = steps(scenario, onTheCPU, gpu = false)
-                outcome.failures += reference.map { "on the CPU: $it" }
-                outcome.rendersOn += referenceRendersOn
-            }
+            val printed = steps(scenario, folder, gpu = true)
+            val outputs = printed.map { it.documents }
+            outcome.rendersOn += printed.mapNotNull { it.rendersOn }
             outcome.steps = outputs.size
             outcome.failures += scenario.expects.mapNotNull { failure(it, outputs) }
+            outcome.failures += reported.unstated(scenario.expects, outputs)
+            if (onTheCPU != null) {
+                val reference = steps(scenario, onTheCPU, gpu = false)
+                outcome.failures += reported.unstated(scenario.expects, reference.map { it.documents }).map { "on the CPU: $it" }
+                outcome.rendersOn += reference.mapNotNull { it.rendersOn }
+            }
             outcome.failures += scenario.folders.mapNotNull { failure(it, folder) }
             outcome.failures += scenario.compares.flatMap { failures(it, folder, onTheCPU) }
             val madeHere = if (onTheCPU == null) 0 else scenario.compares.count { it.pixels != null }
@@ -140,37 +137,24 @@ internal class ScenarioRunner(
 
     /**
      * Every step of [scenario] made in [folder], which starts with the scenario's fixtures, each step on the GPU
-     * its host asks for unless [gpu] is false: what each step printed, the failures of the plug-in, and where
-     * each step that asked for the GPU rendered. Without the oracle to say a call should fail, only the
-     * scenario's own reading of its failure ([refusal]) makes one an answer; any other is the plug-in failing.
+     * its host asks for unless [gpu] is false.
      */
     private suspend fun steps(
         scenario: Scenario,
         folder: File,
         gpu: Boolean,
-    ): Triple<List<List<JSONValue>>, List<String>, List<JSONValue>> {
+    ): List<Printed> {
         folder.mkdirs()
         for (fixture in scenario.fixtures) {
             place(fixture, folder)
         }
-        val outputs = mutableListOf<List<JSONValue>>()
-        val failures = mutableListOf<String>()
-        val rendersOn = mutableListOf<JSONValue>()
-        for ((index, step) in scenario.steps.withIndex()) {
-            val printed =
-                try {
-                    run(step, folder, gpu && step.host?.gpu == true)
-                } catch (unjudged: RunnerFailure) {
-                    throw RunnerFailure("step $index: ${unjudged.description}")
-                }
-            outputs.add(printed.documents)
-            printed.rendersOn?.let { rendersOn += it }
-            val read = scenario.expects.any { it.step == index && it.pointer in refusal }
-            if (printed.failed != null && !read) {
-                failures += "step $index: the plug-in failed: ${printed.failed.message.orEmpty()}"
+        return scenario.steps.mapIndexed { index, step ->
+            try {
+                run(step, folder, gpu && step.host?.gpu == true)
+            } catch (unjudged: RunnerFailure) {
+                throw RunnerFailure("step $index: ${unjudged.description}")
             }
         }
-        return Triple(outputs, failures, rendersOn)
     }
 
     /** A fixture copied from the corpus's assets into the scenario's folder. */
@@ -190,8 +174,8 @@ internal class ScenarioRunner(
 
     /**
      * One step: an engine started afresh over the scenario's folder, on the GPU when [gpu] says, the step's
-     * calls made on it in order, and the documents of the last call's answer, or of the first failure, which
-     * ends the step, with where the engine renders when the step's host asks for the GPU.
+     * calls made on it in order, and the documents of the last call's answer, or of the first that is refused or
+     * reports a failure, which ends the step, with where the engine renders when the step's host asks for the GPU.
      */
     private suspend fun run(
         step: Step,
@@ -206,7 +190,7 @@ internal class ScenarioRunner(
                     if (gpu) GpuChoice.PREFERRED else GpuChoice.CPU_ONLY,
                 )
             } catch (refused: CraftException) {
-                return Printed(listOf(documentOf(refused)), refused, null)
+                return Printed(listOf(documentOf(refused)), null)
             }
         try {
             var rendersOn: JSONValue? = null
@@ -220,10 +204,11 @@ internal class ScenarioRunner(
                 try {
                     printed = make(call, engine, folder, step.stdin, printed.firstOrNull())
                 } catch (refused: CraftException) {
-                    return Printed(listOf(documentOf(refused)), refused, rendersOn)
+                    return Printed(listOf(documentOf(refused)), rendersOn)
                 }
+                if (printed.any { reported.reportedBy(it).isNotEmpty() }) break
             }
-            return Printed(printed, null, rendersOn)
+            return Printed(printed, rendersOn)
         } finally {
             // An engine that cannot end has nothing a scenario could say of it; its thread ends with the process.
             runCatching { engine.shutDown() }
