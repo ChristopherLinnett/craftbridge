@@ -11,7 +11,8 @@ use std::sync::atomic::Ordering;
 /// (plan §13, L3). The engine hands the same token into the export's progress closure, so the flag
 /// is checked at every progress poll, and an app that stops at the first `false` the closure
 /// answers stops within one progress interval of the cancel (plan §16). It is checked once more as
-/// the export's call returns, for a cancel no poll was left to see.
+/// the export's call returns, for a cancel no poll was left to see. A caller that can be cancelled after
+/// that, before it has the answer, settles the files itself ([`crate::FinishedFiles`]).
 ///
 /// Cloning a token shares the one flag, so the app's layer keeps a clone for its cancel button and
 /// hands the original (or any clone) to the call it wants to be able to stop.

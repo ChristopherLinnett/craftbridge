@@ -432,13 +432,18 @@ pub(super) fn contents_in(scratch: &Scratch) -> Result<(Vec<PathBuf>, Vec<PathBu
 }
 
 /// Every file and folder under `root` but those in `skip` and below them, by its path inside `root`,
-/// sorted.
+/// sorted. An export still running makes and removes folders of its own meanwhile, so one that is gone by the time
+/// it is read holds nothing; `root` has to be there.
 pub(super) fn entries_under(root: &Path, skip: &[&PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))? {
-            let path = entry.map_err(|e| e.to_string())?.path();
+        let entries = match std::fs::read_dir(&folder).and_then(Iterator::collect::<Result<Vec<_>, _>>) {
+            Err(gone) if gone.kind() == std::io::ErrorKind::NotFound && folder != root => continue,
+            read => read.map_err(|e| format!("{}: {e}", folder.display()))?,
+        };
+        for entry in entries {
+            let path = entry.path();
             if skip.contains(&&path) {
                 continue;
             }
