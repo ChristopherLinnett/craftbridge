@@ -1,0 +1,112 @@
+# What the corpus's three runners hold alike and corpus.toml cannot say, held as data: how a failure writes a value
+# and a list of names, what a folder rule holds, which figure of the pin an expectation may name, and where a path
+# under <container> leads. The tests of the desktop runner (`runner_rules`, in `testing.rs`), the Swift tests
+# (`RunnerRulesTests`) and the Kotlin device checks (`RunnerRulesOnDevice.kt`) each make every case through their
+# runner's own code, and it must come out word for word.
+#
+# value    json (a value as a step prints it), text (its canonical text, how every runner writes a value in a
+#          failure). No space is written. An object's keys are in the order of their Unicode scalars, which is their
+#          UTF-8 bytes', and two keys are one only when they hold the same scalars. A text or a key is a JSON string
+#          literal as serde_json writes one. A number is written as the double nearest it, since Swift's and Kotlin's
+#          JSON read every number as one, in the fewest digits that read back as that double, all of them written
+#          out: with no exponent, no `.0` on a whole number and no sign on a zero. So 2^53 + 1 is written as 2^53,
+#          though the desktop runner, which reads an integer whole, still tells the two apart.
+# folder   names (what a folder holds), rule (a folder rule, as corpus.toml writes one), fails (the rule's failure;
+#          without it the rule holds). Both lists are the canonical text of an array of names, in the order of their
+#          scalars, and are held to each other scalar for scalar. A name that starts with a dot is not counted.
+# figure   expect (an expectation, as corpus.toml writes one), figures (the figures of the pin it is read with), and
+#          the equals or length it then holds, or fails: why the reader refuses it, which a corpus's refusal says
+#          after its scenario and step.
+# container  corpus (a corpus of one scenario that says <container> in each kind of path a step holds: a file a call
+#          reads, what a frame writes and the plug-in folder), which a phone's runner makes and passes. An engine
+#          does not start where its plug-in folder is not. The scenario loads no plug-in from it, since a process
+#          registers a plug-in's effect once and T24 loads the probe. The desktop runner's own test of those paths is
+#          in `plugin.rs`.
+#
+# Text that turns on which scalars it holds is written with TOML's escapes.
+
+value = [
+    { json = '5.0', text = '5' },
+    { json = '-0.0', text = '0' },
+    { json = '-2.50', text = '-2.5' },
+    { json = '1e21', text = '1000000000000000000000' },
+    { json = '1e-7', text = '0.0000001' },
+    # 0.1 + 0.2, 2^53 + 1, and the ends of the 64-bit integers.
+    { json = '0.30000000000000004', text = '0.30000000000000004' },
+    { json = '9007199254740993', text = '9007199254740992' },
+    { json = '18446744073709551615', text = '18446744073709552000' },
+    { json = '-9223372036854775808', text = '-9223372036854776000' },
+    # Older releases of Java write 2e23 in more digits than it needs, and the fewest digits of 2^89 are not the
+    # nearest to it of their length.
+    { json = '2e23', text = '200000000000000000000000' },
+    { json = '618970019642690137449562112', text = '618970019642690200000000000' },
+    { json = ' [ null, true, false, [ ], { }, { "b" : 1.0, "a" : [ 2.0 ] } ] ', text = '[null,true,false,[],{},{"a":[2],"b":1}]' },
+    { json = '"\u0001\u0008\u0009\u000A\u000C\u000D\u001F\"\\\/"', text = '"\u0001\b\t\n\f\r\u001f\"\\/"' },
+    { json = '"\u007F\u2028\u00E9"', text = "\"\u007F\u2028\u00E9\"" },
+    # UTF-16 writes U+10000 from U+D800 on, so before U+FF5A. U+FFFF would show the same, but XML does not allow it, so
+    # Gradle could not read its own report of a check that fails on it.
+    { json = '{"\uD800\uDC00":1,"\uFF5A":2,"z":3}', text = "{\"z\":3,\"\uFF5A\":2,\"\U00010000\":1}" },
+    # Swift's own order of texts puts both spellings of an accented e in one place, after f.
+    { json = '{"\u00E9":1,"f":3,"e\u0301":2}', text = "{\"e\u0301\":2,\"f\":3,\"\u00E9\":1}" },
+]
+
+folder = [
+    { names = ["b", ".config", ".\u0301", "a"], rule = { path = "out", holds = ["a", "b"] } },
+    { names = ["b", "a"], rule = { path = "out", holds = [] }, fails = 'out holds ["a","b"], expected []' },
+    { names = ["\U00010000", "\uFF5A", "a"], rule = { path = "out", holds = ["\U00010000", "\uFF5A"] }, fails = "out holds [\"a\",\"\uFF5A\",\"\U00010000\"], expected [\"\uFF5A\",\"\U00010000\"]" },
+    { names = ["\u00E9", "f", "e\u0301"], rule = { path = "out", holds = ["f"] }, fails = "out holds [\"e\u0301\",\"f\",\"\u00E9\"], expected [\"f\"]" },
+    { names = ["\u00E9"], rule = { path = "out", holds = ["e\u0301"] }, fails = "out holds [\"\u00E9\"], expected [\"e\u0301\"]" },
+]
+
+figure = [
+    { figures = { version = "9.9.9" }, expect = { step = 0, pointer = "", equals_figure = "version" }, equals = "9.9.9" },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", equals_figure = "commands" }, equals = 5 },
+    { figures = { tools = 3 }, expect = { step = 0, pointer = "", length_figure = "tools" }, length = 3 },
+    # A number written in the corpus stands as it is, whatever the figures are.
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "/commands", equals = 308 }, equals = 308 },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", equals_figure = "effects" }, fails = 'no figure of the pin is named "effects"' },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", length_figure = 'a/"b"' }, fails = 'no figure of the pin is named "a/\"b\""' },
+    { figures = { version = "9.9.9" }, expect = { step = 0, pointer = "", length_figure = "version" }, fails = 'the figure "version" is no number of items' },
+    { figures = { commands = -1 }, expect = { step = 0, pointer = "", length_figure = "commands" }, fails = 'the figure "commands" is no number of items' },
+    { figures = { commands = 2.5 }, expect = { step = 0, pointer = "", length_figure = "commands" }, fails = 'the figure "commands" is no number of items' },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", equals = 5, equals_figure = "commands" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", length = 5, length_figure = "commands" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+    { figures = { version = "9.9.9" }, expect = { step = 0, pointer = "", contains = "9.9", equals_figure = "version" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+]
+
+[[container]]
+corpus = '''
+[[scenario]]
+id = "X"
+title = "x"
+sides = "plugin"
+[[scenario.fixture]]
+from = "fixtures/pass.jsonl"
+to = "in/pass.jsonl"
+[[scenario.fixture]]
+from = "fixtures/pass.jsonl"
+to = "plug-ins/pass.jsonl"
+[[scenario.step]]
+[scenario.step.host]
+plugins = "<container>/plug-ins"
+[[scenario.step.call]]
+kind = "request"
+method = "replay"
+files = { script = "<container>/in/pass.jsonl" }
+[[scenario.step.call]]
+kind = "request"
+method = "run"
+params = { steps = [{ command = "comp.new", params = { width = 8, height = 6 } }] }
+[[scenario.step.call]]
+kind = "frame"
+format = "png"
+out = "<container>/in/frame.png"
+[[scenario.expect]]
+step = 0
+pointer = ""
+equals = { width = 8, height = 6 }
+[[scenario.folder]]
+path = "in"
+holds = ["frame.png", "pass.jsonl"]
+'''

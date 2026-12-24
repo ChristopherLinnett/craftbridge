@@ -35,7 +35,7 @@ extension EffectsEngine.PathsCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paths.nullsFollowPoints",
@@ -65,7 +65,7 @@ extension EffectsEngine.PathsCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paths.nullsFollowPoints",
@@ -96,7 +96,7 @@ extension EffectsEngine.PathsCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paths.pointsFollowNulls",
@@ -126,7 +126,7 @@ extension EffectsEngine.PathsCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paths.pointsFollowNulls",
@@ -157,7 +157,7 @@ extension EffectsEngine.PathsCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         loop: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paths.tracePath",
@@ -187,7 +187,7 @@ extension EffectsEngine.PathsCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         loop: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paths.tracePath",

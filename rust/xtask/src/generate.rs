@@ -100,6 +100,7 @@ pub(crate) fn generators() -> Vec<Generator> {
             output_dir: crate::effects_api::VERSION_OUTPUT_DIR,
             generate: crate::effects_api::generate_version,
         },
+        Generator { name: "effects-pin-figures", output_dir: crate::effects_api::FIGURES_OUTPUT_DIR, generate: crate::effects_api::generate_figures },
         Generator { name: "effects-read-replies", output_dir: crate::effects_api::REPLIES_OUTPUT_DIR, generate: crate::effects_api::generate_replies },
         Generator { name: "effects-api-surface", output_dir: crate::effects_api::OUTPUT_DIR, generate: crate::effects_api::generate },
         Generator { name: "effects-swift-facade", output_dir: crate::effects_api::SWIFT_OUTPUT_DIR, generate: crate::effects_api::generate_swift },
@@ -785,8 +786,9 @@ mod tests {
     }
 
     /// The real registry's own shape, as far as a reader of a generated docs file or facade needs to trust
-    /// it: the command reference and both facades are made from the surface file, and the surface carries the
-    /// read replies' descriptions from theirs, so the generator that writes a file must run before each that
+    /// it: the command reference and both facades are made from the surface file, the surface carries the
+    /// read replies' descriptions from theirs, and the run of the corpus that describes them reads the pin's
+    /// figures, so the generator that writes a file must run before each that
     /// reads it, and the reference lives in the docs tree's generated folder, which no other generator writes
     /// into. Each output in a crate's source, the plugin's pin constant among them, is written before every other,
     /// since any of those may build the crate.
@@ -795,7 +797,14 @@ mod tests {
         let registry = generators();
         let place = |name: &str| registry.iter().position(|generator| generator.name == name);
         let surface = "effects-api-surface";
-        let reads = [("effects-read-replies", surface), (surface, "docs-commands"), (surface, "effects-swift-facade"), (surface, "effects-kotlin-facade")];
+        let replies = "effects-read-replies";
+        let reads = [
+            ("effects-pin-figures", replies),
+            (replies, surface),
+            (surface, "docs-commands"),
+            (surface, "effects-swift-facade"),
+            (surface, "effects-kotlin-facade"),
+        ];
         for (writer, reader) in reads {
             let (wrote, read) = (place(writer), place(reader));
             assert!(wrote.is_some() && read.is_some(), "{writer} and {reader} are in the registry");
@@ -807,6 +816,18 @@ mod tests {
         let docs = registry.iter().find(|generator| generator.name == "docs-commands").unwrap();
         assert_eq!(docs.output_dir, "docs/generated");
         assert!(registry_problems(&registry).is_empty(), "{:?}", registry_problems(&registry));
+    }
+
+    /// The run of the corpus that describes the reads' replies takes the figures this run wrote, never the tree's,
+    /// which on a pin move are the revision before's: handed a file that holds none, it stops at the first figure the
+    /// corpus names.
+    #[test]
+    fn the_replies_are_described_with_the_figures_this_run_wrote() {
+        let scratch = Scratch::new("generate-figures");
+        scratch.write("pin-figures.json", "{}");
+        let written = Written(vec![(crate::effects_api::FIGURES_OUTPUT_DIR, scratch.0.clone())], Keeping::Allowed);
+        let refused = crate::effects_api::generate_replies(&scratch.0.join("out"), &written).unwrap_err();
+        assert!(refused.contains("T1: the expectation of step 0: no figure of the pin is named \"version\""), "{refused}");
     }
 
     #[test]

@@ -87,7 +87,7 @@ extension EffectsEngine.ScopesCommands {
         float: JSONValue? = nil,
         clamp: JSONValue? = nil,
         size: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "scopes.analyze",
@@ -129,7 +129,7 @@ extension EffectsEngine.ScopesCommands {
         float: JSONValue? = nil,
         clamp: JSONValue? = nil,
         size: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "scopes.analyze",

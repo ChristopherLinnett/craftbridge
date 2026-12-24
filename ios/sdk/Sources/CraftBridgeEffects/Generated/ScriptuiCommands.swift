@@ -26,7 +26,7 @@ extension EffectsEngine.ScriptuiCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func fileDialogs(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "scriptui.fileDialogs",
@@ -42,7 +42,7 @@ extension EffectsEngine.ScriptuiCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fileDialogsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "scriptui.fileDialogs",
@@ -62,7 +62,7 @@ extension EffectsEngine.ScriptuiCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func get(
         window: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "scriptui.get",
@@ -83,7 +83,7 @@ extension EffectsEngine.ScriptuiCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func getStep(
         window: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "scriptui.get",
@@ -102,7 +102,7 @@ extension EffectsEngine.ScriptuiCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "scriptui.list",
@@ -118,7 +118,7 @@ extension EffectsEngine.ScriptuiCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "scriptui.list",
@@ -140,7 +140,7 @@ extension EffectsEngine.ScriptuiCommands {
     public func resize(
         window: JSONValue? = nil,
         size: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "scriptui.resize",
@@ -164,7 +164,7 @@ extension EffectsEngine.ScriptuiCommands {
     public static func resizeStep(
         window: JSONValue? = nil,
         size: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "scriptui.resize",

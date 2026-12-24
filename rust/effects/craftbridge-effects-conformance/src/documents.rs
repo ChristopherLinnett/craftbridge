@@ -1,6 +1,6 @@
 //! The JSON documents a side prints, read and compared: a step's output as a list of documents, the
 //! scratch folder rewritten to one marker so two folders do not count as a gap, what a comparison sets
-//! aside, and equality in which a number is its value.
+//! aside, equality in which a number is its value, and the text a failure writes a value as.
 
 use crate::corpus::{Entries, Within};
 use crate::pointer;
@@ -85,7 +85,7 @@ pub(crate) fn difference(ours: &Value, theirs: &Value) -> Option<String> {
 }
 
 fn differ(ours: &Value, theirs: &Value, at: &str) -> Option<String> {
-    let shown = |value: &Value| value.to_string().chars().take(160).collect::<String>();
+    let shown = |value: &Value| canonical(value).chars().take(160).collect::<String>();
     match (ours, theirs) {
         (Value::Array(a), Value::Array(b)) => {
             if a.len() != b.len() {
@@ -109,6 +109,21 @@ fn differ(ours: &Value, theirs: &Value, at: &str) -> Option<String> {
 
 fn place(at: &str) -> &str {
     if at.is_empty() { "the document" } else { at }
+}
+
+/// `value` as a failure writes it: its canonical text, which `conformance/effects/runner-rules.toml` describes and
+/// holds case by case, and every runner writes alike. The keys of a `Value`'s object are in the order of their bytes.
+pub(crate) fn canonical(value: &Value) -> String {
+    match value {
+        // `f64` prints as the fewest digits that read back, all written out, and adding zero takes a zero's sign off.
+        Value::Number(number) => number.as_f64().map_or_else(|| number.to_string(), |real| (real + 0.0).to_string()),
+        Value::Array(items) => format!("[{}]", items.iter().map(canonical).collect::<Vec<_>>().join(",")),
+        Value::Object(members) => {
+            let members = members.iter().map(|(key, value)| format!("{}:{}", Value::from(key.as_str()), canonical(value)));
+            format!("{{{}}}", members.collect::<Vec<_>>().join(","))
+        }
+        _ => value.to_string(),
+    }
 }
 
 /// JSON equality in which a number is its value: TOML writes `90` where the oracle prints `90.0`.
@@ -144,6 +159,7 @@ fn same_number(a: &Number, b: &Number) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::collections::BTreeMap;
 
     #[test]
     fn values_compare_as_json_with_numbers_by_value() {
@@ -166,6 +182,15 @@ mod tests {
         // the first and raise the second as a false match on its own largest integer.
         assert!(same(&Value::from(10_000_000_000_000_000_000_u64), &float("1e19")));
         assert!(!same(&Value::from(i64::MAX), &float("1e40")), "a float past i128 is no integer");
+    }
+
+    /// Every value of `runner-rules.toml` is written as it says, which every runner's tests hold theirs to.
+    #[test]
+    fn every_value_is_written_as_the_table_says() {
+        for case in crate::testing::runner_rules::<BTreeMap<String, String>>("value") {
+            let read = stream(&case["json"]).expect("JSON");
+            assert_eq!(read.iter().map(canonical).collect::<Vec<_>>(), [case["text"].as_str()], "{}", case["json"]);
+        }
     }
 
     #[test]

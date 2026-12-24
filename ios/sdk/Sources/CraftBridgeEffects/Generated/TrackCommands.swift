@@ -258,7 +258,7 @@ extension EffectsEngine.TrackCommands {
         start: Double? = nil,
         end: Double? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.analyze",
@@ -294,7 +294,7 @@ extension EffectsEngine.TrackCommands {
         start: Double? = nil,
         end: Double? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.analyze",
@@ -325,7 +325,7 @@ extension EffectsEngine.TrackCommands {
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
         dimensions: ApplyDimensions? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.apply",
@@ -352,7 +352,7 @@ extension EffectsEngine.TrackCommands {
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
         dimensions: ApplyDimensions? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.apply",
@@ -390,7 +390,7 @@ extension EffectsEngine.TrackCommands {
         lensDistortion: JSONValue? = nil,
         undistort: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.camera",
@@ -432,7 +432,7 @@ extension EffectsEngine.TrackCommands {
         lensDistortion: JSONValue? = nil,
         undistort: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.camera",
@@ -463,7 +463,7 @@ extension EffectsEngine.TrackCommands {
     public func delete(
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.delete",
@@ -487,7 +487,7 @@ extension EffectsEngine.TrackCommands {
     public static func deleteStep(
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.delete",
@@ -507,7 +507,7 @@ extension EffectsEngine.TrackCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func editTargetDialog(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.editTargetDialog",
@@ -523,7 +523,7 @@ extension EffectsEngine.TrackCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func editTargetDialogStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.editTargetDialog",
@@ -543,7 +543,7 @@ extension EffectsEngine.TrackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func extractFaceMeasurements(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.extractFaceMeasurements",
@@ -564,7 +564,7 @@ extension EffectsEngine.TrackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func extractFaceMeasurementsStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.extractFaceMeasurements",
@@ -598,7 +598,7 @@ extension EffectsEngine.TrackCommands {
         start: Double? = nil,
         end: Double? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.mask",
@@ -637,7 +637,7 @@ extension EffectsEngine.TrackCommands {
         start: Double? = nil,
         end: Double? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.mask",
@@ -665,7 +665,7 @@ extension EffectsEngine.TrackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func maskMethod(
         method: MaskMethodMethod,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.maskMethod",
@@ -686,7 +686,7 @@ extension EffectsEngine.TrackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func maskMethodStep(
         method: MaskMethodMethod,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.maskMethod",
@@ -708,7 +708,7 @@ extension EffectsEngine.TrackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func motion(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.motion",
@@ -729,7 +729,7 @@ extension EffectsEngine.TrackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func motionStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.motion",
@@ -761,7 +761,7 @@ extension EffectsEngine.TrackCommands {
         rotation: JSONValue? = nil,
         scale: JSONValue? = nil,
         target: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.new",
@@ -797,7 +797,7 @@ extension EffectsEngine.TrackCommands {
         rotation: JSONValue? = nil,
         scale: JSONValue? = nil,
         target: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.new",
@@ -844,7 +844,7 @@ extension EffectsEngine.TrackCommands {
         threshold: Double? = nil,
         action: OptionsAction? = nil,
         trackShape: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.options",
@@ -895,7 +895,7 @@ extension EffectsEngine.TrackCommands {
         threshold: Double? = nil,
         action: OptionsAction? = nil,
         trackShape: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.options",
@@ -924,7 +924,7 @@ extension EffectsEngine.TrackCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func optionsDialog(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.optionsDialog",
@@ -940,7 +940,7 @@ extension EffectsEngine.TrackCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func optionsDialogStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.optionsDialog",
@@ -962,7 +962,7 @@ extension EffectsEngine.TrackCommands {
     public func property(
         layer: ItemReference? = nil,
         source: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.property",
@@ -986,7 +986,7 @@ extension EffectsEngine.TrackCommands {
     public static func propertyStep(
         layer: ItemReference? = nil,
         source: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.property",
@@ -1011,7 +1011,7 @@ extension EffectsEngine.TrackCommands {
     public func reset(
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.reset",
@@ -1035,7 +1035,7 @@ extension EffectsEngine.TrackCommands {
     public static func resetStep(
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.reset",
@@ -1060,7 +1060,7 @@ extension EffectsEngine.TrackCommands {
     public func select(
         layer: ItemReference? = nil,
         tracker: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.select",
@@ -1084,7 +1084,7 @@ extension EffectsEngine.TrackCommands {
     public static func selectStep(
         layer: ItemReference? = nil,
         tracker: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.select",
@@ -1125,7 +1125,7 @@ extension EffectsEngine.TrackCommands {
         attachOffset: Vec2? = nil,
         move: JSONValue? = nil,
         time: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.setPoint",
@@ -1173,7 +1173,7 @@ extension EffectsEngine.TrackCommands {
         attachOffset: Vec2? = nil,
         move: JSONValue? = nil,
         time: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.setPoint",
@@ -1208,7 +1208,7 @@ extension EffectsEngine.TrackCommands {
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
         target: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.setTarget",
@@ -1235,7 +1235,7 @@ extension EffectsEngine.TrackCommands {
         layer: ItemReference? = nil,
         tracker: JSONValue? = nil,
         target: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.setTarget",
@@ -1269,7 +1269,7 @@ extension EffectsEngine.TrackCommands {
         position: JSONValue? = nil,
         rotation: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.setType",
@@ -1305,7 +1305,7 @@ extension EffectsEngine.TrackCommands {
         position: JSONValue? = nil,
         rotation: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.setType",
@@ -1332,7 +1332,7 @@ extension EffectsEngine.TrackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func stabilize(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.stabilize",
@@ -1353,7 +1353,7 @@ extension EffectsEngine.TrackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func stabilizeStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.stabilize",
@@ -1377,7 +1377,7 @@ extension EffectsEngine.TrackCommands {
     public func status(
         layer: JSONValue? = nil,
         tracker: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.status",
@@ -1401,7 +1401,7 @@ extension EffectsEngine.TrackCommands {
     public static func statusStep(
         layer: JSONValue? = nil,
         tracker: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.status",
@@ -1421,7 +1421,7 @@ extension EffectsEngine.TrackCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func stop(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.stop",
@@ -1437,7 +1437,7 @@ extension EffectsEngine.TrackCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func stopStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.stop",
@@ -1459,7 +1459,7 @@ extension EffectsEngine.TrackCommands {
     public func warpStabilizer(
         layer: ItemReference? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "track.warpStabilizer",
@@ -1483,7 +1483,7 @@ extension EffectsEngine.TrackCommands {
     public static func warpStabilizerStep(
         layer: ItemReference? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "track.warpStabilizer",

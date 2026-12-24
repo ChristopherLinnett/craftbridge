@@ -33,7 +33,7 @@ extension EffectsEngine.RotoModelCommands {
         path: JSONValue,
         id: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.model.install",
@@ -60,7 +60,7 @@ extension EffectsEngine.RotoModelCommands {
         path: JSONValue,
         id: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.model.install",
@@ -84,7 +84,7 @@ extension EffectsEngine.RotoModelCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.model.remove",
@@ -105,7 +105,7 @@ extension EffectsEngine.RotoModelCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStep(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.model.remove",
@@ -129,7 +129,7 @@ extension EffectsEngine.RotoModelCommands {
     public func select(
         id: JSONValue,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "roto.model.select",
@@ -153,7 +153,7 @@ extension EffectsEngine.RotoModelCommands {
     public static func selectStep(
         id: JSONValue,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "roto.model.select",

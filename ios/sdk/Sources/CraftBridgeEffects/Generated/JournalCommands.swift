@@ -29,7 +29,7 @@ extension EffectsEngine.JournalCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func export(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "journal.export",
@@ -50,7 +50,7 @@ extension EffectsEngine.JournalCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func exportStep(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "journal.export",

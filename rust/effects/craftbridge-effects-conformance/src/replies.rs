@@ -581,6 +581,7 @@ mod tests {
     use super::*;
     use crate::corpus::{Corpus, Step};
     use crate::oracle::Outcome;
+    use crate::testing::repository_corpus;
     use serde_json::json;
 
     /// The description of `replies` alone, none of whose texts a call wrote but `written`, beside an
@@ -621,13 +622,13 @@ mod tests {
     /// The replies of the repository's corpus, the scenarios one process can make again.
     fn run_corpus() -> Result<Replies, String> {
         let file = crate::default_corpus();
-        let corpus = Corpus::parse(&std::fs::read_to_string(&file).map_err(|error| error.to_string())?)?;
+        let corpus = repository_corpus();
         gathered(&InProcess, corpus.scenarios.iter().filter(|scenario| made_again_in_one_process(scenario)), file.parent().unwrap())
     }
 
     /// The corpus a test writes, which must parse.
     fn corpus_of(text: &str) -> Corpus {
-        Corpus::parse(text).unwrap()
+        crate::testing::corpus_of(text).unwrap()
     }
 
     /// The repository's file of the descriptions.
@@ -909,7 +910,7 @@ mod tests {
 
     /// The scenarios of the repository's corpus named `ids`, each of which it holds.
     fn scenarios(ids: &[&str]) -> Vec<Scenario> {
-        let corpus = Corpus::parse(&std::fs::read_to_string(crate::default_corpus()).unwrap()).unwrap();
+        let corpus = repository_corpus();
         let chosen: Vec<Scenario> = corpus.scenarios.into_iter().filter(|scenario| ids.contains(&scenario.id.as_str())).collect();
         assert_eq!(chosen.len(), ids.len());
         chosen
@@ -1118,7 +1119,7 @@ mod tests {
     /// named, and a corpus that asks for none is described without the machine being asked.
     #[test]
     fn a_corpus_that_asks_for_the_gpu_is_described_only_where_the_machine_gives_one() {
-        let corpus = Corpus::parse(&std::fs::read_to_string(crate::default_corpus()).unwrap()).unwrap();
+        let corpus = repository_corpus();
         let lacking = lacking_the_gpu(&corpus.scenarios, || GpuDevice::request(craftbridge_core::gpu::GpuChoice::CpuOnly)).unwrap();
         assert!(lacking.starts_with("T8 asks for the GPU, and this machine gives none ("), "{lacking}");
         let asked = std::cell::Cell::new(false);

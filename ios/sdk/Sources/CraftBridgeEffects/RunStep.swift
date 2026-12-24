@@ -21,7 +21,7 @@ public struct RunStep: Sendable, Equatable {
     /// The step of the command `command` over the keys the caller typed in `keys` and the untyped ones in
     /// `extra`, joined as ``given(_:over:)`` joins them for a call, so a step and a call given the same
     /// arguments carry the same keys.
-    init(_ command: String, _ keys: KeyValuePairs<String, JSONValue?>, extra: [String: JSONValue]) {
+    init(_ command: String, _ keys: KeyValuePairs<JSONKey, JSONValue?>, extra: [JSONKey: JSONValue]) {
         self.init(command, params: given(keys, over: extra))
     }
 
@@ -51,7 +51,7 @@ extension EffectsEngine.EngineCommands {
         _ steps: [RunStep],
         label: JSONValue? = nil,
         atomic: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await batch(steps: .array(steps.map(\.envelope)), label: label, atomic: atomic, extra: extra)
     }
