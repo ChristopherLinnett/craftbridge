@@ -14,11 +14,11 @@ struct JSONReader {
     /// The text is not JSON, holds a number past every double, or stands deeper in itself than ``deepest``.
     struct Refusal: Error {}
 
-    /// How deep arrays and objects may stand in one another. Each level is a call inside the one above, so text of any
-    /// depth would run out of stack, which nothing can catch: this many levels fit on the thread a Swift task runs on,
-    /// in a debug build too. The engine reads no text of half the depth, and an answer wraps what it read in a few
-    /// levels more.
-    private static let deepest = 256
+    /// How deep arrays and objects may stand in one another, in text that is read and in a value that is written, so
+    /// text that was written can be read. Each level is a call inside the one above, so any depth would run out of stack,
+    /// which nothing can catch: this many levels fit on the thread a Swift task runs on, in a debug build too. The engine
+    /// reads no text of half the depth, and an answer wraps what it read in a few levels more.
+    static let deepest = 256
 
     private let bytes: [UInt8]
     private let decoder = JSONDecoder()

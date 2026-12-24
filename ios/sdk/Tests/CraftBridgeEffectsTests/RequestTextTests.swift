@@ -108,11 +108,18 @@ private let kinds: [Asked] = [
     },
 ]
 
-/// Holds `text` to `expected` byte for byte but for the order of an object's keys, which no writing fixes: the two
-/// hold the same bytes, however arranged, and arranged so that both say the same value.
+/// Holds `text` to `expected` byte for byte but for the order of an object's keys, which no writing fixes: every key and
+/// value is spelt alike in the same place, and the two hold the same bytes, so neither holds more beside them.
 private func expectSameText(_ text: String, _ expected: String) throws {
     #expect(text.utf8.sorted() == expected.utf8.sorted(), "sent \(text)")
-    #expect(try JSONValue(jsonText: text) == JSONValue(jsonText: expected), "sent \(text)")
+    #expect(try spelt(text) == spelt(expected), "sent \(text)")
+}
+
+/// The JSON `text` with every key, string, number and word in it held as its own spelling, which the value it says does
+/// not keep. A spelling is held in base 64, since two that differ in how an accent is composed are one `String`.
+private func spelt(_ text: String) throws -> JSONValue {
+    let spelling = /"(?:[^"\\]|\\.)*"|[^\s"{}\[\]:,]+/.matchingSemantics(.unicodeScalar)
+    return try JSONValue(jsonText: text.replacing(spelling) { "\"\(Data($0.output.utf8).base64EncodedString())\"" })
 }
 
 @Suite struct RequestTextTests {
@@ -134,5 +141,19 @@ private func expectSameText(_ text: String, _ expected: String) throws {
     @Test func aPresentIsSentAsTheTextItAlwaysWas() throws {
         let request = engine(recording: Requests()).presentRequest(comp: "Card", at: .milliseconds(9))
         try expectSameText(try request.jsonText(), #"{"time":0.009,"comp":"Card"}"#)
+    }
+
+    /// Two texts of the same bytes are told apart by all but the order of an object's keys: how a number, an accent or a
+    /// slash is spelt, whether a word is a string, and the order of an array.
+    @Test func textIsTheSameOnlyWhereEverySpellingStandsInItsPlace() throws {
+        #expect(try spelt(#"{"a":[1,"x"],"b":{"c":null,"d":2}}"#) == spelt(#"{"b":{"d":2,"c":null},"a":[1,"x"]}"#))
+        for (one, other) in [
+            ("[1e-07,1e+21]", "[1e-7,1e+021]"), ("[\"\u{e9}\",\"e\u{301}\"]", "[\"e\u{301}\",\"\u{e9}\"]"),
+            ("[\"\u{301}\",\"\"]", "[\"\",\"\u{301}\"]"), (#"["\/","/"]"#, #"["/","\/"]"#), (#"["1",1]"#, #"[1,"1"]"#),
+            ("[1,2]", "[2,1]"), (#"{"a":1,"b":2}"#, #"{"a":2,"b":1}"#),
+        ] {
+            #expect(one.utf8.sorted() == other.utf8.sorted(), "the control: \(one) and \(other) hold the same bytes")
+            #expect(try spelt(one) != spelt(other), "\(one) and \(other)")
+        }
     }
 }

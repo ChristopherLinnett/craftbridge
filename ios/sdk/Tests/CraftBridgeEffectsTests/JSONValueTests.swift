@@ -86,17 +86,30 @@ import Testing
         #expect(try JSONValue(jsonText: #"{"a":1,"b":2,"a":3}"#) == ["a": 3, "b": 2])
     }
 
-    /// This test runs on a Swift task's thread, whose stack holds 256 levels and not text of any depth: deeper text is
-    /// refused, where it would otherwise end the process.
-    @Test func textIsReadAsDeepAsTheStackAllowsAndRefusedPastThat() throws {
-        for (open, close) in [("[", "]"), (#"{"a":"#, "}")] {
-            func nested(_ levels: Int) -> String {
-                String(repeating: open, count: levels) + "1" + String(repeating: close, count: levels)
+    /// Arrays and objects stand at most 256 deep in one another, in text that is read and in a value that is written, so
+    /// text that was written can be read. This test runs on a Swift task's thread, whose stack holds that many levels and
+    /// not any number of them: deeper, a reading or a writing would end the process.
+    @Test func aValueIsReadAndWrittenAsDeepAsTheStackAllowsAndRefusedPastThat() throws {
+        let tooDeep = CraftError.InvalidParams(
+            detail: "the parameters hold arrays and objects more than 256 deep in one another")
+        let shapes: [(open: String, close: String, hold: (JSONValue) -> JSONValue)] = [
+            ("[", "]", { [$0] }), (#"{"a":"#, "}", { ["a": $0] }),
+        ]
+        for shape in shapes {
+            func text(_ levels: Int) -> String {
+                String(repeating: shape.open, count: levels) + "1" + String(repeating: shape.close, count: levels)
             }
-            #expect(try JSONValue(jsonText: nested(256)).jsonText() == nested(256))
+            func value(_ levels: Int) -> JSONValue {
+                (0..<levels).reduce(1) { inner, _ in shape.hold(inner) }
+            }
+            #expect(try value(256).jsonText() == text(256))
+            #expect(try JSONValue(jsonText: text(256)).jsonText() == text(256))
+            for levels in [257, 1_000] {
+                #expect(throws: tooDeep, "\(levels) levels") { try value(levels).jsonText() }
+            }
             for levels in [257, 100_000] {
                 #expect(throws: CraftError.InvalidParams(detail: "the text is not JSON"), "\(levels) levels") {
-                    try JSONValue(jsonText: nested(levels))
+                    try JSONValue(jsonText: text(levels))
                 }
             }
         }
