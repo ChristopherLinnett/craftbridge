@@ -28,10 +28,10 @@ import Testing
         }
     }
 
-    @Test func theTraitLeavesTheTestOutOfARunThatIsNotTheRunnersEvenWhenItAsksByName() async throws {
+    @Test(.needsNoDeviceRunner)
+    func theTraitLeavesTheTestOutOfARunThatIsNotTheRunnersEvenWhenItAsksByName() async throws {
         // Nothing in this run is the device runner's, which the trait and the test's own guard need before they
         // look at the arguments.
-        #expect(!underTheDeviceRunner, "this run is not the device runner's")
         #expect(!deviceRunAsks(for: "AskedByNameTests"), "a run with no runner asks for a test by name")
         let trait: ConditionTrait = .needsTheDeviceRunner(askedFor: "AskedByNameTests")
         #expect(try await trait.evaluate() == false, "a run with no runner left the test in")

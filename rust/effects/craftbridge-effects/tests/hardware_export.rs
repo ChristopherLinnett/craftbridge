@@ -247,6 +247,29 @@ fn an_hevc_export_with_hardware_is_within_d12_of_the_software_export() {
     hardware_matches_software("hevc", VideoCodec::Hevc).unwrap();
 }
 
+/// EffectCraft opens an H.264 or HEVC movie through a reader of its own, whose decoders are software alone, and asks
+/// the decoder the SDK registers for neither, so a phone decodes them in software. A stream the registered decoder is
+/// asked for counts as a session where the device decodes it and as a decline where it does not, as on a Mac, so on
+/// neither does a movie go unseen. Once an EffectCraft asks again this fails: the SDK's word on which movies decode in
+/// hardware, and the known issue the phone's own decoder tests hold, are then out of date.
+#[test]
+fn a_movie_effectcraft_opens_itself_asks_the_registered_decoder_for_nothing() {
+    craftbridge_media::register(true);
+    let scratch = Scratch::new().unwrap();
+    let mut app = started(&scratch).unwrap();
+    let asked = || {
+        let stats = craftbridge_media::decoding_stats();
+        stats.sessions + stats.declined
+    };
+    for format in ["h264", "hevc"] {
+        let movie = scratch.path().join(format!("{format}.mp4"));
+        export(&mut app, small(format, &movie)).unwrap();
+        let before = asked();
+        assert!(!decoded(&movie).unwrap().2.is_empty(), "{format}: the movie gives its pictures");
+        assert_eq!(asked(), before, "{format}: the registered decoder was asked for the movie");
+    }
+}
+
 /// The files `dir` holds, by name, with their bytes.
 fn files(dir: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut files = Vec::new();

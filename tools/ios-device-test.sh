@@ -42,17 +42,20 @@
 # bundle a launch — the one the launch names in CRAFTBRIDGE_RUNNER_BUNDLE — and the runner launches it once for
 # each bundle, the way `xcodebuild test` gives each bundle its own process on the simulator, and adds the
 # launches' totals up. Each launch runs its bundle's suite through Swift Testing's entry point for tools and
-# prints each test's result in the shape of a Rust harness's, which the steps below read as they read a Rust
-# binary's. A launch whose bundle holds nothing the filters name runs nothing, which is no failure; a failure,
-# a hang, or a launch that ends with no result line fails the run, and each launch reports under its bundle's
-# name. The flags are Swift Testing's own (`--filter`, `--skip`), and the runner always passes `--no-parallel`,
-# as the Rust runs pass `--test-threads=1`: no test runs beside the one that sends the app to the background,
-# whose trip would otherwise interrupt a render or an export another test has in flight. The host keeps the
-# screen from locking, since a locked phone suspends an app and every test in it hangs, and it fails by name a
-# test that runs past CRAFTBRIDGE_DEVICE_TEST_LIMIT. A test that needs the app in the background prints the
-# line the runner put in its environment (CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST), with ` for <n> seconds` after
-# it for a stay of its own, and the runner then brings a second app of its own, the host's executable under
-# another bundle id, to the front for those seconds (a few, by default) and brings the host back.
+# keeps each test's result, in the shape of a Rust harness's, in a file of its own on the phone, named by the
+# runner in CRAFTBRIDGE_RUNNER_RESULTS, which the runner copies off once the launch has ended and reads as it
+# reads a Rust binary's output: on the console, where the tests, Swift Testing and the system write at the same
+# time, one's line cuts another's. A launch whose bundle holds nothing the filters name runs nothing, which is no
+# failure; a failure, a hang, or a launch that ends with no result line fails the run, which then names the test
+# that was running, and each launch reports under its bundle's name. The flags are Swift Testing's own (`--filter`,
+# `--skip`), and the runner always passes `--no-parallel`, as the Rust runs pass `--test-threads=1`: no test runs
+# beside the one that sends the app to the background, whose trip would otherwise interrupt a render or an export
+# another test has in flight. The host keeps the screen from locking, since a locked phone suspends an app and
+# every test in it hangs, and it fails by name a test that runs past CRAFTBRIDGE_DEVICE_TEST_LIMIT. A test that
+# needs the app in the background prints the line the runner put in its environment
+# (CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST), with ` for <n> seconds` after it for a stay of its own, and the runner
+# then brings a second app of its own, the host's executable under another bundle id, to the front for those
+# seconds (a few, by default) and brings the host back.
 #
 # Exit status 0 when every binary passed, 1 when a test failed, a binary could not run or no test ran at all,
 # and 2 when the run refused to start at all, before building anything or taking the device's lock, because a
@@ -210,6 +213,8 @@ installed=""
 # The installed app's executable as the phone names it, from the end of its path: `<bundle folder>/<executable>`.
 installed_executable=""
 launch_status=0
+# How many launches of the Swift host this run has made, which names each one's results file.
+hosts_launched=0
 
 # Every app still on the phone when the run ends, however it ends, is uninstalled.
 uninstall() {
@@ -240,11 +245,11 @@ test_log() {
 }
 
 # The process ids the phone lists for the installed app's executable, one a line, from the phone's own list of
-# its processes; fails when the phone does not answer.
+# its processes, some of which it names no executable of; fails when the phone does not answer.
 app_processes() {
   xcrun devicectl device info processes --device "$device" --json-output "$work/processes.json" >/dev/null 2>&1 </dev/null &&
     jq -r --arg executable "/$installed_executable" \
-      '.result.runningProcesses[] | select(.executable | endswith($executable)) | .processIdentifier' "$work/processes.json"
+      '.result.runningProcesses[] | select((.executable // "") | endswith($executable)) | .processIdentifier' "$work/processes.json"
 }
 
 # Resumes the app a launch started, for as long as the launch's devicectl, `<devicectl pid>`, waits on it:
@@ -309,6 +314,31 @@ serve_requests() {
   done
 }
 
+# Where the lines a launch's harness reports in are read from: `results_of <log>`. A Rust binary's are in its
+# output; the Swift host's are in the file it keeps for them alone, copied here beside the log.
+results_of() {
+  if [ "$swift_mode" = yes ]; then printf '%s.results' "$1"; else printf '%s' "$1"; fi
+}
+
+# Copies the results file `<name>` the Swift host kept off the phone, whatever ended the launch, to where
+# `results_of <log>` reads it. A launch whose host never began kept none, which leaves none here, and `started`
+# then tries the launch again, as it does when the phone does not answer.
+# `take_results <name> <log>`.
+take_results() {
+  local name="$1" log="$2" attempt=1
+  rm -f "$log.results"
+  while ! xcrun devicectl device copy from --device "$device" --domain-type appDataContainer --domain-identifier "$installed" \
+    --source "Documents/$name" --destination "$log.results" >"$log.copy" 2>&1 </dev/null; do
+    if [ "$attempt" -ge 3 ]; then
+      echo "ios-device-test: the phone gave no results file for this launch: see $log.copy" >&2
+      return 0
+    fi
+    attempt=$((attempt + 1))
+    sleep 2
+  done
+  rm -f "$log.copy"
+}
+
 # One app launch of the wrapped test binary: `launch <log> <environment word>… -- <harness argument>…`, each
 # environment word NAME=value. The output, the console of the app, goes to the log.
 #
@@ -319,7 +349,7 @@ serve_requests() {
 # for a debugger is not held to that allowance. The app still runs in the foreground, where it may use the GPU and
 # the hardware encoders, as an app's export does.
 launch() {
-  local log="$1" word console server
+  local log="$1" word console server results=""
   local -a environment=()
   shift
   while [ "$1" != -- ]; do
@@ -328,6 +358,11 @@ launch() {
     shift
   done
   shift
+  if [ "$swift_mode" = yes ]; then
+    hosts_launched=$((hosts_launched + 1))
+    results="results-$hosts_launched.txt"
+    environment+=("DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS=$results")
+  fi
   launch_status=0
   env ${environment[@]+"${environment[@]}"} xcrun devicectl device process launch --console --terminate-existing \
     --start-stopped --timeout "$launch_limit" --device "$device" "$installed" "$@" >"$log" 2>&1 </dev/null &
@@ -355,6 +390,7 @@ launch() {
   wait "$server" || true
   # The console ends each line with a carriage return, which no line of the harness's output should keep.
   tr -d '\r' <"$log" >"$log.lf" && mv "$log.lf" "$log"
+  [ -z "$results" ] || take_results "$results" "$log"
 }
 
 # Whether a launch's app got going: the list ended (`listed`), or the harness said how many tests it runs
@@ -362,7 +398,7 @@ launch() {
 # shellcheck disable=SC2329 # named to `launched` below, which runs it
 listed() { [ "$launch_status" = 0 ]; }
 # shellcheck disable=SC2329 # named to `launched` below, which runs it
-started() { grep -Eq '^running [0-9]+ tests?$' "$1"; }
+started() { grep -Eqs '^running [0-9]+ tests?$' "$(results_of "$1")"; }
 
 # A launch whose app never got going (the phone slept or locked, or its connection reset) ran nothing, so it
 # is tried again, up to three times, and then stops the run, since no test after it would run either:
@@ -439,15 +475,15 @@ install_app() {
   installed_executable="${app##*/}/$name"
 }
 
-# The counts of a harness's last `test result:` line in a log, `passed failed`, or nothing when it has none
-# (the app was killed before the harness finished).
+# The counts of a harness's last `test result:` line in its results, `passed failed`, or nothing when they have
+# none (the app was killed before the harness finished).
 result_of() {
   sed -n 's/^test result: [A-Za-z]*\. \([0-9]*\) passed; \([0-9]*\) failed;.*/\1 \2/p' "$1" | tail -n 1
 }
 
 # What a launch's harness says it ran, into `passed` and `failed`: the counts of its `test result:` line, or,
 # when the app was killed before the harness finished, the tests it said it finished; fails in that case.
-# `read_results <log>`.
+# `read_results <results>`.
 read_results() {
   local result
   result="$(result_of "$1")"
@@ -461,9 +497,32 @@ read_results() {
   return 1
 }
 
-# The tests a launch's harness says failed, a line each: `failed_tests <log>`.
+# The tests a launch's harness says failed, a line each: `failed_tests <results>`.
 failed_tests() {
   grep '^test .* \.\.\. FAILED$' "$1" | sed 's/^test \(.*\) \.\.\. FAILED$/  FAILED \1/' || true
+}
+
+# What a Swift launch the app's end cut short left undone, from the host's results: a line for each test that had
+# begun and never ended, which failed with the app, and one for how many of the run's tests were never reached.
+# `cut_short <results>`.
+cut_short() {
+  awk '
+    /^running [0-9]+ tests?$/ { planned = $2 }
+    /^begun / { begun[++count] = substr($0, 7) }
+    /^test .* \.\.\. (ok|FAILED|ignored)$/ {
+      sub(/^test /, "")
+      sub(/ \.\.\. [A-Za-z]+$/, "")
+      ended[$0] = 1
+      reached++
+    }
+    END {
+      for (i = 1; i <= count; i++) {
+        if (begun[i] in ended) continue
+        print "  FAILED " begun[i] ": the app ended while it ran"
+        reached++
+      }
+      if (planned > reached) print "  " planned - reached " of the " planned " tests never ran"
+    }' "$1"
 }
 
 # Run one test binary, wrapped as the installed app: `run_binary <package> <target> <executable>`. Prints one
@@ -617,8 +676,8 @@ test_libraries() {
 # failure's cause and one line of verdict per bundle, and sets `passed` and `failed` to the sum over the
 # bundles for the caller.
 run_swift_suite() {
-  local derived=ios/sdk/.build/device-tests products tests target xctest binary minimum payload host log
-  local bundle_passed bundle_failed sum_passed=0 sum_failed=0
+  local derived=ios/sdk/.build/device-tests products tests target xctest binary minimum payload host log results
+  local undone ended_with_the_app bundle_passed bundle_failed sum_passed=0 sum_failed=0
   passed=0
   failed=0
   # The package's binary target is the XCFramework nobody commits, and SwiftPM builds nothing without it.
@@ -657,18 +716,23 @@ run_swift_suite() {
     launched started "swift-tests $target did not start its tests" "$log" "CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST=$background_request" \
       "CRAFTBRIDGE_RUNNER_TEST_LIMIT=$test_limit" "CRAFTBRIDGE_RUNNER_BUNDLE=$target.xctest" -- \
       --no-parallel ${harness_flags[@]+"${harness_flags[@]}"}
-    if read_results "$log"; then
-      bundle_passed=$passed
+    results="$(results_of "$log")"
+    undone=""
+    if read_results "$results"; then
       bundle_failed=$failed
     else
       echo "  $target: the app ended before its host did (killed by the system, or past the launch limit): see $log"
-      bundle_passed=$passed
-      bundle_failed=$((failed + 1))
+      undone="$(cut_short "$results")"
+      # An app that ends between two tests fails its run too.
+      ended_with_the_app="$(grep -c '^  FAILED ' <<<"$undone" || true)"
+      bundle_failed=$((failed + (ended_with_the_app > 0 ? ended_with_the_app : 1)))
     fi
-    grep '^cases ' "$log" | sed 's/^cases \(.*\): \([0-9]*\)$/  \1: \2 cases/' || true
+    bundle_passed=$passed
+    grep '^cases ' "$results" | sed 's/^cases \(.*\): \([0-9]*\)$/  \1: \2 cases/' || true
     grep '^the Swift run takes ' "$log" | sed 's/^/  /' || true
-    grep '^failure ' "$log" | sed 's/^failure /  cause of /' || true
-    failed_tests "$log"
+    grep '^failure ' "$results" | sed 's/^failure /  cause of /' || true
+    failed_tests "$results"
+    [ -z "$undone" ] || printf '%s\n' "$undone"
     if [ "$bundle_failed" -gt 0 ]; then
       echo "swift-tests $target: FAILED ($bundle_passed passed, $bundle_failed failed)"
     elif [ "$bundle_passed" -gt 0 ]; then

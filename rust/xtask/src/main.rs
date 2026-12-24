@@ -1913,6 +1913,103 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         );
         assert!(scratch.0.join(scheme).exists(), "the untouched scheme stays exactly as it was found");
     }
+
+    /// The phone and the tools of a device run, played by one script under several names (`xcrun`, `xcodebuild`,
+    /// `security`, `codesign`): it builds a bundle of the one test target it describes, installs nothing, and
+    /// launches the host by printing `console` once the app is resumed, whose process it lists after one it names no
+    /// executable of, as a phone does. What the host writes for the runner
+    /// alone, `results`, it puts under the name the launch gave the host, in the folder the runner copies from.
+    const FAKE_PHONE_TOOLS: &str = r#"#!/bin/bash
+set -euo pipefail
+phone="$(cd "$(dirname "$0")/../phone" && pwd)"
+said=" ${0##*/} $* "
+after() { local wanted="$1"; shift; while [ "$1" != "$wanted" ]; do shift; done; printf '%s' "$2"; }
+case "$said" in
+  " security "*) printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TeamIdentifier</key><array><string>TEAM</string></array></dict></plist>' ;;
+  " codesign "*) ;;
+  " xcodebuild "*) bundle=.build/device-tests/Build/Products/Debug-iphoneos/SuiteTests.xctest; mkdir -p "$bundle"; : >"$bundle/SuiteTests" ;;
+  *" swift package describe "*) printf '{"targets":[{"name":"SuiteTests","type":"test"}]}' ;;
+  *" vtool "*) echo "minos 17.0" ;;
+  *" swiftc "*) : >"$(after -o "$@")" ;;
+  *" --show-sdk-"*) printf '%s' "$phone" ;;
+  *" device info processes "*) printf '{"result":{"runningProcesses":[{"processIdentifier":3},{"executable":"file:///private/swift-tests.app/swift-tests","processIdentifier":7}]}}' >"$(after --json-output "$@")" ;;
+  *" device process resume "*) : >"$phone/resumed" ;;
+  *" device process launch "*)
+    rm -f "$phone/resumed"
+    for _ in $(seq 100); do [ -e "$phone/resumed" ] && break; sleep 0.1; done
+    [ -e "$phone/resumed" ] || { echo "the app was never resumed"; exit 1; }
+    if [ -n "${DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS:-}" ]; then
+      mkdir -p "$phone/Documents"
+      cp "$phone/results" "$phone/Documents/$DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS"
+    fi
+    cat "$phone/console" ;;
+  *" device copy from "*) cp "$phone/$(after --source "$@")" "$(after --destination "$@")" ;;
+  *" device install app "* | *" device uninstall app "*) ;;
+  *) echo "the test's phone knows no$said" >&2; exit 1 ;;
+esac
+"#;
+
+    /// What a Swift run on a phone prints of a launch whose console held `console` and whose host wrote `results`
+    /// for the runner: its exit status, its output and its error output.
+    fn swift_run_on_a_phone_that_says(console: &str, results: &str) -> (Option<i32>, String, String) {
+        let scripts = ["ios-device-test.sh", "ios-test-host.swift", "device-tests.tsv", "env.sh", "refused-switches.tsv"];
+        let scratch = scratch_tree("device-runner-results", &scripts, true, &[], &["conformance/effects/corpus.jsonl", "profile"]);
+        scratch.program("tools/build-xcframework.sh", "#!/bin/bash\n");
+        for tool in ["xcrun", "xcodebuild", "security", "codesign"] {
+            scratch.program(&format!("bin/{tool}"), FAKE_PHONE_TOOLS);
+        }
+        // The console a phone hands on ends its lines with a carriage return.
+        scratch.write("phone/console", console.replace('\n', "\r\n"));
+        scratch.write("phone/results", results);
+        let device = "00000000-0000-4000-8000-0000000000A1";
+        let mut command = std::process::Command::new("bash");
+        command
+            .arg(scratch.0.join("tools/ios-device-test.sh"))
+            .arg("--swift")
+            .env("PATH", format!("{}:{}", scratch.0.join("bin").display(), std::env::var("PATH").unwrap()))
+            // The run under the device's lock is the one whose parent holds it: no phone is here to share.
+            .env("CRAFTBRIDGE_DEVICE_LOCK", format!("{device}:{}", std::process::id()))
+            .env("CRAFTBRIDGE_DEVICE_ID", device)
+            .env("CRAFTBRIDGE_SIGNING_IDENTITY", "no identity")
+            .env("CRAFTBRIDGE_PROVISIONING_PROFILE", scratch.0.join("profile"))
+            .env("CRAFTBRIDGE_DEVICE_LOGS", scratch.0.join("logs"));
+        run_in(&scratch, command, &[])
+    }
+
+    /// Every failed test of a device run is named and counted, whatever else writes to the app's console: Swift
+    /// Testing's own lines, a test's and the system's all go there beside the host's, and one written while
+    /// another is under way cuts it in two, so a reader of the console loses the test whose line was cut. The run
+    /// below fails three tests whose lines the console cut, as a phone's did.
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
+    fn a_device_run_names_and_counts_every_failure_whatever_the_console_cut() {
+        let console = "running 5 tests\ntest S/passes() ... ok\n\
+            test S/fir\u{1b}[91m✘\u{1b}[0m Test first() failed after 2 seconds with 1 issue.\nst() ... FAILED\n\
+            failure S/second(): Expectation failed\ntest S/second() ... FAI\u{1b}[90m◇\u{1b}[0m Test third() started.\nLED\n\
+            \u{1b}[91m✘\u{1b}[0m Test third() failed.test S/third() ... FAILED\n";
+        let results = "running 5 tests\nbegun S/passes()\ntest S/passes() ... ok\nbegun S/first()\nfailure S/first(): one\ntest S/first() ... FAILED\n\
+            begun S/second()\nfailure S/second(): two\ntest S/second() ... FAILED\nbegun S/third()\nfailure S/third(): three\ntest S/third() ... FAILED\n";
+        let result =
+            "begun S/last()\ntest S/last() ... ok\ntest result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s\n";
+        let failures =
+            "  cause of S/first(): one\n  cause of S/second(): two\n  cause of S/third(): three\n  FAILED S/first()\n  FAILED S/second()\n  FAILED S/third()\n";
+
+        let (code, out, err) = swift_run_on_a_phone_that_says(&format!("{console}{result}"), &format!("{results}{result}"));
+        let verdict = "swift-tests SuiteTests: FAILED (2 passed, 3 failed)\nswift-tests: 2 passed, 3 failed";
+        assert_eq!((code, out.split_once("swift-tests\n").map(|(_, said)| said)), (Some(1), Some(format!("{failures}{verdict}").as_str())), "{err}");
+
+        // The system ends the app while the last test runs: that test failed too, by name, and a run that
+        // reached all but one of its tests says so.
+        let (code, out, err) = swift_run_on_a_phone_that_says(
+            &format!("{console}App terminated due to signal 9.\n"),
+            &format!("{results}begun S/last()\n").replace("running 5", "running 6"),
+        );
+        let said = out.split_once("swift-tests\n").map_or("", |(_, said)| said);
+        assert_eq!(code, Some(1), "{out}\n{err}");
+        assert!(said.starts_with("  SuiteTests: the app ended before its host did"), "{out}\n{err}");
+        let ended = "  FAILED S/last(): the app ended while it ran\n  1 of the 6 tests never ran\nswift-tests SuiteTests: FAILED (1 passed, 4 failed)\nswift-tests: 1 passed, 4 failed";
+        assert!(said.ends_with(&format!("{failures}{ended}")), "{out}\n{err}");
+    }
 }
 
 /// The one reading of the root, proved: the folder found from the run, its checks, and the refusal of

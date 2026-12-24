@@ -6,9 +6,10 @@
 //   host   (any id) loads the one test bundle the runner names for this launch in its PlugIns folder, through
 //          `CRAFTBRIDGE_RUNNER_BUNDLE`, and runs it through Swift Testing's entry point for tools,
 //          `swt_abiv0_getEntryPoint`, whose JSON records it turns into the lines the runner reads from a Rust
-//          test binary (`running N tests`, `test <name> ... ok`, `test result: ...`). The runner launches once
-//          for each bundle, so one process holds one bundle's copies of the SDK and the Rust library, never
-//          two of each.
+//          test binary (`running N tests`, `test <name> ... ok`, `test result: ...`), with a `begun <name>` as
+//          each test starts. It says them on the console and keeps them in a file of their own, which the
+//          runner reads. The runner launches once for each bundle, so one process holds one bundle's copies of
+//          the SDK and the Rust library, never two of each.
 //   cover  (an id ending `.cover`) is a second app with nothing in it, which the runner brings to the front to
 //          send the host to the background, and then brings the host back.
 //
@@ -79,7 +80,10 @@ private final class Report: @unchecked Sendable {
             // Every test record comes before the run starts, a run that plans none included.
             say("running \(planned.count) test\(planned.count == 1 ? "" : "s")")
         case "testStarted":
-            if let id { running[id] = Date() }
+            if let id {
+                running[id] = Date()
+                say("begun \(id)")
+            }
         case "testCaseStarted":
             if let id { cases[id, default: 0] += 1 }
         case "testSkipped", "testCancelled":
@@ -172,10 +176,43 @@ private final class Report: @unchecked Sendable {
     }
 }
 
-/// One line on the console, the way the runner reads it.
-private func say(_ line: String) {
+/// The file a launch's lines are kept in for the runner: `CRAFTBRIDGE_RUNNER_RESULTS` names it, new for each
+/// launch, in the app's Documents folder, and the runner copies it off the phone once the launch has ended,
+/// however it ended. The console is no place to read them from: Swift Testing, the tests and the system all write
+/// there too, each through a stream of its own, and a line one of them writes while another's is under way lands
+/// inside it, so a failure's name is lost with the line. Nothing but ``say(_:)`` writes to this file.
+private struct ResultsFile {
+    private let descriptor: Int32
+
+    init?() {
+        let name = ProcessInfo.processInfo.environment["CRAFTBRIDGE_RUNNER_RESULTS"] ?? ""
+        guard !name.isEmpty else { return nil }
+        let path = URL.documentsDirectory.appending(path: name).path(percentEncoded: false)
+        descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_APPEND, 0o644)
+        guard descriptor >= 0 else { return nil }
+    }
+
+    /// Adds `line`, whole, and says whether it is there. What is written outlives the process, a kill included.
+    func add(_ line: String) -> Bool {
+        let bytes = Array("\(line)\n".utf8)
+        return write(descriptor, bytes, bytes.count) == bytes.count
+    }
+}
+
+private let resultsFile = ResultsFile()
+
+/// One line of the run, on the console for whoever watches it and in the file the runner reads. A failure's words
+/// may run over several lines, which are put on one here, so that no line of theirs reads as another test's.
+private func say(_ words: String) {
+    let line = words.split(whereSeparator: \.isNewline).joined(separator: " / ")
     print(line)
     fflush(stdout)
+    guard let resultsFile else { return }
+    if !resultsFile.add(line) {
+        // A result the runner would never read must not leave a run that passes without it.
+        print("ios-test-host: cannot keep the run's results: \(String(cString: strerror(errno)))")
+        exit(2)
+    }
 }
 
 /// Loads the one test bundle this launch runs — its file in the app's PlugIns folder, named by the runner in
@@ -208,6 +245,10 @@ private func entryPoint() -> EntryPoint? {
 
 /// Runs the suite and returns the process's exit status.
 private func runSuite() async -> Int32 {
+    guard resultsFile != nil else {
+        say("ios-test-host: no results file: CRAFTBRIDGE_RUNNER_RESULTS names a new one in the app's Documents folder")
+        return 2
+    }
     let report = Report()
     let began = Date()
     // A thread of its own: a hung test may hold every thread the concurrency runtime has.

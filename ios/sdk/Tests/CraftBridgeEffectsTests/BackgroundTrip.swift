@@ -37,6 +37,11 @@ extension Trait where Self == ConditionTrait {
         enabled(if: underTheDeviceRunner, "only the device runner can send the app to the background")
     }
 
+    /// A test of what a run with no runner does, which the device runner's own runs cannot show.
+    static var needsNoDeviceRunner: Self {
+        enabled(if: !underTheDeviceRunner, "the device runner started this run")
+    }
+
     /// A test that leaves something behind on the phone, or waits for a person to act on it, so it runs only when
     /// asked for by name (`tools/ios-device-test.sh --swift -- --filter <name>`) through the device runner, and in
     /// no default run of the suite, on the phone or anywhere else.
