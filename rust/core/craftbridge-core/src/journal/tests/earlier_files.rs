@@ -279,19 +279,23 @@ fn a_writer_that_outlives_its_call_empties_no_earlier_files_place() -> Test {
 /// The module's table, each entry that can be over each thing that can stand at its path.
 #[test]
 fn a_start_deals_with_a_file_as_the_table_says() -> Test {
+    const PLACE: &str = "out/card.mp4";
     for (before, whole, left) in [false, true]
         .into_iter()
         .flat_map(|before| [false, true].map(|whole| (before, whole)))
         .flat_map(|(before, whole)| ["", NOTHING, UNREAD, "this file", "another"].map(|left| (before, whole, left)))
     {
-        for now in ["nothing", "a folder", "the file from before", "any other file"] {
+        for now in ["nothing", "a folder", "no way to it", "the file from before", "any other file", "what the disk will not tell of"] {
             if now == "the file from before" && !before {
                 continue;
             }
             let case = format!("a file before: {before}, whole: {whole}, left: {left:?}, now: {now}");
             let sand = Sandbox::new()?;
-            let mut listed = named("card.mp4");
-            let card = sand.put("card.mp4", EARLIER);
+            if now == "what the disk will not tell of" && !permissions_hold(&sand)? {
+                continue;
+            }
+            let mut listed = named(PLACE);
+            let (card, folder) = (sand.put(PLACE, EARLIER), sand.real("out"));
             if before {
                 listed.extend(Stamp::of(&fs::metadata(&card)?).fields());
             }
@@ -300,7 +304,8 @@ fn a_start_deals_with_a_file_as_the_table_says() -> Test {
             }
             match now {
                 "a folder" => fs::create_dir(&card)?,
-                "any other file" => fs::write(&card, NEW)?,
+                "no way to it" => fs::remove_dir(&folder).and_then(|()| symlink("out", &folder))?,
+                "any other file" | "what the disk will not tell of" => fs::write(&card, NEW)?,
                 _ => {}
             }
             let there = match Left::at(&card) {
@@ -316,31 +321,45 @@ fn a_start_deals_with_a_file_as_the_table_says() -> Test {
             listed.extend(left_there.map(|left| (LEFT.to_string(), left)));
             listed.extend(whole.then(|| (WHOLE.to_string(), Value::from(true))));
             sand.write_journal(&[Value::Object(listed)]);
-
-            let recovery = sand.start()?.recovery().clone();
+            let shut = now == "what the disk will not tell of";
+            if shut {
+                set_mode(&folder, 0o000)?;
+            }
+            let started = sand.start();
+            if shut {
+                set_mode(&folder, 0o700)?;
+            }
+            let recovery = started?.recovery().clone();
             let becomes = match (now, before && whole, left) {
                 ("nothing", _, _) => "goes",
-                ("a folder", _, _) => "refused",
-                ("the file from before", _, _) | (_, true, _) => "untouched",
+                ("a folder" | "no way to it", _, _) => "refused",
+                ("the file from before", _, _) | ("any other file", true, _) => "untouched",
+                (_, _, UNREAD) => "refused",
+                ("what the disk will not tell of", _, _) => "failed",
                 (_, _, "" | "this file") => "removed",
-                (_, _, UNREAD) => "failed",
                 _ => "goes",
             };
-            let named = |which: &str| if becomes == which { vec![sand.real("card.mp4")] } else { Vec::new() };
+            // Where no path leads to the file, it is named as its entry has it.
+            let at = if now == "no way to it" { PathBuf::from(PLACE) } else { sand.real(PLACE) };
+            let named = |which: &str| if becomes == which { vec![at.clone()] } else { Vec::new() };
             let paths = |notes: &[(PathBuf, String)]| notes.iter().map(|(path, _)| path.clone()).collect::<Vec<_>>();
             assert_eq!((&recovery.untouched, &recovery.removed), (&named("untouched"), &named("removed")), "{case}");
             assert_eq!((paths(&recovery.refused), paths(&recovery.failed)), (named("refused"), named("failed")), "{case}");
-            assert_eq!((card.exists(), sand.file().exists()), (now != "nothing" && becomes != "removed", becomes == "failed"), "{case}");
+            assert_eq!(
+                (card.exists(), sand.file().exists()),
+                (!matches!(now, "nothing" | "no way to it") && becomes != "removed", becomes == "failed"),
+                "{case}"
+            );
         }
     }
     Ok(())
 }
 
-/// The file `card.mp4`, where [`EARLIER`] stood when an export with no folder of its own listed it, and stands
+/// The file `out/card.mp4`, where [`EARLIER`] stood when an export with no folder of its own listed it, and stands
 /// still unless that one `reached` it and left half a movie, and the journal it left as it was killed.
 fn killed_in_place(sand: &Sandbox, reached: bool) -> std::result::Result<PathBuf, io::Error> {
-    let card = sand.put("card.mp4", EARLIER);
-    let mut listed = named("card.mp4");
+    let card = sand.put("out/card.mp4", EARLIER);
+    let mut listed = named("out/card.mp4");
     listed.extend(Stamp::of(&fs::metadata(&card)?).fields());
     sand.write_journal(&[Value::Object(listed)]);
     if reached {
@@ -508,7 +527,7 @@ fn an_entry_set_aside_never_empties_an_earlier_files_place() -> Test {
     for (reached, killed) in [(false, true), (false, false), (true, true), (true, false)] {
         let sand = Sandbox::new()?;
         let card = killed_in_place(&sand, reached)?;
-        fs::rename(sand.file(), sand.folders.config.join(format!("{SHELF_PREFIX}1.json")))?;
+        fs::rename(sand.file(), sand.shelf())?;
         let mut later = sand.journal().pending();
         later.list(from_ref(&card))?;
         let folders = later.own_folders(from_ref(&card))?;
@@ -529,15 +548,47 @@ fn an_entry_set_aside_never_empties_an_earlier_files_place() -> Test {
     let card = killed_in_place(&sand, false)?;
     let mut listed = journal(&sand)?;
     listed[OUTPUTS][0][WHOLE] = Value::from(true);
-    fs::write(sand.folders.config.join(format!("{SHELF_PREFIX}1.json")), listed.to_string())?;
+    fs::write(sand.shelf(), listed.to_string())?;
     fs::write(&card, b"half")?;
     let mut later = sand.journal().pending();
     later.list(&[sand.put("other.mp4", EARLIER)])?;
     fs::write(sand.real("other.mp4"), b"half")?;
     later.remove()?;
     assert!(journal(&sand)?.get(TAKEN).is_none(), "{}", journal(&sand)?);
-    assert_eq!(sand.start()?.recovery().removed, [sand.real("card.mp4")]);
+    assert_eq!(sand.start()?.recovery().removed, [sand.real("out/card.mp4")]);
     assert!(!card.exists());
+    Ok(())
+}
+
+/// Nor does it where the disk will not tell of the file as the later export ends: not where that one has finished
+/// and is killed before its caller has the answer, so that nobody can say which file it left, and not where it
+/// fails, though the older one had left half a file.
+#[test]
+fn an_entry_set_aside_empties_no_place_the_disk_will_not_tell_of() -> Test {
+    for finishes in [true, false] {
+        let sand = Sandbox::new()?;
+        if !permissions_hold(&sand)? {
+            return Ok(());
+        }
+        let (card, folder) = (killed_in_place(&sand, !finishes)?, sand.real("out"));
+        fs::rename(sand.file(), sand.shelf())?;
+        let mut later = sand.journal().pending();
+        later.list(from_ref(&card))?;
+        finish(&later.own_folders(from_ref(&card))?, &card, NEW)?;
+        set_mode(&folder, 0o000)?;
+        let ended = if finishes {
+            later.await_delivery();
+            later.killed();
+            Ok(())
+        } else {
+            later.remove()
+        };
+        set_mode(&folder, 0o700)?;
+        assert_eq!(ended.is_ok(), finishes, "{ended:?}");
+        let recovery = sand.start()?.recovery().clone();
+        assert_eq!(fs::read(&card).ok().as_deref(), Some(NEW), "the later export finished: {finishes}: {recovery:?}");
+        assert!(recovery.untouched.contains(&sand.real("out/card.mp4")) && !sand.file().exists(), "{recovery:?}");
+    }
     Ok(())
 }
 
@@ -557,7 +608,7 @@ fn an_entry_set_aside_is_older_than_one_this_process_holds() -> Test {
     failed.list(from_ref(&card))?;
     let mut older = journal(&sand)?[OUTPUTS][1].clone();
     older[WHOLE] = Value::from(true);
-    fs::write(sand.folders.config.join(format!("{SHELF_PREFIX}1.json")), json!({ OUTPUTS: [older] }).to_string())?;
+    fs::write(sand.shelf(), json!({ OUTPUTS: [older] }).to_string())?;
     fs::write(&card, b"half")?;
     set_mode(&folder, 0o500)?;
     let kept = failed.remove();
@@ -578,9 +629,9 @@ fn an_entry_of_a_whole_file_does_not_wait_for_a_running_export() -> Test {
         let card = sand.put("card.mp4", EARLIER);
         let mut running = sand.journal().pending();
         running.list(from_ref(&card))?;
-        let mut waiting = json!({ PATH: "card.mp4", BYTES: 1, LEFT: UNREAD });
+        let mut waiting = json!({ PATH: "card.mp4", BYTES: 1, LEFT: Left::at(&card).to_value() });
         waiting[WHOLE] = Value::from(whole);
-        fs::write(sand.folders.config.join(format!("{SHELF_PREFIX}1.json")), json!({ OUTPUTS: [waiting] }).to_string())?;
+        fs::write(sand.shelf(), json!({ OUTPUTS: [waiting] }).to_string())?;
         let recovery = sand.start()?.recovery().clone();
         assert_eq!(recovery.failed.len(), usize::from(!whole), "{recovery:?}");
         assert_eq!(journal(&sand)?[OUTPUTS].as_array().map(Vec::len), Some(if whole { 1 } else { 2 }));

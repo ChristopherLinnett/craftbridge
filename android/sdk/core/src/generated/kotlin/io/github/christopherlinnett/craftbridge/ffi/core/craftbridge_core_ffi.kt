@@ -4808,7 +4808,9 @@ data class Recovery (
     , 
     /**
      * Listed paths the start refused to touch, with why: one outside the container, a folder where a
-     * file was listed, anything but a folder where a folder was, or a link.
+     * file was listed, anything but a folder where a folder was, a link, or a file that may be another
+     * writer's, since the disk would not say what the export left there as it finished. No later start names
+     * them again.
      */
     var `refused`: List<RecoveryNote>
     , 

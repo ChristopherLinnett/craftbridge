@@ -134,7 +134,7 @@ fn a_running_exports_own_folder_is_left_however_it_is_spelt() -> Test {
         spelt.push((OWN_FOLDERS, format!("EXPORTS/{name}")));
     }
     for (key, path) in spelt {
-        fs::write(sand.folders.config.join(format!("{SHELF_PREFIX}1.json")), json!({ OUTPUTS: [], key: [entry(&path)] }).to_string())?;
+        fs::write(sand.shelf(), json!({ OUTPUTS: [], key: [entry(&path)] }).to_string())?;
         let engine = sand.start()?;
         let recovery = Recovery { journal: Vec::new(), ..engine.recovery().clone() };
         assert_eq!((recovery, engine.recovery().journal.len()), (Recovery::default(), 1), "{path}: {:?}", engine.recovery());
