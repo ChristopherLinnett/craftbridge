@@ -11,7 +11,9 @@
 //! ```
 //!
 //! Every form that reads the corpus takes `--figures <pin-figures.json>`: the figures of the pin the corpus names,
-//! in place of the ones the repository holds.
+//! in place of the ones the repository holds. No flag names `runner-rules.toml`, whose table `failure` judges every
+//! step: it is read from the checkout the runner was built in, so a run of scenarios needs that checkout, whichever
+//! corpus it is given. `--answers` reads none of these files.
 //!
 //! `tools/oracle.sh` builds the oracle from the pinned official revision. The plug-in runs as this runner
 //! started again for each step (`--plugin-step`, which is not for a person), so both sides are processes
