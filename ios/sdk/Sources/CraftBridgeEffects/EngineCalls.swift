@@ -339,7 +339,7 @@ extension EffectsEngine {
             "height": .number(Double(height)),
         ])
         let answer = try await requestJSONWithTurn("previewRequest", params: params.jsonText(), turn: turn)
-        return try PreviewRequest(answer: JSONValue(jsonText: answer))
+        return try PreviewRequest(answer: JSONValue(reply: answer))
     }
 
     /// The request `preview` makes of the engine's `present`: the fields of a `frame` request, which are
@@ -372,7 +372,7 @@ extension EffectsEngine {
         to output: URL,
         format: RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await job(
             "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
@@ -390,7 +390,7 @@ extension EffectsEngine {
         to output: URL,
         format: RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await jobHeld(
             "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
@@ -407,10 +407,10 @@ extension EffectsEngine {
     /// starts the method at ``jobJSON(_:params:progress:)``, the same door in JSON text. The conformance
     /// tests start the corpus's jobs here too.
     ///
-    /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that hold NaN or an infinity, which JSON
-    ///   has no number for, and then nothing is started. What the engine refuses the method with is thrown
-    ///   by the job's ``ExportJob/result``: for a method that reports no progress, which ``request(_:_:)``
-    ///   answers and this door does not, that is ``CraftError/Unsupported(detail:)``.
+    /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters ``JSONValue/jsonText()`` cannot write, and
+    ///   then nothing is started. What the engine refuses the method with is thrown by the job's
+    ///   ``ExportJob/result``: for a method that reports no progress, which ``request(_:_:)`` answers and this
+    ///   door does not, that is ``CraftError/Unsupported(detail:)``.
     public func job(
         _ method: String,
         _ params: JSONValue,
@@ -495,7 +495,7 @@ extension EffectsEngine {
         comp: ItemReference?,
         to output: URL,
         format: RenderQueueCommands.AddFormat?,
-        extra: [String: JSONValue]
+        extra: [JSONKey: JSONValue]
     ) -> JSONValue {
         given(
             [

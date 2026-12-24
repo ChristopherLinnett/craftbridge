@@ -70,7 +70,7 @@ extension EffectsEngine.PuppetCommands {
         expansion: JSONValue? = nil,
         triangles: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.addPin",
@@ -121,7 +121,7 @@ extension EffectsEngine.PuppetCommands {
         expansion: JSONValue? = nil,
         triangles: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.addPin",
@@ -163,7 +163,7 @@ extension EffectsEngine.PuppetCommands {
         delay: JSONValue? = nil,
         amount: JSONValue? = nil,
         cascade: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.follow",
@@ -199,7 +199,7 @@ extension EffectsEngine.PuppetCommands {
         delay: JSONValue? = nil,
         amount: JSONValue? = nil,
         cascade: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.follow",
@@ -230,7 +230,7 @@ extension EffectsEngine.PuppetCommands {
         layer: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.info",
@@ -257,7 +257,7 @@ extension EffectsEngine.PuppetCommands {
         layer: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.info",
@@ -295,7 +295,7 @@ extension EffectsEngine.PuppetCommands {
         showMesh: JSONValue? = nil,
         time: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.mesh",
@@ -337,7 +337,7 @@ extension EffectsEngine.PuppetCommands {
         showMesh: JSONValue? = nil,
         time: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.mesh",
@@ -380,7 +380,7 @@ extension EffectsEngine.PuppetCommands {
         merge: JSONValue? = nil,
         place: JSONValue? = nil,
         madeMesh: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.movePin",
@@ -422,7 +422,7 @@ extension EffectsEngine.PuppetCommands {
         merge: JSONValue? = nil,
         place: JSONValue? = nil,
         madeMesh: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.movePin",
@@ -457,7 +457,7 @@ extension EffectsEngine.PuppetCommands {
         smoothing: Double? = nil,
         useDraftDeformation: JSONValue? = nil,
         showMesh: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.recordOptions",
@@ -487,7 +487,7 @@ extension EffectsEngine.PuppetCommands {
         smoothing: Double? = nil,
         useDraftDeformation: JSONValue? = nil,
         showMesh: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.recordOptions",
@@ -524,7 +524,7 @@ extension EffectsEngine.PuppetCommands {
         start: JSONValue? = nil,
         speed: JSONValue? = nil,
         smoothing: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.recordPin",
@@ -563,7 +563,7 @@ extension EffectsEngine.PuppetCommands {
         start: JSONValue? = nil,
         speed: JSONValue? = nil,
         smoothing: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.recordPin",
@@ -595,7 +595,7 @@ extension EffectsEngine.PuppetCommands {
         layer: ItemReference? = nil,
         pin: ItemReference? = nil,
         pins: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.removePin",
@@ -622,7 +622,7 @@ extension EffectsEngine.PuppetCommands {
         layer: ItemReference? = nil,
         pin: ItemReference? = nil,
         pins: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.removePin",
@@ -652,7 +652,7 @@ extension EffectsEngine.PuppetCommands {
         pins: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.selectPins",
@@ -682,7 +682,7 @@ extension EffectsEngine.PuppetCommands {
         pins: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.selectPins",
@@ -727,7 +727,7 @@ extension EffectsEngine.PuppetCommands {
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "puppet.setPin",
@@ -778,7 +778,7 @@ extension EffectsEngine.PuppetCommands {
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "puppet.setPin",

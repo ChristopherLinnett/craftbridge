@@ -114,7 +114,7 @@ extension EffectsEngine.CameraCommands {
         layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.analyze",
@@ -141,7 +141,7 @@ extension EffectsEngine.CameraCommands {
         layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.analyze",
@@ -162,7 +162,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func cancel(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.cancel",
@@ -178,7 +178,7 @@ extension EffectsEngine.CameraCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cancelStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.cancel",
@@ -200,7 +200,7 @@ extension EffectsEngine.CameraCommands {
     public func create(
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.create",
@@ -224,7 +224,7 @@ extension EffectsEngine.CameraCommands {
     public static func createStep(
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.create",
@@ -257,7 +257,7 @@ extension EffectsEngine.CameraCommands {
         multiple: JSONValue? = nil,
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.createFromSolve",
@@ -293,7 +293,7 @@ extension EffectsEngine.CameraCommands {
         multiple: JSONValue? = nil,
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.createFromSolve",
@@ -326,7 +326,7 @@ extension EffectsEngine.CameraCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.deletePoints",
@@ -356,7 +356,7 @@ extension EffectsEngine.CameraCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.deletePoints",
@@ -391,7 +391,7 @@ extension EffectsEngine.CameraCommands {
         point: Vec3? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.dolly",
@@ -427,7 +427,7 @@ extension EffectsEngine.CameraCommands {
         point: Vec3? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.dolly",
@@ -468,7 +468,7 @@ extension EffectsEngine.CameraCommands {
         unitScale: JSONValue? = nil,
         startFrame: JSONValue? = nil,
         includePoints: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.exportBlender",
@@ -510,7 +510,7 @@ extension EffectsEngine.CameraCommands {
         unitScale: JSONValue? = nil,
         startFrame: JSONValue? = nil,
         includePoints: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.exportBlender",
@@ -541,7 +541,7 @@ extension EffectsEngine.CameraCommands {
     public func fromModel(
         comp: ItemReference? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.fromModel",
@@ -565,7 +565,7 @@ extension EffectsEngine.CameraCommands {
     public static func fromModelStep(
         comp: ItemReference? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.fromModel",
@@ -588,7 +588,7 @@ extension EffectsEngine.CameraCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func fromView(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.fromView",
@@ -609,7 +609,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fromViewStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.fromView",
@@ -635,7 +635,7 @@ extension EffectsEngine.CameraCommands {
         comp: ItemReference? = nil,
         camera: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.linkFocusToLayer",
@@ -662,7 +662,7 @@ extension EffectsEngine.CameraCommands {
         comp: ItemReference? = nil,
         camera: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.linkFocusToLayer",
@@ -688,7 +688,7 @@ extension EffectsEngine.CameraCommands {
     public func linkFocusToPoi(
         comp: ItemReference? = nil,
         camera: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.linkFocusToPoi",
@@ -712,7 +712,7 @@ extension EffectsEngine.CameraCommands {
     public static func linkFocusToPoiStep(
         comp: ItemReference? = nil,
         camera: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.linkFocusToPoi",
@@ -751,7 +751,7 @@ extension EffectsEngine.CameraCommands {
         point: JSONValue? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.orbit",
@@ -796,7 +796,7 @@ extension EffectsEngine.CameraCommands {
         point: JSONValue? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.orbit",
@@ -828,7 +828,7 @@ extension EffectsEngine.CameraCommands {
     public func orbitNull(
         comp: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.orbitNull",
@@ -852,7 +852,7 @@ extension EffectsEngine.CameraCommands {
     public static func orbitNullStep(
         comp: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.orbitNull",
@@ -887,7 +887,7 @@ extension EffectsEngine.CameraCommands {
         point: Vec3? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.pan",
@@ -926,7 +926,7 @@ extension EffectsEngine.CameraCommands {
         point: Vec3? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.pan",
@@ -958,7 +958,7 @@ extension EffectsEngine.CameraCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.points",
@@ -985,7 +985,7 @@ extension EffectsEngine.CameraCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.points",
@@ -1013,7 +1013,7 @@ extension EffectsEngine.CameraCommands {
         points: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.selectPoints",
@@ -1040,7 +1040,7 @@ extension EffectsEngine.CameraCommands {
         points: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.selectPoints",
@@ -1068,7 +1068,7 @@ extension EffectsEngine.CameraCommands {
         comp: ItemReference? = nil,
         camera: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.setFocusToLayer",
@@ -1095,7 +1095,7 @@ extension EffectsEngine.CameraCommands {
         comp: ItemReference? = nil,
         camera: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.setFocusToLayer",
@@ -1123,7 +1123,7 @@ extension EffectsEngine.CameraCommands {
         points: JSONValue? = nil,
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.setGroundPlane",
@@ -1150,7 +1150,7 @@ extension EffectsEngine.CameraCommands {
         points: JSONValue? = nil,
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.setGroundPlane",
@@ -1176,7 +1176,7 @@ extension EffectsEngine.CameraCommands {
     public func solveStatus(
         layer: JSONValue? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.solveStatus",
@@ -1200,7 +1200,7 @@ extension EffectsEngine.CameraCommands {
     public static func solveStatusStep(
         layer: JSONValue? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.solveStatus",
@@ -1235,7 +1235,7 @@ extension EffectsEngine.CameraCommands {
         convergenceOf: StereoRigConvergenceOf? = nil,
         zOffset: JSONValue? = nil,
         view3d: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "camera.stereoRig",
@@ -1274,7 +1274,7 @@ extension EffectsEngine.CameraCommands {
         convergenceOf: StereoRigConvergenceOf? = nil,
         zOffset: JSONValue? = nil,
         view3d: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "camera.stereoRig",

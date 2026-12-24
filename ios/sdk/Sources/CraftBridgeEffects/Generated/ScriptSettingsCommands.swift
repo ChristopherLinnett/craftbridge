@@ -31,7 +31,7 @@ extension EffectsEngine.ScriptSettingsCommands {
     public func get(
         section: JSONValue,
         key: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "script.settings.get",
@@ -55,7 +55,7 @@ extension EffectsEngine.ScriptSettingsCommands {
     public static func getStep(
         section: JSONValue,
         key: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "script.settings.get",
@@ -82,7 +82,7 @@ extension EffectsEngine.ScriptSettingsCommands {
         section: JSONValue,
         key: JSONValue,
         value: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "script.settings.save",
@@ -109,7 +109,7 @@ extension EffectsEngine.ScriptSettingsCommands {
         section: JSONValue,
         key: JSONValue,
         value: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "script.settings.save",

@@ -26,7 +26,7 @@ extension EffectsEngine.EffectsCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func copyPresetsFolderPath(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "effects.copyPresetsFolderPath",
@@ -42,7 +42,7 @@ extension EffectsEngine.EffectsCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func copyPresetsFolderPathStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "effects.copyPresetsFolderPath",

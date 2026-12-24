@@ -33,7 +33,7 @@ extension EffectsEngine.LibraryCommands {
         query: JSONValue? = nil,
         tag: JSONValue? = nil,
         installed: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "library.list",
@@ -60,7 +60,7 @@ extension EffectsEngine.LibraryCommands {
         query: JSONValue? = nil,
         tag: JSONValue? = nil,
         installed: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "library.list",
@@ -81,7 +81,7 @@ extension EffectsEngine.LibraryCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func missing(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "library.missing",
@@ -97,7 +97,7 @@ extension EffectsEngine.LibraryCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func missingStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "library.missing",

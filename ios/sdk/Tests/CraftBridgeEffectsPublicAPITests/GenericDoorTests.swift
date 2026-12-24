@@ -38,7 +38,7 @@ enum Answer: Equatable, Sendable, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .reply(let reply): (try? reply.writtenAsJSON()) ?? "a reply JSON cannot hold"
+        case .reply(let reply): (try? reply.jsonText()) ?? "a reply JSON cannot hold"
         case .picture(let width, let height, let format, let bytes):
             "a \(width) by \(height) \(format) frame of \(bytes.count) bytes, hashing to \(bytes.hashValue)"
         case .refused(let error): "refused: \(error)"
@@ -139,7 +139,7 @@ private struct Replay {
     /// The parameters a door is handed: `params` through JSON text and back, the round the parameters of a
     /// binding's call make on their way to it.
     private func handed(_ params: JSONValue) throws -> JSONValue {
-        try JSONValue(readingJSON: try params.writtenAsJSON())
+        try JSONValue(jsonText: try params.jsonText())
     }
 
     /// `call` as it was made on `engine` after the call that answered `before`, or nil for a call that goes
@@ -179,7 +179,7 @@ private struct Replay {
                 if route == .text {
                     return .reply(
                         try JSONValue(
-                            readingJSON: try await engine.requestJSON(method, params: try sent.writtenAsJSON())))
+                            jsonText: try await engine.requestJSON(method, params: try sent.jsonText())))
                 }
                 return .reply(try await engine.request(method, try handed(sent)))
             }
@@ -196,12 +196,12 @@ private struct Replay {
                     if let typed {
                         try await typed(engine, progress)
                     } else if route == .text {
-                        try await engine.jobJSON(method, params: try sent.writtenAsJSON(), progress: progress)
+                        try await engine.jobJSON(method, params: try sent.jsonText(), progress: progress)
                     } else {
                         try await engine.job(method, try handed(sent), progress: progress)
                     }
                 hearing.take(job)
-                if route == .text { return .reply(try JSONValue(readingJSON: try await job.resultJSON)) }
+                if route == .text { return .reply(try JSONValue(jsonText: try await job.resultJSON)) }
                 return .reply(try await job.result)
             }
             return (answer, spelling != nil)
@@ -217,7 +217,7 @@ private struct Replay {
                             comp: typed.comp, at: typed.time, frame: typed.frame, maxSide: typed.maxSide,
                             scale: typed.scale, transparent: typed.transparent, format: layout)
                     } else if route == .text {
-                        try await engine.frameJSON(params: try sent.writtenAsJSON(), format: layout)
+                        try await engine.frameJSON(params: try sent.jsonText(), format: layout)
                     } else {
                         try await engine.frame(params: try handed(sent), format: layout)
                     }
@@ -275,7 +275,7 @@ private func isSpelt(_ call: Call) throws -> Bool {
 /// call spells, as a runner refuses them.
 private func standing(_ params: JSONValue, forReferencesIn carried: some Sequence<String>) -> JSONValue {
     guard case .object(var fields) = params else { return params }
-    for name in carried { fields[name] = 0 }
+    for name in carried { fields[JSONKey(name)] = 0 }
     return .object(fields)
 }
 
@@ -368,7 +368,7 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
         }
         // A reply is JSON a binding hands on: written as text and read back, it is the reply.
         for case .reply(let reply) in door.joined().map(\.answer) {
-            #expect(try JSONValue(readingJSON: try reply.writtenAsJSON()) == reply)
+            #expect(try JSONValue(jsonText: try reply.jsonText()) == reply)
         }
         print("\(scenario.id): \(door.joined().count) calls through the door, \(held) held to their typed calls")
     }
@@ -400,20 +400,20 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
     }
 
     /// The round a binding's call makes: its parameters arrive as JSON text, and its reply leaves as JSON
-    /// text, through nothing but `Codable`.
+    /// text, through the two conversions `JSONValue` gives an app.
     @Test func aCallGoesInAsJSONTextAndItsReplyComesBackAsJSONText() async throws {
         try await withEngine("text") { engine, _ in
             let made = try JSONValue(
-                readingJSON: #"{"command":"comp.new","params":{"name":"Card","width":64,"height":36}}"#)
+                jsonText: #"{"command":"comp.new","params":{"name":"Card","width":64,"height":36}}"#)
             _ = try await engine.request("exec", made)
-            let asked = try JSONValue(readingJSON: #"{"command":"comp.info","params":{"comp":"Card"}}"#)
-            let text = try await engine.request("exec", asked).writtenAsJSON()
-            let reply = try JSONValue(readingJSON: text)
+            let asked = try JSONValue(jsonText: #"{"command":"comp.info","params":{"comp":"Card"}}"#)
+            let text = try await engine.request("exec", asked).jsonText()
+            let reply = try JSONValue(jsonText: text)
             #expect(!reply.fields.isEmpty, "the reply's text holds the composition the first call made: \(text)")
             let typed = try await engine.exec("comp.info", params: ["comp": "Card"])
             #expect(reply == typed, "the text read back is what the typed call answers")
             // A number is a `Double` on its way through, so a whole one is written without a fraction.
-            #expect(try JSONValue(readingJSON: "3.0").writtenAsJSON() == "3")
+            #expect(try JSONValue(jsonText: "3.0").jsonText() == "3")
         }
     }
 

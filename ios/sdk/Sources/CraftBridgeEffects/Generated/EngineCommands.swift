@@ -33,7 +33,7 @@ extension EffectsEngine.EngineCommands {
         steps: JSONValue,
         label: JSONValue? = nil,
         atomic: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "engine.batch",
@@ -60,7 +60,7 @@ extension EffectsEngine.EngineCommands {
         steps: JSONValue,
         label: JSONValue? = nil,
         atomic: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "engine.batch",

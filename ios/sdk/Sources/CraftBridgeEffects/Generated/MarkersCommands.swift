@@ -35,7 +35,7 @@ extension EffectsEngine.MarkersCommands {
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         toLayer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "markers.convert",
@@ -65,7 +65,7 @@ extension EffectsEngine.MarkersCommands {
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         toLayer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "markers.convert",
@@ -94,7 +94,7 @@ extension EffectsEngine.MarkersCommands {
         layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "markers.delete",
@@ -121,7 +121,7 @@ extension EffectsEngine.MarkersCommands {
         layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "markers.delete",
@@ -145,7 +145,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "markers.list",
@@ -166,7 +166,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "markers.list",
@@ -190,7 +190,7 @@ extension EffectsEngine.MarkersCommands {
     public func nested(
         layer: JSONValue,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "markers.nested",
@@ -214,7 +214,7 @@ extension EffectsEngine.MarkersCommands {
     public static func nestedStep(
         layer: JSONValue,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "markers.nested",
@@ -261,7 +261,7 @@ extension EffectsEngine.MarkersCommands {
         cuePoint: JSONValue? = nil,
         protected: JSONValue? = nil,
         label: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "markers.set",
@@ -318,7 +318,7 @@ extension EffectsEngine.MarkersCommands {
         cuePoint: JSONValue? = nil,
         protected: JSONValue? = nil,
         label: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "markers.set",

@@ -343,7 +343,7 @@ private func openCard(
     @Test func anExtraFieldNeverReplacesATypedOne() async throws {
         let fake = FakeEngine()
         let engine = EffectsEngine(engine: fake)
-        let stray: [String: JSONValue] = ["output": "/elsewhere.mov", "format": "prores", "fps": 12]
+        let stray: [JSONKey: JSONValue] = ["output": "/elsewhere.mov", "format": "prores", "fps": 12]
         let card = URL(fileURLWithPath: "/tmp/card.mp4")
         _ = try await engine.export(to: card, format: .h264, extra: stray).result
         _ = try await engine.templates.render(

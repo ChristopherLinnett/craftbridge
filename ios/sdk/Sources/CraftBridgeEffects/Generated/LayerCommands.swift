@@ -798,7 +798,7 @@ extension EffectsEngine.LayerCommands {
         `in` inValue: JSONValue? = nil,
         out: JSONValue? = nil,
         anchor: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.addItem",
@@ -840,7 +840,7 @@ extension EffectsEngine.LayerCommands {
         `in` inValue: JSONValue? = nil,
         out: JSONValue? = nil,
         anchor: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.addItem",
@@ -875,7 +875,7 @@ extension EffectsEngine.LayerCommands {
         time: JSONValue? = nil,
         comment: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.addMarker",
@@ -905,7 +905,7 @@ extension EffectsEngine.LayerCommands {
         time: JSONValue? = nil,
         comment: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.addMarker",
@@ -942,7 +942,7 @@ extension EffectsEngine.LayerCommands {
         roundness: JSONValue? = nil,
         mode: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.addMask",
@@ -981,7 +981,7 @@ extension EffectsEngine.LayerCommands {
         roundness: JSONValue? = nil,
         mode: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.addMask",
@@ -1015,7 +1015,7 @@ extension EffectsEngine.LayerCommands {
         kind: JSONValue,
         group: JSONValue? = nil,
         paint: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.addShapeItem",
@@ -1045,7 +1045,7 @@ extension EffectsEngine.LayerCommands {
         kind: JSONValue,
         group: JSONValue? = nil,
         paint: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.addShapeItem",
@@ -1076,7 +1076,7 @@ extension EffectsEngine.LayerCommands {
         properties: JSONValue,
         name: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.addTextAnimator",
@@ -1106,7 +1106,7 @@ extension EffectsEngine.LayerCommands {
         properties: JSONValue,
         name: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.addTextAnimator",
@@ -1135,7 +1135,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         animator: ItemReference? = nil,
         property: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.addTextAnimatorProperty",
@@ -1162,7 +1162,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         animator: ItemReference? = nil,
         property: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.addTextAnimatorProperty",
@@ -1190,7 +1190,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         animator: ItemReference? = nil,
         kind: AddTextSelectorKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.addTextSelector",
@@ -1217,7 +1217,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         animator: ItemReference? = nil,
         kind: AddTextSelectorKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.addTextSelector",
@@ -1247,7 +1247,7 @@ extension EffectsEngine.LayerCommands {
         to: AlignTo? = nil,
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.align",
@@ -1277,7 +1277,7 @@ extension EffectsEngine.LayerCommands {
         to: AlignTo? = nil,
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.align",
@@ -1310,7 +1310,7 @@ extension EffectsEngine.LayerCommands {
         key: JSONValue? = nil,
         videoStart: JSONValue? = nil,
         dataStart: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.alignVideoToData",
@@ -1343,7 +1343,7 @@ extension EffectsEngine.LayerCommands {
         key: JSONValue? = nil,
         videoStart: JSONValue? = nil,
         dataStart: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.alignVideoToData",
@@ -1373,7 +1373,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         preset: ApplyTextPresetPreset,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.applyTextPreset",
@@ -1400,7 +1400,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         preset: ApplyTextPresetPreset,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.applyTextPreset",
@@ -1432,7 +1432,7 @@ extension EffectsEngine.LayerCommands {
         index: JSONValue? = nil,
         above: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.arrange",
@@ -1465,7 +1465,7 @@ extension EffectsEngine.LayerCommands {
         index: JSONValue? = nil,
         above: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.arrange",
@@ -1493,7 +1493,7 @@ extension EffectsEngine.LayerCommands {
     public func autoOrient(
         mode: AutoOrientMode,
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.autoOrient",
@@ -1517,7 +1517,7 @@ extension EffectsEngine.LayerCommands {
     public static func autoOrientStep(
         mode: AutoOrientMode,
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.autoOrient",
@@ -1558,7 +1558,7 @@ extension EffectsEngine.LayerCommands {
         minimumArea: JSONValue? = nil,
         cornerRoundness: JSONValue? = nil,
         applyToNewLayer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.autoTrace",
@@ -1606,7 +1606,7 @@ extension EffectsEngine.LayerCommands {
         minimumArea: JSONValue? = nil,
         cornerRoundness: JSONValue? = nil,
         applyToNewLayer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.autoTrace",
@@ -1663,7 +1663,7 @@ extension EffectsEngine.LayerCommands {
         blurLevel: JSONValue? = nil,
         position: JSONValue? = nil,
         poi: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.cameraSettings",
@@ -1723,7 +1723,7 @@ extension EffectsEngine.LayerCommands {
         blurLevel: JSONValue? = nil,
         position: JSONValue? = nil,
         poi: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.cameraSettings",
@@ -1760,7 +1760,7 @@ extension EffectsEngine.LayerCommands {
     public func castsShadows(
         layers: [ItemReference]? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.castsShadows",
@@ -1784,7 +1784,7 @@ extension EffectsEngine.LayerCommands {
     public static func castsShadowsStep(
         layers: [ItemReference]? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.castsShadows",
@@ -1807,7 +1807,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func centerAnchor(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.centerAnchor",
@@ -1828,7 +1828,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func centerAnchorStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.centerAnchor",
@@ -1850,7 +1850,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func channels(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.channels",
@@ -1871,7 +1871,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func channelsStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.channels",
@@ -1897,7 +1897,7 @@ extension EffectsEngine.LayerCommands {
         op: CreateOp,
         layers: [ItemReference]? = nil,
         loop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.create",
@@ -1924,7 +1924,7 @@ extension EffectsEngine.LayerCommands {
         op: CreateOp,
         layers: [ItemReference]? = nil,
         loop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.create",
@@ -1948,7 +1948,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func deleteAllMarkers(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.deleteAllMarkers",
@@ -1969,7 +1969,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deleteAllMarkersStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.deleteAllMarkers",
@@ -1993,7 +1993,7 @@ extension EffectsEngine.LayerCommands {
     public func distribute(
         mode: DistributeMode,
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.distribute",
@@ -2017,7 +2017,7 @@ extension EffectsEngine.LayerCommands {
     public static func distributeStep(
         mode: DistributeMode,
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.distribute",
@@ -2046,7 +2046,7 @@ extension EffectsEngine.LayerCommands {
         enabled: Bool? = nil,
         toggle: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.enablePerChar3D",
@@ -2076,7 +2076,7 @@ extension EffectsEngine.LayerCommands {
         enabled: Bool? = nil,
         toggle: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.enablePerChar3D",
@@ -2103,7 +2103,7 @@ extension EffectsEngine.LayerCommands {
     public func enableTimeRemap(
         layers: [ItemReference]? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.enableTimeRemap",
@@ -2127,7 +2127,7 @@ extension EffectsEngine.LayerCommands {
     public static func enableTimeRemapStep(
         layers: [ItemReference]? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.enableTimeRemap",
@@ -2154,7 +2154,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         on: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.environment",
@@ -2181,7 +2181,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         on: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.environment",
@@ -2207,7 +2207,7 @@ extension EffectsEngine.LayerCommands {
     public func expressions(
         layers: [ItemReference]? = nil,
         enabled: Bool,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.expressions",
@@ -2231,7 +2231,7 @@ extension EffectsEngine.LayerCommands {
     public static func expressionsStep(
         layers: [ItemReference]? = nil,
         enabled: Bool,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.expressions",
@@ -2251,7 +2251,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func extendSelectionNext(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.extendSelectionNext",
@@ -2267,7 +2267,7 @@ extension EffectsEngine.LayerCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func extendSelectionNextStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.extendSelectionNext",
@@ -2284,7 +2284,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func extendSelectionPrevious(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.extendSelectionPrevious",
@@ -2300,7 +2300,7 @@ extension EffectsEngine.LayerCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func extendSelectionPreviousStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.extendSelectionPrevious",
@@ -2322,7 +2322,7 @@ extension EffectsEngine.LayerCommands {
     public func frameBlending(
         layers: [ItemReference]? = nil,
         mode: FrameBlendingMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.frameBlending",
@@ -2346,7 +2346,7 @@ extension EffectsEngine.LayerCommands {
     public static func frameBlendingStep(
         layers: [ItemReference]? = nil,
         mode: FrameBlendingMode,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.frameBlending",
@@ -2369,7 +2369,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func freezeFrame(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.freezeFrame",
@@ -2390,7 +2390,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func freezeFrameStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.freezeFrame",
@@ -2412,7 +2412,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func freezeOnLastFrame(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.freezeOnLastFrame",
@@ -2433,7 +2433,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func freezeOnLastFrameStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.freezeOnLastFrame",
@@ -2457,7 +2457,7 @@ extension EffectsEngine.LayerCommands {
     public func hideOtherVideo(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.hideOtherVideo",
@@ -2481,7 +2481,7 @@ extension EffectsEngine.LayerCommands {
     public static func hideOtherVideoStep(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.hideOtherVideo",
@@ -2532,7 +2532,7 @@ extension EffectsEngine.LayerCommands {
         shadowDiffusion: JSONValue? = nil,
         position: JSONValue? = nil,
         poi: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.lightSettings",
@@ -2595,7 +2595,7 @@ extension EffectsEngine.LayerCommands {
         shadowDiffusion: JSONValue? = nil,
         position: JSONValue? = nil,
         poi: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.lightSettings",
@@ -2635,7 +2635,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.markersLock",
@@ -2662,7 +2662,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.markersLock",
@@ -2690,7 +2690,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.moveEarlier",
@@ -2717,7 +2717,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.moveEarlier",
@@ -2745,7 +2745,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.moveEarlier10",
@@ -2772,7 +2772,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.moveEarlier10",
@@ -2796,7 +2796,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func moveInToStart(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.moveInToStart",
@@ -2817,7 +2817,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func moveInToStartStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.moveInToStart",
@@ -2843,7 +2843,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.moveLater",
@@ -2870,7 +2870,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.moveLater",
@@ -2898,7 +2898,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.moveLater10",
@@ -2925,7 +2925,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.moveLater10",
@@ -2949,7 +2949,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func moveOutToEnd(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.moveOutToEnd",
@@ -2970,7 +2970,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func moveOutToEndStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.moveOutToEnd",
@@ -3024,7 +3024,7 @@ extension EffectsEngine.LayerCommands {
         castsShadows: JSONValue? = nil,
         acceptsShadows: JSONValue? = nil,
         acceptsLights: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.new3dPrimitive",
@@ -3093,7 +3093,7 @@ extension EffectsEngine.LayerCommands {
         castsShadows: JSONValue? = nil,
         acceptsShadows: JSONValue? = nil,
         acceptsLights: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.new3dPrimitive",
@@ -3131,7 +3131,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func newAdjustment(
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newAdjustment",
@@ -3152,7 +3152,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func newAdjustmentStep(
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newAdjustment",
@@ -3200,7 +3200,7 @@ extension EffectsEngine.LayerCommands {
         lockToZoom: JSONValue? = nil,
         position: Vec3? = nil,
         poi: Vec3? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newCamera",
@@ -3260,7 +3260,7 @@ extension EffectsEngine.LayerCommands {
         lockToZoom: JSONValue? = nil,
         position: Vec3? = nil,
         poi: Vec3? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newCamera",
@@ -3321,7 +3321,7 @@ extension EffectsEngine.LayerCommands {
         shadowDiffusion: JSONValue? = nil,
         position: Vec3? = nil,
         poi: Vec3? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newLight",
@@ -3381,7 +3381,7 @@ extension EffectsEngine.LayerCommands {
         shadowDiffusion: JSONValue? = nil,
         position: Vec3? = nil,
         poi: Vec3? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newLight",
@@ -3426,7 +3426,7 @@ extension EffectsEngine.LayerCommands {
         time: Double? = nil,
         index: JSONValue? = nil,
         position: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newModel",
@@ -3462,7 +3462,7 @@ extension EffectsEngine.LayerCommands {
         time: Double? = nil,
         index: JSONValue? = nil,
         position: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newModel",
@@ -3489,7 +3489,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func newNull(
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newNull",
@@ -3510,7 +3510,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func newNullStep(
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newNull",
@@ -3564,7 +3564,7 @@ extension EffectsEngine.LayerCommands {
         castsShadows: JSONValue? = nil,
         acceptsShadows: JSONValue? = nil,
         acceptsLights: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newPrimitive",
@@ -3633,7 +3633,7 @@ extension EffectsEngine.LayerCommands {
         castsShadows: JSONValue? = nil,
         acceptsShadows: JSONValue? = nil,
         acceptsLights: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newPrimitive",
@@ -3695,7 +3695,7 @@ extension EffectsEngine.LayerCommands {
         strokeOpacity: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
         position: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newShape",
@@ -3752,7 +3752,7 @@ extension EffectsEngine.LayerCommands {
         strokeOpacity: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
         position: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newShape",
@@ -3794,7 +3794,7 @@ extension EffectsEngine.LayerCommands {
         width: JSONValue? = nil,
         height: JSONValue? = nil,
         pixelAspect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newSolid",
@@ -3827,7 +3827,7 @@ extension EffectsEngine.LayerCommands {
         width: JSONValue? = nil,
         height: JSONValue? = nil,
         pixelAspect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newSolid",
@@ -3931,7 +3931,7 @@ extension EffectsEngine.LayerCommands {
         hangingPunctuation: JSONValue? = nil,
         strokeOverFill: JSONValue? = nil,
         lineJoin: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.newText",
@@ -4069,7 +4069,7 @@ extension EffectsEngine.LayerCommands {
         hangingPunctuation: JSONValue? = nil,
         strokeOverFill: JSONValue? = nil,
         lineJoin: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.newText",
@@ -4136,7 +4136,7 @@ extension EffectsEngine.LayerCommands {
         y: JSONValue? = nil,
         layers: [ItemReference]? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.nudge",
@@ -4166,7 +4166,7 @@ extension EffectsEngine.LayerCommands {
         y: JSONValue? = nil,
         layers: [ItemReference]? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.nudge",
@@ -4191,7 +4191,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func openLayer(
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.openLayer",
@@ -4212,7 +4212,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func openLayerStep(
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.openLayer",
@@ -4242,7 +4242,7 @@ extension EffectsEngine.LayerCommands {
         mode: PrecomposeMode? = nil,
         adjustDuration: JSONValue? = nil,
         open: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.precompose",
@@ -4275,7 +4275,7 @@ extension EffectsEngine.LayerCommands {
         mode: PrecomposeMode? = nil,
         adjustDuration: JSONValue? = nil,
         open: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.precompose",
@@ -4303,7 +4303,7 @@ extension EffectsEngine.LayerCommands {
     public func quality(
         layers: [ItemReference]? = nil,
         quality: QualityQuality,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.quality",
@@ -4327,7 +4327,7 @@ extension EffectsEngine.LayerCommands {
     public static func qualityStep(
         layers: [ItemReference]? = nil,
         quality: QualityQuality,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.quality",
@@ -4356,7 +4356,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         merge: JSONValue? = nil,
         fromStart: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.quickOffset",
@@ -4386,7 +4386,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         merge: JSONValue? = nil,
         fromStart: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.quickOffset",
@@ -4415,7 +4415,7 @@ extension EffectsEngine.LayerCommands {
         point: QuickSetAnchorPoint,
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.quickSetAnchor",
@@ -4442,7 +4442,7 @@ extension EffectsEngine.LayerCommands {
         point: QuickSetAnchorPoint,
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.quickSetAnchor",
@@ -4470,7 +4470,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         name: JSONValue,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.rename",
@@ -4497,7 +4497,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         name: JSONValue,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.rename",
@@ -4529,7 +4529,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         item: ItemReference? = nil,
         fixExpressions: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.replaceSource",
@@ -4562,7 +4562,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         item: ItemReference? = nil,
         fixExpressions: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.replaceSource",
@@ -4594,7 +4594,7 @@ extension EffectsEngine.LayerCommands {
         comp: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.resetCameraPose",
@@ -4624,7 +4624,7 @@ extension EffectsEngine.LayerCommands {
         comp: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.resetCameraPose",
@@ -4649,7 +4649,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func revealExpressionErrors(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.revealExpressionErrors",
@@ -4670,7 +4670,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func revealExpressionErrorsStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.revealExpressionErrors",
@@ -4692,7 +4692,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func revealInFinder(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.revealInFinder",
@@ -4713,7 +4713,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func revealInFinderStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.revealInFinder",
@@ -4737,7 +4737,7 @@ extension EffectsEngine.LayerCommands {
     public func revealSource(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.revealSource",
@@ -4761,7 +4761,7 @@ extension EffectsEngine.LayerCommands {
     public static func revealSourceStep(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.revealSource",
@@ -4788,7 +4788,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         sampling: SamplingSampling,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.sampling",
@@ -4815,7 +4815,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         sampling: SamplingSampling,
         toggle: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.sampling",
@@ -4845,7 +4845,7 @@ extension EffectsEngine.LayerCommands {
         mode: SceneEditDetectionMode? = nil,
         threshold: JSONValue? = nil,
         wait: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.sceneEditDetection",
@@ -4875,7 +4875,7 @@ extension EffectsEngine.LayerCommands {
         mode: SceneEditDetectionMode? = nil,
         threshold: JSONValue? = nil,
         wait: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.sceneEditDetection",
@@ -4906,7 +4906,7 @@ extension EffectsEngine.LayerCommands {
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
         keepProperties: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.select",
@@ -4936,7 +4936,7 @@ extension EffectsEngine.LayerCommands {
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
         keepProperties: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.select",
@@ -4961,7 +4961,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func selectNext(
         add: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.selectNext",
@@ -4982,7 +4982,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectNextStep(
         add: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.selectNext",
@@ -5004,7 +5004,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func selectPrevious(
         add: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.selectPrevious",
@@ -5025,7 +5025,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectPreviousStep(
         add: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.selectPrevious",
@@ -5053,7 +5053,7 @@ extension EffectsEngine.LayerCommands {
         overlap: Bool? = nil,
         duration: Double? = nil,
         transition: SequenceTransition? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.sequence",
@@ -5083,7 +5083,7 @@ extension EffectsEngine.LayerCommands {
         overlap: Bool? = nil,
         duration: Double? = nil,
         transition: SequenceTransition? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.sequence",
@@ -5112,7 +5112,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         mode: JSONValue? = nil,
         step: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setBlendMode",
@@ -5139,7 +5139,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         mode: JSONValue? = nil,
         step: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setBlendMode",
@@ -5167,7 +5167,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comment: JSONValue,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setComment",
@@ -5194,7 +5194,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         comment: JSONValue,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setComment",
@@ -5224,7 +5224,7 @@ extension EffectsEngine.LayerCommands {
         mask: ItemReference,
         mode: JSONValue? = nil,
         inverted: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setMask",
@@ -5254,7 +5254,7 @@ extension EffectsEngine.LayerCommands {
         mask: ItemReference,
         mode: JSONValue? = nil,
         inverted: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setMask",
@@ -5285,7 +5285,7 @@ extension EffectsEngine.LayerCommands {
         parent: JSONValue,
         compensate: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setParent",
@@ -5315,7 +5315,7 @@ extension EffectsEngine.LayerCommands {
         parent: JSONValue,
         compensate: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setParent",
@@ -5350,7 +5350,7 @@ extension EffectsEngine.LayerCommands {
         merge: JSONValue? = nil,
         others: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setSwitch",
@@ -5386,7 +5386,7 @@ extension EffectsEngine.LayerCommands {
         merge: JSONValue? = nil,
         others: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setSwitch",
@@ -5563,7 +5563,7 @@ extension EffectsEngine.LayerCommands {
         vertical: JSONValue? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setText",
@@ -5809,7 +5809,7 @@ extension EffectsEngine.LayerCommands {
         vertical: JSONValue? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setText",
@@ -5914,7 +5914,7 @@ extension EffectsEngine.LayerCommands {
         matte: JSONValue,
         kind: SetTrackMatteKind? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setTrackMatte",
@@ -5947,7 +5947,7 @@ extension EffectsEngine.LayerCommands {
         matte: JSONValue,
         kind: SetTrackMatteKind? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setTrackMatte",
@@ -5977,7 +5977,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         prop: JSONValue,
         value: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.setTransform",
@@ -6004,7 +6004,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         prop: JSONValue,
         value: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.setTransform",
@@ -6042,7 +6042,7 @@ extension EffectsEngine.LayerCommands {
         pixelAspect: JSONValue? = nil,
         affectAll: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.settings",
@@ -6084,7 +6084,7 @@ extension EffectsEngine.LayerCommands {
         pixelAspect: JSONValue? = nil,
         affectAll: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.settings",
@@ -6113,7 +6113,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func showAllVideo(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.showAllVideo",
@@ -6134,7 +6134,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func showAllVideoStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.showAllVideo",
@@ -6162,7 +6162,7 @@ extension EffectsEngine.LayerCommands {
         delta: JSONValue? = nil,
         frames: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.slip",
@@ -6192,7 +6192,7 @@ extension EffectsEngine.LayerCommands {
         delta: JSONValue? = nil,
         frames: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.slip",
@@ -6217,7 +6217,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func slipBack(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.slipBack",
@@ -6238,7 +6238,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func slipBackStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.slipBack",
@@ -6260,7 +6260,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func slipForward(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.slipForward",
@@ -6281,7 +6281,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func slipForwardStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.slipForward",
@@ -6305,7 +6305,7 @@ extension EffectsEngine.LayerCommands {
     public func stretchInToTime(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.stretchInToTime",
@@ -6329,7 +6329,7 @@ extension EffectsEngine.LayerCommands {
     public static func stretchInToTimeStep(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.stretchInToTime",
@@ -6354,7 +6354,7 @@ extension EffectsEngine.LayerCommands {
     public func stretchOutToTime(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.stretchOutToTime",
@@ -6378,7 +6378,7 @@ extension EffectsEngine.LayerCommands {
     public static func stretchOutToTimeStep(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.stretchOutToTime",
@@ -6403,7 +6403,7 @@ extension EffectsEngine.LayerCommands {
     public func timeReverse(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.timeReverse",
@@ -6427,7 +6427,7 @@ extension EffectsEngine.LayerCommands {
     public static func timeReverseStep(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.timeReverse",
@@ -6458,7 +6458,7 @@ extension EffectsEngine.LayerCommands {
         duration: JSONValue? = nil,
         hold: TimeStretchHold? = nil,
         op: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.timeStretch",
@@ -6491,7 +6491,7 @@ extension EffectsEngine.LayerCommands {
         duration: JSONValue? = nil,
         hold: TimeStretchHold? = nil,
         op: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.timeStretch",
@@ -6535,7 +6535,7 @@ extension EffectsEngine.LayerCommands {
         outDelta: JSONValue? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.timing",
@@ -6583,7 +6583,7 @@ extension EffectsEngine.LayerCommands {
         outDelta: JSONValue? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.timing",
@@ -6616,7 +6616,7 @@ extension EffectsEngine.LayerCommands {
     public func trackMatte(
         layers: [ItemReference]? = nil,
         op: TrackMatteOp,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.trackMatte",
@@ -6640,7 +6640,7 @@ extension EffectsEngine.LayerCommands {
     public static func trackMatteStep(
         layers: [ItemReference]? = nil,
         op: TrackMatteOp,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.trackMatte",
@@ -6673,7 +6673,7 @@ extension EffectsEngine.LayerCommands {
         delta: Vec3? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.transform",
@@ -6709,7 +6709,7 @@ extension EffectsEngine.LayerCommands {
         delta: Vec3? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.transform",
@@ -6742,7 +6742,7 @@ extension EffectsEngine.LayerCommands {
         comp: ItemReference? = nil,
         depth: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.tree",
@@ -6772,7 +6772,7 @@ extension EffectsEngine.LayerCommands {
         comp: ItemReference? = nil,
         depth: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.tree",
@@ -6797,7 +6797,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func unlockAll(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.unlockAll",
@@ -6818,7 +6818,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func unlockAllStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.unlockAll",
@@ -6844,7 +6844,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         force: JSONValue? = nil,
         dryRun: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.unprecompose",
@@ -6871,7 +6871,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         force: JSONValue? = nil,
         dryRun: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.unprecompose",
@@ -6895,7 +6895,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func updateMarkersFromSource(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.updateMarkersFromSource",
@@ -6916,7 +6916,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func updateMarkersFromSourceStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.updateMarkersFromSource",
