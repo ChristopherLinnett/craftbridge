@@ -1164,26 +1164,51 @@ fn convert_two() -> (String, Value) {
     convert_layers(json!(1), &[1, 2])
 }
 
+/// Why a conversion cannot read a file its layer shows.
+#[derive(Clone, Copy, Debug)]
+enum Unread {
+    /// It is gone.
+    Gone,
+    /// It lies outside the folders the app may read.
+    Outside,
+    /// It is there, and the disk will not let it be read.
+    Kept,
+}
+
 /// A conversion reads every file its layers show before it converts any, so one that may not or cannot read the
 /// last converts none: on every way a call reaches it, the file of the bundle it asked for first is neither
-/// copied nor named anew, and the project is as it was saved.
+/// copied nor named anew, and the project is as it was saved. The words are the conversion's own where no copy
+/// could be made either.
 #[test]
 fn a_conversion_that_fails_over_one_layer_copies_and_relinks_nothing_for_another() {
-    for gone in [true, false] {
+    for why in [Unread::Gone, Unread::Outside, Unread::Kept] {
         for (way, through) in ways() {
             let (scratch, bundle, _) = folders().expect("the folders");
             let [project, own, bundled] = saved_showing_two(&scratch, &bundle).expect("the project is saved");
-            let unread = if gone { own } else { named_outside(&scratch, &project, &own).expect("the project names the file outside") };
-            if gone {
-                std::fs::remove_file(&unread).expect("the file goes");
-            }
+            let mode = |path: &Path, mode| std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode)).expect("the mode is set");
+            let unread = match why {
+                Unread::Gone => {
+                    std::fs::remove_file(&own).expect("the file goes");
+                    own
+                }
+                Unread::Outside => named_outside(&scratch, &project, &own).expect("the project names the file outside"),
+                Unread::Kept => {
+                    mode(&own, 0o000);
+                    own
+                }
+            };
             let mut app = scratch.app().expect("the app starts");
             run(&mut app, &[open(&project)]).expect("the project opens");
-            let words = through(&mut app, &on_open(way, &[open(&project)], convert_two())).expect_err("the conversion fails");
-            let told = format!("{way}, the file gone {gone}");
-            assert!(words.contains(&format!("cannot read {}", unread.display())), "{told}: {words}");
-            handed_nothing(&scratch, &mut app, &[&bundled, &unread]).unwrap_or_else(|e| panic!("{told}: {e}"));
-            assert_eq!(stands(&mut app).expect("the project is read").1, json!(false), "{told}: the project is as it was saved");
+            for staged in [0o755, 0o555] {
+                let told = format!("{way}, the file {why:?}, the staged folder {staged:o}");
+                mode(&scratch.folders.staged, staged);
+                let failed = through(&mut app, &on_open(way, &[open(&project)], convert_two()));
+                mode(&scratch.folders.staged, 0o755);
+                let words = failed.expect_err("the conversion fails");
+                assert!(words.contains(&format!("cannot read {}", unread.display())), "{told}: {words}");
+                handed_nothing(&scratch, &mut app, &[&bundled, &unread]).unwrap_or_else(|e| panic!("{told}: {e}"));
+                assert_eq!(stands(&mut app).expect("the project is read").1, json!(false), "{told}: the project is as it was saved");
+            }
         }
     }
 }

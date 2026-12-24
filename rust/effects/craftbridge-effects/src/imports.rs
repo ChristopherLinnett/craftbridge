@@ -641,11 +641,12 @@ fn read_by(session: &Session, confinement: &Confinement, params: &Value, runs: R
 }
 
 /// The files of a conversion run only to learn what it reads: each file it asks for that `own`, the session's
-/// service, has is noted and answered with a vector document that draws nothing, which the engine tells by its
-/// bytes whatever the file is called (`crates/engine/src/interchange/vector.rs`:335-354). So no file is read
-/// from the disk or converted, however large, and only one that is gone or that the session may not read stops
-/// the conversion before it has asked for the last, as it stops it on the session. One that is there and holds
-/// no vector document is told by the session's run alone, after the copies are made ([`Handed::finish`]).
+/// service, reads is noted and answered with a vector document that draws nothing, which the engine tells by its
+/// bytes whatever the file is called (`crates/engine/src/interchange/vector.rs`:335-354). So no file is
+/// converted, however large, and one the session may not or cannot read stops the conversion before it has asked
+/// for the last, as it stops it on the session. Each is read to tell, since a file can be there and the disk not
+/// let it be read. One that holds no vector document is told by the session's run alone, after the copies are
+/// made ([`Handed::finish`]).
 struct Asked {
     own: Arc<dyn Services>,
     files: Mutex<Vec<String>>,
@@ -659,9 +660,7 @@ const DRAWS_NOTHING: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="
 #[allow(clippy::missing_trait_methods)]
 impl Services for Asked {
     fn read_file(&self, path: &str) -> io::Result<Vec<u8>> {
-        if !self.own.exists(path) {
-            return Err(io::Error::new(io::ErrorKind::NotFound, format!("{path}: the session has no such file")));
-        }
+        self.own.read_file(path)?;
         note(&self.files, path);
         Ok(DRAWS_NOTHING.to_vec())
     }
