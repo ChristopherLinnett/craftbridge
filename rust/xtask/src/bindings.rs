@@ -59,10 +59,7 @@ fn host_build() -> Result<&'static HostBuild, String> {
 /// What a generated file starts with for `language`: the `@generated` marker the gate looks for in its
 /// first lines (UniFFI writes none).
 fn header(language: &str) -> String {
-    format!(
-        "// {} by `cargo xtask generate` (uniffi-bindgen, {language}): do not edit by hand.\n// Change the library's exports or the generator.\n",
-        crate::generated::MARKER
-    )
+    format!("{}// Change the library's exports or the generator.\n", crate::generated::notice(&format!("uniffi-bindgen, {language}")))
 }
 
 /// Every file under `folder`, as a path from it. A link is one of them, whatever it leads to: what stands behind it

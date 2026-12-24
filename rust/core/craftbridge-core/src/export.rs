@@ -221,7 +221,8 @@ pub struct Finished {
 ///    caller has the answer the next start deletes them, as it does a killed export's. They keep no later
 ///    export from their paths, and one that finishes there owns what it wrote: neither call below
 ///    touches it. What the export left at each path is in the journal too, so that start and a take-back
-///    alike delete the export's own file and never one another writer has put in its place since.
+///    alike delete the export's own file and leave one another writer has put in its place since, but in the
+///    two short moments `docs/background-exports.md` names.
 /// 2. [`FinishedFiles::keep`] ends the listing, and only then is the caller told of the files.
 /// 3. [`FinishedFiles::take_back`] deletes them instead, by the rules a cancelled export's go by: a file the
 ///    app listed again as finished stays. One that is still the export's and that a running export has listed
