@@ -4,7 +4,7 @@
 import CraftBridge
 import CraftBridgeFFI
 
-/// The answer of ``EffectsEngine/previewRequest(_:at:width:height:)``.
+/// The answer of ``EffectsEngine/previewRequest(_:at:width:height:turn:)``.
 public struct PreviewRequest: Sendable, Hashable {
     /// The `frame` request that draws the composition with its own alpha, as large as fits the box and no
     /// larger than the composition's pixels. Pass it to ``EffectsEngine/frame(params:format:)``.
