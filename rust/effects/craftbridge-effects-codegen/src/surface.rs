@@ -153,7 +153,7 @@ fn surface_of(
 }
 
 /// The pin as the surface's schema states it: eight to forty lowercase hexadecimal digits.
-pub(crate) fn check_pin(pin: &str) -> Result<(), String> {
+fn check_pin(pin: &str) -> Result<(), String> {
     if (8..=40).contains(&pin.len()) && pin.chars().all(|digit| matches!(digit, '0'..='9' | 'a'..='f')) {
         Ok(())
     } else {
