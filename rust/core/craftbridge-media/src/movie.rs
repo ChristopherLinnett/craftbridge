@@ -34,11 +34,12 @@ pub trait Backend {
     fn finish(&mut self) -> Result<Vec<Packet>, EncodeError>;
     /// The `avcC` or `hvcC` record, known once the first packet has been returned.
     fn record(&self) -> Option<Vec<u8>>;
-    /// Whether the stream went on in another encoder after its first packet: [`record`](Self::record) then holds
-    /// both encoders' parameter sets, which the first record did not, so the movie reads it again at its end, once
-    /// the stream's last picture is known, in place of the first one's.
-    fn continued(&self) -> bool {
-        false
+    /// The first picture made by another encoder than the one the stream was started with, which made every
+    /// picture before it; `None` while that one makes them all. Past picture 0, [`record`](Self::record) then
+    /// holds both encoders' parameter sets, which the first record did not, so the movie reads it again at its end,
+    /// once the stream's last picture is known, in place of the first one's.
+    fn taken_over_at(&self) -> Option<u64> {
+        None
     }
 }
 
@@ -120,6 +121,9 @@ pub struct Finished<W> {
     pub out: W,
     pub frames: u64,
     pub bytes: u64,
+    /// The first of its frames made by another encoder than the one the movie was started with
+    /// ([`Backend::taken_over_at`]).
+    pub taken_over_at: Option<u64>,
 }
 
 impl<B: Backend, W: Write + Seek> Movie<B, W> {
@@ -152,7 +156,8 @@ impl<B: Backend, W: Write + Seek> Movie<B, W> {
             return Err(EncodeError::Failed(format!("the encoder produced {} pictures for {} frames", open.pictures, self.order.passed())));
         }
         self.write_sound(&mut open, None)?;
-        if self.backend.continued() {
+        let taken_over_at = self.backend.taken_over_at();
+        if taken_over_at.is_some_and(|first| first > 0) {
             let record = self.backend.record().ok_or_else(|| EncodeError::Failed("the encoder returned a picture without its record".into()))?;
             open.writer.set_sample_entry(open.video, sample_entry(&self.spec, &record)?).map_err(mux)?;
         }
@@ -160,7 +165,7 @@ impl<B: Backend, W: Write + Seek> Movie<B, W> {
         let mut out = open.writer.finish().map_err(mux)?;
         out.flush().map_err(mux)?;
         let bytes = out.seek(SeekFrom::End(0)).map_err(mux)?;
-        Ok(Finished { out, frames, bytes })
+        Ok(Finished { out, frames, bytes, taken_over_at })
     }
 
     fn write(&mut self, packets: Vec<Packet>) -> Result<(), EncodeError> {
@@ -315,10 +320,12 @@ mod tests {
         Yuv420 { y: Vec::new(), u: Vec::new(), v: Vec::new() }
     }
 
-    /// Gives a record at the end that is not the one it gave for the first packet.
+    /// Gives a record at the end that is not the one it gave for the first packet, its pictures from `from` on
+    /// being another encoder's, which it knows only once it has ended, as when a session is lost at the movie's end.
     struct Continued {
         fake: Fake,
         finished: bool,
+        from: u64,
     }
 
     impl Backend for Continued {
@@ -335,8 +342,8 @@ mod tests {
             config.level = config.level.saturating_add(if self.finished { 9 } else { 0 });
             Some(config.to_bytes())
         }
-        fn continued(&self) -> bool {
-            true
+        fn taken_over_at(&self) -> Option<u64> {
+            self.finished.then_some(self.from)
         }
     }
 
@@ -433,14 +440,22 @@ mod tests {
             Some((format, CodecConfig::Avc(record))) => Some((format, record.level)),
             _ => None,
         };
-        let (fake, _) = Fake::new(avcc());
         let first = AvcConfig::parse(&avcc()).unwrap().level;
-        let mut movie = Movie::new(Continued { fake, finished: false }, Cursor::new(Vec::new()), spec(VideoCodec::H264), 2, None).unwrap();
-        (0..2).for_each(|index| movie.push_frame(index, blank()).unwrap());
-        assert_eq!(level(movie.finish().unwrap().out.into_inner()), Some((FourCc(*b"avc1"), first + 9)), "the record read at the end is the entry's");
+        for (from, expected, what) in
+            [(1, first + 9, "the record read at the end is the entry's"), (0, first, "the encoder of every picture gave its record first")]
+        {
+            let (fake, _) = Fake::new(avcc());
+            let mut movie = Movie::new(Continued { fake, finished: false, from }, Cursor::new(Vec::new()), spec(VideoCodec::H264), 2, None).unwrap();
+            (0..2).for_each(|index| movie.push_frame(index, blank()).unwrap());
+            let finished = movie.finish().unwrap();
+            assert_eq!(finished.taken_over_at, Some(from), "the movie says which of its frames the other encoder made");
+            assert_eq!(level(finished.out.into_inner()), Some((FourCc(*b"avc1"), expected)), "{what}");
+        }
         let (mut movie, _) = movie_of_two();
         (0..2).for_each(|index| movie.push_frame(index, blank()).unwrap());
-        assert_eq!(level(movie.finish().unwrap().out.into_inner()), Some((FourCc(*b"avc1"), first)), "a stream of one encoder keeps its first record");
+        let finished = movie.finish().unwrap();
+        assert_eq!(finished.taken_over_at, None);
+        assert_eq!(level(finished.out.into_inner()), Some((FourCc(*b"avc1"), first)), "a stream of one encoder keeps its first record");
     }
 
     #[test]
@@ -586,7 +601,7 @@ mod tests {
         let mut sound = track(3);
         sound.frames = 480;
         let (fake, _) = Fake::new(avcc());
-        let mut movie = Movie::new(Continued { fake, finished: false }, Cursor::new(Vec::new()), spec(VideoCodec::H264), 2, Some(sound)).unwrap();
+        let mut movie = Movie::new(Continued { fake, finished: false, from: 1 }, Cursor::new(Vec::new()), spec(VideoCodec::H264), 2, Some(sound)).unwrap();
         (0..2).for_each(|index| movie.push_frame(index, blank()).unwrap());
         let file = read(movie.finish().unwrap().out.into_inner());
         let audio = of_kind(&file, TrackKind::Audio);
