@@ -325,14 +325,20 @@ pub(crate) fn confine(backend: &mut Backend, confinement: Confinement) {
 /// Put `project`, the one `session` holds with another path here and there, in its place, as EffectCraft's
 /// own edits outside the undo history are made (`Session::edit_without_undo`,
 /// `crates/engine/src/session/edit.rs`:168-176, which it keeps to its crate): no undo step, and the steps
-/// undone from this state stay on their branches. A branch is attached to the state it grew from by that
-/// state's allocation, so one left on the project replaced would be dropped with the next edit.
+/// undone from this state stay on their branches ([`keep_branches`]).
 pub(crate) fn restate(session: &mut Session, project: Arc<Project>) {
-    for branch in session.history.branches.iter_mut().filter(|branch| Arc::ptr_eq(&branch.parent, &session.project)) {
-        branch.parent = Arc::clone(&project);
-    }
-    session.project = project;
+    let before = std::mem::replace(&mut session.project, project);
+    keep_branches(session, &before);
     session.bump();
+}
+
+/// Have the branches of undone steps that grew from `before` grow from the project `session` holds now, which
+/// is the same state of its history. A branch is attached to the state it grew from by that state's allocation,
+/// so one left on the project replaced would be dropped with the next edit.
+pub(crate) fn keep_branches(session: &mut Session, before: &Arc<Project>) {
+    for branch in session.history.branches.iter_mut().filter(|branch| Arc::ptr_eq(&branch.parent, before)) {
+        branch.parent = Arc::clone(&session.project);
+    }
 }
 
 /// The exporter seam: the one place the session's exporter is chosen. It is CraftBridge's own (AD7):

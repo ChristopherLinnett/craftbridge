@@ -73,8 +73,8 @@ type Found = (usize, String, Value, Option<&'static str>);
 /// converts it runs, and leaves out the images it may not write there. The report's `ok` does not count them.
 /// No other step has the key, so the report of a script that wrote its files is the command line's.
 ///
-/// A project the script opened and leaves open has its media checked before the report is answered, however
-/// the report says the script ended ([`crate::open_check`]).
+/// A project the script opened or began and leaves open has its media checked before the report is
+/// answered, however the report says the script ended ([`crate::open_check`]).
 pub(crate) fn replay(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<Value> {
     let obj = object_params(params, "replay")?;
     reject_unknown(&obj, "replay", &names(&REPLAY))?;
@@ -82,7 +82,7 @@ pub(crate) fn replay(backend: &mut Backend, kept: &Kept, params: &Value) -> Resu
     let options = replay::Options { keep_going: bool_param(&obj, "keepGoing", "replay")?.unwrap_or(false), base_dir: None };
     let mut found = commands_of(script);
     let mut calls: Vec<(&str, &mut Value)> = found.iter_mut().map(|(_, command, step_params, _)| (command.as_str(), step_params)).collect();
-    let staged = imports::staged_in_turn(backend, Some(&kept.staged), &mut calls)?;
+    let staged = imports::staged_in_turn(backend, Some(&kept.staged), &mut calls, Session::execute)?;
     let script = if staged.rewritten() { Cow::Owned(rewritten(script, &found)) } else { Cow::Borrowed(script) };
     let staged: StagedInTurn = Arc::new(Mutex::new(staged));
     let unwritten = Unwritten::default();

@@ -46,7 +46,7 @@ pub(crate) fn new(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<
 }
 
 /// One method answered by one file command: the parameters the method takes, each handed over as it
-/// came, and the command's own result, once an opening has checked the project's media
+/// came, and the command's own result, once the media of the project it leaves open are checked
 /// ([`crate::open_check`]).
 fn file_command(backend: &mut Backend, kept: &Kept, params: &Value, method: &str, command: &str, known: &[Param]) -> Result<Value> {
     let obj = object_params(params, method)?;

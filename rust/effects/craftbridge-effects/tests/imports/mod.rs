@@ -131,7 +131,12 @@ fn convert() -> (String, Value) {
 
 /// [`convert`], of the first layer of `comp`, named as `layer.create` takes it.
 fn convert_in(comp: Value) -> (String, Value) {
-    ("layer.create".to_string(), json!({"comp": comp, "op": "shapesFromVector", "layers": [1]}))
+    convert_layers(comp, &[1])
+}
+
+/// The conversion of `layers` of `comp`, each by its place.
+fn convert_layers(comp: Value, layers: &[u32]) -> (String, Value) {
+    ("layer.create".to_string(), json!({"comp": comp, "op": "shapesFromVector", "layers": layers}))
 }
 
 /// The steps of a vector file's conversion: a comp showing the file, then the conversion of its layer.
@@ -610,9 +615,14 @@ fn a_later_import_repoints_only_the_items_its_call_made() {
     assert_eq!(lost, wanted, "only the second call's own images are missing, beside its own file; the first call's items still name theirs");
 }
 
+/// The step that opens `project`.
+fn open(project: &Path) -> (String, Value) {
+    ("file.open".to_string(), json!({"path": project.display().to_string()}))
+}
+
 /// The steps of one call that opens `project` and converts the layer of the vector file it shows.
 fn open_and_convert(project: &Path) -> Vec<(String, Value)> {
-    vec![("file.open".to_string(), json!({"path": project.display().to_string()})), convert()]
+    vec![open(project), convert()]
 }
 
 /// The steps that make a comp showing `file`, as it was saved before a later call opened it.
@@ -1071,10 +1081,10 @@ fn a_conversion_a_list_never_reaches_copies_and_relinks_nothing() {
 }
 
 /// Whether a call that failed was handed nothing: no copy is staged, and whatever footage the open project
-/// shows names `file`, as it did.
-fn handed_nothing(scratch: &Scratch, app: &mut EffectCraftApp, file: &Path) -> Result<(), String> {
+/// shows names one of `files`, as it did.
+fn handed_nothing(scratch: &Scratch, app: &mut EffectCraftApp, files: &[&Path]) -> Result<(), String> {
     let (staged, shown) = (names(&scratch.folders.staged)?, stands(app)?.0);
-    if staged.is_empty() && shown.iter().all(|shown| Path::new(shown) == file) {
+    if staged.is_empty() && shown.iter().all(|shown| files.contains(&Path::new(shown))) {
         Ok(())
     } else {
         Err(format!("staged {staged:?}, the footage names {shown:?}"))
@@ -1093,8 +1103,19 @@ fn a_refused_conversion_copies_and_relinks_nothing() {
         steps.push(batch_of(&[convert(), outside]));
         let mut app = scratch.app().expect("the app starts");
         through(&mut app, &steps).expect_err("the batch is refused");
-        handed_nothing(&scratch, &mut app, &file).unwrap_or_else(|e| panic!("{way}: {e}"));
+        handed_nothing(&scratch, &mut app, &[&file]).unwrap_or_else(|e| panic!("{way}: {e}"));
     }
+}
+
+/// Have the saved `project` name, in place of `inside`, a file of the same name outside the folders the app may
+/// read, and answer that file. No command names such a file, so a project comes to name one as one made
+/// elsewhere does.
+fn named_outside(scratch: &Scratch, project: &Path, inside: &Path) -> Result<PathBuf, String> {
+    let name = inside.file_name().and_then(|name| name.to_str()).ok_or("a file's name")?;
+    let outside = put(scratch.outside(), name, std::fs::read(inside).map_err(|e| e.to_string())?)?;
+    let text = std::fs::read_to_string(project).map_err(|e| e.to_string())?;
+    std::fs::write(project, text.replace(&inside.display().to_string(), &outside.display().to_string())).map_err(|e| e.to_string())?;
+    Ok(outside)
 }
 
 /// Footage a project shows from outside the folders the app may read is neither copied nor named anew: its
@@ -1106,14 +1127,123 @@ fn a_conversion_of_footage_the_session_may_not_read_copies_and_relinks_nothing()
         let project = scratch.path().join("shows.ecproj");
         let inside = put(&scratch.path().join("own"), "art.pdf", vector(true)).expect("the file");
         run(&mut scratch.app().expect("the app starts"), &save_showing(&inside, &project)).expect("the project is saved");
-        // No command names such a file, so the project comes to name it as one made elsewhere does.
-        let outside = put(scratch.outside(), "art.pdf", vector(true)).expect("the file");
-        let text = std::fs::read_to_string(&project).expect("the project reads");
-        std::fs::write(&project, text.replace(&inside.display().to_string(), &outside.display().to_string())).expect("the project is written");
+        let outside = named_outside(&scratch, &project, &inside).expect("the project names the file outside");
         let mut app = scratch.app().expect("the app starts");
         let words = through(&mut app, &open_and_convert(&project)).expect_err("the conversion fails");
         assert!(words.contains(&outside.display().to_string()) && words.contains("outside the automation roots"), "{way}: {words}");
-        handed_nothing(&scratch, &mut app, &outside).unwrap_or_else(|e| panic!("{way}: {e}"));
+        handed_nothing(&scratch, &mut app, &[&outside]).unwrap_or_else(|e| panic!("{way}: {e}"));
+    }
+}
+
+/// A saved project whose comp shows a vector file of the container and, over it, one of the bundle: the project,
+/// then the two files.
+fn saved_showing_two(scratch: &Scratch, bundle: &Path) -> Result<[PathBuf; 3], String> {
+    let project = scratch.path().join("shows.ecproj");
+    let own = put(&scratch.path().join("own"), "own.pdf", vector(true))?;
+    let bundled = put(bundle, "art.pdf", vector(true))?;
+    let over = [
+        ("file.import".to_string(), json!({"paths": [bundled.display().to_string()]})),
+        ("layer.addItem".to_string(), json!({"comp": 1, "item": "art.pdf", "time": 0})),
+        ("file.saveAs".to_string(), json!({"path": project.display().to_string()})),
+    ];
+    let mut app = scratch.app().map_err(|e| e.to_string())?;
+    run(&mut app, &showing(&own).into_iter().chain(over).collect::<Vec<_>>())?;
+    Ok([project, own, bundled])
+}
+
+/// The conversion of both layers of [`saved_showing_two`]'s comp, the bundle's file read first.
+fn convert_two() -> (String, Value) {
+    convert_layers(json!(1), &[1, 2])
+}
+
+/// A conversion reads every file its layers show before it converts any, so one that may not or cannot read the
+/// last converts none: on every way a call reaches it, the file of the bundle it asked for first is neither
+/// copied nor named anew, and the project is as it was saved.
+#[test]
+fn a_conversion_that_fails_over_one_layer_copies_and_relinks_nothing_for_another() {
+    for gone in [true, false] {
+        for (way, through) in ways() {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let [project, own, bundled] = saved_showing_two(&scratch, &bundle).expect("the project is saved");
+            let unread = if gone { own } else { named_outside(&scratch, &project, &own).expect("the project names the file outside") };
+            if gone {
+                std::fs::remove_file(&unread).expect("the file goes");
+            }
+            let mut app = scratch.app().expect("the app starts");
+            run(&mut app, &[open(&project)]).expect("the project opens");
+            let words = through(&mut app, &on_open(way, &project, convert_two())).expect_err("the conversion fails");
+            let told = format!("{way}, the file gone {gone}");
+            assert!(words.contains(&format!("cannot read {}", unread.display())), "{told}: {words}");
+            handed_nothing(&scratch, &mut app, &[&bundled, &unread]).unwrap_or_else(|e| panic!("{told}: {e}"));
+            assert_eq!(stands(&mut app).expect("the project is read").1, json!(false), "{told}: the project is as it was saved");
+        }
+    }
+}
+
+/// What only the session's own run of a conversion can tell comes after its copies are made: that a file it reads
+/// holds no vector document, or that a later step of its batch fails and takes the conversion back. The project
+/// is then put back as it was, on every way a call reaches the conversion: its footage names the bundle's file,
+/// and it holds no change to save and no undo step. The copy stays on the disk, where nothing names it.
+#[test]
+fn a_conversion_that_comes_to_nothing_after_its_copies_are_made_leaves_the_project_as_it_was() {
+    for taken_back in [false, true] {
+        for (way, through) in ways() {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let [project, own, bundled] = saved_showing_two(&scratch, &bundle).expect("the project is saved");
+            if !taken_back {
+                std::fs::write(&own, b"no vector document").expect("the file is written over");
+            }
+            let mut app = scratch.app().expect("the app starts");
+            run(&mut app, &[open(&project)]).expect("the project opens");
+            let failing = [convert_two(), convert_in(json!("no such comp"))];
+            // A way that is a batch itself takes no batch as its step.
+            let batches = ["engine.batch through exec", "engine.batch as a step of run", "mcp batch, its steps as text"].contains(&way);
+            let steps = match (taken_back, batches) {
+                (false, _) => on_open(way, &project, convert_two()),
+                (true, true) => failing.to_vec(),
+                (true, false) => on_open(way, &project, batch_of(&failing)),
+            };
+            let told = format!("{way}, a later step failed {taken_back}");
+            let words = through(&mut app, &steps).expect_err("the call fails");
+            assert!(words.contains(if taken_back { "no such comp" } else { "own.pdf" }), "{told}: {words}");
+            let (mut named, dirty, undo) = stands(&mut app).expect("the project is read");
+            named.sort();
+            let mut files = [&own, &bundled].map(|file| file.display().to_string());
+            files.sort();
+            assert_eq!(named, files, "{told}: each file is named where it was");
+            assert_eq!((dirty, undo.as_array().map(Vec::len)), (json!(false), Some(0)), "{told}: the project is as it was saved");
+        }
+    }
+}
+
+/// A `replay` passes over a parameter its command does not know, where every other way refuses the command, so
+/// a line that has one is handed its copies, of a file it names and of footage it converts alike. The steps of
+/// a batch are held to their commands' parameters on a replay too, so one that has such a parameter is refused
+/// and handed nothing.
+#[test]
+fn a_replay_line_with_a_parameter_its_command_does_not_know_is_handed_its_copies() {
+    for batched in [false, true] {
+        for converts in [false, true] {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let (earlier, (command, mut params), copied) = if converts {
+                (vec![open(&project_showing(&scratch, &bundle).expect("the project"))], convert(), ["art Image 1.png", "art.pdf"])
+            } else {
+                (Vec::new(), import(&lottie_in(&bundle).expect("the files")), ["anim.json", "anim_image_0.png"])
+            };
+            params["note"] = json!("the script's author's own");
+            let step = (command, params);
+            let last = if batched { batch_of(&[step]) } else { step };
+            let script = script_of(&earlier.into_iter().chain([last]).collect::<Vec<_>>());
+            let report = scratch.app().expect("the app starts").request("replay", json!({"script": script})).expect("a report");
+            let staged = names(&scratch.folders.staged).expect("the staged folder reads");
+            if batched {
+                assert!(report.to_string().contains("unknown parameter(s) `note`"), "the batch refuses its step: {report}");
+                assert_eq!(staged, Vec::<String>::new(), "nothing was copied: {report}");
+            } else {
+                assert_eq!((report.get("ok"), report.to_string().contains("unwritten")), (Some(&json!(true)), false), "every file is written: {report}");
+                assert_eq!(staged, copied, "the copy and its image are staged: {report}");
+            }
+        }
     }
 }
 
@@ -1161,17 +1291,21 @@ fn showing_own(scratch: &Scratch) -> Result<[(String, Value); 3], String> {
     ])
 }
 
+/// The steps that run `step` by `way` on the saved `project`, which the app has open: a replay begins on a new
+/// project, so it opens this one first.
+fn on_open(way: &str, project: &Path, step: (String, Value)) -> Vec<(String, Value)> {
+    (way == "replay").then(|| open(project)).into_iter().chain([step]).collect()
+}
+
 /// An app whose saved project shows a vector file of the bundle in its first comp and one of the container
-/// in `Own`, the file of the bundle, and the steps that convert the layer of `comp` by `way`: a replay begins
-/// on a new project, so it opens this one first.
+/// in `Own`, the file of the bundle, and the steps that convert the layer of `comp` by `way`.
 fn showing_both(scratch: &Scratch, bundle: &Path, way: &str, comp: Value) -> Result<(EffectCraftApp, String, Vec<(String, Value)>), String> {
     let file = put(bundle, "art.pdf", vector(true))?;
     let mut app = scratch.app().map_err(|e| e.to_string())?;
-    let saved = json!({"path": scratch.path().join("both.ecproj")});
-    let steps: Vec<_> = showing(&file).into_iter().chain(showing_own(scratch)?).chain([("file.saveAs".to_string(), saved.clone())]).collect();
+    let saved = scratch.path().join("both.ecproj");
+    let steps: Vec<_> = showing(&file).into_iter().chain(showing_own(scratch)?).chain([("file.saveAs".to_string(), json!({"path": saved}))]).collect();
     run(&mut app, &steps)?;
-    let open = (way == "replay").then(|| ("file.open".to_string(), saved));
-    Ok((app, file.display().to_string(), open.into_iter().chain([convert_in(comp)]).collect()))
+    Ok((app, file.display().to_string(), on_open(way, &saved, convert_in(comp))))
 }
 
 /// A conversion reads the footage of the layers it targets alone, so it is handed the copies of that and of

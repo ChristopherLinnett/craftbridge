@@ -55,8 +55,8 @@ pub(crate) fn exec(backend: &mut Backend, kept: &Kept, params: &Value) -> Result
 
 /// `run`: run the steps in order through the door, as `exec` runs one, and answer
 /// `[{command, result}]`, failing at the first step that fails with its index, as the command line
-/// numbers them from zero. The steps are one call: a run that leaves a project it opened open, whether its
-/// steps all ran or one failed after the opening, checks the project's media once, after the last step
+/// numbers them from zero. The steps are one call: a run that leaves open a project it opened or began, whether its
+/// steps all ran or one failed after that, checks the project's media once, after the last step
 /// it reached ([`crate::open_check`]).
 pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<Value> {
     let obj = object_params(params, "run")?;

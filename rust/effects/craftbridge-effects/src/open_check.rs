@@ -17,27 +17,29 @@
 //! so before the check each medium that is not where the project names it, below a root this app is
 //! recorded to have had, is named at its place below that root now ([`follow_roots`]).
 //!
-//! The check belongs to the project the call leaves open, when the call read it from a file, whatever the
-//! call answers: a `run`, a batch that keeps its steps or a replay can fail after its opening, and the
-//! project it leaves open is the one the app's next call reads. So the rule reads what each command did to
-//! the session, as the next is reached ([`Opened`]), and never how the call ended; nothing is kept from one
-//! call to the next. It reads only what the session holds for as long as a project is open: how many it has
-//! held, the state of its history, the file it stands at and which paths a document gave it. The engine's
-//! journal of its commands is no record of an opening: it drops its oldest entries as it grows
-//! (`crates/engine/src/session/dispatch.rs`:60-63), and one batch can run more than it holds.
+//! The check belongs to the project the call leaves open, when the call put it in the session, whatever the
+//! call answers: a `run`, a batch that keeps its steps or a replay can fail after its opening, and the project
+//! it leaves open is the one the app's next call reads. So the rule reads what each command did to the session,
+//! as the next is reached ([`Opened`]), and never how the call ended; nothing is kept from one call to the next.
+//! It reads only what the session holds for as long as a project is open: how many it has held, the state of
+//! its history, how often it was saved and the file it stands at. How the project came is not told apart, since
+//! nothing the session keeps tells it: the engine's journal drops its oldest entries as it grows
+//! (`crates/engine/src/session/dispatch.rs`:60-63), and one batch can run more than it holds. So a project the
+//! call began is checked as one it opened. Its media may need it as much, when they came in with a template or
+//! another project. Where they do not, the check asks the disk once for each, and reads a 3D model once more,
+//! since a model has no size to be saved with.
 
 use std::iter;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use craftbridge_core::former_roots::FormerRoots;
-use effectcraft_engine::doc_path::StoredPaths;
 use effectcraft_engine::project::{Footage, ItemKind};
 use effectcraft_engine::{CommandGate, Event, Session, footage_check};
 use serde_json::Value;
 
 use crate::gate::{Gated, OnSession};
-use crate::session::restate;
+use crate::session::{keep_branches, restate};
 
 /// The command that opens the project at `path`, the one the MCP tool `open_project` runs for a path.
 pub(crate) const OPEN: &str = "file.open";
@@ -48,13 +50,14 @@ struct At {
     projects: u64,
     /// The state its history stands at. A project put in the session begins a history at a state no other has.
     state: u64,
-    /// The file the session stands at.
-    file: Option<String>,
+    /// How often the project open was made the saved one, as each save makes it, one over the file the session
+    /// stood at already included.
+    saves: u64,
 }
 
 impl At {
     fn now(session: &Session) -> Self {
-        Self { projects: session.script_ui.project_epoch, state: session.history.current_id, file: session.path.clone() }
+        Self { projects: session.script_ui.project_epoch, state: session.history.current_id, saves: session.saved_baseline_generation }
     }
 }
 
@@ -64,8 +67,8 @@ impl At {
 struct Opened {
     /// Where the session was as the command reached last began.
     before: Option<At>,
-    /// The file the project the call put in the session stands at, the one it was read from or the one it was
-    /// saved to since, none for a project at no file; nothing when the call put none there.
+    /// The file the project the call put in the session last stands at, the one it was read from or was saved to
+    /// since, and none for one at no file; nothing when the call put none there that no rollback took back.
     stands: Option<Option<String>>,
 }
 
@@ -79,36 +82,33 @@ impl Opened {
     /// The command reached last has ended. When it moved the count it put another project in the session, which
     /// stands where the session does. The rollback of a batch is the exception: it takes the project back with
     /// its history, and so the state from before, but not the file (`crates/engine/src/cmd/batch.rs`:119-121),
-    /// so the project open stands where it stood, whatever file the session is left at. When the count is as it
-    /// was, a file that changed is one the open project was saved to.
+    /// so the project open stands where it stood, whatever file the session is left at. A save with the count as
+    /// it was stands the open project at the session's file.
     fn ends(&mut self, session: &Session) {
         let Some(before) = self.before.take() else { return };
         let now = At::now(session);
         let placed = now.projects != before.projects && now.state != before.state;
-        let saved_elsewhere = now.projects == before.projects && now.file != before.file;
-        if placed || (saved_elsewhere && self.stands.is_some()) {
-            self.stands = Some(now.file);
+        let saved = now.projects == before.projects && now.saves != before.saves;
+        if placed || (saved && self.stands.is_some()) {
+            self.stands = Some(session.path.clone());
         }
     }
 
-    /// Whether the call leaves open a project it read from a file: one it put in the session, standing at the
-    /// file the session does, some of whose media a document named. The session keeps those paths apart from
-    /// the ones a command chose (`Session::stored_paths`, which each replacement empties and an opening fills),
-    /// so a project begun by the call and saved is one only where a document, such as a project imported into
-    /// it, brought it media, which may have moved as an opened project's may. One that names no media has
-    /// nothing to check.
+    /// Whether the call leaves open a project it put in the session, and the session stands where that project
+    /// does. A batch that was rolled back can leave the session at another project's file, beside which the check
+    /// would look for this one's media.
     fn is_live(&self, session: &Session) -> bool {
-        self.stands.as_ref().is_some_and(|file| file.is_some() && *file == session.path) && session.stored_paths != StoredPaths::default()
+        self.stands.as_ref() == Some(&session.path)
     }
 }
 
 /// Run `call`, one call of an app, on `host`, asking `gate` of each command it reaches, and then check the
-/// project it read from a file and leaves open ([`Opened::is_live`]): the project's media are followed to
+/// project it put in the session and leaves open ([`Opened::is_live`]): the project's media are followed to
 /// where the app's roots, `former`, are now ([`follow_roots`]; a server no app holds has none), and
 /// EffectCraft's footage check, which looks for media beside the file the session stands at, runs over the
-/// whole project and is waited for, so its findings are written before the call answers. The call answers its own answer whatever the
-/// check found: how the check ended, done or failed, is written into the session's job log
-/// (`crates/engine/src/background/jobs.rs`:116-192), where `jobs.list` reads it.
+/// whole project and is waited for, so its findings are written before the call answers. The call answers its
+/// own answer whatever the check found: how the check ended, done or failed, is written into the session's job
+/// log (`crates/engine/src/background/jobs.rs`:116-192), where `jobs.list` reads it.
 pub(crate) fn watching<H: OnSession, T>(host: &mut H, former: Option<&FormerRoots>, gate: Option<CommandGate>, call: impl FnOnce(&mut H) -> T) -> T {
     let opened = Arc::new(Mutex::new(Opened::default()));
     let noted = Arc::clone(&opened);
@@ -127,10 +127,24 @@ pub(crate) fn watching<H: OnSession, T>(host: &mut H, former: Option<&FormerRoot
             if let Some(former) = former {
                 follow_roots(session, former);
             }
-            let _ended = footage_check::start(session, None, true);
+            check(session);
         }
     }
     answered
+}
+
+/// Run EffectCraft's footage check over the whole project, and wait for it. It writes into a project of a new
+/// allocation, one it finds nothing to write in too (`crates/engine/src/footage/footage_check.rs`:280), and the
+/// engine tells by its allocation whether a project is the saved one and which undone steps grew from it. So
+/// what holds of the project before the check is said of the one after it: saved when it was, and with its
+/// branches.
+fn check(session: &mut Session) {
+    let (before, saved) = (Arc::clone(&session.project), !session.is_dirty());
+    let _ended = footage_check::start(session, None, true);
+    keep_branches(session, &before);
+    if saved {
+        session.mark_saved();
+    }
 }
 
 /// Name each file of the project's media, an item's original and its proxy alike and each frame of a
@@ -352,7 +366,7 @@ mod tests {
         (folder, [a, b, c], session)
     }
 
-    /// Whether a call of `commands` leaves open a project it read, each command run whether or not one before
+    /// Whether a call of `commands` leaves open a project to check, each command run whether or not one before
     /// it failed.
     fn leaves_live(session: &mut Session, commands: &[(&str, Value)]) -> bool {
         let mut opened = Opened::default();
@@ -365,12 +379,12 @@ mod tests {
     }
 
     /// Hold whether each of `calls`, made for the files of [`two_projects`] and run on projects of its own, leaves
-    /// open a project it read.
+    /// open a project to check.
     fn hold(live: bool, calls: impl Fn(&[String; 3]) -> Vec<Vec<(&'static str, Value)>>) {
         for index in 0..calls(&two_projects().1).len() {
             let (_folder, files, mut session) = two_projects();
             let commands = calls(&files).swap_remove(index);
-            assert_eq!(leaves_live(&mut session, &commands), live, "whether {commands:?} leaves a project it read open");
+            assert_eq!(leaves_live(&mut session, &commands), live, "whether {commands:?} leaves a project to check open");
         }
     }
 
@@ -384,7 +398,12 @@ mod tests {
         ("file.saveAs", json!({"path": file}))
     }
 
-    /// A replacement of the project that opens no file, and a command that fails.
+    /// The import of the project at `file` into the open one.
+    fn import_project(file: &str) -> (&'static str, Value) {
+        ("file.importProject", json!({"path": file}))
+    }
+
+    /// The start of a new project, and a command that fails.
     fn steps() -> [(&'static str, Value); 2] {
         [("file.newProject", json!({})), ("comp.info", json!({"comp": "nope"}))]
     }
@@ -395,56 +414,46 @@ mod tests {
         ("engine.batch", json!({"atomic": atomic, "steps": steps}))
     }
 
-    /// A project the call read from a file is live while it is open at the file the session stands at: after an
-    /// edit and a save there or to another file, after a command that failed or a rolled-back batch that read no
-    /// other, after a revert, which reads it again, and as a step of a batch, one that kept its steps when a
-    /// later one failed among them.
+    /// A project the call put in the session is live while it is open where the session stands: one it opened,
+    /// read again or began, a saved project imported into it or not; after an edit, a failed command and any save;
+    /// as a step of a batch, one that kept its steps when a later one failed among them; and after a rolled-back
+    /// batch that left the session where the project stands, or once it is saved where the batch left the session.
     #[test]
-    fn a_project_the_call_read_and_leaves_open_is_live() {
+    fn a_project_the_call_put_in_the_session_and_leaves_open_is_live() {
         hold(true, |[a, b, c]| {
             let [new, fails] = steps();
-            vec![
+            let save = ("file.save", json!({}));
+            let rolled_back = |step: &(&'static str, Value)| batch(true, &[step.clone(), fails.clone()]);
+            let mut calls = vec![
                 vec![open(a)],
                 vec![open(b), ("file.openRecent", json!({"path": a}))],
-                vec![open(a), ("comp.new", json!({})), ("file.save", json!({})), ("file.save", json!({"path": a}))],
+                vec![open(a), ("file.revert", json!({}))],
+                vec![open(a), ("comp.new", json!({})), save.clone(), ("file.save", json!({"path": a}))],
                 vec![new.clone(), open(a), fails.clone(), open("/no/such.ecproj")],
-                vec![open(a), batch(true, &[("comp.new", json!({})), fails.clone()])],
                 vec![batch(true, &[new.clone(), open(a), ("comp.new", json!({}))])],
                 vec![batch(false, &[new.clone(), open(a), fails.clone(), new.clone()])],
+                vec![batch(false, &[new.clone(), fails.clone(), open(a)])],
                 vec![open(a), save_as(c)],
                 vec![open(a), ("file.incrementAndSave", json!({}))],
                 vec![batch(true, &[open(a), save_as(c)])],
-                vec![open(a), batch(true, &[save_as(c), fails.clone()])],
-                vec![open(a), batch(true, &[open(b), fails.clone()]), save_as(c)],
-                vec![open(a), ("file.revert", json!({}))],
-            ]
-        });
-    }
-
-    /// Nothing is live when the call read no project, whatever file the session stands at; when it replaced the
-    /// one it read with one from no file, saved over that very file among them; and when a batch that was
-    /// rolled back read it, or left the session at another project's file.
-    #[test]
-    fn a_project_the_call_did_not_read_or_replaced_is_not_live() {
-        hold(false, |[a, b, c]| {
-            let [new, fails] = steps();
-            let (tutorial, show_me) = (("learn.start", json!({"id": "track-attach"})), ("learn.step", json!({"action": "showMe"})));
-            let mut calls = vec![
-                Vec::new(),
-                vec![("comp.new", json!({}))],
-                vec![open("/no/such.ecproj")],
                 vec![new.clone(), save_as(c)],
-                vec![batch(true, &[new.clone(), save_as(c)])],
-                vec![batch(true, &[open(a), fails.clone()])],
-                vec![open(a), batch(true, &[open(b), fails.clone()])],
-                vec![batch(false, &[new, fails, open(a)])],
-                vec![batch(true, &[batch(true, &[open(a)])])],
-                vec![tutorial.clone(), open(a), show_me.clone()],
-                vec![tutorial, batch(true, &[open(a), show_me, save_as(a)])],
-                vec![open(a), ("templates.create", json!({"id": "lower-third", "projectPath": "/no/such/folder/d.ecproj"})), save_as(a)],
+                vec![new.clone(), import_project(a)],
+                vec![new.clone(), import_project(a), save_as(c)],
+                vec![open(a), rolled_back(&("comp.new", json!({})))],
+                vec![open(a), rolled_back(&open(a))],
+                vec![open(a), rolled_back(&save_as(c))],
+                vec![open(a), rolled_back(&open(b)), save.clone()],
+                vec![open(a), rolled_back(&open(b)), save_as(c)],
+                vec![open(a), rolled_back(&new), save_as(a)],
+                vec![new.clone(), rolled_back(&open(b)), save],
             ];
-            for replacement in ["file.newProject", "file.openDemoProject", "file.closeProject", "templates.create"] {
-                let replace = (replacement, json!({"id": "lower-third"}));
+            for (replacement, given) in [
+                ("file.newProject", json!({})),
+                ("file.openDemoProject", json!({})),
+                ("file.closeProject", json!({})),
+                ("templates.create", json!({"id": "lower-third"})),
+            ] {
+                let replace = (replacement, given);
                 calls.extend([
                     vec![open(a), replace.clone()],
                     vec![batch(true, &[open(a), replace.clone()])],
@@ -455,13 +464,36 @@ mod tests {
         });
     }
 
-    /// A save made by a call that read no project, of one an earlier call opened, makes that project no other
-    /// call's to check.
+    /// Nothing is live when the call put no project in the session, or a rolled-back batch took it back, whatever
+    /// file the session stands at; nor when such a batch left the session at the file of another project than the
+    /// open one, or at none, which a footage check of the call's own does not change.
     #[test]
-    fn a_project_an_earlier_call_read_is_not_live() {
+    fn a_project_the_call_put_nowhere_or_that_stands_elsewhere_is_not_live() {
+        hold(false, |[a, b, _]| {
+            let [new, fails] = steps();
+            let rolled_back = |step: &(&'static str, Value)| batch(true, &[step.clone(), fails.clone()]);
+            vec![
+                Vec::new(),
+                vec![("comp.new", json!({}))],
+                vec![open("/no/such.ecproj")],
+                vec![rolled_back(&open(a))],
+                vec![batch(true, &[batch(true, &[open(a)])])],
+                vec![open(a), rolled_back(&open(b))],
+                vec![open(a), rolled_back(&open(b)), ("footage.check", json!({"wait": true}))],
+                vec![open(a), rolled_back(&new)],
+                vec![new.clone(), rolled_back(&open(b))],
+            ]
+        });
+    }
+
+    /// A project an earlier call put in the session is no later call's to check, one that saves it, there or
+    /// elsewhere, among them.
+    #[test]
+    fn a_project_an_earlier_call_opened_is_not_live() {
         let (_folder, [a, _, c], mut session) = two_projects();
-        assert!(leaves_live(&mut session, &[open(&a)]), "the call that read it");
-        assert!(!leaves_live(&mut session, &[save_as(&c)]), "a later call that saves it elsewhere");
-        assert!(!leaves_live(&mut session, &[("comp.new", json!({}))]), "a later call that edits it");
+        assert!(leaves_live(&mut session, &[open(&a)]), "the call that opened it");
+        for later in [("comp.new", json!({})), ("file.save", json!({})), save_as(&c)] {
+            assert!(!leaves_live(&mut session, std::slice::from_ref(&later)), "a later call: {later:?}");
+        }
     }
 }

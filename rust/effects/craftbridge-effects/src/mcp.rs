@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use effectcraft_automation::server::call_result;
 use effectcraft_automation::{Backend, Error, McpServer, tools};
+use effectcraft_engine::Session;
 use serde_json::{Map, Value};
 
 use crate::app::Kept;
@@ -115,7 +116,7 @@ pub fn sent_on_line(line: &str) -> Vec<Value> {
 
 /// Answer a message as the server does, a batch message by message. The server assembles a batch's
 /// replies the same way: notifications answer nothing, and a batch that answers nothing is not
-/// answered. Each message is one call: a tool call that opened a project and leaves it open checks its
+/// answered. Each message is one call: a tool call that opened or began a project and leaves it open checks its
 /// media before it is answered, whether or not a later row of it failed ([`crate::open_check`]). A
 /// message of a batch that is itself a batch is answered by the server's own reading of it
 /// ([`inside_a_batch`]), never split here.
@@ -167,7 +168,7 @@ fn handle_staged(server: &mut McpServer, kept: Option<&Kept>, message: &Value, f
     let mut commands = commands_in(message);
     let steps = commands.iter_mut().flat_map(|commands| commands.steps.iter_mut().flatten());
     let mut calls: Vec<(&str, &mut Value)> = steps.map(|(command, params)| (command.as_str(), params)).collect();
-    let staged = match imports::staged_in_turn(server.backend(), kept.map(|kept| kept.staged.as_path()), &mut calls) {
+    let staged = match imports::staged_in_turn(server.backend(), kept.map(|kept| kept.staged.as_path()), &mut calls, Session::execute_checked) {
         Ok(staged) => staged,
         Err(error) => return refusal(message, error.to_string()),
     };
