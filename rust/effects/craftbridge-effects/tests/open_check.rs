@@ -599,6 +599,13 @@ fn a_medium_an_opening_call_took_out_is_looked_for_in_the_states_that_hold_it() 
     let summary = query(&mut reads, "project.summary", &json!({}))?;
     let mut item = |medium: &str| medium_of(&mut reads, &summary, medium).map(|(row, _)| held(&row, "id").clone());
     let (clip, taken_out) = (item(FOUND)?, [item(STAGED)?, item(GONE)?]);
+    // Another's file stands where the container's media were, where the app may read nothing: it is neither taken
+    // for a medium nor told of.
+    for medium in [FOUND, STAGED, GONE] {
+        let former = moved.named.get(medium).ok_or("the project names its media")?;
+        std::fs::create_dir_all(former.parent().ok_or("a medium lies in a folder")?).map_err(|error| format!("the former folder: {error}"))?;
+        std::fs::write(former, b"another's").map_err(|error| format!("another's file: {error}"))?;
+    }
     let another = moved.new.join("stock").join(NEIGHBOURS);
     let edits = [step("file.replaceFootage", &json!({"item": clip, "path": another})), step("project.delete", &json!({"items": taken_out}))];
     undone_and_redone(&moved, &edits, |app, standing, at| {
