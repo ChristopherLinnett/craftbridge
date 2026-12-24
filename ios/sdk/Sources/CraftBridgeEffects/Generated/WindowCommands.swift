@@ -106,7 +106,7 @@ extension EffectsEngine.WindowCommands {
     public func assignWorkspaceShortcut(
         slot: JSONValue,
         workspace: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "window.assignWorkspaceShortcut",
@@ -130,7 +130,7 @@ extension EffectsEngine.WindowCommands {
     public static func assignWorkspaceShortcutStep(
         slot: JSONValue,
         workspace: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "window.assignWorkspaceShortcut",
@@ -157,7 +157,7 @@ extension EffectsEngine.WindowCommands {
         name: JSONValue,
         rename: JSONValue? = nil,
         delete: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "window.editWorkspaces",
@@ -184,7 +184,7 @@ extension EffectsEngine.WindowCommands {
         name: JSONValue,
         rename: JSONValue? = nil,
         delete: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "window.editWorkspaces",
@@ -208,7 +208,7 @@ extension EffectsEngine.WindowCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func panel(
         panel: PanelPanel,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "window.panel",
@@ -229,7 +229,7 @@ extension EffectsEngine.WindowCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func panelStep(
         panel: PanelPanel,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "window.panel",
@@ -248,7 +248,7 @@ extension EffectsEngine.WindowCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func resetWorkspace(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "window.resetWorkspace",
@@ -264,7 +264,7 @@ extension EffectsEngine.WindowCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func resetWorkspaceStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "window.resetWorkspace",
@@ -281,7 +281,7 @@ extension EffectsEngine.WindowCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func saveWorkspace(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "window.saveWorkspace",
@@ -297,7 +297,7 @@ extension EffectsEngine.WindowCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func saveWorkspaceStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "window.saveWorkspace",
@@ -317,7 +317,7 @@ extension EffectsEngine.WindowCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func saveWorkspaceAs(
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "window.saveWorkspaceAs",
@@ -338,7 +338,7 @@ extension EffectsEngine.WindowCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func saveWorkspaceAsStep(
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "window.saveWorkspaceAs",
@@ -360,7 +360,7 @@ extension EffectsEngine.WindowCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func workspace(
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "window.workspace",
@@ -381,7 +381,7 @@ extension EffectsEngine.WindowCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func workspaceStep(
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "window.workspace",

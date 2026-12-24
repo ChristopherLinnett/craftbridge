@@ -66,7 +66,7 @@ extension EffectsEngine.LiquifyCommands {
     public func clear(
         layer: ItemReference? = nil,
         effect: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "liquify.clear",
@@ -90,7 +90,7 @@ extension EffectsEngine.LiquifyCommands {
     public static func clearStep(
         layer: ItemReference? = nil,
         effect: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "liquify.clear",
@@ -131,7 +131,7 @@ extension EffectsEngine.LiquifyCommands {
         cloneOffset: JSONValue? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "liquify.stroke",
@@ -179,7 +179,7 @@ extension EffectsEngine.LiquifyCommands {
         cloneOffset: JSONValue? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "liquify.stroke",

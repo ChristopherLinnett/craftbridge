@@ -14,8 +14,9 @@
 //! the first has just moved past, so this command refuses a run that finds the lock held, naming the
 //! lock, and runs nothing.
 //!
-//! The guard around the run is `crate::lock_run`'s, whole: the caller watched, the run asked and waited
-//! out and killed, the lock let go only once the run has ended. The program is told it holds the lock by
+//! The guard around the run is `crate::lock_run`'s, whole: what a run cut short left running waited for,
+//! before the program reads anything of its release, the caller watched, the run asked and waited out and
+//! killed, the lock let go only once the run has ended. The program is told it holds the lock by
 //! [`HOLDER`], which names the lock and this command's process id, and is checked against the program's
 //! own parent exactly as `device_lock`'s marker is.
 
@@ -26,7 +27,7 @@ use std::process::ExitCode;
 const HOLDER: &str = "CRAFTBRIDGE_RELEASE_LOCK";
 
 /// A repository's staging lock, named by the hash of its git folder.
-const LOCK: crate::lock_run::Lock = crate::lock_run::Lock {
+pub(crate) const LOCK: crate::lock_run::Lock = crate::lock_run::Lock {
     command: "release-lock",
     names: "release",
     written_as: "its hash",
@@ -37,7 +38,8 @@ const LOCK: crate::lock_run::Lock = crate::lock_run::Lock {
 
 /// `cargo xtask release-lock <lock> -- <program> <argument>…`: hold the release lock now or refuse, so
 /// the run reads and writes nothing of its release while another staging run holds the repository, and
-/// is never left waiting behind it. The release script names a repository by a hash of its git folder
+/// is never left waiting behind it; what it does wait for, holding the lock, is what a staging run cut short
+/// left running (`crate::lock_run`). The release script names a repository by a hash of its git folder
 /// because a lock's name lets no path through, and two spellings of one repository must hash alike
 /// only where git itself resolves the folder to the same place.
 pub(crate) fn run(lock: &str, program: &str, arguments: &[&str]) -> ExitCode {
@@ -51,25 +53,16 @@ pub(crate) fn run(lock: &str, program: &str, arguments: &[&str]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use super::HOLDER;
+    use crate::lock_run::tests::Monitored;
     use crate::scratch::{Scratch, xtask_binary};
     use std::path::Path;
     use std::process::{Command, Stdio};
 
-    /// The command, run on the locks in `locks`: a test's own lock name keeps every test its own lane,
-    /// and the lock file is the command's own to make. Both its streams are pipes, so nothing a refusal
-    /// says goes to the test's own log, and what it fails with the test can read.
+    /// The command, started on the locks in `locks`. Both its streams are pipes, so nothing a refusal says
+    /// goes to the test's own log, and what it fails with the test can read.
     fn on_locks(lock: &str, program: &str, arguments: &[&str], locks: &Path) -> std::process::Child {
-        let mut command = Command::new(xtask_binary());
-        command
-            .arg("release-lock")
-            .arg(lock)
-            .arg("--")
-            .arg(program)
-            .args(arguments)
-            .env("CRAFTBRIDGE_SIMULATOR_LOCKS", locks)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        command.spawn().unwrap()
+        crate::lock_run::tests::on_locks("release-lock", lock, program, arguments, locks).stderr(Stdio::piped()).spawn().unwrap()
     }
 
     /// A second staging run of a repository whose lock another run holds is refused before its program
@@ -117,6 +110,38 @@ mod tests {
             !crate::filelock::held(&crate::filelock::for_release(&locks, lock)).unwrap_or(true)
         });
         assert!(freed, "the run kept the release lock after its program ended");
+    }
+
+    /// A git the staging script itself runs starts no daemon of git's, whatever its repository's configuration
+    /// says. The script, told that it holds the lock, reads the tree's changes, finds one and ends at its own
+    /// refusal, tagging nothing. What the scripts it starts after that do is `crate::lock_run`'s to test.
+    #[test]
+    fn a_staging_run_starts_no_daemon_of_gits() {
+        let scratch = Scratch::new("release-lock-monitor");
+        let monitored = Monitored::new(&scratch);
+        scratch.mkdir("tmp");
+        // The script names the lock by the hash of the repository's git folder.
+        let git_folder = std::fs::canonicalize(monitored.repository.join(".git")).unwrap();
+        scratch.write("git-folder", git_folder.to_string_lossy().as_bytes());
+        let lock = crate::git::output(&monitored.repository, &["hash-object", &scratch.0.join("git-folder").to_string_lossy()]).unwrap();
+        // Tools the script looks for first and never comes to run here, for a machine that lacks one.
+        for tool in ["jq", "swift", "zip"] {
+            scratch.program(&format!("tools/{tool}"), "#!/bin/sh\nexit 1\n");
+        }
+        let staged = Command::new("bash")
+            .arg(crate::repo_root().join("tools/release.sh"))
+            .args(["--stage", "--repo"])
+            .arg(&monitored.repository)
+            .env("PATH", format!("{}:{}", std::env::var("PATH").unwrap(), scratch.0.join("tools").display()))
+            .env("TMPDIR", scratch.0.join("tmp"))
+            .env("CRAFTBRIDGE_SIMULATOR_LOCKS", scratch.0.join("locks"))
+            .env(HOLDER, format!("{}:{}", String::from_utf8(lock).unwrap().trim(), std::process::id()))
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&staged.stdout);
+        let refused = format!("release: {} has changes that are not committed: ", git_folder.parent().unwrap().display());
+        assert!(said.starts_with(&refused), "the script did not read the tree's changes first: {said}{}", String::from_utf8_lossy(&staged.stderr));
+        assert!(!monitored.was_asked(), "a git of the staging run would start git's daemon");
     }
 
     /// Nothing that spells a path or nothing at all is let name a release lock, and a run is refused

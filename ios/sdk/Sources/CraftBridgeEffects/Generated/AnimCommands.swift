@@ -43,7 +43,7 @@ extension EffectsEngine.AnimCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addKeyframe(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.addKeyframe",
@@ -59,7 +59,7 @@ extension EffectsEngine.AnimCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addKeyframeStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.addKeyframe",
@@ -81,7 +81,7 @@ extension EffectsEngine.AnimCommands {
     public func applyBuiltinPreset(
         preset: ItemReference,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.applyBuiltinPreset",
@@ -105,7 +105,7 @@ extension EffectsEngine.AnimCommands {
     public static func applyBuiltinPresetStep(
         preset: ItemReference,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.applyBuiltinPreset",
@@ -132,7 +132,7 @@ extension EffectsEngine.AnimCommands {
         path: JSONValue? = nil,
         preset: JSONValue? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.applyPreset",
@@ -159,7 +159,7 @@ extension EffectsEngine.AnimCommands {
         path: JSONValue? = nil,
         preset: JSONValue? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.applyPreset",
@@ -187,7 +187,7 @@ extension EffectsEngine.AnimCommands {
         index: JSONValue? = nil,
         path: JSONValue? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.applyRecentPreset",
@@ -214,7 +214,7 @@ extension EffectsEngine.AnimCommands {
         index: JSONValue? = nil,
         path: JSONValue? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.applyRecentPreset",
@@ -235,7 +235,7 @@ extension EffectsEngine.AnimCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func browsePresets(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.browsePresets",
@@ -251,7 +251,7 @@ extension EffectsEngine.AnimCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func browsePresetsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.browsePresets",
@@ -271,7 +271,7 @@ extension EffectsEngine.AnimCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func builtinPresets(
         category: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.builtinPresets",
@@ -292,7 +292,7 @@ extension EffectsEngine.AnimCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func builtinPresetsStep(
         category: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.builtinPresets",
@@ -311,7 +311,7 @@ extension EffectsEngine.AnimCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func clearRecentPresets(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.clearRecentPresets",
@@ -327,7 +327,7 @@ extension EffectsEngine.AnimCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearRecentPresetsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.clearRecentPresets",
@@ -347,7 +347,7 @@ extension EffectsEngine.AnimCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func reveal(
         kind: RevealKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.reveal",
@@ -368,7 +368,7 @@ extension EffectsEngine.AnimCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func revealStep(
         kind: RevealKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.reveal",
@@ -392,7 +392,7 @@ extension EffectsEngine.AnimCommands {
     public func savePreset(
         path: JSONValue,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "anim.savePreset",
@@ -416,7 +416,7 @@ extension EffectsEngine.AnimCommands {
     public static func savePresetStep(
         path: JSONValue,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "anim.savePreset",

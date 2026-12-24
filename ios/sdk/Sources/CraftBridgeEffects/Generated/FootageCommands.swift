@@ -31,7 +31,7 @@ extension EffectsEngine.FootageCommands {
     public func check(
         items: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.check",
@@ -55,7 +55,7 @@ extension EffectsEngine.FootageCommands {
     public static func checkStep(
         items: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.check",
@@ -75,7 +75,7 @@ extension EffectsEngine.FootageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func clearInOut(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.clearInOut",
@@ -91,7 +91,7 @@ extension EffectsEngine.FootageCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearInOutStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.clearInOut",
@@ -113,7 +113,7 @@ extension EffectsEngine.FootageCommands {
     public func folderReads(
         command: JSONValue,
         params: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.folderReads",
@@ -137,7 +137,7 @@ extension EffectsEngine.FootageCommands {
     public static func folderReadsStep(
         command: JSONValue,
         params: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.folderReads",
@@ -157,7 +157,7 @@ extension EffectsEngine.FootageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func info(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.info",
@@ -173,7 +173,7 @@ extension EffectsEngine.FootageCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func infoStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.info",
@@ -190,7 +190,7 @@ extension EffectsEngine.FootageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func missing(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.missing",
@@ -206,7 +206,7 @@ extension EffectsEngine.FootageCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func missingStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.missing",
@@ -226,7 +226,7 @@ extension EffectsEngine.FootageCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func open(
         item: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.open",
@@ -247,7 +247,7 @@ extension EffectsEngine.FootageCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func openStep(
         item: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.open",
@@ -277,7 +277,7 @@ extension EffectsEngine.FootageCommands {
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.overlayEdit",
@@ -310,7 +310,7 @@ extension EffectsEngine.FootageCommands {
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.overlayEdit",
@@ -338,7 +338,7 @@ extension EffectsEngine.FootageCommands {
     public func relink(
         item: JSONValue,
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.relink",
@@ -362,7 +362,7 @@ extension EffectsEngine.FootageCommands {
     public static func relinkStep(
         item: JSONValue,
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.relink",
@@ -382,7 +382,7 @@ extension EffectsEngine.FootageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func reloadChanged(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.reloadChanged",
@@ -398,7 +398,7 @@ extension EffectsEngine.FootageCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func reloadChangedStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.reloadChanged",
@@ -426,7 +426,7 @@ extension EffectsEngine.FootageCommands {
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.rippleInsertEdit",
@@ -459,7 +459,7 @@ extension EffectsEngine.FootageCommands {
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.rippleInsertEdit",
@@ -487,7 +487,7 @@ extension EffectsEngine.FootageCommands {
     public func setIn(
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.setIn",
@@ -511,7 +511,7 @@ extension EffectsEngine.FootageCommands {
     public static func setInStep(
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.setIn",
@@ -536,7 +536,7 @@ extension EffectsEngine.FootageCommands {
     public func setOut(
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.setOut",
@@ -560,7 +560,7 @@ extension EffectsEngine.FootageCommands {
     public static func setOutStep(
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.setOut",
@@ -585,7 +585,7 @@ extension EffectsEngine.FootageCommands {
     public func setTime(
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "footage.setTime",
@@ -609,7 +609,7 @@ extension EffectsEngine.FootageCommands {
     public static func setTimeStep(
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "footage.setTime",

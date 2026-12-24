@@ -50,7 +50,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func audio(
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "playback.audio",
@@ -71,7 +71,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func audioStep(
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "playback.audio",
@@ -93,7 +93,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func cacheWhenIdle(
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "playback.cacheWhenIdle",
@@ -114,7 +114,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cacheWhenIdleStep(
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "playback.cacheWhenIdle",
@@ -136,7 +136,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func scrubAudio(
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "playback.scrubAudio",
@@ -157,7 +157,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func scrubAudioStep(
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "playback.scrubAudio",
@@ -179,7 +179,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func toggle(
         shortcut: ToggleShortcut? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "playback.toggle",
@@ -200,7 +200,7 @@ extension EffectsEngine.PlaybackCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func toggleStep(
         shortcut: ToggleShortcut? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "playback.toggle",

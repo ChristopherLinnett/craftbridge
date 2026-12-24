@@ -19,7 +19,7 @@ private func needed<Value>(_ value: Value?) throws -> Value {
 /// A request's keys, taken one at a time by the arguments of a typed call, each as the argument's own type.
 /// A key whose value is of another type is one the typed call cannot spell.
 private struct Keys {
-    private var fields: [String: JSONValue]
+    private var fields: [JSONKey: JSONValue]
 
     init(_ params: JSONValue) throws {
         guard case .object(let fields) = params else { throw Unspelt() }
@@ -27,40 +27,40 @@ private struct Keys {
     }
 
     /// The value under `key`, whatever it is, taken out of the keys left.
-    mutating func value(_ key: String) -> JSONValue? {
+    mutating func value(_ key: JSONKey) -> JSONValue? {
         fields.removeValue(forKey: key)
     }
 
-    mutating func string(_ key: String) throws -> String? {
+    mutating func string(_ key: JSONKey) throws -> String? {
         guard let value = value(key) else { return nil }
         guard case .string(let text) = value else { throw Unspelt() }
         return text
     }
 
-    mutating func number(_ key: String) throws -> Double? {
+    mutating func number(_ key: JSONKey) throws -> Double? {
         guard let value = value(key) else { return nil }
         guard case .number(let number) = value else { throw Unspelt() }
         return number
     }
 
-    mutating func whole(_ key: String) throws -> Int? {
+    mutating func whole(_ key: JSONKey) throws -> Int? {
         try number(key).map { try needed(Int(exactly: $0)) }
     }
 
-    mutating func flag(_ key: String) throws -> Bool? {
+    mutating func flag(_ key: JSONKey) throws -> Bool? {
         guard let value = value(key) else { return nil }
         guard case .bool(let flag) = value else { throw Unspelt() }
         return flag
     }
 
-    mutating func object(_ key: String) throws -> [String: JSONValue]? {
+    mutating func object(_ key: JSONKey) throws -> [JSONKey: JSONValue]? {
         guard let value = value(key) else { return nil }
         guard case .object(let fields) = value else { throw Unspelt() }
         return fields
     }
 
     /// An item named by its number or by its name, as the engine's `id|name` keys take one.
-    mutating func reference(_ key: String) throws -> ItemReference? {
+    mutating func reference(_ key: JSONKey) throws -> ItemReference? {
         switch value(key) {
         case nil: return nil
         case .number(let number)?: return .number(try needed(Int(exactly: number)))
@@ -70,7 +70,7 @@ private struct Keys {
     }
 
     /// The keys no argument has taken, for a call that hands on the ones it does not name.
-    mutating func rest() -> [String: JSONValue] {
+    mutating func rest() -> [JSONKey: JSONValue] {
         defer { fields = [:] }
         return fields
     }
@@ -185,7 +185,7 @@ typealias TypedJob = @Sendable (EffectsEngine, @escaping ProgressHandler) async 
 /// file, the format's word, and the request's other fields.
 private func output(
     of keys: inout Keys
-) throws -> (to: URL, format: EffectsEngine.RenderQueueCommands.AddFormat?, extra: [String: JSONValue]) {
+) throws -> (to: URL, format: EffectsEngine.RenderQueueCommands.AddFormat?, extra: [JSONKey: JSONValue]) {
     let to = URL(filePath: try needed(keys.string("output")))
     let format = try keys.string("format").map(EffectsEngine.RenderQueueCommands.AddFormat.init(rawValue:))
     return (to, format, keys.rest())

@@ -31,7 +31,7 @@ extension EffectsEngine.ShapeDashesCommands {
     public func add(
         layer: ItemReference? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.dashes.add",
@@ -55,7 +55,7 @@ extension EffectsEngine.ShapeDashesCommands {
     public static func addStep(
         layer: ItemReference? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.dashes.add",
@@ -80,7 +80,7 @@ extension EffectsEngine.ShapeDashesCommands {
     public func remove(
         layer: ItemReference? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.dashes.remove",
@@ -104,7 +104,7 @@ extension EffectsEngine.ShapeDashesCommands {
     public static func removeStep(
         layer: ItemReference? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.dashes.remove",

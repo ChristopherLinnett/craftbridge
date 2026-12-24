@@ -31,7 +31,7 @@ extension EffectsEngine.ExprCommands {
     public func errors(
         comp: ItemReference? = nil,
         time: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "expr.errors",
@@ -55,7 +55,7 @@ extension EffectsEngine.ExprCommands {
     public static func errorsStep(
         comp: ItemReference? = nil,
         time: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "expr.errors",
@@ -75,7 +75,7 @@ extension EffectsEngine.ExprCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func languageMenu(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "expr.languageMenu",
@@ -91,7 +91,7 @@ extension EffectsEngine.ExprCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func languageMenuStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "expr.languageMenu",

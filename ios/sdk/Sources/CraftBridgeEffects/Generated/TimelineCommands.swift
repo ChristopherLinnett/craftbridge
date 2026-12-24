@@ -35,7 +35,7 @@ extension EffectsEngine.TimelineCommands {
         layer: JSONValue,
         mask: JSONValue,
         projectEpoch: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "timeline.revealMask",
@@ -65,7 +65,7 @@ extension EffectsEngine.TimelineCommands {
         layer: JSONValue,
         mask: JSONValue,
         projectEpoch: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "timeline.revealMask",

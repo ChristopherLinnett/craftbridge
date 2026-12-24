@@ -29,7 +29,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func get(
         key: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prefs.get",
@@ -50,7 +50,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func getStep(
         key: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prefs.get",
@@ -72,7 +72,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func open(
         page: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prefs.open",
@@ -93,7 +93,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func openStep(
         page: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prefs.open",
@@ -112,7 +112,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func pages(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prefs.pages",
@@ -128,7 +128,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pagesStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prefs.pages",
@@ -148,7 +148,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func reset(
         page: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prefs.reset",
@@ -169,7 +169,7 @@ extension EffectsEngine.PrefsCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func resetStep(
         page: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prefs.reset",
@@ -195,7 +195,7 @@ extension EffectsEngine.PrefsCommands {
         key: JSONValue,
         value: JSONValue,
         values: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prefs.set",
@@ -222,7 +222,7 @@ extension EffectsEngine.PrefsCommands {
         key: JSONValue,
         value: JSONValue,
         values: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prefs.set",
