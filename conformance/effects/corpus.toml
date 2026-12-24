@@ -52,7 +52,12 @@
 #                            fails a side whose step reports a failure nothing states. Each member of a document
 #                            that is a list, as an MCP batch line answers, is an answer of its own, its fields
 #                            under its index, and a plug-in call whose answer reports a failure ends its step
-#                            there, as a refused call does
+#                            there, as a refused call does. equals_figure and length_figure name a figure of the
+#                            pin in place of a number a pin move changes: "version", the engine's, "commands",
+#                            how many it has, or "tools", how many an MCP client is listed. Its value is in
+#                            figures/generated/pin-figures.json, which `cargo xtask generate` writes from the
+#                            pinned revision, and every runner's reader puts it in place of the name.
+#                            runner-rules.toml holds which it reads and how it words the ones it refuses
 #   [[scenario.same]]        kind = "output": the two sides printed the same documents, the scratch folder
 #                            as one marker, apart from omit (pointers), entries (pointers taken out of each
 #                            array entry whose key starts with a prefix) and within (pointers inside a
@@ -80,7 +85,8 @@
 # the GPU, which it holds against the same steps made on the CPU, as the oracle renders them.
 #
 # The values below are the pinned revision's (tools/update-upstream.sh moves it); a pin update that
-# changes one is rechecked against the new revision's command line, never edited to pass.
+# changes one is rechecked against the new revision's command line, never edited to pass. A value given as a figure
+# follows the pin by itself. T1's effect count does not: no file `cargo xtask generate` writes holds it.
 
 [[scenario]]
 id = "T1"
@@ -98,11 +104,11 @@ method = "info"
 [[scenario.expect]]
 step = 0
 pointer = "/version"
-equals = "0.27.1"
+equals_figure = "version"
 [[scenario.expect]]
 step = 0
 pointer = "/commands"
-equals = 771
+equals_figure = "commands"
 [[scenario.expect]]
 step = 0
 pointer = "/effects"
@@ -127,7 +133,7 @@ params = { schemas = true }
 [[scenario.expect]]
 step = 0
 pointer = ""
-length = 771
+length_figure = "commands"
 # A phone starts no helper process, so its session lists the helper commands as it cannot run them
 # (`enabled`, `why`), where the command line lists them as it can; their ids, labels and schemas are compared.
 [[scenario.same]]
@@ -790,7 +796,7 @@ step = 1
 
 [[scenario]]
 id = "T20"
-title = "mcp: initialize, tools/list (28 tools) and tools/call get_project: identical replies"
+title = "mcp: initialize, tools/list and tools/call get_project: identical replies"
 [[scenario.step]]
 args = ["mcp", "--empty", "--automation-read-root", ".", "--automation-write-root", "."]
 stdin = [
@@ -805,7 +811,7 @@ kind = "mcp"
 step = 0
 output = 1
 pointer = "/result/tools"
-length = 28
+length_figure = "tools"
 [[scenario.expect]]
 step = 0
 output = 2
