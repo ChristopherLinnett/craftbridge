@@ -572,8 +572,10 @@ fn an_export_into_a_folder_the_app_has_locked_is_refused_until_the_lock_goes() {
     }
     let shared = std::fs::File::open(&folder).expect("the folder opens");
     shared.try_lock_shared().expect("the shared lock is taken");
+    std::fs::write(folder.join("movie.mp4"), "earlier").expect("an earlier file stands at the output");
     let beside = run(true);
-    assert!(beside.is_ok() && folder.join("movie.mp4").is_file(), "an export that only shares the folder is refused it: {beside:?}");
+    let written = std::fs::read(folder.join("movie.mp4")).expect("the movie");
+    assert!(beside.is_ok() && written != b"earlier", "an export that only shares the folder does not write there: {beside:?}");
     shared.unlock().expect("the lock goes");
     std::fs::remove_file(folder.join("movie.mp4")).expect("the movie goes");
     let file = std::fs::File::create(folder.join("the-apps.lock")).expect("the app's lock file");

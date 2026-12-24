@@ -15,7 +15,7 @@
 use craftbridge_core::export::{Outlived, work_outlives_the_call};
 use craftbridge_core::{CraftError, PROGRESS_INTERVAL, Result};
 use effectcraft_automation::Backend;
-use effectcraft_engine::history::History;
+use effectcraft_engine::commands::text_edit::active_editor_snapshot;
 use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings, RenderStatus};
 use effectcraft_engine::project::{GroupKind, ItemKind, Node, Project};
 use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter, LocalFuture};
@@ -144,47 +144,87 @@ pub(crate) struct Rendered {
     pub(crate) left_out: Vec<Value>,
 }
 
-/// Queue the request (or take the project's own queue), refuse it where the render would leave an effect
-/// out that the request does not allow missing, list every file the render may write with `list_outputs`,
-/// render it in the background, report its progress every [`PROGRESS_INTERVAL`] and answer what it
-/// rendered, or stop the render as soon as `on_progress` answers `false`. A queue lists again the files of
-/// the items it finished however it ends, so the core keeps them when the call does not succeed.
-///
-/// The progress is the current item's frames, as the command line's progress lines give it: a
-/// request renders one item, and a queue's items each count their own frames.
+/// Export what `params` ask for, a request of its own or the project's own queue: [`start`] it, then
+/// [`finish`] it. A request refused before its render starts leaves the session as it was ([`all_or_nothing`]).
+/// A refused queue changed nothing but the status of the items the engine refused, which is its answer to an
+/// app that shows its queue, so that stays.
 pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Rendered> {
     let request = RenderRequest::from_params(params)?;
-    // The undo history and the project as they stand before anything is added: every queue step a
-    // refused export takes back — adding its item, unqueuing the project's own, removing the item
-    // again — recorded a step and replaced the project, so a refusal puts this record and this
-    // project back with the queue, leaving a `no` the app was told nothing for `edit.undo` to find
-    // and nothing to crowd the user's own edits out of history, however short `general.undoLevels`
-    // keeps it. The two go back together because the history finds every state, and every branch's
-    // parent, by the identity of the project it holds (`history::key`): a history put back under a
-    // project the queueing and removing installed detaches the branch that grew from the state
-    // before the export, so it can be listed no more nor reached. EffectCraft's own rollback of a
-    // failed command batch restores the project and the history from one snapshot, which is the
-    // behaviour this follows (cmd/batch.rs), down to the two marks it sets once they are back
-    // ([`undo_the_add`]). The queue commands reach nothing else of what that rollback restores — no
-    // editor state, no selection, no epoch — so an export puts back what it changed, and nothing more.
-    let (recorded, project) = {
-        let session = session(backend)?;
-        (session.history.clone(), session.project.clone())
-    };
+    let started = if request.queue {
+        start(backend, &request, on_progress, list_outputs)
+    } else {
+        all_or_nothing(backend, |backend| start(backend, &request, on_progress, list_outputs))
+    }?;
+    finish(backend, started, on_progress, list_outputs)
+}
+
+/// Run `work`, and put the session back as it stood before it should `work` fail, so a call refused part way
+/// leaves the app nothing to find, undo or save. It is what EffectCraft's own rollback of a failed command
+/// batch does (crates/engine/src/cmd/batch.rs), over the same parts of the session:
+///
+/// * the project and the undo history, together because the history finds every state, and every branch's
+///   parent, by the identity of the project it holds (`history::key`): a history put back under another project
+///   detaches the branch that grew from the state before the call. Each command recorded a step of its own,
+///   which would crowd the user's edits out of a history kept short;
+/// * the editor's state: the composition a command opened over the user's, the selection and the time. A text
+///   edit that was open is a new one to an input method, as after any replaced project, which is told from the
+///   editor `work` left ([`active_editor_snapshot`]);
+/// * the saved project, which the engine's first command after a plug-in registers replaces with one whose
+///   effects it brought up to date, a command that fails included: a saved project would read as edited. No
+///   `work` saves, so the one before it is always the one on disk;
+/// * the marks a replaced project needs: its plug-in effects are brought up to date by the next command again,
+///   and `Session::bump` clears the mark of unsaved edits where the project is the saved one.
+///
+/// The commands `work` ran are taken off the session's journal too, which the engine writes repro scripts from
+/// and which a batch's steps never enter: a script that ran them again would not make the project the session
+/// holds. A journal the engine cut at its front meanwhile, past 10,000 commands, keeps them. The events need
+/// nothing, since the backend drains them after every command. Files are not the session's: `work` answers for
+/// those it wrote.
+pub(crate) fn all_or_nothing<T>(backend: &mut Backend, work: impl FnOnce(&mut Backend) -> Result<T>) -> Result<T> {
+    let before = session(backend)?;
+    let (project, history, state) = (before.project.clone(), before.history.clone(), before.state.clone());
+    let (saved, commands) = (before.saved_project.clone(), before.journal.len());
+    let done = work(backend);
+    if done.is_err()
+        && let Some(session) = backend.session()
+    {
+        let edited = active_editor_snapshot(session);
+        session.project = project;
+        session.history = history;
+        session.state = state;
+        session.saved_project = saved;
+        session.journal.truncate(commands);
+        session.sanitize_after_replacement(edited.as_ref());
+        session.plugins_seen = usize::MAX;
+        session.bump();
+    }
+    done
+}
+
+/// A render the engine has taken, which [`finish`] sees to its end.
+pub(crate) struct Started {
+    /// The items it renders: the request's own, or every one ticked in the project's queue.
+    attempted: Vec<u64>,
+    /// Whether it renders the project's own queue.
+    queue: bool,
+    left_out: Vec<Value>,
+    end: WriterEnd,
+}
+
+/// Queue the request (or take the project's own queue), refuse it where the render would leave an effect
+/// out that the request does not allow missing, list every file the render may write with `list_outputs`, and
+/// start it in the background. Any of these may refuse, with the queue already changed: the caller runs this
+/// through [`all_or_nothing`].
+pub(crate) fn start(backend: &mut Backend, request: &RenderRequest, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Started> {
     // A request is added to the queue first, since only the engine names the files an item writes, and
     // it is then the only item listed and rendered.
     let added = match request.to_queue_params()? {
         Some(queued) => Some(added_item(&execute(backend, None, "renderQueue.add", queued, None)?)?),
         None => None,
     };
-    // Looked at before anything is listed or written, so this refusal too has only the queue to put back.
-    let left_out = match unqueue_all_but(backend, added).and_then(|()| missing_effects(session(backend)?, request.allow_missing_effects)) {
-        Ok(left_out) => left_out,
-        Err(refused) => {
-            undo_the_add(backend, added, recorded, project);
-            return Err(refused);
-        }
-    };
+    unqueue_all_but(backend, added)?;
+    // Looked at before anything is listed or written.
+    let left_out = missing_effects(session(backend)?, request.allow_missing_effects)?;
     let attempted: Vec<u64> = match added {
         Some(item) => vec![item],
         None => session(backend)?.project.render_queue.iter().filter(|item| item.is_queued()).map(|item| item.id).collect(),
@@ -196,37 +236,40 @@ pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progres
     // frame, and the render's own watch reports only once it is over, so the listing keeps the beat
     // itself: each chunk is reported before the journal is handed it, the first before the journal
     // looks at a single file, and a listener that answers `false` stops the export there, where
-    // nothing is written and nothing has to be taken back. Nothing is done yet and no frame has been
-    // timed, so each of those reports says so and carries no estimate.
-    let listed = outputs::list_queued(session(backend)?, &attempted, &mut |paths| {
+    // nothing is written. Nothing is done yet and no frame has been timed, so each of those reports
+    // says so and carries no estimate.
+    outputs::list_queued(session(backend)?, &attempted, &mut |paths| {
         if on_progress(0, 0, None) { list_outputs(paths) } else { Err(CraftError::Cancelled) }
-    });
-    if let Err(refused) = listed {
-        undo_the_add(backend, added, recorded, project);
-        return Err(refused);
-    }
+    })?;
     let end = WriterEnd::default();
     let writing = |own: &Option<Arc<dyn Exporter>>| own.clone().map(|exporter| Arc::new(Rendering { exporter, _end: end.clone() }) as Arc<dyn Exporter>);
     let how = object([("wait", Value::Bool(false)), ("allowMissing", Value::Bool(request.allow_missing))]);
     if let Err(refused) = started_with(backend, |session| &mut session.exporter, writing, RENDER, how) {
         // The engine refuses a render whose every item is refused with a sentence about an empty
-        // queue; the reason each item got is the one that says why. It is read out before the queue is
-        // put back, since putting it back replaces the project whose item carried that reason; the
-        // refusal, not the silence of a restored queue, is what the caller must hear.
-        let reason = match report(session(backend)?, &attempted) {
+        // queue; the reason each item got is the one that says why.
+        return Err(match report(session(backend)?, &attempted) {
             Err(reason @ CraftError::Unsupported { .. }) => reason,
             _ => refused,
-        };
-        undo_the_add(backend, added, recorded, project);
-        return Err(reason);
+        });
     }
+    Ok(Started { attempted, queue: request.queue, left_out, end })
+}
+
+/// Report the progress of a `started` render every [`PROGRESS_INTERVAL`] and answer what it rendered, or
+/// stop it as soon as `on_progress` answers `false`. A queue lists again the files of the items it finished
+/// however it ends, so the core keeps them when the call does not succeed.
+///
+/// The progress is the current item's frames, as the command line's progress lines give it: a
+/// request renders one item, and a queue's items each count their own frames.
+pub(crate) fn finish(backend: &mut Backend, started: Started, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Rendered> {
+    let Started { attempted, queue, left_out, end } = started;
     let ended = watching(session(backend)?, stop_and_wait, end, |session| watch(session, on_progress));
     let session = session(backend)?;
     session.poll_render();
     let answer = if ended == Ended::Stopped { Err(CraftError::Cancelled) } else { report(session, &attempted) };
     // A single export has no finished part to keep: a stop that lands as its one item finishes, which
     // the engine then reports `Done`, leaves nothing like any other stop.
-    if added.is_none() {
+    if queue {
         // A queue renders on past a failed item and stops at a cancel, and its status says which items
         // finished and where, so their files stay: the files of a success too, since a stop asked after
         // the last report is read only as this returns. Should this listing be refused they are deleted
@@ -293,29 +336,6 @@ fn layers_left_without(mut project: Arc<Project>) -> Vec<Value> {
     asked.project = project;
     let left_out = asked.queued_missing_effects();
     layers.into_iter().filter(|(known, _)| left_out.contains(known)).map(|(_, layer)| layer).collect()
-}
-
-/// The one step back of every export refused after it queued its item and before its render ran:
-/// the item this export added goes back with the engine's own removal, and where the engine took
-/// it, the record and the project the queue steps replaced go back with it, in the pair and for
-/// the reason at their capture in [`render`]. The ticks of the project's other items, which the
-/// export took off, and their statuses live in the project, which goes back whole. The session is
-/// then told that its project is another again (`Session::bump`): that is where the engine finds a
-/// project equal to the saved one and clears the mark of unsaved edits the queue steps set, which
-/// would otherwise have an app ask its user to save a project nobody changed. Its plug-in effects are
-/// marked to be brought up to date again, which one of the queue steps may have done to the project
-/// that is gone. Where the engine will not take the item back the queue still holds it and the record
-/// must stay the truth; the caller hears the refusal either way, which is what it needs.
-fn undo_the_add(backend: &mut Backend, added: Option<u64>, recorded: History, project: Arc<Project>) {
-    if let Some(item) = added
-        && execute(backend, None, "renderQueue.remove", object([("item", Value::from(item))]), None).is_ok()
-        && let Some(session) = backend.session()
-    {
-        session.history = recorded;
-        session.project = project;
-        session.plugins_seen = usize::MAX;
-        session.bump();
-    }
 }
 
 /// The id of the item `renderQueue.add` answered it added.
@@ -1165,21 +1185,15 @@ pub(crate) mod tests {
 
     /// The user's own edit against a history kept two levels short: it queues an item with the undo
     /// history at its shortest useful length. The shortening is the point — a refused export that
-    /// left two steps of its own queueing and removing behind would crowd this edit out of the
-    /// history altogether.
+    /// left steps of its own behind would crowd this edit out of the history altogether.
     fn user_edits_behind_a_short_history(rig: &mut Rig) {
         rig.backend.exec("prefs.set", serde_json::json!({"key": "general.undoLevels", "value": 2})).expect("the undo history is kept two steps short");
         let own = out(rig, "own.mp4");
         rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "h264"})).expect("the user queues an item");
     }
 
-    /// A refused export puts the queue it touched back, but `renderQueue.add` and the
-    /// `renderQueue.remove` that takes it back each leave a step in the undo history: the next
-    /// `edit.undo` put the refused item back instead of reaching the user's own edit before it,
-    /// and, with `general.undoLevels` kept that short, those two steps crowded that edit out of the
-    /// history altogether. A refused export now puts the undo history back with the queue:
-    /// `edit.undo` reaches the user's own edit and restores no refused item, however short the
-    /// undo history is.
+    /// A refused export puts the undo history back with the queue: `edit.undo` reaches the user's own
+    /// edit, and none of the export's queueing, however short the undo history is.
     #[test]
     fn a_refused_export_leaves_the_undo_history_as_it_was() {
         let mut rig = rig(1);
@@ -1256,6 +1270,18 @@ pub(crate) mod tests {
             Vec::<(u64, bool, String)>::new(),
             "one edit.undo after an export refused at its render start found the export's own queueing instead of the user's"
         );
+    }
+
+    /// The project's own queue is not put back when its render is refused as it starts: the engine has written
+    /// on each item why it does not render, which is where an app that shows the queue reads it.
+    #[test]
+    fn a_queue_refused_at_its_render_start_keeps_the_reason_on_its_item() {
+        let mut rig = rig(1);
+        let own = out(&rig, "own.gif");
+        rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "gif"})).expect("the user queues an item");
+        export(&mut rig.backend, &serde_json::json!({"queue": true}), &mut |_, _, _| true, &mut unlisted).expect_err("the exporter cannot write a gif");
+        let status = rig.backend.session().expect("a session").project.render_queue[0].status.clone();
+        assert!(matches!(&status, RenderStatus::Failed(why) if why.contains("export is not available")), "{status:?}");
     }
 
     /// An effect id nothing provides, as a project made with a plug-in this build has not loaded names one.
@@ -1378,6 +1404,48 @@ pub(crate) mod tests {
         assert!(!Arc::ptr_eq(&upgraded, &held), "the next command did not bring the project's plug-in effects up to date");
     }
 
+    /// The engine brings a saved project's plug-in effects up to date together with the saved copy of it, after
+    /// the first command that follows the plug-in, one that fails included. A call refused at that very command
+    /// puts both back, so the project still reads as saved.
+    #[test]
+    fn a_call_refused_at_its_first_command_leaves_a_saved_project_saved() {
+        const LATE: &str = "io.github.christopherlinnett.craftbridge.later";
+        let mut rig = rig(1);
+        lose_an_effect_to(&mut rig.backend, 1, "Bg", LATE);
+        let session = rig.backend.session().expect("a session");
+        session.mark_saved();
+        let held = session.project.clone();
+        effectcraft_plugin::loader(&crate::test_plugin::module(LATE), "later.wasm").expect("the plug-in is registered");
+        let params = serde_json::json!({"template": rig.dir.path().join("none.ectemplate"), "output": {"output": out(&rig, "x.mp4")}});
+        crate::templates::render(&mut rig.backend, &params, &mut |_, _, _| true, &mut unlisted).expect_err("there is no such template");
+        let session = rig.backend.session().expect("a session");
+        assert!(Arc::ptr_eq(&session.project, &held), "the refused call left another project");
+        assert!(!session.is_dirty(), "the refused call left a saved project with unsaved edits");
+    }
+
+    /// A text being edited when a call is refused is still being edited, and is the same edit to an input method
+    /// only if the call left it alone: one that opened another composition ended it for a while, and what the
+    /// input method was composing is not taken up again.
+    #[test]
+    fn a_refused_call_renews_a_text_edit_it_ended_and_keeps_one_it_left_alone() {
+        for (command, params, kept) in
+            [("comp.new", serde_json::json!({"name": "Other"}), false), ("renderQueue.add", serde_json::json!({"output": "x.mp4", "format": "h264"}), true)]
+        {
+            let mut rig = rig(1);
+            rig.backend.exec("layer.newText", serde_json::json!({"comp": 1, "text": "Hello", "name": "Words"})).expect("a text layer");
+            rig.backend.exec("text.edit", serde_json::json!({"layer": "Words"})).expect("the text is edited");
+            let before = rig.backend.session().expect("a session").state.text_edit.clone().expect("a text edit");
+            all_or_nothing(&mut rig.backend, |backend| -> Result<()> {
+                backend.exec(command, params).expect("the command runs");
+                Err(CraftError::Cancelled)
+            })
+            .expect_err("the call is refused");
+            let after = rig.backend.session().expect("a session").state.text_edit.clone().expect("the text is still edited");
+            assert_eq!((after.layer, after.anchor, after.caret), (before.layer, before.anchor, before.caret), "`{command}`");
+            assert_eq!(after.session == before.session, kept, "`{command}`: the edit an input method knows");
+        }
+    }
+
     /// A request that allows missing effects renders without them, and answers what any export answers: the
     /// answer has no place for what was left out.
     #[test]
@@ -1475,6 +1543,12 @@ pub(crate) mod tests {
         comp.layers.iter().find(|layer| layer.name == name).expect("the layer is there").id.0
     }
 
+    /// What an `info` answer says of the session's own document. The rest counts what the whole process has
+    /// registered, decoded and encoded, which other tests add to meanwhile.
+    pub(crate) fn of_the_document(info: &Value) -> Value {
+        object(["project", "activeComp", crate::session::PROJECT_EPOCH_KEY].map(|key| (key, info[key].clone())))
+    }
+
     /// What the app reads of the session — `info` and `edit.history.list` — answers the same after a
     /// refused export as before it, every key and every state id alike: an export refused for an
     /// effect nothing provides, or by the journal, moved no epoch, told no listener of a change,
@@ -1507,11 +1581,7 @@ pub(crate) mod tests {
                 );
                 let now_info = crate::info::info(&mut rig.backend, &serde_json::json!({})).expect("the session answers its info after the refusal");
                 let now_history = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed after the refusal");
-                assert_eq!(
-                    serde_json::to_string(&now_info).expect("the info answers as text"),
-                    serde_json::to_string(&info).expect("the earlier info answered as text"),
-                    "{refusal}, saved {saved}: `info` read a change after a refused export"
-                );
+                assert_eq!(of_the_document(&now_info), of_the_document(&info), "{refusal}, saved {saved}: `info` read a change after a refused export");
                 assert_eq!(
                     serde_json::to_string(&now_history).expect("the history lists as text"),
                     serde_json::to_string(&history).expect("the earlier history listed as text"),
