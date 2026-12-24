@@ -239,6 +239,8 @@ done
 if has shellcheck; then ok "shellcheck $(shellcheck --version | sed -n 's/^version: //p')"; else gap "shellcheck" "brew install shellcheck"; fi
 # The shell stage's own rule reads every script through shfmt's syntax tree (rust/xtask/src/early_pipes.rs).
 if has shfmt; then ok "shfmt $(shfmt --version)"; else gap "shfmt" "brew install shfmt"; fi
+# The tests that interrupt a process start it through Perl (craftbridge_process::as_from_a_terminal).
+if has perl; then ok "Perl $(perl -e 'printf "%vd", $^V')"; else gap "Perl" "brew install perl"; fi
 node_major="$(node --version 2>/dev/null | sed -n 's/^v\([0-9]*\).*/\1/p' || true)"
 if [ -n "$node_major" ] && [ "$node_major" -ge 20 ] && has npx; then ok "Node.js $(node --version) (runs $CRAFTBRIDGE_JSCPD)"; else gap "Node.js 20 or later" "brew install node"; fi
 # The plan stage rebuilds the plan's views with the kit's own builders, on the same Node the line above
