@@ -38,6 +38,8 @@ pub struct OwnFolders {
     /// is a link itself, which lands elsewhere than beside its name. Each as its caller spelt it and as where
     /// it lands.
     beside: BTreeMap<PathBuf, PathBuf>,
+    /// Each output handed over that is a link itself, with the file it leads to.
+    links: BTreeMap<PathBuf, PathBuf>,
     /// The folders no journal lists, each the folder it lies in and its name: they go with this handle.
     unlisted: Vec<(PathBuf, PathBuf)>,
 }
@@ -52,13 +54,21 @@ impl OwnFolders {
         self.beside.get(output).or_else(|| self.beside.get(output.parent()?)).map(PathBuf::as_path)
     }
 
+    /// The file `output` leads to: the one the link there reaches when it is one of the outputs handed over and a
+    /// link was there then, and otherwise, or where that link reaches nothing, `output` itself. A writer that
+    /// writes through a link asks [`OwnFolders::replaceable`] of this file, which leaves the link in its place.
+    #[must_use]
+    pub fn leads_to<'a>(&'a self, output: &'a Path) -> &'a Path {
+        self.links.get(output).map_or(output, PathBuf::as_path)
+    }
+
     /// Whether a finished file may take the place of `output`, one these folders are for: where nothing
     /// stands, and where a regular file does that the app may write. Asked as a job of the export begins,
     /// before it renders, so an output that cannot be replaced costs no render, and answered with the place as
     /// it is then, which [`Place::put`] looks for again.
     ///
     /// `output` is looked at as itself, so a link there is refused: to replace the file it leads to, ask of
-    /// that file.
+    /// that file ([`OwnFolders::leads_to`]), and to replace the link, [`OwnFolders::replaceable_or_link`].
     ///
     /// # Errors
     ///
@@ -66,10 +76,25 @@ impl OwnFolders {
     /// or anything else that is no regular file, a file the app may not write, and a path the disk will not
     /// look at; [`CraftError::InvalidParams`] for an output none of these folders is for.
     pub fn replaceable(&self, output: &Path) -> Result<Place> {
+        self.place(output, false)
+    }
+
+    /// [`OwnFolders::replaceable`] for a file whose writer puts it in the place of a link rather than of what the
+    /// link leads to, as EffectCraft's exporter puts its render log: a link at `output` may be replaced too, and
+    /// what it leads to stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`OwnFolders::replaceable`], but for a link.
+    pub fn replaceable_or_link(&self, output: &Path) -> Result<Place> {
+        self.place(output, true)
+    }
+
+    fn place(&self, output: &Path, or_link: bool) -> Result<Place> {
         if self.of(output).is_none() {
             return Err(CraftError::invalid_params(format!("the export asked for no folder of its own for the output {}", output.display())));
         }
-        Ok(Place { output: output.to_path_buf(), stood: standing(output)?.as_ref().map(told) })
+        Ok(Place { output: output.to_path_buf(), or_link, stood: standing(output, or_link)?.as_ref().map(told) })
     }
 
     /// The paths below `root`, as entries of the journal spell them, whose files these folders are for: each
@@ -83,7 +108,7 @@ impl OwnFolders {
     /// `root` is refused.
     pub(crate) fn chosen(root: &Path, outputs: &[PathBuf]) -> Result<(Self, Vec<PathBuf>)> {
         let confined = Confined::default();
-        let (mut beside, mut chosen) = (BTreeMap::new(), BTreeMap::new());
+        let (mut beside, mut leading, mut chosen) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         for output in outputs {
             let links = fs::symlink_metadata(output).is_ok_and(|found| found.file_type().is_symlink());
             let landing = if links { None } else { confined.landing(root, output)? };
@@ -94,11 +119,14 @@ impl OwnFolders {
             }
             let there = lands.ancestors().skip(1).find(|folder| root.join(folder).is_dir()).unwrap_or(Path::new(""));
             let folder = root.join(chosen.entry(there.to_path_buf()).or_insert_with(|| there.join(drawn())));
+            if links {
+                leading.insert(output.clone(), root.join(&lands));
+            }
             let landed = if links { Some(lands.as_path()) } else { lands.parent() };
             beside.extend(landed.map(|landed| (root.join(landed), folder.clone())));
             beside.insert(asked.to_path_buf(), folder);
         }
-        Ok((Self { beside, unlisted: Vec::new() }, chosen.into_values().collect()))
+        Ok((Self { beside, links: leading, unlisted: Vec::new() }, chosen.into_values().collect()))
     }
 
     /// The folders of an export no journal lists, which knows no root to keep them in.
@@ -130,7 +158,9 @@ impl Drop for OwnFolders {
 #[derive(Debug)]
 pub struct Place {
     output: PathBuf,
-    /// The file that stood there.
+    /// Whether a link there may be replaced ([`OwnFolders::replaceable_or_link`]).
+    or_link: bool,
+    /// The file that stood there, or the link.
     stood: Option<(u64, Stamp)>,
 }
 
@@ -138,7 +168,7 @@ impl Place {
     /// Move `finished`, a whole file in the output's own folder, to the output, making the output's folders
     /// where they are missing. The move is one rename, so whoever opens the path meanwhile has the earlier
     /// file or the new one, each whole, and whoever has the earlier one open goes on reading it. The new file
-    /// has the earlier one's permissions, and nothing else of it.
+    /// has the earlier one's permissions, and nothing else of it; from a link it takes nothing.
     ///
     /// The place is looked at again first, and left as it is when it is no longer what it was. The system has
     /// no call for the look and the rename at once, so a file another writer puts there between the two is
@@ -150,27 +180,31 @@ impl Place {
     /// no longer be replaced, and for a disk that refuses. The output is then what it was, and `finished` where
     /// it was.
     pub fn put(self, finished: &Path) -> Result<()> {
-        let Self { output, stood } = self;
-        let standing = standing(&output)?;
+        let Self { output, or_link, stood } = self;
+        let standing = standing(&output, or_link)?;
         if standing.as_ref().map(told) != stood {
             return Err(CraftError::io(format!("cannot replace {}: it has changed since the export began, so it is left as it is", output.display())));
         }
         let folders = output.parent().map_or(Ok(()), fs::create_dir_all);
         folders
-            .and_then(|()| standing.map_or(Ok(()), |earlier| fs::set_permissions(finished, earlier.permissions())))
+            .and_then(|()| standing.filter(fs::Metadata::is_file).map_or(Ok(()), |earlier| fs::set_permissions(finished, earlier.permissions())))
             .and_then(|()| fs::rename(finished, &output))
             .map_err(|error| CraftError::io(format!("cannot move the finished file to {}: {error}", output.display())))
     }
 }
 
-/// The file at `output`, or none where nothing is, refused where it may not be replaced
-/// ([`OwnFolders::replaceable`]).
-fn standing(output: &Path) -> Result<Option<fs::Metadata>> {
+/// The file at `output`, or the link where one may be replaced (`or_link`), or none where nothing is, refused
+/// where it may not be replaced ([`OwnFolders::replaceable`]).
+fn standing(output: &Path, or_link: bool) -> Result<Option<fs::Metadata>> {
     let refused = |why: &dyn Display| CraftError::io(format!("{0}: {why}", output.display()));
     let found = match fs::symlink_metadata(output) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         looked => looked.map_err(|error| refused(&error))?,
     };
+    // A rename asks nothing of the link it replaces, and the look below would ask of the file it leads to.
+    if or_link && found.is_symlink() {
+        return Ok(Some(found));
+    }
     if !found.is_file() {
         return Err(refused(&format_args!("cannot replace a non-regular file: {}", output.display())));
     }

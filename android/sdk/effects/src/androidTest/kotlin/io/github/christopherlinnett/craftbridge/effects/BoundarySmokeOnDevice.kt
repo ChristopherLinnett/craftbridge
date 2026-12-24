@@ -376,6 +376,8 @@ internal val boundarySmokeChecks: List<Case> =
                 boundary.requestWithProgress("export", short, heard, holding)
                 called.made("CancelToken.keep_files") { holding.keepFiles() }
                 require(exportsNamed(output, "kotlin-boundary-smoke").isNotEmpty()) { "the files a token kept are gone" }
+                // A file that takes an earlier one's place is not taken back, so nothing stands where the next go.
+                removeExports(output, "kotlin-boundary-smoke")
                 boundary.requestWithProgress("export", short, heard, holding)
                 called.made("CancelToken.take_back_files") { holding.takeBackFiles() }
                 val left = exportsNamed(output, "kotlin-boundary-smoke")

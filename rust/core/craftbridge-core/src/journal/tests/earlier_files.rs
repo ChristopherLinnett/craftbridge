@@ -140,6 +140,50 @@ fn an_output_that_may_not_be_replaced_is_refused_before_the_render() -> Test {
     Ok(())
 }
 
+/// An output that is a link is told with the file it leads to, and any other as itself, as is a link that leads to
+/// nothing, which stays refused. A file goes through the link to that one, or takes the link's own place and leaves
+/// what it leads to; where the link leads elsewhere by then, it does neither. What is no link is refused as it is
+/// where none may be replaced.
+#[test]
+fn a_finished_file_goes_through_a_link_or_in_its_place() -> Test {
+    let sand = Sandbox::new()?;
+    let at = |name: &str| sand.real(name);
+    for name in ["else/there.mp4", "else/other.mp4", "folder/kept.mp4"] {
+        sand.put(name, EARLIER);
+    }
+    for (link, to) in [("through.mp4", "else/other.mp4"), ("link.mp4", "else/there.mp4"), ("turned.mp4", "else/there.mp4"), ("dangling.mp4", "nowhere")] {
+        symlink(at(to), at(link))?;
+    }
+    let folders = own_folders(&["through.mp4", "link.mp4", "turned.mp4", "dangling.mp4", "card.mp4"].map(at))?;
+    let leads = |name: &str| folders.leads_to(&at(name)).to_path_buf();
+    assert_eq!(["through.mp4", "link.mp4", "dangling.mp4", "card.mp4"].map(leads), ["else/other.mp4", "else/there.mp4", "dangling.mp4", "card.mp4"].map(at));
+    assert!(folders.replaceable(&leads("dangling.mp4")).is_err());
+
+    let is_link = |name: &str| fs::symlink_metadata(at(name)).map(|found| found.is_symlink());
+    finish(&folders, &leads("through.mp4"), NEW)?;
+    assert_eq!((fs::read(at("else/other.mp4"))?.as_slice(), is_link("through.mp4")?), (NEW, true));
+
+    let over = |name: &str| folders.replaceable_or_link(&at(name));
+    let finished = folders.of(&at("link.mp4")).ok_or("no folder")?.join("log");
+    fs::write(&finished, NEW)?;
+    set_mode(&finished, 0o640)?;
+    over("link.mp4")?.put(&finished)?;
+    assert_eq!((fs::read(at("link.mp4"))?.as_slice(), is_link("link.mp4")?), (NEW, false));
+    assert_eq!(fs::read(at("else/there.mp4"))?, EARLIER, "what the link led to was written");
+    assert_eq!(fs::metadata(at("link.mp4"))?.mode() & 0o777, 0o640, "the new file took the link's permissions");
+
+    let turned = over("turned.mp4")?;
+    fs::remove_file(at("turned.mp4"))?;
+    symlink(at("folder/kept.mp4"), at("turned.mp4"))?;
+    fs::write(&finished, NEW)?;
+    let refused = turned.put(&finished);
+    assert!(matches!(&refused, Err(CraftError::Io { message }) if message.contains("changed since")), "{refused:?}");
+    assert!(is_link("turned.mp4")?);
+    assert_eq!(over("folder").map(drop), folders.replaceable(&at("folder")).map(drop));
+    assert!(over("folder").is_err());
+    Ok(())
+}
+
 /// The acceptance, after it: an output that is no longer what stood there as the job began is left as it is, and
 /// the finished file where it was. That is one written to since, another of the same size and time, one that has
 /// gone, one that came where nothing stood, one the app may write no more, and a folder. One whose permissions

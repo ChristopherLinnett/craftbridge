@@ -1,0 +1,407 @@
+//! One call of the session's exporter, rendered in a folder of its own and moved to its outputs whole.
+//!
+//! EffectCraft's queue calls the exporter once for each output module of an item and each segment. A call
+//! writes in a folder made for it inside the one the core has given the export ([`own_folders`]), so what the
+//! exporter makes beside its output, under names it draws, lies there too, and a file that stands at an output
+//! is as it was until the whole new one takes its place. Nothing outside this module sees that folder: what the
+//! exporter answers, the reason it fails for and its render log name the outputs.
+//!
+//! [`own_folders`]: craftbridge_core::export::own_folders
+
+use std::fmt::Display;
+use std::fs::{self, File};
+use std::io;
+use std::path::Path;
+use std::sync::atomic::Ordering;
+
+use craftbridge_core::CraftError;
+use craftbridge_core::export::{OwnFolders, Place};
+use effectcraft_engine::project::render_queue::log_path;
+use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter};
+
+use crate::hardware::derived;
+use crate::outputs::rendered;
+
+/// Have `exporter` render `job` in a folder of the call's own, the one numbered `call` in that of `folders`, and
+/// move what it finished to the job's outputs. Every output is looked at before anything renders, so one that
+/// cannot be replaced fails the job there. A job that fails or is stopped moves nothing, its render log neither.
+pub(crate) async fn export(
+    exporter: &dyn Exporter,
+    folders: &OwnFolders,
+    call: usize,
+    job: &ExportJob<'_>,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> Result<ExportResult, String> {
+    let own = Own::made(folders, call, job)?;
+    let path = own.there(job.path);
+    let rendered = exporter.export_async(&derived(job, job.item, &path), progress).await;
+    own.finished(job, rendered)
+}
+
+/// The folder a call writes in, and where what it writes there goes. The folder goes with it, and all that is
+/// left there.
+struct Own<'a> {
+    folder: String,
+    /// What `folder` stands in place of at the start of the job's paths.
+    above: &'a str,
+    /// Each file the call is to write, in the folder, with its output's place.
+    files: Vec<(String, Place)>,
+    /// The render log, likewise; none where it cannot be written, which fails no render.
+    log: Option<(String, Place)>,
+}
+
+impl<'a> Own<'a> {
+    fn made(folders: &OwnFolders, call: usize, job: &ExportJob<'a>) -> Result<Self, String> {
+        let outputs = || rendered(job.project, job.item, job.path);
+        let sequence = job.item.output.format.is_sequence();
+        // A frame's number goes to the first `#` of a sequence's path, in a folder's name too, so `above` ends
+        // before it: the numbered folders are made in the call's own.
+        let fixed = if sequence { job.path.split('#').next().unwrap_or(job.path) } else { job.path };
+        let above = fixed.rsplit_once('/').map_or("", |(above, _)| above);
+        let folder = outputs().next().and_then(|first| Some(folders.of(Path::new(&first))?.join(call.to_string()).to_str()?.to_string()));
+        let folder = folder.ok_or_else(|| format!("{}: the export has no folder to render it in", job.path))?;
+        let unmade = |error: io::Error| refused(format_args!("{above}: {error}"));
+        fs::create_dir(&folder).map_err(unmade)?;
+        let mut own = Self { folder, above, files: Vec::new(), log: None };
+        for output in outputs() {
+            let (there, output) = (own.there(&output), Path::new(&output));
+            if sequence && job.item.settings.skip_existing && output.exists() {
+                // The exporter passes over a frame that is there, and looks for it where it writes.
+                empty_file(Path::new(&there)).map_err(unmade)?;
+                continue;
+            }
+            // A strict job refuses a link, and any other writes the file it leads to.
+            let output = if job.strict_footage { output } else { folders.leads_to(output) };
+            own.files.push((there, folders.replaceable(output).map_err(refused)?));
+        }
+        let log = log_path(job.path);
+        own.log = folders.replaceable_or_link(Path::new(&log)).ok().map(|place| (own.there(&log), place));
+        Ok(own)
+    }
+
+    /// Where the call writes the file of `path`, one of the job's.
+    fn there(&self, path: &str) -> String {
+        format!("{}{}", self.folder, path.strip_prefix(self.above).unwrap_or(path))
+    }
+
+    /// `text` of the exporter's, with the folder it stands in place of put back.
+    fn told(&self, text: &str) -> String {
+        text.replace(&self.folder, self.above)
+    }
+
+    fn finished(mut self, job: &ExportJob, rendered: Result<ExportResult, String>) -> Result<ExportResult, String> {
+        let result = rendered.map_err(|why| self.told(&why))?;
+        // The last look at the stop: once one file has gone to its output, they all do.
+        if job.stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+            return Err(CANCELLED.to_string());
+        }
+        // The log is put in the outputs' words first, so that all the call moves is handed over at once.
+        let written = result.log.as_ref().and_then(|_| self.log.take());
+        let retold = |there: &str| fs::read_to_string(there).and_then(|log| fs::write(there, self.told(&log)));
+        let written = written.filter(|(there, _)| retold(there).is_ok());
+        let logged = moved(std::mem::take(&mut self.files), written).map_err(refused)?;
+        let log = result.log.as_deref().filter(|_| logged).map(|log| self.told(log));
+        Ok(ExportResult { path: self.told(&result.path), log, ..result })
+    }
+}
+
+/// Move all that a call finished to its places, each file and then the render log, and answer whether the log
+/// went: one that cannot fails no render. No file of an export goes to an output but from here.
+fn moved(files: Vec<(String, Place)>, log: Option<(String, Place)>) -> Result<bool, CraftError> {
+    for (there, place) in files {
+        place.put(Path::new(&there))?;
+    }
+    Ok(log.is_some_and(|(there, place)| place.put(Path::new(&there)).is_ok()))
+}
+
+impl Drop for Own<'_> {
+    fn drop(&mut self) {
+        // What the disk keeps goes with the export's folder, which the core takes away.
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+/// `why` in the form EffectCraft's exporter gives a failure of the disk.
+fn refused(why: impl Display) -> String {
+    format!("i/o: {why}")
+}
+
+fn empty_file(path: &Path) -> io::Result<()> {
+    path.parent().map_or(Ok(()), fs::create_dir_all)?;
+    File::create(path).map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outputs::tests::files_below;
+    use crate::runner::export;
+    use crate::session;
+    use effectcraft_automation::Backend;
+    use effectcraft_engine::project::render_queue::OutputFormat;
+    use serde_json::{Value, json};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::PathBuf;
+    use std::sync::Arc;
+
+    const EARLIER: &[u8] = b"an earlier file";
+
+    /// A project of one composition of five frames in a scratch folder, exported by EffectCraft's own exporter
+    /// unless the test gives another.
+    struct Rig {
+        backend: Backend,
+        dir: tempfile::TempDir,
+    }
+
+    fn rig() -> Rig {
+        let backend = session::tests::backend_running([
+            ("comp.new", json!({"name": "A", "width": 16, "height": 16, "duration": 0.5, "frameRate": 10})),
+            ("layer.newSolid", json!({"comp": 1, "name": "Bg"})),
+        ]);
+        Rig { backend, dir: tempfile::tempdir().expect("a scratch folder") }
+    }
+
+    impl Rig {
+        fn at(&self, name: &str) -> PathBuf {
+            self.dir.path().join(name)
+        }
+
+        /// Put the earlier file at `name`.
+        fn earlier(&self, name: &str) -> PathBuf {
+            fs::write(self.at(name), EARLIER).expect("the earlier file");
+            self.at(name)
+        }
+
+        /// Queue an item with each of `items`, the output of each a name in the scratch folder, and export the
+        /// queue.
+        fn export(&mut self, items: &[Value], allow_missing: bool) -> Result<Value, CraftError> {
+            for item in items {
+                let mut item = item.clone();
+                item["output"] = json!(self.at(item["output"].as_str().expect("an output")));
+                self.backend.exec("renderQueue.add", item).expect("the item is queued");
+            }
+            export(&mut self.backend, &json!({"queue": true, "allowMissing": allow_missing}), &mut |_, _, _| true, &mut |_| Ok(()))
+        }
+
+        fn files(&self) -> Vec<String> {
+            files_below(self.dir.path()).into_iter().collect()
+        }
+    }
+
+    /// An exporter that does as the test says with each job.
+    struct Does(fn(&ExportJob) -> Result<ExportResult, String>);
+
+    impl Exporter for Does {
+        fn formats(&self) -> Vec<OutputFormat> {
+            vec![OutputFormat::H264]
+        }
+        fn export(&self, job: &ExportJob, _: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
+            (self.0)(job)
+        }
+    }
+
+    /// The error of a movie exported by `exporter` over an earlier file, where nothing else was and nothing else is
+    /// left.
+    fn refused_over_a_file(exporter: fn(&ExportJob) -> Result<ExportResult, String>) -> (PathBuf, CraftError) {
+        let mut rig = rig();
+        rig.backend.session().expect("a session").exporter = Some(Arc::new(Does(exporter)));
+        let output = rig.earlier("movie.mp4");
+        let error = rig.export(&[json!({"output": "movie.mp4", "format": "h264"})], false).expect_err("the export does not succeed");
+        assert_eq!((rig.files(), fs::read(&output).expect("the earlier file")), (vec!["movie.mp4".to_string()], EARLIER.to_vec()), "{error}");
+        (output, error)
+    }
+
+    /// Skip Existing Files keeps each frame that is there as the export begins, one a link leads to among them,
+    /// and has the others drawn. It is a sequence's setting: a movie replaces the one that is there.
+    #[test]
+    fn frames_that_are_there_are_kept_and_the_others_drawn() {
+        for allow_missing in [false, true] {
+            let mut rig = rig();
+            let (first, linked, movie) = (rig.earlier("seq_00000.png"), rig.earlier("linked.png"), rig.earlier("movie.mp4"));
+            symlink(&linked, rig.at("seq_00003.png")).expect("a frame that is a link");
+            let items = [("seq.png", "png"), ("movie.mp4", "h264")].map(|(output, format)| json!({"output": output, "format": format, "skipExisting": true}));
+            rig.export(&items, allow_missing).expect("the export renders");
+            let frames = (0..5).map(|frame| format!("seq_{frame:05}.png"));
+            assert_eq!(rig.files(), ["linked.png", "movie.mp4"].map(str::to_string).into_iter().chain(frames).collect::<Vec<_>>());
+            for kept in [&first, &linked, &rig.at("seq_00003.png")] {
+                assert_eq!(fs::read(kept).expect("the frame"), EARLIER, "{}", kept.display());
+            }
+            for drawn in [1, 2, 4] {
+                assert!(image::open(rig.at(&format!("seq_{drawn:05}.png"))).is_ok(), "frame {drawn} was not drawn");
+            }
+            assert!(rig.at("seq_00003.png").is_symlink() && fs::read(movie).expect("the movie") != EARLIER);
+        }
+    }
+
+    /// The answer, the queue's `last_output`, the render log and an exporter's own error name the outputs, never
+    /// the folder they were rendered in.
+    #[test]
+    fn nothing_an_export_says_names_its_own_folder() {
+        let mut rig = rig();
+        let logged = |output: &str, format: &str| json!({"output": output, "format": format, "log": "plusPerFrameInfo"});
+        let answer = rig.export(&[logged("movie.mp4", "h264"), logged("seq.png", "png")], false).expect("the export renders");
+        let queue = rig.backend.exec("renderQueue.list", json!({})).expect("the queue is listed");
+        for (item, output, log) in [(0, "movie.mp4", "movie_RenderLog.txt"), (1, "seq_00000.png", "seq_RenderLog.txt")] {
+            let output = json!(rig.at(output));
+            assert_eq!((&answer["rendered"][item]["output"], &queue["items"][item]["last_output"]), (&output, &output));
+            let log = fs::read_to_string(rig.at(log)).expect("the render log");
+            assert!(log.contains(&format!("Output: {}", rig.dir.path().display())) && !log.contains(".craftbridge-export-"), "{log}");
+        }
+        let (output, error) = refused_over_a_file(|job| Err(format!("cannot encode {}", job.path)));
+        assert_eq!(error, CraftError::command_failed("renderQueue.render", format!("A: cannot encode {}", output.display()), None));
+    }
+
+    /// A stop asked before the first move moves nothing, though the exporter finished.
+    #[test]
+    fn a_stop_asked_before_the_first_move_moves_nothing() {
+        let (_, error) = refused_over_a_file(|job| {
+            fs::write(job.path, b"the movie").map_err(|error| error.to_string())?;
+            job.stop.ok_or("a job of the queue has its stop")?.store(true, Ordering::Relaxed);
+            Ok(ExportResult { path: job.path.to_string(), ..Default::default() })
+        });
+        // The queue's own watch was never stopped, so it answers the item's status.
+        assert!(error.to_string().contains("User Stopped"), "{error}");
+    }
+
+    /// A call's folder goes as the call ends, so a queue never holds the files of two at once.
+    #[test]
+    fn a_calls_folder_goes_as_the_call_ends() {
+        let mut rig = rig();
+        rig.backend.session().expect("a session").exporter = Some(Arc::new(Does(|job| {
+            let calls = Path::new(job.path).ancestors().nth(2).ok_or("a job renders in its call's folder")?;
+            let held = fs::read_dir(calls).map_err(|error| error.to_string())?.count();
+            fs::write(job.path, format!("{held}")).map_err(|error| error.to_string())?;
+            Ok(ExportResult { path: job.path.to_string(), ..Default::default() })
+        })));
+        rig.export(&["first.mp4", "second.mp4"].map(|output| json!({"output": output, "format": "h264"})), false).expect("the export renders");
+        assert_eq!(["first.mp4", "second.mp4"].map(|movie| fs::read_to_string(rig.at(movie)).expect("the movie")), ["1", "1"]);
+    }
+
+    /// Finish `job` with a movie and a render log.
+    fn finishes(job: &ExportJob) -> Result<ExportResult, String> {
+        let log = log_path(job.path);
+        fs::write(job.path, b"the movie").and_then(|()| fs::write(&log, b"its log")).map_err(|error| error.to_string())?;
+        Ok(ExportResult { path: job.path.to_string(), log: Some(log), ..Default::default() })
+    }
+
+    /// Put another writer's file at `name` in the folder the outputs of `job` go to.
+    fn another_writes(job: &ExportJob, name: &str) -> Result<(), String> {
+        let outputs = Path::new(job.path).ancestors().nth(3).ok_or("a job renders in its call's folder")?;
+        fs::write(outputs.join(name), b"another writer's").map_err(|error| error.to_string())
+    }
+
+    /// The render log of a job that fails goes no further than the export's own folder, so an earlier one stays: of a
+    /// job the exporter fails, and of one it finishes whose movie cannot go to its output any more.
+    #[test]
+    fn a_failed_jobs_log_leaves_an_earlier_one_as_it_was() {
+        let fails: [(Does, &[&str]); 2] = [
+            (Does(|job| finishes(job).and(Err("no encoder".to_string()))), &["movie_RenderLog.txt"]),
+            (Does(|job| another_writes(job, "movie.mp4").and_then(|()| finishes(job))), &["movie.mp4", "movie_RenderLog.txt"]),
+        ];
+        for (exporter, left) in fails {
+            let mut rig = rig();
+            rig.backend.session().expect("a session").exporter = Some(Arc::new(exporter));
+            let log = rig.earlier("movie_RenderLog.txt");
+            rig.export(&[json!({"output": "movie.mp4", "format": "h264"})], false).expect_err("the item fails");
+            assert_eq!((rig.files(), fs::read(log).expect("the earlier log")), (left.iter().map(ToString::to_string).collect(), EARLIER.to_vec()));
+        }
+    }
+
+    /// A render log that cannot take its place fails no render, whether something in its way refuses it from the start or
+    /// another writer changes the log that is there while the export renders.
+    #[test]
+    fn a_log_that_cannot_be_written_fails_no_render() {
+        let logged = [json!({"output": "movie.mp4", "format": "h264", "log": "plusSettings"})];
+        let (mut blocked, mut changed) = (rig(), rig());
+        fs::create_dir(blocked.at("movie_RenderLog.txt")).expect("a folder at the render log");
+        blocked.export(&logged, false).expect("the export renders");
+        assert_eq!(blocked.files(), ["movie.mp4"]);
+
+        let exporter = Does(|job| another_writes(job, "movie_RenderLog.txt").and_then(|()| finishes(job)));
+        changed.backend.session().expect("a session").exporter = Some(Arc::new(exporter));
+        let log = changed.earlier("movie_RenderLog.txt");
+        changed.export(&logged, false).expect("the export renders");
+        assert_eq!(
+            (changed.files(), fs::read(log).expect("the log")),
+            (vec!["movie.mp4".to_string(), "movie_RenderLog.txt".to_string()], b"another writer's".to_vec())
+        );
+    }
+
+    /// A strict export refuses a link at its output before it renders, and one with `allowMissing` replaces the file
+    /// the link leads to, in another folder too. A link at the render log is replaced itself.
+    #[test]
+    fn a_link_at_an_output_is_refused_or_written_through_as_the_exporter_does() {
+        for allow_missing in [false, true] {
+            let mut rig = rig();
+            fs::create_dir(rig.at("else")).expect("another folder");
+            let (movie, log) = (rig.earlier("else/movie.mp4"), rig.earlier("else/log.txt"));
+            symlink(&movie, rig.at("linked.mp4")).expect("a link at the output");
+            symlink(&log, rig.at("linked_RenderLog.txt")).expect("a link at the render log");
+            let answer = rig.export(&[json!({"output": "linked.mp4", "format": "h264", "log": "plusSettings"})], allow_missing);
+            let link = rig.at("linked.mp4");
+            let words = format!("A: i/o: {0}: cannot replace a non-regular file: {0}", link.display());
+            assert_eq!(answer.err(), (!allow_missing).then(|| CraftError::command_failed("renderQueue.render", words, None)));
+            assert_eq!(fs::read(&movie).expect("the movie") != EARLIER, allow_missing);
+            assert_eq!((link.is_symlink(), rig.at("linked_RenderLog.txt").is_symlink()), (true, !allow_missing));
+            assert_eq!(fs::read(log).expect("what the log's link leads to"), EARLIER);
+            assert_eq!(rig.files(), ["else/log.txt", "else/movie.mp4", "linked.mp4", "linked_RenderLog.txt"]);
+        }
+    }
+
+    /// A file at an output that has another name is replaced there, and the other name keeps it as it was. EffectCraft's
+    /// exporter refuses such a file because it writes into it, which would change it under both names.
+    #[test]
+    fn an_output_with_another_name_is_replaced_and_the_other_name_keeps_the_earlier_file() {
+        for allow_missing in [false, true] {
+            let mut rig = rig();
+            let movie = rig.earlier("movie.mp4");
+            match fs::hard_link(&movie, rig.at("kept.mp4")) {
+                // Android's policy gives no app a hard link, so none can stand at an output there.
+                Err(refused) if cfg!(target_os = "android") && refused.kind() == io::ErrorKind::PermissionDenied => return,
+                made => made.expect("the file's other name"),
+            }
+            rig.export(&[json!({"output": "movie.mp4", "format": "h264"})], allow_missing).expect("the export renders");
+            assert_ne!(fs::read(movie).expect("the movie"), EARLIER);
+            assert_eq!((fs::read(rig.at("kept.mp4")).expect("the other name"), rig.files().len()), (EARLIER.to_vec(), 2));
+        }
+    }
+
+    /// Two items of one stem share a render log, which the second writes over the first's: what stood there is
+    /// asked as each call begins.
+    #[test]
+    fn two_items_of_a_queue_may_share_a_render_log() {
+        let mut rig = rig();
+        let items = [("same.mp4", "h264"), ("same.mov", "prores")].map(|(output, format)| json!({"output": output, "format": format, "log": "plusSettings"}));
+        rig.export(&items, false).expect("the export renders");
+        assert_eq!(rig.files(), ["same.mov", "same.mp4", "same_RenderLog.txt"]);
+        let log = fs::read_to_string(rig.at("same_RenderLog.txt")).expect("the render log");
+        assert!(log.contains("same.mov"), "{log}");
+    }
+
+    /// The frame's number goes to a `#` of a folder's name, in a folder for each frame.
+    #[test]
+    fn a_frame_number_in_a_folders_name_is_the_real_folders() {
+        let mut rig = rig();
+        rig.export(&[json!({"output": "take_[##]/x.png", "format": "png", "log": "plusSettings"})], false).expect("the export renders");
+        let frames = (0..5).map(|frame| format!("take_{frame:02}/x.png"));
+        assert_eq!(rig.files(), frames.chain(["take_[##]/x_RenderLog.txt".to_string()]).collect::<Vec<_>>());
+    }
+
+    /// In a folder the app may not write in, the disk makes no folder of the export's own, and the exporter still
+    /// replaces a file there that the app may write.
+    #[test]
+    fn a_file_in_a_folder_that_takes_no_other_is_replaced_by_the_exporter_itself() {
+        let mut rig = rig();
+        fs::create_dir(rig.at("fixed")).expect("a folder");
+        let movie = rig.earlier("fixed/movie.mp4");
+        fs::set_permissions(rig.at("fixed"), fs::Permissions::from_mode(0o555)).expect("the folder takes no file");
+        let unwritable = File::create(rig.at("fixed/probe")).is_err();
+        let answer = rig.export(&[json!({"output": "fixed/movie.mp4", "format": "h264"})], true);
+        fs::set_permissions(rig.at("fixed"), fs::Permissions::from_mode(0o755)).expect("the folder goes with the test");
+        // A user every permission yields to has no such folder.
+        if unwritable {
+            answer.expect("the export renders");
+            assert_ne!(fs::read(movie).expect("the movie"), EARLIER);
+        }
+    }
+}

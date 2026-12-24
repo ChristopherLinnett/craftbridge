@@ -8,11 +8,11 @@
 //! is listed harmlessly (the journal deletes only what an export changed), and one it does write and
 //! the list lacks is left behind by a kill, so every rule here leans to listing more.
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 
 use craftbridge_core::Result;
 use effectcraft_engine::Session;
+use effectcraft_engine::project::Project;
 use effectcraft_engine::project::render_queue::{OutputFormat, OutputModule, RenderQueueItem, RenderStatus, log_path, sequence_path};
 use effectcraft_engine::render_queue::output_bits;
 
@@ -24,43 +24,22 @@ const CHUNK: usize = 8192;
 /// Hand `list` every file the render of the items `attempted` names may write, in chunks, and stop at
 /// the first refusal `list` answers.
 pub(crate) fn list_queued(session: &Session, attempted: &[u64], list: &mut dyn FnMut(&[PathBuf]) -> Result<()>) -> Result<()> {
-    list_items(session, |item| attempted.contains(&item.id), |_| true, list)
+    list_items(session, |item| attempted.contains(&item.id), list)
 }
 
 /// Hand `list` again every file of each item of `attempted` the render finished, which says those files
 /// are finished: the queue's own status tells the caller which items they are, so they stay when a
-/// later item fails the export and when the export is stopped. A render log is named from its output's
-/// stem, so items of one stem share one, which the render's refusal of two outputs on one file does not
-/// read: a log a failed item also names may hold that failure, so it is no finished file.
+/// later item fails the export and when the export is stopped. Items of one stem share a render log, and
+/// the one there is a finished item's, since a failed one's goes no further than its own folder
+/// ([`crate::own_folder`]).
 pub(crate) fn list_finished(session: &Session, attempted: &[u64], list: &mut dyn FnMut(&[PathBuf]) -> Result<()>) -> Result<()> {
-    let formats = formats_of(session);
-    let failed = |item: &&RenderQueueItem| attempted.contains(&item.id) && matches!(item.status, RenderStatus::Failed(_));
-    let logs: HashSet<String> = session
-        .project
-        .render_queue
-        .iter()
-        .filter(failed)
-        .filter_map(|item| outputs_of(session, item, &formats))
-        .flatten()
-        .map(|(_, path)| log_path(&path))
-        .collect();
-    list_items(session, |item| attempted.contains(&item.id) && matches!(item.status, RenderStatus::Done), |file| !logs.contains(file), list)
+    list_items(session, |item| attempted.contains(&item.id) && matches!(item.status, RenderStatus::Done), list)
 }
 
-/// The formats the session's exporter writes.
-fn formats_of(session: &Session) -> Vec<OutputFormat> {
-    session.exporter.as_ref().map(|exporter| exporter.formats()).unwrap_or_default()
-}
-
-/// Hand `list` every file `keep` takes of the items `wanted` takes.
-fn list_items(
-    session: &Session,
-    wanted: impl Fn(&RenderQueueItem) -> bool,
-    keep: impl Fn(&str) -> bool,
-    list: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
-) -> Result<()> {
-    let formats = formats_of(session);
-    list_in_chunks(files_of_items(session, &formats, wanted).filter(|file| keep(file)).map(PathBuf::from), list)
+/// Hand `list` every file of the items `wanted` takes.
+fn list_items(session: &Session, wanted: impl Fn(&RenderQueueItem) -> bool, list: &mut dyn FnMut(&[PathBuf]) -> Result<()>) -> Result<()> {
+    let formats = session.exporter.as_ref().map(|exporter| exporter.formats()).unwrap_or_default();
+    list_in_chunks(files_of_items(session, &formats, wanted).map(PathBuf::from), list)
 }
 
 /// Hand `list` each of `paths`, [`CHUNK`] at a time, and stop at the first refusal `list` answers: the
@@ -113,17 +92,22 @@ fn bits_of(session: &Session, module: &OutputModule) -> u32 {
     if module.format == OutputFormat::ExrSequence { module.exr_bit_depth.bits() } else { output_bits(module.format, session.project.settings.bit_depth) }
 }
 
-/// The files the exporter writes for one output: the numbered file of each frame of a sequence, which
-/// is numbered from the first frame of the item's span (`sequence_path`), or the one file of a
-/// movie, and the render log beside it, which the exporter writes whenever the item's Log setting
-/// asks for one or the render fails, so it is listed for every output.
+/// The files the exporter writes for one output: those the item renders to, and the render log beside
+/// them, which the exporter writes whenever the item's Log setting asks for one or the render fails, so
+/// it is listed for every output.
 fn files_of(session: &Session, segment: RenderQueueItem, path: String) -> impl Iterator<Item = String> {
+    rendered(&session.project, &segment, &path).chain(std::iter::once(log_path(&path)))
+}
+
+/// The files `segment` of `project` renders to at the output `path`: the numbered file of each frame of
+/// a sequence, which is numbered from the first frame of the item's span (`sequence_path`), or the one
+/// file of a movie.
+pub(crate) fn rendered(project: &Project, segment: &RenderQueueItem, path: &str) -> impl Iterator<Item = String> + use<> {
     let sequence = segment.output.format.is_sequence();
-    let (first, count) = session.project.comp(segment.comp).map_or((0, 0), |comp| (segment.settings.first_frame(comp), segment.settings.frame_count(comp)));
-    let log = log_path(&path);
-    let numbered = path.clone();
+    let (first, count) = project.comp(segment.comp).map_or((0, 0), |comp| (segment.settings.first_frame(comp), segment.settings.frame_count(comp)));
+    let numbered = path.to_string();
     let frames = (0..if sequence { count } else { 0 }).map(move |k| sequence_path(&numbered, first.saturating_add(i64::try_from(k).unwrap_or(i64::MAX))));
-    frames.chain((!sequence).then_some(path)).chain(std::iter::once(log))
+    frames.chain((!sequence).then(|| path.to_string()))
 }
 
 #[cfg(test)]
