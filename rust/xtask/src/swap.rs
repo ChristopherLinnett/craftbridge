@@ -370,18 +370,19 @@ fn stands(path: &Path) -> Result<bool, String> {
 /// source it read is newer than it, and a staged file keeps the time it was written at, so a build made from the
 /// files `tree` replaces while it was staged would read as newer than the new files, and Cargo would go on using
 /// it once they are in place. A tree the writer never wrote holds nothing to stamp, and its move then fails in its
-/// own words; nor does a link, whose file is no part of the output. A file whose time cannot be set keeps no other
-/// from taking its own, and each is named.
+/// own words. A link, `tree` itself or one inside it, leads to what is no part of the output, which keeps its time.
+/// A file whose time cannot be set keeps no other from taking its own, and each is named.
 fn stamped_now(tree: &Path) -> Result<(), String> {
-    if !stands(tree)? || tree.is_symlink() {
+    if !stands(tree)? {
         return Ok(());
     }
     let now = std::time::SystemTime::now();
-    let files = if tree.is_dir() { crate::bindings::files_under(tree)?.iter().map(|file| tree.join(file)).collect() } else { vec![tree.to_path_buf()] };
+    let folder = tree.is_dir() && !tree.is_symlink();
+    let files = if folder { crate::bindings::files_under(tree)?.iter().map(|file| tree.join(file)).collect() } else { vec![tree.to_path_buf()] };
     let set = |path: &PathBuf| {
         File::open(path).and_then(|opened| opened.set_modified(now)).map_err(|error| format!("could not set the time of {}: {error}", path.display()))
     };
-    each_done(files.iter().map(set))
+    each_done(files.iter().filter(|file| !file.is_symlink()).map(set))
 }
 
 /// Leave `output` as a publish stopped between its two moves leaves it: whole in an entry of its own, its path
@@ -1084,6 +1085,42 @@ mod tests {
         assert_eq!(lines, ["put back docs/generated, which a stopped run had moved aside"]);
         assert_eq!(fs::read_to_string(root.0.join("docs/generated/x.txt")).unwrap(), "old\n");
         assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// A link inside an old output goes back as it was, by the publish that fails and by the turn after a stopped run
+    /// alike: neither the file one leads to nor any in a folder one leads to is part of the output, so each keeps its
+    /// time, while the output's own files take the present.
+    #[test]
+    fn what_a_link_inside_an_old_output_leads_to_keeps_its_time() {
+        let long_ago = std::time::SystemTime::UNIX_EPOCH;
+        for stopped in [false, true] {
+            let root = with_old_output("swap-links-inside");
+            let [file, folder] = ["elsewhere/to.txt", "elsewhere/folder"].map(|to| root.0.join(to));
+            root.write("elsewhere/to.txt", "theirs\n");
+            root.write("elsewhere/folder/in.txt", "theirs\n");
+            let [own, in_folder] = [root.0.join(OUTPUT).join("nested/b.txt"), folder.join("in.txt")];
+            for old in [&own, &file, &in_folder] {
+                File::open(old).unwrap().set_modified(long_ago).unwrap();
+            }
+            let links = [("nested/file", &file), ("nested/folder", &folder)].map(|(link, to)| (root.0.join(OUTPUT).join(link), to));
+            for (link, to) in &links {
+                std::os::unix::fs::symlink(to, link).unwrap();
+            }
+            if stopped {
+                stopped_aside(&root);
+                turn_saying(&root.0);
+            } else {
+                let (turn, _) = turn_saying(&root.0);
+                let unwritten = turn.stage(Path::new("other/generated")).unwrap();
+                turn.publish_all(vec![staged_new(&turn), unwritten], Times::Now).unwrap_err();
+            }
+            for (link, to) in &links {
+                assert_eq!(fs::read_link(link).unwrap(), **to, "stopped: {stopped}");
+            }
+            let time = |file: &Path| fs::metadata(file).unwrap().modified().unwrap();
+            assert!(time(&own) > long_ago, "stopped: {stopped}: the output's own file kept its time");
+            assert_eq!((time(&file), time(&in_folder)), (long_ago, long_ago), "stopped: {stopped}");
+        }
     }
 
     /// A publish that fails only since it cannot say which old output would not go says that every new one stands.
