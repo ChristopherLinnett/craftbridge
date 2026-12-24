@@ -340,9 +340,10 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
 const UNFINISHED: &str = "the tree holds the new pin and the surface regenerated for it, and a run on the revision the tree holds stops as up to date: put back what this run changed (git status names it) before running it again";
 
 /// Everything steps 1 to 4 may write, as paths from the root: the files steps 1 and 2 write, and the folder of
-/// every generator step 4 runs, which `generate` puts in place one after another once every generator has
-/// succeeded, so a step 4 stopped among those moves can leave some of them written for the new pin, and one that
-/// ends at a line it cannot say leaves all of them so.
+/// every generator step 4 runs, which `generate` puts in place one after another, one in a crate's source before
+/// it is compiled and the others once every generator has succeeded, so a step 4 stopped after the first of those
+/// moves can leave some of them written for the new pin, and one that ends at a line it cannot say leaves all of
+/// them so.
 fn written_before_the_gate() -> Vec<&'static str> {
     let registry = crate::generate::generators();
     crate::upstream::PIN_FILES.into_iter().chain(registry.iter().map(|generator| generator.output_dir)).collect()

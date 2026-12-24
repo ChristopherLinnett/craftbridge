@@ -571,14 +571,24 @@ struct Resolved {
     transparent: bool,
 }
 
-/// The fields a frame request takes.
-const FRAME_FIELDS: [Param; 6] = [
+/// The fields a frame request takes, a `present`'s too: it reads the same request, and [`picture`] says
+/// which of the fields change nothing of what it draws.
+pub(crate) const FRAME_FIELDS: [Param; 6] = [
     COMP_PARAM,
-    TIME_PARAM,
-    Param::new("frame", Kind::Number),
-    Param::new("maxSide", Kind::Number),
-    Param::new("scale", Kind::Number),
-    Param::new("transparent", Kind::Bool),
+    TIME_PARAM.with_doc(
+        "The moment to render, in seconds, not given beside `frame`; with neither, the active composition's current time, whichever composition `comp` names.",
+    ),
+    Param::new("frame", Kind::Number)
+        .with_doc("The moment to render, as a frame number, which the composition's frame rate turns into seconds; not given beside `time`."),
+    Param::new("maxSide", Kind::Number).with_doc(
+        "The longest side of the picture, in pixels, not given beside `scale`; with neither, or for 0 or a side longer than the composition's, the composition's own size. A `present` ignores it, since it scales the picture to its surface.",
+    ),
+    Param::new("scale", Kind::Number).with_doc(
+        "The size of the picture as a factor of the composition's, not given beside `maxSide`; a factor above 1 renders the composition's own size. A `present` ignores it, since it scales the picture to its surface.",
+    ),
+    Param::new("transparent", Kind::Bool).with_doc(
+        "Keep the composition's own alpha; left out, the picture is laid over the composition's background colour. A `present` ignores it and keeps the alpha.",
+    ),
 ];
 
 impl FrameRequest {

@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
-use crate::shape::{Contract, Described, Shape, Takes};
+use crate::shape::{Contract, Described, Door, Shape, Takes};
 use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
@@ -202,6 +202,18 @@ const PROGRESS_METHODS: [(&str, ProgressMethod, RequestOf, Shape); 3] = [
         fill::render_request,
         Shape::changes(Takes::Command(methods::FILL, &fill::EXTRA_PARAMS)).by(Contract::Command(methods::FILL)),
     ),
+];
+
+/// The requests with keys that reach the app through a call of its own ([`CraftApp::frame`] and
+/// [`CraftApp::present`]), each with the list its parser refuses every other key by. A `frame` call is two
+/// of them, since one that names a `template` takes other keys. The core's other calls are not here because
+/// none reads a key: `mcp` takes a line of its transport, whose tools state their own input, and the rest
+/// take a device or nothing.
+pub(crate) const DOORS: [Door; 3] = [
+    Door { name: "frame", call: "frame", changes_document: false, keys: &requests::FRAME_FIELDS },
+    Door { name: "present", call: "present", changes_document: false, keys: &requests::FRAME_FIELDS },
+    // The template is brought into the project as a new instance, whose frame is then rendered.
+    Door { name: "template.frame", call: "frame", changes_document: true, keys: &templates::FRAME_PARAMS },
 ];
 
 /// Every row of the two tables as the API surface describes it, `request`'s first.
