@@ -72,9 +72,7 @@ pub(crate) fn files_under(folder: &Path) -> Result<Vec<PathBuf>, String> {
     let mut pending = vec![folder.to_path_buf()];
     while let Some(dir) = pending.pop() {
         for entry in std::fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))? {
-            let (path, kind) = entry
-                .and_then(|entry| Ok((entry.path(), entry.file_type()?)))
-                .map_err(|error| format!("{}: {error}", dir.display()))?;
+            let (path, kind) = entry.and_then(|entry| Ok((entry.path(), entry.file_type()?))).map_err(|error| format!("{}: {error}", dir.display()))?;
             if kind.is_dir() {
                 pending.push(path);
             } else {
