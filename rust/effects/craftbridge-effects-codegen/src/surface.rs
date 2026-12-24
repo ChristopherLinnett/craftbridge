@@ -91,6 +91,12 @@ pub(crate) fn committed_reads() -> Vec<Entry> {
     crate::replies::parse(&std::fs::read_to_string(committed_replies()).unwrap()).unwrap()
 }
 
+/// The generated surface file the repository holds, as its reader reads it.
+#[cfg(test)]
+pub(crate) fn committed_surface() -> Surface {
+    Surface::parse(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated").join(FILE)).unwrap()).unwrap()
+}
+
 /// The surface of the pinned engine at [`TEST_PIN`], with the replies the repository describes, and what the
 /// probe read of it, built once for every test of the crate: the probe runs the whole registry in a child of
 /// its own, which each test that built the surface would otherwise run again.
@@ -564,11 +570,6 @@ mod tests {
         let surface = surface();
         assert_eq!((surface.app.as_str(), surface.pin.as_str()), ("effectcraft", TEST_PIN));
         assert_eq!(surface.engine_version, effectcraft_engine::project::APP_VERSION);
-    }
-
-    /// The generated surface file the repository holds, as its reader reads it.
-    fn committed_surface() -> Surface {
-        Surface::parse(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated").join(FILE)).unwrap()).unwrap()
     }
 
     /// The tick is EffectCraft's own constant, in the surface built here and in the generated file.

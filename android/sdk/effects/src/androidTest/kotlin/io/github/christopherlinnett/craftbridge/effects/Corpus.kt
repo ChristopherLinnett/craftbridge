@@ -5,6 +5,7 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.InternalErrorException
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import org.tomlj.Toml
 import org.tomlj.TomlArray
@@ -111,7 +112,8 @@ internal data class Step(
 
 /**
  * The value at a pointer (RFC 6901) in the JSON document a step printed equals [equals], holds [length] items, or is
- * a string that holds the text [contains].
+ * a string that holds the text [contains]. A figure of the pin is named in place of either of the first two, and once
+ * the corpus is read its value is there ([resolved]).
  */
 internal data class Expect(
     val step: Int,
@@ -119,9 +121,31 @@ internal data class Expect(
     val output: Int,
     val pointer: String,
     val equals: JSONValue?,
+    val equalsFigure: String?,
     val length: Int?,
+    val lengthFigure: String?,
     val contains: String?,
-)
+) {
+    /**
+     * The expectation, held to state one thing, with the value the object [figures] holds for a figure it names in
+     * [equals] or [length], so no check of a step knows of a figure. `runner-rules.toml` beside the corpus holds what
+     * is refused, word for word.
+     */
+    fun resolved(figures: JSONValue): Expect {
+        if (listOfNotNull(equals, equalsFigure, length, lengthFigure, contains).size != 1) {
+            throw RunnerFailure("it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`")
+        }
+
+        fun value(name: String): JSONValue =
+            (figures as? JSONValue.Object)?.entries?.get(name)
+                ?: throw RunnerFailure("no figure of the pin is named ${JSONValue.Text(name).shown}")
+
+        fun items(name: String): Int =
+            (value(name) as? JSONValue.Number)?.value?.let { count -> count.toInt().takeIf { it >= 0 && it.toDouble() == count } }
+                ?: throw RunnerFailure("the figure ${JSONValue.Text(name).shown} is no number of items")
+        return copy(equals = equalsFigure?.let(::value) ?: equals, length = lengthFigure?.let(::items) ?: length)
+    }
+}
 
 /** The two sides' output of a step compared: the oracle's, so a phone has no side to compare with. */
 internal data class Same(
@@ -373,14 +397,16 @@ private fun decodeStep(value: JSONValue): Step {
     )
 }
 
-private fun decodeExpect(value: JSONValue): Expect {
-    val table = Table(value, setOf("step", "output", "pointer", "equals", "length", "contains"))
+internal fun decodeExpect(value: JSONValue): Expect {
+    val table = Table(value, setOf("step", "output", "pointer", "equals", "equals_figure", "length", "length_figure", "contains"))
     return Expect(
         step = table.int("step") ?: throw RunnerFailure("the corpus lacks the key `step`"),
         output = table.int("output") ?: 0,
         pointer = table.text("pointer"),
         equals = table.value("equals"),
+        equalsFigure = table.textOrNull("equals_figure"),
         length = table.int("length"),
+        lengthFigure = table.textOrNull("length_figure"),
         contains = table.textOrNull("contains"),
     )
 }
@@ -427,12 +453,16 @@ private fun decodeFixture(value: JSONValue): Fixture {
 }
 
 /**
- * The scenario [value] holds, refused for its first call that [refusal] refuses and for the first pointer an expectation
- * reads that RFC 6901 does not allow ([pointerTokens]) or expectation of an empty text, each refusal naming the scenario
- * and where in it the refused text stands. So no scenario meets a malformed pointer when it runs, and none states an
- * expectation that checks nothing.
+ * The scenario [value] holds, refused for its first call that [refusal] refuses and for its first expectation whose
+ * pointer RFC 6901 does not allow ([pointerTokens]), that looks for an empty text, or that does not resolve with
+ * [figures] ([Expect.resolved]), each refusal naming the scenario and where in it the refused text stands. So no
+ * scenario meets a malformed pointer, or a figure's name for its value, when it runs, and none states an expectation
+ * that checks nothing.
  */
-private fun decodeScenario(value: JSONValue): Scenario {
+private fun decodeScenario(
+    value: JSONValue,
+    figures: JSONValue,
+): Scenario {
     val table = Table(value, setOf("id", "title", "sides", "fixture", "step", "expect", "same", "compare", "folder"))
     val scenario =
         Scenario(
@@ -459,11 +489,17 @@ private fun decodeScenario(value: JSONValue): Scenario {
             }
         }
     }
-    for (expect in scenario.expects) {
-        val why = pointerRefusal(expect.pointer) ?: "`contains` is empty, which every string holds".takeIf { expect.contains == "" }
-        why?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
-    }
-    return scenario
+    val expects =
+        scenario.expects.map { expect ->
+            try {
+                pointerTokens(expect.pointer)
+                if (expect.contains == "") throw RunnerFailure("`contains` is empty, which every string holds")
+                expect.resolved(figures)
+            } catch (refused: RunnerFailure) {
+                throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: ${refused.description}")
+            }
+        }
+    return scenario.copy(expects = expects)
 }
 
 /**
@@ -498,10 +534,21 @@ internal fun tomlDocument(
     return jsonOf(parsed.toMap(), file)
 }
 
-/** The corpus [text] holds, parsed as TOML. */
-internal fun corpusOf(text: String): Corpus {
+/** The figures of the pin [text] holds as JSON. Text that is not JSON is the runner's failure, as a corpus that is not TOML is. */
+internal fun figuresOf(text: String): JSONValue =
+    try {
+        jsonValueOf(text)
+    } catch (notJson: InternalErrorException) {
+        throw RunnerFailure("the figures of the pin are not JSON").apply { addSuppressed(notJson) }
+    }
+
+/** The corpus [text] holds, parsed as TOML, each figure of the pin it names given its value in [figures]. */
+internal fun corpusOf(
+    text: String,
+    figures: JSONValue = JSONValue.Object(emptyMap()),
+): Corpus {
     val table = Table(tomlDocument(text), setOf("scenario"))
-    return Corpus(table.tables("scenario", ::decodeScenario))
+    return Corpus(table.tables("scenario") { decodeScenario(it, figures) })
 }
 
 /**

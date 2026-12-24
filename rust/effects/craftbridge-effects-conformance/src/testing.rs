@@ -1,6 +1,18 @@
 //! What the tests of this crate share: the table every runner's tests hold theirs to, images to compare and programs
 //! to run.
 
+use crate::corpus::{Corpus, Figures};
+
+/// The corpus whose text is `text`, which names no figure.
+pub(crate) fn corpus_of(text: &str) -> Result<Corpus, String> {
+    Corpus::parse(text, &Figures::new())
+}
+
+/// The repository's corpus, with the figures the repository holds.
+pub(crate) fn repository_corpus() -> Corpus {
+    crate::read_corpus(&crate::default_corpus(), &crate::default_figures()).expect("the corpus reads")
+}
+
 /// The cases of the table `name` of `conformance/effects/runner-rules.toml`, which says what each of its tables holds.
 pub(crate) fn runner_rules<T: serde::de::DeserializeOwned>(name: &str) -> Vec<T> {
     let file = crate::default_corpus().with_file_name("runner-rules.toml");

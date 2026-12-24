@@ -16,7 +16,7 @@ private fun runnerRules(
     name: String,
     vararg keys: String,
 ): List<Table> {
-    val rules = Table(tomlDocument(assetText(context, RUNNER_RULES), RUNNER_RULES), setOf("value", "folder", "container"))
+    val rules = Table(tomlDocument(assetText(context, RUNNER_RULES), RUNNER_RULES), setOf("value", "folder", "figure", "container"))
     val cases = rules.tables(name) { Table(it, setOf(*keys)) }
     require(cases.isNotEmpty()) { "the table `$name` holds no case" }
     return cases
@@ -37,6 +37,20 @@ private val folderCheck =
         }
     }
 
+private val figureCheck =
+    Case("every figure is read as the table says") { context ->
+        for (case in runnerRules(context, "figure", "figures", "expect", "equals", "length", "fails")) {
+            val expect = decodeExpect(case.required("expect"))
+            val read =
+                try {
+                    expect.resolved(case.required("figures")).let { listOf(it.equals, it.length, null) }
+                } catch (refused: RunnerFailure) {
+                    listOf(null, null, refused.description)
+                }
+            agreed(read, listOf(case.value("equals"), case.int("length"), case.textOrNull("fails")), "$expect")
+        }
+    }
+
 private val containerCheck =
     Case("a path under the container is read and written in the scenario's folder") { context ->
         for (case in runnerRules(context, "container", "corpus")) {
@@ -46,4 +60,4 @@ private val containerCheck =
     }
 
 /** The checks of what every runner holds alike. */
-internal val runnerRulesChecks: List<Case> = listOf(valueCheck, folderCheck, containerCheck)
+internal val runnerRulesChecks: List<Case> = listOf(valueCheck, folderCheck, figureCheck, containerCheck)

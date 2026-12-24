@@ -1,7 +1,8 @@
 # What the corpus's three runners hold alike and corpus.toml cannot say, held as data: how a failure writes a value
-# and a list of names, what a folder rule holds, and where a path under <container> leads. The tests of the desktop
-# runner (`runner_rules`, in `testing.rs`), the Swift tests (`RunnerRulesTests`) and the Kotlin device checks
-# (`RunnerRulesOnDevice.kt`) each make every case through their runner's own code, and it must come out word for word.
+# and a list of names, what a folder rule holds, which figure of the pin an expectation may name, and where a path
+# under <container> leads. The tests of the desktop runner (`runner_rules`, in `testing.rs`), the Swift tests
+# (`RunnerRulesTests`) and the Kotlin device checks (`RunnerRulesOnDevice.kt`) each make every case through their
+# runner's own code, and it must come out word for word.
 #
 # value    json (a value as a step prints it), text (its canonical text, how every runner writes a value in a
 #          failure). No space is written. An object's keys are in the order of their Unicode scalars, which is their
@@ -13,6 +14,9 @@
 # folder   names (what a folder holds), rule (a folder rule, as corpus.toml writes one), fails (the rule's failure;
 #          without it the rule holds). Both lists are the canonical text of an array of names, in the order of their
 #          scalars, and are held to each other scalar for scalar. A name that starts with a dot is not counted.
+# figure   expect (an expectation, as corpus.toml writes one), figures (the figures of the pin it is read with), and
+#          the equals or length it then holds, or fails: why the reader refuses it, which a corpus's refusal says
+#          after its scenario and step.
 # container  corpus (a corpus of one scenario that says <container> in each kind of path a step holds: a file a call
 #          reads, what a frame writes and the plug-in folder), which a phone's runner makes and passes. An engine
 #          does not start where its plug-in folder is not. The scenario loads no plug-in from it, since a process
@@ -52,6 +56,23 @@ folder = [
     { names = ["\U00010000", "\uFF5A", "a"], rule = { path = "out", holds = ["\U00010000", "\uFF5A"] }, fails = "out holds [\"a\",\"\uFF5A\",\"\U00010000\"], expected [\"\uFF5A\",\"\U00010000\"]" },
     { names = ["\u00E9", "f", "e\u0301"], rule = { path = "out", holds = ["f"] }, fails = "out holds [\"e\u0301\",\"f\",\"\u00E9\"], expected [\"f\"]" },
     { names = ["\u00E9"], rule = { path = "out", holds = ["e\u0301"] }, fails = "out holds [\"\u00E9\"], expected [\"e\u0301\"]" },
+]
+
+figure = [
+    { figures = { version = "9.9.9" }, expect = { step = 0, pointer = "", equals_figure = "version" }, equals = "9.9.9" },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", equals_figure = "commands" }, equals = 5 },
+    { figures = { tools = 3 }, expect = { step = 0, pointer = "", length_figure = "tools" }, length = 3 },
+    # A number written in the corpus stands as it is, whatever the figures are.
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "/commands", equals = 308 }, equals = 308 },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", equals_figure = "effects" }, fails = 'no figure of the pin is named "effects"' },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", length_figure = 'a/"b"' }, fails = 'no figure of the pin is named "a/\"b\""' },
+    { figures = { version = "9.9.9" }, expect = { step = 0, pointer = "", length_figure = "version" }, fails = 'the figure "version" is no number of items' },
+    { figures = { commands = -1 }, expect = { step = 0, pointer = "", length_figure = "commands" }, fails = 'the figure "commands" is no number of items' },
+    { figures = { commands = 2.5 }, expect = { step = 0, pointer = "", length_figure = "commands" }, fails = 'the figure "commands" is no number of items' },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", equals = 5, equals_figure = "commands" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "", length = 5, length_figure = "commands" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+    { figures = { version = "9.9.9" }, expect = { step = 0, pointer = "", contains = "9.9", equals_figure = "version" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+    { figures = { commands = 5 }, expect = { step = 0, pointer = "" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
 ]
 
 [[container]]

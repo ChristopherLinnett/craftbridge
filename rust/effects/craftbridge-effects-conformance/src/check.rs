@@ -390,8 +390,8 @@ fn compared(compare: &Compare, under_test: &Ran, oracle: &Ran) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::{Corpus, Step};
-    use crate::testing::png_bytes;
+    use crate::corpus::Step;
+    use crate::testing::{corpus_of, png_bytes};
     use std::cell::RefCell;
 
     /// A side that prints canned output and writes canned files: the comparison is tested on its own.
@@ -446,7 +446,7 @@ mod tests {
 
     /// The scenario `body` finishes: one step that runs on `sides`, with a call for the plug-in.
     fn scenario(sides: &str, body: &str) -> Scenario {
-        Corpus::parse(&scenario_text(sides, body)).expect("parses").scenarios.remove(0)
+        corpus_of(&scenario_text(sides, body)).expect("parses").scenarios.remove(0)
     }
 
     fn scenario_text(sides: &str, body: &str) -> String {
@@ -523,7 +523,7 @@ mod tests {
     #[test]
     fn a_step_the_corpus_says_fails_must_fail_on_the_command_line_and_still_has_its_output_read() {
         let with_fails = scenario_text("both", EXPECT_90).replace("args = [\"get\", \"--json\"]\n", "args = [\"get\", \"--json\"]\nfails = true\n");
-        let failing = Corpus::parse(&with_fails).expect("parses").scenarios.remove(0);
+        let failing = corpus_of(&with_fails).expect("parses").scenarios.remove(0);
         let mut oracle = Fake::new("{\"evaluated\":90}");
         oracle.fail = true;
         // The command line ends with a failure and prints its answer; the plug-in has no status to fail with.
@@ -606,7 +606,7 @@ mod tests {
         // A refusal the scenario states at another step says nothing of this one.
         let second =
             "[[scenario.step]]\n[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.expect]]\nstep = 1\npointer = \"/kind\"\nequals = \"InvalidParams\"\n";
-        let two_steps = Corpus::parse(&format!("{}{second}", scenario_text("plugin", ""))).expect("parses").scenarios.remove(0);
+        let two_steps = corpus_of(&format!("{}{second}", scenario_text("plugin", ""))).expect("parses").scenarios.remove(0);
         let apart = both(&Fake::new(""), &Fake::new(refusal), &two_steps);
         assert_eq!(
             apart,

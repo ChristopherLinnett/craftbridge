@@ -113,6 +113,10 @@ import Testing
                 "X: the expectation of step 0: \"a\" is no RFC 6901 pointer: \(slash)"
             ),
             (
+                corpus() + "[[scenario.expect]]\nstep = 0\npointer = \"\"\nequals_figure = \"effects\"\n",
+                "X: the expectation of step 0: no figure of the pin is named \"effects\""
+            ),
+            (
                 corpus() + "[[scenario.same]]\nkind = \"output\"\nstep = 0\nomit = [\"/ok\", \"/~\"]\n",
                 "X: the comparison of step 0: \"/~\" is no RFC 6901 pointer: \(escape)"
             ),

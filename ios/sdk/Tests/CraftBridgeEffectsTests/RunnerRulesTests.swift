@@ -39,6 +39,25 @@ private let scenarioFoldersName = "runner-rules"
         }
     }
 
+    @Test func everyFigureIsReadAsTheTableSays() throws {
+        struct Case: Decodable {
+            let figures: JSONValue
+            let expect: Expect
+            let equals: JSONValue?
+            let length: Int?
+            let fails: String?
+        }
+        for one in try runnerRules("figure") as [Case] {
+            switch Result(catching: { try one.expect.resolved(one.figures) }) {
+            case .success(let expect):
+                #expect(one.fails == nil && expect.equals == one.equals && expect.length == one.length, "\(one.expect)")
+            case .failure(let refused):
+                let wanted = one.fails.map { RunnerFailure(description: $0) }
+                #expect(refused as? RunnerFailure == wanted, "\(one.expect)")
+            }
+        }
+    }
+
     @Test func aPathUnderTheContainerIsReadAndWrittenInTheScenariosFolder() async throws {
         for one in try runnerRules("container") as [[String: String]] {
             let corpus = try Corpus(toml: try #require(one["corpus"]))
