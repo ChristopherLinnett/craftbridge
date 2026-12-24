@@ -15,10 +15,13 @@
 //! * the binary `frame` call sets it up and renders the frame of the instance, when its parameters
 //!   name a `template`.
 //!
-//! The instance stays in the session afterwards, as it stays after a command line run, named by the
-//! identity the engine gives it, until the engine says it has gone: its project replaced, or an undo, a
-//! history jump or a delete removed it. `template.setMedia` points a media control of an instance already
-//! open at a file, through the same code a media value given to `template.open` is applied with.
+//! The instance stays in the session afterwards, named by the identity the engine gives it, until the
+//! engine says it has gone: its project replaced, or an undo, a history jump or a delete removed it. An
+//! export's stays from the moment its render starts, however the render ends, as an export's item stays in
+//! the queue. A call refused before that leaves the session as it was ([`all_or_nothing`]), where the command
+//! line's session ends with its refusal: an app has no answer to find a half-made instance by, and a second
+//! call would add another. `template.setMedia` points a media control of an instance already open at a file,
+//! through the same code a media value given to `template.open` is applied with.
 //!
 //! The import extracts a template's media beside the template, so a template whose folder the session
 //! may not write, such as one in the app bundle, is imported from a copy in the app's staged folder
@@ -34,10 +37,15 @@
 //! listing would have a restart delete whole media an earlier import wrote and a saved project may
 //! name.
 //! The one partial file a kill can leave is the write's own temporary file, whose name the engine
-//! draws from a counter of its own as it writes, so no listing could name it.
+//! draws from a counter of its own as it writes, so no listing could name it. For the same reason a refused
+//! call leaves these media, and the staged copy they may lie beside, where they are: an earlier import's
+//! instance or a saved project may show the very same files, and the next call for the template writes them
+//! again under the same names, so refusals add nothing up.
 //!
 //! `warnings` lists the template's text layers whose font the phone lacks, as EffectCraft's own
-//! `file.findMissing` reports them: the engine substitutes a fallback face and says nothing else.
+//! `file.findMissing` reports them: the engine substitutes a fallback face and says nothing else. An
+//! export that was allowed to leave effects out lists the template's layers that lost one as well, in that
+//! report's form, since the engine leaves them out as silently.
 
 use std::path::Path;
 
@@ -52,7 +60,7 @@ use serde_json::map::Map;
 use crate::imports;
 use crate::methods::{empty_params, execute, failure, number_param, object, object_params, reject_unknown, string_param};
 use crate::requests::{self, FrameRequest, RenderRequest};
-use crate::runner::{self, ListOutputs, Progress, session};
+use crate::runner::{self, ListOutputs, Progress, Rendered, all_or_nothing, session};
 use crate::shape::{Kind, Param, names};
 use crate::staging;
 
@@ -180,7 +188,7 @@ fn needs(method: &str, key: &str) -> CraftError {
 /// whose controls an instance can set, which the engine gives none.
 pub(crate) fn open(backend: &mut Backend, params: &Value) -> Result<Value> {
     let call = read_open(params)?;
-    let set_up = prepare(backend, &call)?;
+    let set_up = all_or_nothing(backend, |backend| prepare(backend, &call))?;
     Ok(object([(COMP, Value::from(set_up.comp)), (INSTANCE, Value::from(set_up.instance)), ("warnings", Value::Array(set_up.warnings))]))
 }
 
@@ -213,13 +221,18 @@ pub(crate) fn render_request(params: &Value) -> Option<&Value> {
 
 /// `template.render`: export the instance. The request under `output` is `export`'s, bar the two fields
 /// the command line refuses beside `--template`, which renders a new instance and so names neither a
-/// comp nor the queue; the answer is `export`'s with the template's `warnings` beside `rendered`.
+/// comp nor the queue; the answer is `export`'s with the template's `warnings` beside `rendered`: its
+/// missing fonts, then its layers that lost an effect, the only ones this render shows.
 pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
     let (call, request) = read_render(params)?;
-    let set_up = prepare(backend, &call)?;
-    let mut answer = runner::export(backend, &request, on_progress, list_outputs)?;
+    let (mut warnings, started) = all_or_nothing(backend, |backend| {
+        let set_up = prepare(backend, &call)?;
+        Ok((set_up.warnings, runner::start(backend, &request, on_progress, list_outputs)?))
+    })?;
+    let Rendered { mut answer, left_out } = runner::finish(backend, started, on_progress, list_outputs)?;
+    warnings.extend(left_out);
     if let Some(rendered) = answer.as_object_mut() {
-        rendered.insert("warnings".to_string(), Value::Array(set_up.warnings));
+        rendered.insert("warnings".to_string(), Value::Array(warnings));
     }
     Ok(answer)
 }
@@ -232,8 +245,9 @@ pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progres
 /// last the values of the request's fields, which the command line reads after its import and this
 /// reads before. What only the engine refuses (a format it does not know, an output outside the
 /// container) is refused once the instance is set up, when the render's own commands first see it, as
-/// the command line refuses a format it does not know after its import.
-fn read_render(params: &Value) -> Result<(Call, Value)> {
+/// the command line refuses a format it does not know after its import; the session then goes back to
+/// where it was before the import, so that refusal too leaves no instance behind ([`render`]).
+fn read_render(params: &Value) -> Result<(Call, RenderRequest)> {
     let mut call = Call::parse(params, RENDER, &RENDER_PARAMS, |template, request| {
         let request = request.ok_or_else(|| CraftError::invalid_params(format!("`{RENDER}`: needs an `{OUTPUT}` request")))?;
         RenderRequest::fields(request)?;
@@ -245,8 +259,8 @@ fn read_render(params: &Value) -> Result<(Call, Value)> {
         }
     })?;
     // The reading above refused a call without the request.
-    let request = call.request.take().unwrap_or(Value::Null);
-    RenderRequest::from_params(&request)?.to_queue_params()?;
+    let request = RenderRequest::from_params(&call.request.take().unwrap_or(Value::Null))?;
+    request.to_queue_params()?;
     Ok((call, request))
 }
 
@@ -259,8 +273,10 @@ pub(crate) fn frame(backend: &mut Backend, params: &Value, format: PixelFormat) 
         return requests::frame(backend, params, format);
     }
     let (call, request) = read_frame(params)?;
-    prepare(backend, &call)?;
-    request.frame(backend, format)
+    all_or_nothing(backend, |backend| {
+        prepare(backend, &call)?;
+        request.frame(backend, format)
+    })
 }
 
 /// A template's `frame` call read whole, as [`read_render`] reads a render, so a call refused here
@@ -361,7 +377,9 @@ struct SetUp {
 }
 
 /// The command line's `prepare`: check the values on a scratch copy when there are any, import the
-/// template without adding it to a comp, make the instance and set the values on it.
+/// template without adding it to a comp, make the instance and set the values on it. It may fail part way,
+/// at a media control's file that does not import, with the template already in the project: its caller runs it
+/// through [`all_or_nothing`].
 fn prepare(backend: &mut Backend, call: &Call) -> Result<SetUp> {
     if !call.values.is_empty() {
         preflight(backend, &call.template, &call.values)?;

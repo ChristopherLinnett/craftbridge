@@ -116,6 +116,11 @@ import Testing
                 corpus() + "[[scenario.same]]\nkind = \"output\"\nstep = 0\nomit = [\"/ok\", \"/~\"]\n",
                 "X: the comparison of step 0: \"/~\" is no RFC 6901 pointer: \(escape)"
             ),
+            // An expectation of an empty text, which would check nothing.
+            (
+                corpus() + "[[scenario.expect]]\nstep = 0\npointer = \"\"\ncontains = \"\"\n",
+                "X: the expectation of step 0: `contains` is empty, which every string holds"
+            ),
         ]
         for (text, why) in refused {
             let said = refusal(of: text)

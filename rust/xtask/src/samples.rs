@@ -475,10 +475,7 @@ mod tests {
         scratch.write("android/sdk/app/src/main/kotlin/A.kt", "one\ntwo\nthree\nfour\nfive\n");
         let wrapper = scratch.0.join("android/sdk/gradlew");
         let build = scratch.0.join("android/samples/one");
-        let answer = |script: &str| {
-            scratch.write("android/sdk/gradlew", script);
-            std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-        };
+        let answer = |script: &str| scratch.program("android/sdk/gradlew", script);
         answer(
             "#!/bin/sh\nhere=$(dirname \"$0\")\necho '> Task :app:guideKotlin'\nprintf 'S\\t%s/app/src/main/kotlin/A.kt\\nI\\t%s/app/src/main/kotlin/A.kt\\t4\\nI\\t%s/app/src/main/kotlin/A.kt\\t5\\n' \"$here\" \"$here\" \"$here\" > \"$CRAFTBRIDGE_GUIDE_ANSWERS/app.guideKotlin.tsv\"\n",
         );

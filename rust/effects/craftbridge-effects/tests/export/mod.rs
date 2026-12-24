@@ -11,6 +11,7 @@
 //! difference is measured.
 
 mod kill;
+mod missing_effects;
 
 use super::common::Scratch;
 use super::{cli, cli_run, scrub, scrubbed, steps_document};
@@ -548,24 +549,38 @@ fn an_export_into_a_folder_another_engine_exports_into_is_refused_and_leaves_tha
 }
 
 /// The exporter keeps a folder by a lock on the folder itself, so a lock of the app's own there, shared or
-/// exclusive, has an export refused with no other running, and a lock on a file in it does not.
+/// exclusive, has an export refused with no other running, and a lock on a file in it does not. An export with
+/// `allowMissing` only shares the folder, so a shared lock leaves it be, as another such export would.
 #[test]
 fn an_export_into_a_folder_the_app_has_locked_is_refused_until_the_lock_goes() {
     let scratch = Scratch::new().expect("a scratch folder");
     let engine = start_engine(&scratch).expect("the engine starts");
     let folder = scratch.path().join("out");
     std::fs::create_dir(&folder).expect("the output folder");
-    let run = || export(&engine, request_of(&small(), &folder.join("movie.mp4")), &CancelToken::new(), None).answer;
-    for take in [std::fs::File::try_lock_shared, std::fs::File::try_lock] {
+    let run = |allowed: bool| {
+        let flags = small().into_iter().chain([("--allow-missing", "allowMissing", json!(allowed))]).collect::<Vec<_>>();
+        export(&engine, request_of(&flags, &folder.join("movie.mp4")), &CancelToken::new(), None).answer
+    };
+    for (take, allowed) in
+        [(std::fs::File::try_lock_shared as fn(&std::fs::File) -> _, false), (std::fs::File::try_lock, false), (std::fs::File::try_lock, true)]
+    {
         let lock = std::fs::File::open(&folder).expect("the folder opens");
         take(&lock).expect("the lock is taken");
-        assert_refused_as_in_use(&run(), &folder);
+        assert_refused_as_in_use(&run(allowed), &folder);
         assert!(names_in(&folder).is_empty(), "the refused export left a file");
         lock.unlock().expect("the lock goes");
     }
+    let shared = std::fs::File::open(&folder).expect("the folder opens");
+    shared.try_lock_shared().expect("the shared lock is taken");
+    std::fs::write(folder.join("movie.mp4"), "earlier").expect("an earlier file stands at the output");
+    let beside = run(true);
+    let written = std::fs::read(folder.join("movie.mp4")).expect("the movie");
+    assert!(beside.is_ok() && written != b"earlier", "an export that only shares the folder does not write there: {beside:?}");
+    shared.unlock().expect("the lock goes");
+    std::fs::remove_file(folder.join("movie.mp4")).expect("the movie goes");
     let file = std::fs::File::create(folder.join("the-apps.lock")).expect("the app's lock file");
     file.try_lock().expect("the file is locked");
-    let answer = run();
+    let answer = run(false);
     assert!(answer.is_ok() && folder.join("movie.mp4").is_file(), "{answer:?}");
     engine.close().expect("the engine closes");
 }
