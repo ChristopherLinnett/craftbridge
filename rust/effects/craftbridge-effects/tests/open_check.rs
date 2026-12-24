@@ -1,24 +1,30 @@
 //! The check an opening runs before it answers (AD25): EffectCraft's own footage check, run inline by
 //! the plugin after a call that succeeded and whose last command that replaced the project was an
 //! opening. A project names each of its media by a whole path, and the folder an app's files sit in
-//! moves, so these tests stand a project whose two media lie under the project's own folder, delete one
-//! of them, move the whole container under a new name, and open the project from where it now lies.
+//! moves, so these tests stand a project with media in every place an app keeps them (under the
+//! project's own folder, in the staged folder and in the bundle) and in two that were never the app's,
+//! delete one of them, move the container and the bundle under new names, and open the project from where
+//! it now lies.
 //!
-//! Each of the six doors a call opens a project through answers with the medium that came along named
-//! by its new path and present there, the deleted one saying `missing`, the undo history still empty
-//! and the project still clean, and exactly one finished footage check in the job log. A call that
+//! Each of the six doors a call opens a project through answers with every medium that came along named
+//! by its new path and present there, the deleted one and those that were never the app's named as they
+//! were and saying `missing`, the undo history still empty and the project still clean, and exactly one
+//! finished footage check in the job log. A call that
 //! opens no project runs no check; nor does a call that failed, one whose opening a later replacement
 //! or a save to another file undid, or a replay holding a line whose report hides how its command
 //! ended. A failed atomic batch that opened another project is the engine's fault the guides state:
 //! it leaves the session at the other project's file, and the call runs no check there.
 
 mod mcp_lines;
+mod media_template;
 mod scratch;
 
 use craftbridge_core::CraftApp;
+use craftbridge_core::former_roots::FORMER_ROOTS_FILE;
 use craftbridge_effects::EffectCraftApp;
 use mcp_lines::mcp_line;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// A one-pixel PNG: real media, which the import probes from the file itself and the check then
@@ -29,12 +35,20 @@ const PIXEL: &[u8] = &[
 ];
 
 /// The media's folder, under the project's own folder: where a moved project can look its media up
-/// again, and where both of these lie until one is deleted.
+/// again, and where the first two of these lie until one is deleted.
 const MEDIA: &str = "card/media";
-/// The medium that comes along with the moved container, which the check finds at its new path.
+/// The medium that comes along with the moved container, under the project's own folder.
 const FOUND: &str = "clip.png";
 /// The medium deleted before the move, which the check leaves as missing.
 const GONE: &str = "gone.png";
+/// The medium of the bundle's template, which the template's import wrote in the staged folder.
+const STAGED: &str = "photo.png";
+/// The medium the project reads straight from the bundle.
+const BUNDLED: &str = "logo.png";
+/// The media that were never the app's: one in a neighbour of the container, one on another volume.
+/// The container holds a file at the same place as each.
+const NEIGHBOURS: &str = "theirs.png";
+const ELSEWHERE: &str = "volume.png";
 /// The saved project, in its own folder inside the container.
 const PROJECT: &str = "card/card.ecproj";
 
@@ -61,11 +75,13 @@ fn finished_checks(app: &mut EffectCraftApp) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// The container standing moved: the moved folder, and the scratch holding the original's parent,
-/// which takes them both away afterwards.
+/// The container and the bundle standing moved: the moved folders, the scratch holding the originals'
+/// parent, which takes them all away afterwards, and where the project file names each medium.
 struct Moved {
     scratch: scratch::Scratch,
     new: PathBuf,
+    bundle: PathBuf,
+    named: BTreeMap<&'static str, PathBuf>,
 }
 
 impl Moved {
@@ -74,42 +90,73 @@ impl Moved {
         self.new.join(PROJECT)
     }
 
-    /// The medium that came along with the container, where it lies now.
-    fn clip(&self) -> PathBuf {
-        self.new.join(MEDIA).join(FOUND)
+    /// Where a medium that came along with the container or the bundle lies now.
+    fn now(&self, medium: &str) -> Result<PathBuf, String> {
+        let named = self.named.get(medium).ok_or_else(|| format!("the project names {medium}"))?;
+        let bundle = self.scratch.folders.bundle.iter().map(|old| (old.as_path(), &self.bundle));
+        let mut roots = std::iter::once((self.scratch.path(), &self.new)).chain(bundle);
+        roots.find_map(|(old, new)| Some(new.join(named.strip_prefix(old).ok()?))).ok_or_else(|| format!("{medium} was in neither root: {}", named.display()))
     }
 
     /// An app on the moved container, as an app is on the container it was given.
     fn app(&self) -> Result<EffectCraftApp, String> {
-        let folders = scratch::folders_in(&self.new, None, Vec::new());
+        let folders = scratch::folders_in(&self.new, Some(self.bundle.clone()), Vec::new());
         folders.prepare().map_err(|error| format!("the moved container is prepared: {error}"))?;
         EffectCraftApp::new(&folders).map_err(|error| format!("an app on the moved container: {error}"))
     }
 }
 
-/// Stand a project whose two media lie under the project's own folder, delete one of them, and move
-/// the whole container under a new name, as an iOS update or a move to adopted storage moves everything
-/// at once. Nothing that stood the project opened one, so the saving app holds no finished check.
+/// Stand a project with a medium in each place, delete one of them, and move the container and the bundle
+/// to new paths, the bundle keeping its folder's name, as an iOS update moves both. Nothing that stood the project opened one, so the saving
+/// app holds no finished check. The confinement lets no app import what is not its own, so the project
+/// takes the two media that never were from the container, and its file then names them where they lie.
 fn a_moved_project() -> Result<Moved, String> {
-    let scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
-    let container = scratch.path().to_path_buf();
-    let media = container.join(MEDIA);
-    std::fs::create_dir_all(&media).map_err(|error| format!("the media's folder: {error}"))?;
+    let mut scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
+    let (container, bundle) = (scratch.path().to_path_buf(), scratch.root().join("install-1/Card.app"));
+    let (media, stock) = (container.join(MEDIA), container.join("stock"));
+    for folder in [&media, &stock, &bundle] {
+        std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
+    scratch.folders.bundle = Some(bundle.clone());
+    let template = bundle.join(media_template::FILE);
+    let maker = scratch::Scratch::new().map_err(|error| format!("the template's maker: {error}"))?;
+    let mut making = maker.app().map_err(|error| format!("the template's app: {error}"))?;
+    let (made, _) = media_template::make_over(&mut making, maker.path(), (32, 32), 1.0, "Arial", [200, 30, 30], "Photo")?;
+    std::fs::copy(made, &template).map_err(|error| format!("the bundle's template: {error}"))?;
     let mut app = scratch.app().map_err(|error| format!("an app on the container: {error}"))?;
     call(&mut app, "exec", &json!({"command": "comp.new", "params": {"name": "Main", "width": 4, "height": 4, "duration": 2, "frameRate": 30}}))?;
-    for medium in [FOUND, GONE] {
-        std::fs::write(media.join(medium), PIXEL).map_err(|error| format!("the {medium} medium: {error}"))?;
-        let made = query(&mut app, "file.import", &json!({"paths": [media.join(medium)]}))?;
+    query(&mut app, "essential.importTemplate", &json!({"path": template}))?;
+    for (folder, medium) in [(&media, FOUND), (&media, GONE), (&bundle, BUNDLED), (&stock, NEIGHBOURS), (&stock, ELSEWHERE)] {
+        std::fs::write(folder.join(medium), PIXEL).map_err(|error| format!("the {medium} medium: {error}"))?;
+        let made = query(&mut app, "file.import", &json!({"paths": [folder.join(medium)]}))?;
         let item = made.pointer("/items/0").and_then(Value::as_u64).ok_or_else(|| format!("the {medium} import answers its item: {made}"))?;
         query(&mut app, "layer.addItem", &json!({"item": item}))?;
     }
     query(&mut app, "file.saveAs", &json!({"path": container.join(PROJECT)}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    let mut named = BTreeMap::new();
+    for medium in [FOUND, GONE, STAGED, BUNDLED] {
+        let (_, meta) = medium_of(&mut app, &summary, medium)?;
+        named.insert(medium, PathBuf::from(held(&meta, "path").as_str().unwrap_or_default()));
+    }
+    assert!(named.get(STAGED).is_some_and(|photo| photo.starts_with(&scratch.folders.staged)), "the template's medium is staged: {named:?}");
+    let mut file = std::fs::read_to_string(container.join(PROJECT)).map_err(|error| format!("the saved project: {error}"))?;
+    for (medium, folder) in [(NEIGHBOURS, scratch.root().join("another-app/stock")), (ELSEWHERE, PathBuf::from("/Volumes/Elsewhere/stock"))] {
+        let (own, theirs) = (stock.join(medium).display().to_string(), folder.join(medium));
+        assert!(file.contains(&own), "the project file names {own}");
+        file = file.replace(&own, &theirs.display().to_string());
+        named.insert(medium, theirs);
+    }
+    std::fs::write(container.join(PROJECT), file).map_err(|error| format!("the saved project: {error}"))?;
     std::fs::remove_file(media.join(GONE)).map_err(|error| format!("the {GONE} medium deleted: {error}"))?;
     let checks = finished_checks(&mut app)?;
     assert!(checks.is_empty(), "nothing that stood the project opened one, so no footage check ran: {checks:?}");
-    let new = scratch.root().join("moved");
-    std::fs::rename(&container, &new).map_err(|error| format!("the container moved to {}: {error}", new.display()))?;
-    Ok(Moved { scratch, new })
+    let moved = Moved { new: scratch.root().join("moved"), bundle: scratch.root().join("install-2/Card.app"), scratch, named };
+    std::fs::create_dir(moved.scratch.root().join("install-2")).map_err(|error| format!("the update's folder: {error}"))?;
+    for (old, new) in [(&container, &moved.new), (&bundle, &moved.bundle)] {
+        std::fs::rename(old, new).map_err(|error| format!("{} moved to {}: {error}", old.display(), new.display()))?;
+    }
+    Ok(moved)
 }
 
 /// A path the way the disk spells it, so a folder reached through a symbolic link and one reached by
@@ -136,35 +183,51 @@ fn medium_of(app: &mut EffectCraftApp, summary: &Value, file: &str) -> Result<(V
     Err(format!("no medium of the project names a file called {file}: {summary}"))
 }
 
-/// What the check writes before an opening answers: exactly one finished check, the medium that came
-/// along named by its new path and present there, the deleted one saying `missing`, and no undo step
-/// or unsaved change.
+/// What an opening writes before it answers: exactly one finished check, each medium that came along
+/// named by its new path and present there, the deleted one and those that were never the app's named as
+/// the project file names them and saying `missing`, and no undo step or unsaved change.
 fn opened_and_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
     let checks = finished_checks(app)?;
     assert_eq!(checks, ["done"], "{door}: exactly one finished footage check");
     let summary = query(app, "project.summary", &json!({}))?;
-    let (row, clip) = medium_of(app, &summary, FOUND)?;
-    let named = Path::new(held(&clip, "path").as_str().unwrap_or_default());
-    assert_eq!(resolved(named)?, resolved(&moved.clip())?, "{door}: the medium that came along is named where it lies now: {clip}");
-    assert!(held(&clip, "fileSize").is_number(), "{door}: the medium that came along is present: {clip}");
-    assert_eq!(held(&row, "missing"), &json!(false), "{door}: the medium that came along is not missing: {row}");
-    let (_, deleted) = medium_of(app, &summary, GONE)?;
-    assert_eq!(held(&deleted, "missing"), &json!(true), "{door}: the deleted medium says missing: {deleted}");
-    assert_eq!(held(&summary, "undo"), &json!([]), "{door}: the check wrote no undo step");
-    assert_eq!(held(&summary, "dirty"), &json!(false), "{door}: the check left the project clean");
+    for medium in [FOUND, STAGED, BUNDLED] {
+        found(app, moved, &summary, medium, door)?;
+    }
+    for medium in [GONE, NEIGHBOURS, ELSEWHERE] {
+        gone(app, moved, &summary, medium, door)?;
+    }
+    assert_eq!(held(&summary, "undo"), &json!([]), "{door}: the opening wrote no undo step");
+    assert_eq!(held(&summary, "dirty"), &json!(false), "{door}: the opening left the project clean");
     Ok(())
 }
 
-/// What a call that ran no check leaves: no finished check, and both media still named where the
-/// container lay before it moved, as the project file names them.
+/// A medium that came along is named by its new path and is present there.
+fn found(app: &mut EffectCraftApp, moved: &Moved, summary: &Value, medium: &str, door: &str) -> Result<(), String> {
+    let (row, clip) = medium_of(app, summary, medium)?;
+    let named = Path::new(held(&clip, "path").as_str().unwrap_or_default());
+    assert_eq!(resolved(named).ok(), Some(resolved(&moved.now(medium)?)?), "{door}: {medium} came along and is named where it lies now: {clip}");
+    assert!(held(&clip, "fileSize").is_number(), "{door}: {medium} came along and is present: {clip}");
+    assert_eq!(held(&row, "missing"), &json!(false), "{door}: {medium} came along and is not missing: {row}");
+    Ok(())
+}
+
+/// A medium that is not there is named as the project file names it, and says `missing`.
+fn gone(app: &mut EffectCraftApp, moved: &Moved, summary: &Value, medium: &str, door: &str) -> Result<(), String> {
+    let (_, meta) = medium_of(app, summary, medium)?;
+    assert_eq!(held(&meta, "path"), &json!(moved.named.get(medium)), "{door}: {medium} is still named where the project file names it: {meta}");
+    assert_eq!(held(&meta, "missing"), &json!(true), "{door}: {medium} says missing: {meta}");
+    Ok(())
+}
+
+/// What a call that ran no check leaves: no finished check, and every medium still named where the
+/// project file names it.
 fn answered_unchecked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
     let checks = finished_checks(app)?;
     assert!(checks.is_empty(), "{door}: no footage check ran: {checks:?}");
     let summary = query(app, "project.summary", &json!({}))?;
-    for medium in [FOUND, GONE] {
+    for (medium, named) in &moved.named {
         let (_, meta) = medium_of(app, &summary, medium)?;
-        let before = moved.scratch.path().join(MEDIA).join(medium);
-        assert_eq!(held(&meta, "path"), &json!(before), "{door}: the {medium} medium is still named where the project file names it: {meta}");
+        assert_eq!(held(&meta, "path"), &json!(named), "{door}: the {medium} medium is still named where the project file names it: {meta}");
     }
     Ok(())
 }
@@ -225,6 +288,59 @@ fn the_mcp_open_project_tool_answers_with_the_media_checked() -> Result<(), Stri
 #[test]
 fn the_mcp_execute_command_tool_answers_its_opening_with_the_media_checked() -> Result<(), String> {
     opens_checked("the line's `execute_command`", |app, path| mcp_line(app, "execute_command", &json!({"command": "file.open", "params": {"path": path}})))
+}
+
+/// A staged copy that is truly gone says so, named as the project file names it, while the rest of the
+/// project's media are found.
+#[test]
+fn a_staged_copy_that_is_gone_says_so() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    std::fs::remove_dir_all(scratch::folders_in(&moved.new, None, Vec::new()).staged).map_err(|error| format!("the staged copies deleted: {error}"))?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    gone(&mut app, &moved, &summary, STAGED, "`open`")?;
+    found(&mut app, &moved, &summary, BUNDLED, "`open`")
+}
+
+/// A move no start recorded, as one before the first start of an SDK that keeps the record, leaves the
+/// opening with the check alone, which finds what lies under the project's own folder; the rest says so.
+#[test]
+fn after_a_move_no_start_recorded_the_check_finds_what_lies_beside_the_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let record = scratch::folders_in(&moved.new, None, Vec::new()).config.join(FORMER_ROOTS_FILE);
+    std::fs::remove_file(record).map_err(|error| format!("the record deleted: {error}"))?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    found(&mut app, &moved, &summary, FOUND, "`open`")?;
+    gone(&mut app, &moved, &summary, STAGED, "`open`")?;
+    gone(&mut app, &moved, &summary, BUNDLED, "`open`")
+}
+
+/// A path no root is followed for is left to the check, which looks beside the project by the last one to
+/// four parts of the path: it finds another file of the same name there, and none that lies deeper.
+#[test]
+fn a_path_left_as_it_was_is_looked_for_beside_the_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let stock = moved.new.join("stock");
+    let deeper = Path::new("/Volumes/Elsewhere/a/b/c/d").join(ELSEWHERE);
+    let project = std::fs::read_to_string(moved.project()).map_err(|error| format!("the saved project: {error}"))?;
+    let named = moved.named.get(ELSEWHERE).ok_or("the project names a medium of another volume")?.display().to_string();
+    std::fs::write(moved.project(), project.replace(&named, &deeper.display().to_string())).map_err(|error| format!("the saved project: {error}"))?;
+    let beside = moved.new.join("card/a/b/c/d");
+    std::fs::create_dir_all(&beside).map_err(|error| format!("a deep folder beside the project: {error}"))?;
+    for (medium, folder) in [(NEIGHBOURS, moved.new.join("card")), (ELSEWHERE, beside)] {
+        std::fs::copy(stock.join(medium), folder.join(medium)).map_err(|error| format!("{medium} beside the project: {error}"))?;
+    }
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    let (_, near) = medium_of(&mut app, &summary, NEIGHBOURS)?;
+    assert_eq!((held(&near, "missing"), held(&near, "path")), (&json!(false), &json!(moved.new.join("card").join(NEIGHBOURS))), "{near}");
+    let (_, deep) = medium_of(&mut app, &summary, ELSEWHERE)?;
+    assert_eq!((held(&deep, "missing"), held(&deep, "path")), (&json!(true), &json!(deeper)), "{deep}");
+    Ok(())
 }
 
 /// Every other call whose last replacement is an opening checks too: a batch or a `run` whose opening

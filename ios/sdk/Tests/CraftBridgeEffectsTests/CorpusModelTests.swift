@@ -130,7 +130,7 @@ import Testing
                 "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
                 // The call that takes from an answer comes straight after a request, as the reader asks.
                 step:
-                    "args = [\"x\"]\nfails = true\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\""
+                    "args = [\"x\"]\nfails = true\nunder_way = 2\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\""
             )
                 + """
                 [[scenario.expect]]

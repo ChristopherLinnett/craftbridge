@@ -38,9 +38,15 @@ private val spellings: Map<String, Spelling> =
                 { it.comp.new(name = t("T3"), width = n(640), height = n(360), frameRate = n(30), duration = 3.0) },
                 CompCommands.newStep(name = t("T3"), width = n(640), height = n(360), frameRate = n(30), duration = 3.0),
             ),
+        "comp.open" to
+            Spelling(
+                { it.comp.open(comp = ItemReference.Name("First 2")) },
+                CompCommands.openStep(comp = ItemReference.Name("First 2")),
+            ),
         "edit.history.list" to Spelling({ it.edit.history.list() }, EditHistoryCommands.listStep()),
         "edit.purgeUndo" to Spelling({ it.edit.purgeUndo() }, EditCommands.purgeUndoStep()),
         "edit.undo" to Spelling({ it.edit.undo(steps = n(2)) }, EditCommands.undoStep(steps = n(2))),
+        "editor.state" to Spelling({ it.editor.state() }, EditorCommands.stateStep()),
         "effect.apply" to
             Spelling(
                 { it.effect.apply(effect = ItemReference.Name("Gaussian Blur"), layers = t("Title")) },
@@ -91,6 +97,11 @@ private val spellings: Map<String, Spelling> =
                 { it.layer.addItem(item = ItemReference.Name("photo.png"), position = JSONValue.Array(listOf(n(76), n(116)))) },
                 LayerCommands.addItemStep(item = ItemReference.Name("photo.png"), position = JSONValue.Array(listOf(n(76), n(116)))),
             ),
+        "layer.addMask" to
+            Spelling(
+                { it.layer.addMask(layer = ItemReference.Name("Plate"), mode = t("Subtract")) },
+                LayerCommands.addMaskStep(layer = ItemReference.Name("Plate"), mode = t("Subtract")),
+            ),
         "layer.newSolid" to
             Spelling({ it.layer.newSolid(name = t("Bg"), width = n(640)) }, LayerCommands.newSolidStep(name = t("Bg"), width = n(640))),
         "layer.newText" to
@@ -98,10 +109,58 @@ private val spellings: Map<String, Spelling> =
                 { it.layer.newText(text = t("Hello"), name = t("Title"), position = Vec2(10.0, 20.0)) },
                 LayerCommands.newTextStep(text = t("Hello"), name = t("Title"), position = Vec2(10.0, 20.0)),
             ),
+        "layer.sceneEditDetection" to
+            Spelling(
+                { it.layer.sceneEditDetection(layer = ItemReference.Name("Inner"), mode = LayerCommands.SceneEditDetectionMode.split) },
+                LayerCommands.sceneEditDetectionStep(
+                    layer = ItemReference.Name("Inner"),
+                    mode = LayerCommands.SceneEditDetectionMode.split,
+                ),
+            ),
+        "layer.setTrackMatte" to
+            Spelling(
+                { it.layer.setTrackMatte(layer = t("Plate"), matte = t("Matte"), kind = LayerCommands.SetTrackMatteKind.luma) },
+                LayerCommands.setTrackMatteStep(layer = t("Plate"), matte = t("Matte"), kind = LayerCommands.SetTrackMatteKind.luma),
+            ),
+        "layer.tree" to
+            Spelling(
+                { it.layer.tree(layer = ItemReference.Name("Plate"), depth = n(2)) },
+                LayerCommands.treeStep(layer = ItemReference.Name("Plate"), depth = n(2)),
+            ),
+        "mask.selectVertices" to
+            Spelling(
+                { it.mask.selectVertices(vertices = JSONValue.Array(listOf(n(28)))) },
+                MaskCommands.selectVerticesStep(vertices = JSONValue.Array(listOf(n(28)))),
+            ),
+        "project.duplicate" to
+            Spelling(
+                { it.project.duplicate(items = listOf(ItemReference.Number(1))) },
+                ProjectCommands.duplicateStep(items = listOf(ItemReference.Number(1))),
+            ),
+        "prop.addKey" to
+            Spelling(
+                { it.prop.addKey(layer = ItemReference.Name("Plate"), path = t("transform/opacity"), time = n(3), value = n(50)) },
+                PropCommands.addKeyStep(layer = ItemReference.Name("Plate"), path = t("transform/opacity"), time = n(3), value = n(50)),
+            ),
+        "prop.get" to
+            Spelling(
+                { it.prop.get(layer = ItemReference.Name("Plate"), path = t("transform/opacity")) },
+                PropCommands.getStep(layer = ItemReference.Name("Plate"), path = t("transform/opacity")),
+            ),
+        "prop.select" to
+            Spelling(
+                { it.prop.select(layer = ItemReference.Name("Plate"), path = t("transform/opacity"), selectKeys = true.jsonValue) },
+                PropCommands.selectStep(layer = ItemReference.Name("Plate"), path = t("transform/opacity"), selectKeys = true.jsonValue),
+            ),
         "prop.set" to
             Spelling(
                 { it.prop.set(layer = ItemReference.Name("Box"), path = t("transform/opacity"), value = n(50)) },
                 PropCommands.setStep(layer = ItemReference.Name("Box"), path = t("transform/opacity"), value = n(50)),
+            ),
+        "prop.setExpression" to
+            Spelling(
+                { it.prop.setExpression(layer = ItemReference.Name("Plate"), path = t("transform/rotation"), expression = t("nope")) },
+                PropCommands.setExpressionStep(layer = ItemReference.Name("Plate"), path = t("transform/rotation"), expression = t("nope")),
             ),
         "renderQueue.add" to
             Spelling(
@@ -112,6 +171,12 @@ private val spellings: Map<String, Spelling> =
             Spelling(
                 { it.renderQueue.setRender(item = n(1), render = true) },
                 RenderQueueCommands.setRenderStep(item = n(1), render = true),
+            ),
+        "time.set" to Spelling({ it.time.set(time = n(1)) }, TimeCommands.setStep(time = n(1))),
+        "track.mask" to
+            Spelling(
+                { it.track.mask(layer = ItemReference.Name("Inner 2"), method = TrackCommands.MaskMethod.position) },
+                TrackCommands.maskStep(layer = ItemReference.Name("Inner 2"), method = TrackCommands.MaskMethod.position),
             ),
         // The two the issue names beside `comp.open`, one with an enum key and one with a list of references.
         "edit.splitLayer" to

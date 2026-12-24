@@ -3,6 +3,7 @@
 package io.github.christopherlinnett.craftbridge.core
 
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorGpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as BoundaryException
@@ -100,9 +101,8 @@ public class InternalErrorException(
 ) : CraftException(message)
 
 /**
- * A preview call that asked not to wait behind a long job — the boundary's preview calls that take a
- * `PreviewTurn`, given `UNLESS_BUSY` — was made while the engine ran one: the call ran nothing and waits
- * nowhere, and its caller asks again.
+ * A call given [PreviewTurn.UNLESS_BUSY], which asks not to wait behind a long job, was made while the engine ran
+ * one. [PreviewTurn] says when a call is refused so, and what that leaves.
  */
 public class BusyException(
     /** The job the engine is running, in the engine's words. */

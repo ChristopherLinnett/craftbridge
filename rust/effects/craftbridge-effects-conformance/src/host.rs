@@ -7,10 +7,12 @@
 
 use crate::corpus::{Call, FrameFormat, Host, Progress};
 use crate::hold::{Held, Hold};
+use crate::under_way::UnderWay;
 use craftbridge_core::folders::Folders;
 use craftbridge_core::gpu::{GpuChoice, GpuDevice};
 use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
+use effectcraft_engine::render_queue::Exporter;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -22,6 +24,10 @@ use std::sync::Arc;
 pub(crate) struct Plan {
     pub(crate) host: Host,
     pub(crate) calls: Vec<Call>,
+    /// How many background tasks the calls leave under way ([`crate::corpus::Step::under_way`]), each held so until
+    /// the reads are recorded ([`crate::under_way`]).
+    #[serde(default)]
+    pub(crate) under_way: usize,
     /// The file the step adds what the reads answer of the document its calls left to, on a line of its own,
     /// beside what it prints as on any run ([`crate::replies::record`]): how the corpus is run to describe the
     /// reads' replies. None on every other run.
@@ -80,11 +86,15 @@ pub(crate) fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders
 /// Makes the plan's calls in order on a new app over `container`, whose configuration folder is `config`,
 /// and answers what the step prints: the last call's answer, or the first that refused or reports a failure, which
 /// ends the step. A plan that asks for the reads has what they answer of the document the calls left, where they
-/// ended, recorded beside that, and prints the same. Lines of standard input are what `mcp` answers.
+/// ended, recorded beside that, and prints the same. The background tasks the plan says its calls leave under way are
+/// held so from when they start until then, on every run: a plan that miscounts them fails its step, and so does one
+/// that leaves any and whose call fails ([`printed`]), so no reads are recorded before every such task is held. Lines
+/// of standard input are what `mcp` answers.
 pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) -> Result<String, String> {
     let plan: Plan = serde_json::from_str(plan).map_err(|error| format!("the step's calls do not parse: {error}"))?;
-    let hold = Hold::default();
-    let mut app = match EffectCraftApp::with_exporter(&folders(container, config, &plan.host), |exporter| Arc::new(Held::new(exporter, hold.clone()))) {
+    let (hold, under_way) = (Hold::default(), UnderWay::of(plan.under_way));
+    let held = |exporter| -> Arc<dyn Exporter> { Arc::new(Held::new(exporter, hold.clone())) };
+    let mut app = match EffectCraftApp::wrapping(&folders(container, config, &plan.host), held, |expressions| under_way.around(expressions)) {
         Ok(app) => app,
         Err(error) => return Ok(failure(&error).to_string()),
     };
@@ -105,25 +115,44 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
             return Err(format!("the app did not take the GPU: it says it renders on {renders_on:?}, not {}", gpu.summary()));
         }
     }
-    let (mut printed, mut sent) = (String::new(), Vec::new());
+    let mut sent = Vec::new();
+    let recorded = printed(&mut app, &plan, stdin, container, &hold, &mut sent).and_then(|printed| {
+        under_way.reached()?;
+        plan.reads.iter().try_for_each(|file| crate::replies::record(&mut app, &sent, file))?;
+        Ok(printed)
+    });
+    // However the step ended, the tasks it started go on: none waits out the limit for a step that is over.
+    let released = under_way.release();
+    let printed = recorded?;
+    released?;
+    Ok(printed)
+}
+
+/// What the step prints: the last call's answer, or the first that refused or reports a failure, which ends the step
+/// ([`crate::check::reports_a_failure`]), so the failure is the step's answer, which the scenario states at that step.
+/// A step that leaves tasks under way is none a failure may end: it counts the tasks all its calls start, so nothing
+/// says how many of them to hold before the reads, which would find each wherever the machine's speed left it.
+fn printed(app: &mut EffectCraftApp, plan: &Plan, stdin: &str, container: &Path, hold: &Hold, sent: &mut Vec<Value>) -> Result<String, String> {
+    let mut printed = String::new();
     for call in &plan.calls {
-        match make(&mut app, call, &printed, stdin, container, &hold, &mut sent) {
-            // A call whose answer reports a failure ends the step there, as a refused call does, so its failure is the
-            // step's answer, which the scenario states at that step ([`crate::check::reports_a_failure`]).
-            Ok(text) if crate::check::reports_a_failure(&text) => {
-                printed = text;
-                break;
+        let (answer, failed) = match make(app, call, &printed, stdin, container, hold, sent) {
+            Ok(text) => {
+                let failed = crate::check::reports_a_failure(&text);
+                (text, failed)
             }
-            Ok(text) => printed = text,
-            Err(Unanswered::Plugin(error)) => {
-                printed = failure(&error).to_string();
-                break;
-            }
+            Err(Unanswered::Plugin(error)) => (failure(&error).to_string(), true),
             Err(Unanswered::Runner(why)) => return Err(why),
+        };
+        if failed && plan.under_way > 0 {
+            return Err(format!(
+                "the step says {} for the background tasks it leaves under way, so none of its calls may fail, and one answered {answer}",
+                plan.under_way
+            ));
         }
-    }
-    if let Some(file) = &plan.reads {
-        crate::replies::record(&mut app, &sent, file)?;
+        printed = answer;
+        if failed {
+            break;
+        }
     }
     Ok(printed)
 }
@@ -257,7 +286,7 @@ mod tests {
         let text = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\nsides = \"plugin\"\n[[scenario.step]]\n{host}{calls}");
         let corpus = Corpus::parse(&text).expect("parses");
         let step = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).expect("a step");
-        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), reads: None }).expect("serialises")
+        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), under_way: step.under_way, reads: None }).expect("serialises")
     }
 
     /// A container with the plan's step run in it: what it printed.
@@ -285,6 +314,20 @@ mod tests {
         let document: Value = serde_json::from_str(&answer.expect("a failure is an answer")).expect("JSON");
         assert_eq!(document["kind"], "Unsupported");
         assert!(document["error"].as_str().is_some_and(|words| words.contains("nothing")), "{document}");
+    }
+
+    /// A step that leaves tasks under way fails at once by what a call of it that failed answered, refused or inside
+    /// the call's answer: no task is waited for that the calls after it would have started.
+    #[test]
+    fn a_step_that_leaves_tasks_under_way_fails_by_what_a_failing_call_of_it_answered() {
+        let refused = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"nothing\"\n";
+        let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"no.such"}}}"#;
+        for (calls, stdin) in [(refused, ""), ("[[scenario.step.call]]\nkind = \"mcp\"\n", line)] {
+            let (_scratch, answered) = printed("", calls, stdin);
+            let (_scratch, failed) = printed("under_way = 1\n", calls, stdin);
+            let words = "the step says 1 for the background tasks it leaves under way, so none of its calls may fail, and one answered";
+            assert_eq!(failed, Err(format!("{words} {}", answered.expect("a failure is an answer"))));
+        }
     }
 
     #[test]

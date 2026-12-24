@@ -151,6 +151,7 @@
 //! later start, without touching a file a running export writes.
 
 use crate::Result;
+use crate::config_file::{self, Hold, bounded, open_lock};
 use crate::engine::lock;
 use crate::error::CraftError;
 use crate::folders::{Confined, Confinement, Folders, resolved};
@@ -159,8 +160,8 @@ use std::cell::RefCell;
 use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::fs::{self, File, TryLockError};
-use std::io::{self, Read, Write};
+use std::fs::{self, TryLockError};
+use std::io;
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -253,23 +254,6 @@ struct Known {
     /// locked, and whatever an export leaves claimed to outlive its call is kept from other
     /// processes by nothing else.
     lock: Hold,
-}
-
-/// This process's hold on the lock on [`LOCK_FILE`], taken through the handle it keeps, and let go
-/// of when it drops.
-#[derive(Debug)]
-struct Hold(File);
-
-impl Drop for Hold {
-    /// Unlock, then close. The lock belongs to the open file, which every copy of the handle shares,
-    /// and a process the app starts while the hold lives keeps a copy until it runs its program, so
-    /// the close alone would leave the lock held by that copy, and the app's next start or listing
-    /// would be refused for it. An unlock lets go for every copy at once.
-    fn drop(&mut self) {
-        // A drop has nobody to answer, and an unlock that fails leaves only what the close leaves: a
-        // lock that goes once the last copy of the handle closes.
-        let _unlocked = self.0.unlock();
-    }
 }
 
 impl Known {
@@ -1645,7 +1629,7 @@ impl Journal {
         let bytes = match fs::File::open(file) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Contents::default()),
             Err(error) => return Err(disk(error)),
-            Ok(file) => bounded(file).map_err(disk)?,
+            Ok(file) => bounded(file, MAX_JOURNAL_BYTES).map_err(disk)?,
         };
         let damaged = |what: &str| Unread::Damaged(format!("the pending-export journal {} {what}", file.display()));
         if u64::try_from(bytes.len()).map_or(true, |length| length > MAX_JOURNAL_BYTES) {
@@ -1698,33 +1682,22 @@ impl Journal {
         self.publish(self.stage(&bytes)?)
     }
 
-    /// The first half of an atomic write: the new content, complete on disk in a temporary file of
-    /// the journal's own folder (so the rename is within one filesystem), with the journal itself
-    /// untouched.
+    /// The first half of an atomic write ([`config_file::stage`]), with the journal itself untouched.
     fn stage(&self, bytes: &[u8]) -> io::Result<NamedTempFile> {
-        let folder = self.folder()?;
-        let mut staged = tempfile::Builder::new().prefix(TEMP_PREFIX).suffix(".tmp").tempfile_in(folder)?;
-        staged.write_all(bytes)?;
-        staged.as_file().sync_all()?;
-        Ok(staged)
+        config_file::stage(self.folder()?, TEMP_PREFIX, bytes)
     }
 
-    /// The second half: the rename that makes the staged content the journal in one step. A failed
-    /// rename leaves the old journal whole, and the staged file is removed as it drops.
+    /// The second half: the rename that makes the staged content the journal ([`config_file::publish`]).
     fn publish(&self, staged: NamedTempFile) -> io::Result<()> {
-        staged.persist(&self.file).map(drop).map_err(|failure| failure.error)
+        config_file::publish(staged, &self.file)
     }
 
-    /// Delete the temporary files a write killed before its rename left in the journal's folder.
+    /// Delete the temporary files a write killed before its rename left in the journal's folder, and
+    /// those of a killed probe of the volume's rules ([`probe_name`]).
     fn sweep_temporaries(&self, recovery: &mut Recovery) {
         let Ok(folder) = self.folder() else { return };
-        let Ok(names) = fs::read_dir(folder) else { return };
-        for entry in names.flatten() {
-            if entry.file_name().to_string_lossy().starts_with(TEMP_PREFIX)
-                && let Err(error) = fs::remove_file(entry.path())
-            {
-                recovery.journal.push(format!("cannot remove the leftover {}: {error}", entry.path().display()));
-            }
+        for (leftover, error) in config_file::sweep(folder, TEMP_PREFIX) {
+            recovery.journal.push(format!("cannot remove the leftover {}: {error}", leftover.display()));
         }
     }
 }
@@ -2114,19 +2087,6 @@ fn depth(path: &str) -> usize {
     Path::new(path).components().count()
 }
 
-/// The lock file at `path`, made if it is not there, whose content is never read or written.
-fn open_lock(path: &Path) -> io::Result<File> {
-    fs::OpenOptions::new().write(true).create(true).truncate(false).open(path)
-}
-
-/// What `reader` holds, read no further than one byte past [`MAX_JOURNAL_BYTES`]: enough to tell a
-/// journal that is too long, without reading into memory a damaged one the size of the disk.
-fn bounded(reader: impl Read) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(MAX_JOURNAL_BYTES.saturating_add(1)).read_to_end(&mut bytes)?;
-    Ok(bytes)
-}
-
 /// Hand `listing` the held entries of the files it lists again, and answer the entries still held:
 /// the one rule by which a later listing of a file takes an earlier entry of it over, whether that
 /// entry is held or set aside ([`still_set_aside`]). A file a start or a cancelled export could not
@@ -2218,7 +2178,7 @@ fn take_one(entries: &mut Vec<Entry>, entry: &Entry) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::app::CraftApp;
     use crate::cancel::CancelToken;
@@ -2226,6 +2186,8 @@ mod tests {
     use crate::gpu::{GpuChoice, Platform};
     use crate::testing::{Arrives, DEADLINE, Gate, Scripted as ScriptedSurface, eventually};
     use serde_json::json;
+    use std::fs::File;
+    use std::io::{Read, Write};
     use std::sync::Arc;
     use std::sync::mpsc;
     use std::thread;
@@ -2621,7 +2583,7 @@ mod tests {
     }
 
     /// [`unless_refused`] for this platform, saying a skip on stderr.
-    fn skipped_if_refused<T>(made: io::Result<T>) -> io::Result<Option<T>> {
+    pub(crate) fn skipped_if_refused<T>(made: io::Result<T>) -> io::Result<Option<T>> {
         unless_refused(Platform::current(), made, &mut io::stderr())
     }
 
@@ -2629,14 +2591,14 @@ mod tests {
     /// tells the policy's refusal from a fault of the test's own (a folder that is not there, a name
     /// already taken): the `mkfifo` program ends in the same failure for each.
     #[cfg(target_os = "android")]
-    fn make_fifo(path: &Path) -> io::Result<()> {
+    pub(crate) fn make_fifo(path: &Path) -> io::Result<()> {
         use rustix::fs::{CWD, Mode, mkfifoat};
         mkfifoat(CWD, path, Mode::RUSR | Mode::WUSR).map_err(io::Error::from)
     }
 
     /// Make a fifo at `path` with the `mkfifo` program, where a refusal is always the test's failure.
     #[cfg(all(unix, not(target_os = "android")))]
-    fn make_fifo(path: &Path) -> io::Result<()> {
+    pub(crate) fn make_fifo(path: &Path) -> io::Result<()> {
         run_program("mkfifo", &[path.as_os_str()])
     }
 
@@ -5360,7 +5322,7 @@ mod tests {
             }
         }
         let mut file = Counted { inner: io::repeat(b' ').take(4 * MAX_JOURNAL_BYTES), read: 0 };
-        let bytes = bounded(&mut file)?;
+        let bytes = bounded(&mut file, MAX_JOURNAL_BYTES)?;
         assert_eq!(u64::try_from(bytes.len())?, MAX_JOURNAL_BYTES + 1);
         assert_eq!(file.read, MAX_JOURNAL_BYTES + 1, "the journal was read past its bound");
         Ok(())

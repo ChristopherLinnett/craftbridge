@@ -388,7 +388,8 @@ public struct Host: Decodable, Sendable {
 }
 
 /// One step: what the oracle runs (`args` and `fails`, which a phone does not read) and the calls the
-/// plug-in makes to do the same.
+/// plug-in makes to do the same. The background tasks its calls leave under way (`under_way`) are the desktop
+/// runner's to hold, so a phone does not read their count either, and lets them run on.
 public struct Step: Decodable, Sendable {
     /// Lines `mcp` answers.
     public let stdin: [String]
@@ -397,7 +398,10 @@ public struct Step: Decodable, Sendable {
     /// The calls the plug-in makes, in order.
     public let calls: [Call]
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case args, stdin, fails, host, call }
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case args, stdin, fails, host, call
+        case underWay = "under_way"
+    }
 
     /// Reads one step's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {

@@ -53,13 +53,12 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFold
  * answer a rendered frame as the pictures Android draws with, and [frame] answers its raw bytes, which a
  * Craft app plugin hands on as its own `frame` call.
  * [mcp] is the line of the app's MCP transport that such a plugin answers, and [listenForTasks] hands a
- * handler each event of the app's background work. Each preview call takes a `turn`
- * last: [PreviewTurn.IN_ORDER], the default, waits behind a long job the engine runs, and
- * [PreviewTurn.UNLESS_BUSY] is refused at the job's next progress report with [BusyException] instead,
- * having run nothing, so a surface held stays held; that holds too where the call waits behind an attach, a
- * detach or a hold check of this engine that waits for the job, as [previewStep] says. The Android guide's
- * "When a preview call waits" gives every case. What is not here is the
- * policy that suspends the GPU when the app goes to the background, which comes with the issue that gives
+ * handler each event of the app's background work. Each preview call takes a `turn` last, and so do
+ * [request] and [requestToNative], which prepare what a preview draws: [PreviewTurn] says how each turn waits
+ * behind a long job the engine runs, and when a call is refused with [BusyException] instead. A preview call is
+ * refused so too where it waits behind an attach, a detach or a hold check of this engine that waits for the
+ * job, as [previewStep] says. The Android guide's "When a preview call waits" gives every case. What is not
+ * here is the policy that suspends the GPU when the app goes to the background, which comes with the issue that gives
  * it somewhere to be used.
  */
 public class Engine internal constructor(
@@ -94,18 +93,19 @@ public class Engine internal constructor(
 
     /**
      * Ask the engine for one method. Its parameters are [params] as JSON text, `{}` when it takes none;
-     * the reply is the engine's JSON text.
+     * the reply is the engine's JSON text. The request waits behind a long job as [turn] says.
      *
      * @throws CraftException for whatever the engine answers the call with.
      */
     public suspend fun request(
         method: String,
         params: String = "{}",
-    ): String = mapped { boundary.request(method, params) }
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): String = mapped { boundary.requestWithTurn(method, params, turn) }
 
     /**
      * Ask the engine for one method and answer its reply's UTF-8 in native memory, as a [NativeReply]:
-     * the same [method] and [params] [request] takes, and the reply's bytes, [NativeReply.size] of them
+     * the same [method], [params] and [turn] [request] takes, and the reply's bytes, [NativeReply.size] of them
      * from [NativeReply.address], read where they lie instead of as text. Ask it only when the reply is
      * carried onward as native memory: nothing about it is a Kotlin string until one is made, and
      * making one defeats the door.
@@ -118,7 +118,8 @@ public class Engine internal constructor(
     public suspend fun requestToNative(
         method: String,
         params: String = "{}",
-    ): NativeReply = answeredInto(NativeReply()) { reply -> boundary.requestToNative(method, params, reply) }
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): NativeReply = answeredInto(NativeReply()) { reply -> boundary.requestToNativeWithTurn(method, params, turn, reply) }
 
     /**
      * Ask the engine for a method that reports progress: `export` is one, and methods that report

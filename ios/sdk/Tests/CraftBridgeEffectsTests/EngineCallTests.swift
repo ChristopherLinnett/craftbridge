@@ -168,6 +168,25 @@ private func openCard(
         #expect(await requests.params(1) == ["width": 1, "height": 2])
     }
 
+    /// A preview's request reaches the engine on the turn it is given, typed and as JSON text, and in order where none
+    /// is named; one that does not wait is refused as the engine refuses it while a job runs.
+    @Test func aPreviewsRequestTakesTheTurnItIsGivenAndIsRefusedBusyAsTheEngineRefusesIt() async throws {
+        let fake = FakeEngine()
+        fake.answer = { _, _ in Self.previewAnswer }
+        let engine = EffectsEngine(engine: fake)
+        #expect(try await engine.previewRequest(width: 1, height: 2).contentWidth == 1280)
+        #expect(try await engine.requestJSON("previewRequest", params: "{}") == Self.previewAnswer)
+        #expect(try await engine.previewRequest(width: 1, height: 2, turn: .unlessBusy).contentWidth == 1280)
+        let busy = CraftError.Busy(detail: "the stand-in is running its job")
+        fake.busy = busy
+        await #expect(throws: busy) { try await engine.previewRequest(width: 1, height: 2, turn: .unlessBusy) }
+        await #expect(throws: busy) {
+            try await engine.requestJSONWithTurn("previewRequest", params: "{}", turn: .unlessBusy)
+        }
+        #expect(try await engine.previewRequest(width: 1, height: 2).contentWidth == 1280, "one that waits is answered")
+        #expect(fake.turns == [.inOrder, .inOrder, .unlessBusy, .unlessBusy, .unlessBusy, .inOrder])
+    }
+
     @Test func previewRequestRefusesAnAnswerThatIsNotItsShape() async throws {
         for answer in [
             "null", #"{"request": {}, "requestText": "{}", "contentWidth": 1}"#,
