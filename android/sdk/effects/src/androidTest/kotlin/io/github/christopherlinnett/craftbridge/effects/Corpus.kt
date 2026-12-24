@@ -9,6 +9,9 @@ import io.github.christopherlinnett.craftbridge.core.JSONValue
 import org.tomlj.Toml
 import org.tomlj.TomlArray
 import org.tomlj.TomlTable
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 
 /** A failure of the runner, not of the plug-in: the scenario cannot be judged. */
 internal class RunnerFailure(
@@ -184,7 +187,7 @@ internal data class Corpus(
  * A table of the corpus, read once every key it holds is one the runner reads: a key it does not read is a
  * check or a setting it would silently leave out.
  */
-private class Table(
+internal class Table(
     value: JSONValue,
     known: Set<String>,
 ) {
@@ -306,9 +309,15 @@ private fun tableOf(
     return kind to Table(value, known)
 }
 
+/**
+ * [path], one the corpus names, as a path relative to the scenario's folder, which every one is: `<container>` in it is
+ * that folder.
+ */
+private fun relative(path: String): String = path.replace(CONTAINER, ".")
+
 private fun decodeHost(value: JSONValue): Host {
     val table = Table(value, setOf("plugins", "gpu"))
-    return Host(table.textOrNull("plugins"), table.flag("gpu") ?: false)
+    return Host(table.textOrNull("plugins")?.let(::relative), table.flag("gpu") ?: false)
 }
 
 private fun decodeStop(value: JSONValue): Stop = Stop(Table(value, setOf("cancel_at")).number("cancel_at"))
@@ -330,7 +339,7 @@ private fun decodeCall(value: JSONValue): Call {
             Call.Request(
                 method = table.text("method"),
                 params = params,
-                files = table.textsOf("files", "file", "a path"),
+                files = table.textsOf("files", "file", "a path").mapValues { relative(it.value) },
                 progress = table.value("progress")?.let(::decodeStop),
                 fromAnswer = table.textsOf("from_answer", "parameter", "a pointer"),
             )
@@ -345,7 +354,7 @@ private fun decodeCall(value: JSONValue): Call {
                         "rgba8" -> FrameFormat.RGBA8
                         else -> throw RunnerFailure("the runner does not read the frame format `$format`")
                     },
-                out = table.text("out"),
+                out = relative(table.text("out")),
             )
         }
 
@@ -407,7 +416,7 @@ private fun decodeCompare(value: JSONValue): Compare {
     return Compare(actual, Tolerance(levels, table.number("allowed_fraction") ?: 0.0, table.level("cap") ?: levels))
 }
 
-private fun decodeFolder(value: JSONValue): Folder {
+internal fun decodeFolder(value: JSONValue): Folder {
     val table = Table(value, setOf("path", "holds"))
     return Folder(table.text("path"), table.texts("holds") ?: throw RunnerFailure("the corpus lacks the key `holds`"))
 }
@@ -493,8 +502,46 @@ internal fun corpusOf(text: String): Corpus {
     return Corpus(table.tables("scenario", ::decodeScenario))
 }
 
-/** The JSON text of a value, which is how a failure names it. */
-internal val JSONValue.shown: String get() = jsonText(this)
+/**
+ * The value's canonical text, as every runner writes a value in a failure: `runner-rules.toml` beside the corpus describes
+ * it and holds it case by case, which every runner's tests hold theirs to.
+ */
+internal val JSONValue.shown: String
+    get() =
+        when (this) {
+            is JSONValue.Number -> {
+                fewestDigits(value).stripTrailingZeros().toPlainString()
+            }
+
+            is JSONValue.Array -> {
+                values.joinToString(",", "[", "]") { it.shown }
+            }
+
+            is JSONValue.Object -> {
+                val members = entries.toSortedMap(scalarOrder).entries
+                members.joinToString(",", "{", "}") { (key, value) -> "${JSONValue.Text(key).shown}:${value.shown}" }
+            }
+
+            else -> {
+                jsonText(this)
+            }
+        }
+
+/** The digits no double needs more than to be read back. */
+private const val MOST_DIGITS = 17
+
+/**
+ * [number] in the fewest digits that read back as it, which `Double.toString` writes only on the later releases of
+ * Android. They are its nearest of that length, or, at a power of two, whose neighbours are not equally far, the one
+ * past it.
+ */
+private fun fewestDigits(number: Double): BigDecimal {
+    val exact = BigDecimal(number)
+    return (1..MOST_DIGITS)
+        .asSequence()
+        .flatMap { digits -> listOf(RoundingMode.HALF_EVEN, RoundingMode.UP).map { exact.round(MathContext(digits, it)) } }
+        .first { it.toDouble() == number }
+}
 
 /**
  * The value at [pointer] (RFC 6901), if the document holds one: the one resolver of a pointer the runners here have,

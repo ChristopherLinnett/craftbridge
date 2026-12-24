@@ -1,4 +1,14 @@
-//! What the tests of this crate share: images to compare and programs to run.
+//! What the tests of this crate share: the table every runner's tests hold theirs to, images to compare and programs
+//! to run.
+
+/// The cases of the table `name` of `conformance/effects/runner-rules.toml`, which says what each of its tables holds.
+pub(crate) fn runner_rules<T: serde::de::DeserializeOwned>(name: &str) -> Vec<T> {
+    let file = crate::default_corpus().with_file_name("runner-rules.toml");
+    let mut tables: toml::Table = toml::from_str(&std::fs::read_to_string(file).expect("the file reads")).expect("TOML");
+    let cases: Vec<T> = tables.remove(name).expect("the table is there").try_into().expect("the table reads");
+    assert!(!cases.is_empty(), "the table `{name}` holds no case");
+    cases
+}
 
 /// A PNG of `width` x `height`, each pixel's colour given by `shade`, fully opaque.
 pub(crate) fn png_bytes(width: u32, height: u32, shade: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {

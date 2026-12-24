@@ -370,6 +370,10 @@ public struct Fixture: Decodable, Sendable {
     }
 }
 
+/// `path`, one the corpus names, as a path relative to the scenario's folder, which every one is: `<container>` in it
+/// is that folder.
+private func relative(_ path: String) -> String { path.replacingScalars(of: containerMarker, with: ".") }
+
 /// How the plug-in's app is built for one step.
 public struct Host: Decodable, Sendable {
     /// The plug-in folder the app names, relative to the scenario's folder; plug-ins are off without one.
@@ -382,7 +386,7 @@ public struct Host: Decodable, Sendable {
     /// Reads one host's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
         let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
-        plugins = try table.decodeIfPresent(String.self, forKey: .plugins)
+        plugins = try table.decodeIfPresent(String.self, forKey: .plugins).map(relative)
         gpu = try table.decodeIfPresent(Bool.self, forKey: .gpu) ?? false
     }
 }
@@ -477,7 +481,7 @@ public enum Call: Decodable, Sendable {
             self = .request(
                 method: try table.decode(String.self, forKey: .method),
                 params: params,
-                files: try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:],
+                files: (try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:]).mapValues(relative),
                 progress: try table.decodeIfPresent(Stop.self, forKey: .progress),
                 fromAnswer: try table.decodeIfPresent([String: String].self, forKey: .fromAnswer) ?? [:]
             )
@@ -485,7 +489,7 @@ public enum Call: Decodable, Sendable {
             self = .frame(
                 params: params,
                 format: try table.decode(FrameFormat.self, forKey: .format),
-                out: try table.decode(String.self, forKey: .out)
+                out: relative(try table.decode(String.self, forKey: .out))
             )
         case .mcp: self = .mcp
         }

@@ -20,7 +20,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import java.io.File
 
 /** Where the scenario's folder goes in a text of the corpus: the engine takes absolute paths, and the folder is not known until the scenario runs. */
-private const val CONTAINER = "<container>"
+internal const val CONTAINER = "<container>"
 
 /**
  * The fields a refused call prints of its failure, either of which an expectation states it by, as the desktop
@@ -62,8 +62,8 @@ private fun JSONValue.replacing(
         else -> this
     }
 
-/** Names as a failure lists them, each quoted, as the Swift runner's failures list them. */
-internal fun listed(names: List<String>): String = names.joinToString(", ", "[", "]") { "\"$it\"" }
+/** Names as a failure lists them: the canonical text of an array of them. */
+internal fun listed(names: List<String>): String = JSONValue.Array(names.map(JSONValue::Text)).shown
 
 /** How many items an array or an object holds, or null for any other value. */
 private val JSONValue.itemCount: Int?
@@ -242,7 +242,7 @@ internal class ScenarioRunner(
         return when (call) {
             is Call.Request -> {
                 var sent = call.params.replacing(CONTAINER, at)
-                for ((name, path) in call.files) {
+                for ((name, path) in call.files.toSortedMap(scalarOrder)) {
                     val fields =
                         (sent as? JSONValue.Object)?.entries
                             ?: throw InvalidParamsException(
@@ -358,7 +358,9 @@ internal class ScenarioRunner(
                 val holds = found is JSONValue.Text && expect.contains in found.value
                 return if (holds) null else "$at: found ${found.shown}, which does not hold the text ${str(expect.contains).shown}"
             }
-            return if (found == expect.equals) null else "$at: found ${found.shown}, expected ${expect.equals?.shown ?: "none"}"
+            // As they are written, so a negative zero is the zero it equals.
+            val (held, wanted) = found.shown to (expect.equals?.shown ?: "none")
+            return if (held == wanted) null else "$at: found $held, expected $wanted"
         }
 
         /**
@@ -370,14 +372,17 @@ internal class ScenarioRunner(
             folder: File,
         ): String? {
             val held = File(folder, rule.path).list() ?: return "${rule.path}: cannot read the folder"
-            val names = held.filter { !it.startsWith(".") }.sorted()
-            return if (names ==
-                rule.holds.sorted()
-            ) {
-                null
-            } else {
-                "${rule.path} holds ${listed(names)}, expected ${listed(rule.holds.sorted())}"
-            }
+            return failure(rule, held.toList())
+        }
+
+        /** The failure of one folder rule, given every name its folder holds. */
+        fun failure(
+            rule: Folder,
+            names: List<String>,
+        ): String? {
+            val held = names.filter { !it.startsWith(".") }.sortedWith(scalarOrder)
+            val wanted = rule.holds.sortedWith(scalarOrder)
+            return if (held == wanted) null else "${rule.path} holds ${listed(held)}, expected ${listed(wanted)}"
         }
 
         /**
