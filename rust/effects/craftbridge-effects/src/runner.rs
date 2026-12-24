@@ -175,15 +175,15 @@ pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progres
 /// * the marks a replaced project needs: its plug-in effects are brought up to date by the next command again,
 ///   and `Session::bump` clears the mark of unsaved edits where the project is the saved one.
 ///
-/// The commands `work` ran are taken off the session's journal too, which the engine writes repro scripts from
-/// and which a batch's steps never enter: a script that ran them again would not make the project the session
-/// holds. A journal the engine cut at its front meanwhile, past 10,000 commands, keeps them. The events need
-/// nothing, since the backend drains them after every command. Files are not the session's: `work` answers for
-/// those it wrote.
+/// The session's journal goes back too, which the engine writes repro scripts from and which a batch's steps never
+/// enter: a script that ran the commands of `work` again would not make the project the session holds. It goes back
+/// whole, not cut to the length it had, since the engine drops its oldest commands as it grows past 10,000. The
+/// events need nothing, since the backend drains them after every command. Files are not the session's: `work`
+/// answers for those it wrote.
 pub(crate) fn all_or_nothing<T>(backend: &mut Backend, work: impl FnOnce(&mut Backend) -> Result<T>) -> Result<T> {
     let before = session(backend)?;
     let (project, history, state) = (before.project.clone(), before.history.clone(), before.state.clone());
-    let (saved, commands) = (before.saved_project.clone(), before.journal.len());
+    let (saved, journal) = (before.saved_project.clone(), before.journal.clone());
     let done = work(backend);
     if done.is_err()
         && let Some(session) = backend.session()
@@ -193,7 +193,7 @@ pub(crate) fn all_or_nothing<T>(backend: &mut Backend, work: impl FnOnce(&mut Ba
         session.history = history;
         session.state = state;
         session.saved_project = saved;
-        session.journal.truncate(commands);
+        session.journal = journal;
         session.sanitize_after_replacement(edited.as_ref());
         session.plugins_seen = usize::MAX;
         session.bump();
@@ -1444,6 +1444,22 @@ pub(crate) mod tests {
             assert_eq!((after.layer, after.anchor, after.caret), (before.layer, before.anchor, before.caret), "`{command}`");
             assert_eq!(after.session == before.session, kept, "`{command}`: the edit an input method knows");
         }
+    }
+
+    /// The engine drops the oldest commands of its journal as it grows past 10,000. A call refused after that gives
+    /// them back, and leaves none of its own.
+    #[test]
+    fn a_refused_call_gives_back_the_commands_a_full_journal_lost_to_it() {
+        let mut rig = rig(1);
+        let full: Vec<(String, Value)> = (0..10_000).map(|at| ("comp.new".to_string(), serde_json::json!({"name": format!("{at}")}))).collect();
+        rig.backend.session().expect("a session").journal.clone_from(&full);
+        all_or_nothing(&mut rig.backend, |backend| -> Result<()> {
+            backend.exec("comp.new", serde_json::json!({"name": "Other"})).expect("the command runs");
+            assert!(session(backend)?.journal.len() < full.len(), "the engine dropped no command");
+            Err(CraftError::Cancelled)
+        })
+        .expect_err("the call is refused");
+        assert!(rig.backend.session().expect("a session").journal == full, "the journal is not the one from before the call");
     }
 
     /// A request that allows missing effects renders without them, and answers what any export answers: the
