@@ -14,9 +14,9 @@
 //! `cargo xtask swift-format`, and its check of the names hand-written Swift gives beside generated Swift,
 //! `cargo xtask swift-api <graphs>…`; the XCFramework `tools/build-xcframework.sh` builds,
 //! `cargo xtask xcframework`; and for `tools/build-android.sh`, the native library the SDK ships,
-//! `cargo xtask sdk-library`, and the 16 KB alignment it hands over, `cargo xtask elf-alignment
-//! <llvm-readelf> <library>…`, and the read of a published AAR that the release and the publish task run
-//! both, `cargo xtask aar-native-libraries <jar> <module> <aar>`; and what no shell linter reads but the
+//! `cargo xtask sdk-library`, and whether each library it built was linked as the SDK ships it, `cargo xtask
+//! android-library <llvm-readelf> <library>…`, and the read of a published AAR that the release and the
+//! publish task run both, `cargo xtask aar-native-libraries <jar> <module> <aar>`; and what no shell linter reads but the
 //! `shell` stage must refuse, `cargo xtask early-pipes`.
 //!
 //! The rules in `AGENTS.md` that no compiler, formatter or linter already enforces are checked here,
@@ -29,6 +29,7 @@
 
 mod aar_native_libraries;
 mod adaptations;
+mod android_library;
 mod attributes;
 mod baseline;
 mod bindings;
@@ -40,7 +41,6 @@ mod direction;
 mod duplicates;
 mod early_pipes;
 mod effects_api;
-mod elf_alignment;
 mod filelock;
 mod files;
 mod generate;
@@ -304,7 +304,7 @@ fn dispatch(arguments: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
         ["baseline"] => baseline::run(&root),
         ["release-figures", "add", file, device, commit, output] => release_figures::run_add(&root, file, device, commit, output),
         ["release-figures", "judge", file, commit] => release_figures::run_judge(&root, file, commit),
-        ["elf-alignment", readelf, libraries @ ..] => elf_alignment::run(readelf, libraries),
+        ["android-library", readelf, libraries @ ..] => android_library::run(readelf, libraries),
         ["aar-native-libraries", jar, module, aar] => aar_native_libraries::run(&root, jar, module, aar),
         ["swift-builds"] => pins::builds(&root),
         ["swift-suite"] => pins::suite(&root),
@@ -355,7 +355,9 @@ fn usage() {
     eprintln!(
         "       cargo xtask release-figures judge <file> <commit>   (that file's runs made in the record's conditions, judged by baseline.toml's own rule: flagged, within, unheld, uncompared or reported)"
     );
-    eprintln!("       cargo xtask elf-alignment <llvm-readelf> <library>...   (every library aligned to 16 KB pages)");
+    eprintln!(
+        "       cargo xtask android-library <llvm-readelf> <library>...   (every library aligned to 16 KB pages, its relative relocations packed, optimised at the link)"
+    );
     eprintln!(
         "       cargo xtask aar-native-libraries <jar> <module> <aar>   (the AAR of the module that packages the SDK's native library holds it under every Android ABI the toolchain names)"
     );
@@ -796,9 +798,10 @@ mod tests {
     /// and its first word (`cargo build`, `xtask pins`). Told a call to stand on
     /// (`CRAFTBRIDGE_STANDIN_STEP`), it walks every other call as the real tool would leave a builder to go
     /// on: a build leaves this script as the xtask binary under the `--target-dir` it is given, an ndk build
-    /// writes the library under its `-o` folder for each `-t` target, and `xtask pins` and `xtask
-    /// sdk-library` answer in the shapes xtask answers, so the script's own parsing is what runs; each
-    /// walked call is recorded as `ran <call>`. Told nothing, it stands on every call, which is the first.
+    /// writes the library under its `-o` folder for each `-t` target, and beside the record its own words and
+    /// the flags each target's compiler is given (`<record>.ndk`), and `xtask pins` and `xtask sdk-library`
+    /// answer in the shapes xtask answers, so the script's own parsing is what runs; each walked call is
+    /// recorded as `ran <call>`. Told nothing, it stands on every call, which is the first.
     /// Everything a standing call would signal through stands before the record it writes of starting — its
     /// own trap, and the sleep and neighbour it starts as its children and names through its own handles —
     /// so a builder that reads that record and ends the build the moment it sees it finds a build able to
@@ -827,8 +830,11 @@ if [ -n "${CRAFTBRIDGE_STANDIN_STEP:-}" ] && [ "$call" != "$CRAFTBRIDGE_STANDIN_
   done
   case "$call" in
     "cargo build") mkdir -p "$dir/debug" && cp "$0" "$dir/debug/xtask" ;;
-    "cargo ndk") for target in $targets; do mkdir -p "$out/$target" && : > "$out/$target/libstandin.so"; done ;;
-    "xtask pins") printf '%s\n' rust-target=aarch64-linux-android android-target=aarch64-linux-android android-compileSdk=35 android-minSdk=26 android-buildTools=35.0.0 jdk=17 ;;
+    "cargo ndk")
+      for target in $targets; do mkdir -p "$out/$target" && : > "$out/$target/libstandin.so"; done
+      { echo "$*"; env | grep '^CARGO_TARGET_.*_RUSTFLAGS=' | sort; } > "$rec.ndk"
+      ;;
+    "xtask pins") printf '%s\n' {rust,android}-target={aarch64,x86_64}-linux-android android-compileSdk=35 android-minSdk=26 android-buildTools=35.0.0 jdk=17 ;;
     "xtask sdk-library") printf '%s\n' package=craftbridge-standin android-file=libstandin.so ;;
   esac
   exit 0
@@ -1144,7 +1150,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
     /// Each builder's steps that start a process, in order, as the stand-ins record them: today's steps,
     /// written out so a run that is never stopped is held to them, and so a stop is aimed at each in turn.
     const BUILDER_STEPS: [(&str, &[&str]); 2] = [
-        ("build-android.sh", &["cargo build", "xtask pins", "xtask sdk-library", "cargo ndk", "xtask elf-alignment", "xtask generate"]),
+        ("build-android.sh", &["cargo build", "xtask pins", "xtask sdk-library", "cargo ndk", "xtask android-library", "xtask generate"]),
         ("build-xcframework.sh", &["cargo build", "xtask generate", "xtask xcframework"]),
     ];
 
@@ -1173,6 +1179,29 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                     assert_eq!(standin.neighbour_note().as_deref(), Some("alive"), "{shown}: nothing but that step's process may be signalled");
                 }
             }
+        }
+    }
+
+    /// The Android builder asks for the one kind of library the AAR holds and hands every Android target's
+    /// linker the flags that pack its relative relocations as API 29 reads them. The built library shows both
+    /// (`cargo xtask android-library`), but only once somebody has made the release build, which no stage of
+    /// the gate does; this holds what the builder asks for in every run of the tests.
+    #[test]
+    fn the_android_builder_asks_for_the_cdylib_alone_with_its_relative_relocations_packed() {
+        for bash in the_bashes_the_gate_runs_under() {
+            let standin = StoppedBuildStandin::walking("asked-ndk");
+            let status = standin.walk(&bash, "build-android.sh", &["--keep-bindings"], "no call a builder makes", None).wait().unwrap();
+            assert_eq!(status.code(), Some(0), "under {}", bash.display());
+            let packed = "-C link-arg=-Wl,--pack-dyn-relocs=relr,--use-android-relr-tags";
+            let asked = [
+                "ndk -t aarch64-linux-android -t x86_64-linux-android -o ../android/sdk/effects/src/main/jniLibs \
+                 rustc --release --locked -p craftbridge-standin --crate-type cdylib"
+                    .to_string(),
+                format!("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS={packed} -C target-feature=+fp16"),
+                format!("CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS={packed}"),
+            ];
+            let said = std::fs::read_to_string(standin.record.with_extension("ndk")).unwrap();
+            assert_eq!(said.lines().collect::<Vec<_>>(), asked, "under {}", bash.display());
         }
     }
 

@@ -8,7 +8,8 @@ rust-version.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-# roxmltree reads the XML of the Maven repositories' version lists; serde_json reads `cargo metadata`;
+# roxmltree reads the XML of the Maven repositories' version lists; serde_json reads `cargo metadata`, and
+# with serde the hundreds of thousands of symbols of a native library, each into the two words needed of it;
 # toml reads the manifests and the licence files; toml_edit writes the upstream tables of rust/Cargo.toml
 # as Cargo's own TOML layer, keeping everything else in the file byte for byte in the form it prints;
 # unicode-normalization answers whether a path is in NFC, which std cannot; syn reads Rust sources as the
@@ -19,6 +20,7 @@ publish.workspace = true
 [dependencies]
 proc-macro2.workspace = true
 quote.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 # The reader of the boundary's metadata, and the text paths its API takes.
 uniffi_bindgen.workspace = true
