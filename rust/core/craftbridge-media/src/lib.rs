@@ -26,6 +26,7 @@ mod mediacodec_output;
 mod movie;
 #[cfg(any(target_os = "ios", target_os = "android", test))]
 mod order;
+mod panic_words;
 #[cfg(any(target_vendor = "apple", target_os = "android"))]
 #[allow(unsafe_code)]
 mod platform;
@@ -45,6 +46,7 @@ pub use failover::{EncodingStats, Failover, Software};
 pub use fallback::{Draining, Fallback};
 pub use hardware::{HardwareEncoder, Resilient, encode_aac};
 pub use movie::{AAC_FRAME, AudioTrack, Backend, Finished, Movie, Packet};
+pub use panic_words::panic_words;
 pub use software::SoftwareEncoder;
 
 /// What [`register`] left the process able to do.

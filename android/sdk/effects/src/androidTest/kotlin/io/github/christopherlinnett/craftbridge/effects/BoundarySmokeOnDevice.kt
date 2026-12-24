@@ -151,27 +151,30 @@ internal val boundarySmokeChecks: List<Case> =
                 called.made("Engine.request") { boundary.request("run", compRequest(EXPORT_FRAMES)) }
 
                 // The native reply, held to the plain door: a fresh one holds nothing, and a small request
-                // answered into it holds exactly the bytes the plain door answers, read back whole here.
-                val info = called.made("Engine.request") { boundary.request("info", "{}") }
-                val infoBytes = info.toByteArray(Charsets.UTF_8)
+                // answered into it holds exactly the bytes the plain door answers, read back whole here. Both
+                // doors are asked what only the open comp decides: `info` counts the pictures of the whole
+                // process, whatever engine made them.
+                val box = """{"width":640,"height":640}"""
+                val plain = called.made("Engine.request") { boundary.request("previewRequest", box) }.toByteArray(Charsets.UTF_8)
                 called.made("NativeReply.new") { NativeReply() }.use { reply ->
                     val empty = called.made("NativeReply.address") { reply.address() } to called.made("NativeReply.size") { reply.size() }
                     require(empty == 0uL to 0uL) { "a fresh native reply held ${empty.second} bytes at ${empty.first}" }
-                    called.made("Engine.request_to_native") { boundary.requestToNative("info", "{}", reply) }
-                    require(reply.size().toLong() == infoBytes.size.toLong()) {
-                        "the native reply is ${reply.size()} bytes, not the ${infoBytes.size} the plain door answered to `info`"
+                    called.made("Engine.request_to_native") { boundary.requestToNative("previewRequest", box, reply) }
+                    require(reply.size().toLong() == plain.size.toLong()) {
+                        "the native reply is ${reply.size()} bytes, not the ${plain.size} the plain door answered"
                     }
-                    val readBack = Pointer(reply.address().toLong()).getByteArray(0, infoBytes.size)
-                    require(readBack.contentEquals(infoBytes)) { "the native reply does not hold the reply the plain door answered" }
+                    val readBack = Pointer(reply.address().toLong()).getByteArray(0, plain.size)
+                    require(readBack.contentEquals(plain)) { "the native reply does not hold the reply the plain door answered" }
                 }
                 // Each request that does not wait, with no job running, answers as the request that waits.
-                val infoAgain = called.made("Engine.request_with_turn") { boundary.requestWithTurn("info", "{}", PreviewTurn.UNLESS_BUSY) }
-                require(infoAgain == info) { "`info` on another turn answered $infoAgain, not $info" }
+                val again =
+                    called.made("Engine.request_with_turn") { boundary.requestWithTurn("previewRequest", box, PreviewTurn.UNLESS_BUSY) }
+                require(again.toByteArray(Charsets.UTF_8).contentEquals(plain)) { "the request on another turn answered $again" }
                 NativeReply().use { reply ->
                     called.made("Engine.request_to_native_with_turn") {
-                        boundary.requestToNativeWithTurn("info", "{}", PreviewTurn.UNLESS_BUSY, reply)
+                        boundary.requestToNativeWithTurn("previewRequest", box, PreviewTurn.UNLESS_BUSY, reply)
                     }
-                    require(reply.size().toLong() == infoBytes.size.toLong()) { "on another turn the reply is ${reply.size()} bytes" }
+                    require(reply.size().toLong() == plain.size.toLong()) { "on another turn the reply is ${reply.size()} bytes" }
                 }
 
                 // One frame, asked small: what the core says it answers is the frame scaled so its

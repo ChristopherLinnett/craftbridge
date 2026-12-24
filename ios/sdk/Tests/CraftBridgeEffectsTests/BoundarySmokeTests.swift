@@ -143,30 +143,32 @@ struct BoundarySmokeTests {
 
         // The native reply, held to the plain door: a fresh one holds nothing, and a small request
         // answered into it is as many bytes as the plain door's answer. Its bytes are read where they lie
-        // only under a `Platform/` folder, so this check reads its size.
-        let info = try await engine.request(method: "info", params: "{}")
+        // only under a `Platform/` folder, so this check reads its size. Both doors are asked what only the
+        // open comp decides: `info` counts the pictures of the whole process, other tests' exports among them.
+        let box = #"{"width":640,"height":640}"#
+        let plain = try await engine.request(method: "previewRequest", params: box)
         let nativeReply = await calls.made("NativeReply.new") { NativeReply() }
         let freshAddress = await calls.made("NativeReply.address") { nativeReply.address() }
         let freshSize = await calls.made("NativeReply.size") { nativeReply.size() }
         #expect(freshAddress == 0 && freshSize == 0, "a fresh native reply held \(freshSize) bytes at \(freshAddress)")
         try await calls.made("Engine.request_to_native") {
-            try await engine.requestToNative(method: "info", params: "{}", into: nativeReply)
+            try await engine.requestToNative(method: "previewRequest", params: box, into: nativeReply)
         }
         #expect(
-            nativeReply.size() == UInt64(info.utf8.count) && nativeReply.address() != 0,
-            "the native reply is \(nativeReply.size()) bytes, not the \(info.utf8.count) the plain door answered"
+            nativeReply.size() == UInt64(plain.utf8.count) && nativeReply.address() != 0,
+            "the native reply is \(nativeReply.size()) bytes, not the \(plain.utf8.count) the plain door answered"
         )
         // Each request that does not wait, with no job running, answers as the request that waits.
-        let infoUnlessBusy = try await calls.made("Engine.request_with_turn") {
-            try await engine.requestWithTurn(method: "info", params: "{}", turn: .unlessBusy)
+        let plainUnlessBusy = try await calls.made("Engine.request_with_turn") {
+            try await engine.requestWithTurn(method: "previewRequest", params: box, turn: .unlessBusy)
         }
-        #expect(infoUnlessBusy == info, "`info` on another turn is another answer")
+        #expect(plainUnlessBusy == plain, "the request on another turn is another answer")
         let replyUnlessBusy = NativeReply()
         try await calls.made("Engine.request_to_native_with_turn") {
             try await engine.requestToNativeWithTurn(
-                method: "info", params: "{}", turn: .unlessBusy, into: replyUnlessBusy)
+                method: "previewRequest", params: box, turn: .unlessBusy, into: replyUnlessBusy)
         }
-        #expect(replyUnlessBusy.size() == nativeReply.size(), "`info` on another turn is another native reply")
+        #expect(replyUnlessBusy.size() == nativeReply.size(), "the request on another turn is another native reply")
 
         // One frame, asked small: what the core says it answers is the frame scaled so its longer
         // side is the side asked for, in exactly the format the call asked for.
