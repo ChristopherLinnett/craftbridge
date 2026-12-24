@@ -42,6 +42,21 @@ private func writesBoth(_ text: String) -> Bool {
         #expect(JSONKey("a\u{323}\u{307}") != JSONKey("a\u{307}\u{323}"))
     }
 
+    /// Keys hash apart as they compare apart, those that are one `String` too, for which a `String` has one hash: with
+    /// one for all, each member of an object would be looked for among all the others. Keys that are equal hash alike,
+    /// whatever holds their text, and where one key ends is hashed with it.
+    @Test func keysHashApartAsTheyCompareApart() {
+        let spellings = (0..<32).map { spelling in
+            (0..<5).map { spelling >> $0 & 1 == 0 ? composed : decomposed }.joined()
+        }
+        #expect(Set(spellings).count == 1, "the control: the spellings are one `String`")
+        #expect(Set(spellings.map { JSONKey($0).hashValue }).count == spellings.count)
+        for spelling in spellings {
+            #expect(JSONKey(NSString(string: spelling) as String).hashValue == JSONKey(spelling).hashValue)
+        }
+        #expect([JSONKey("ab"), "c"].hashValue != [JSONKey("a"), "bc"].hashValue)
+    }
+
     @Test func aKeyIsItsTextAndALiteralIsAKey() {
         #expect(JSONKey(decomposed).text.utf8.elementsEqual(decomposed.utf8))
         #expect("\(JSONKey("name"))" == "name")

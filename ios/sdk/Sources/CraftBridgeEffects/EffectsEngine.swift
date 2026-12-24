@@ -50,8 +50,8 @@ public final class EffectsEngine: Sendable {
     ///
     /// - Throws: the ``CraftError`` the engine answers the request with, which for a method this door does
     ///   not answer is ``CraftError/Unsupported(detail:)``, naming the methods it does;
-    ///   ``CraftError/InvalidParams(detail:)`` for parameters that hold NaN or an infinity, which JSON has no
-    ///   number for; and ``CraftError/Internal(detail:)`` once the engine has been shut down.
+    ///   ``CraftError/InvalidParams(detail:)`` for parameters ``JSONValue/jsonText()`` cannot write; and
+    ///   ``CraftError/Internal(detail:)`` once the engine has been shut down.
     public func request(_ method: String, _ params: JSONValue) async throws -> JSONValue {
         try JSONValue(reply: try await requestJSON(method, params: params.jsonText()))
     }
@@ -98,7 +98,7 @@ public final class EffectsEngine: Sendable {
     /// tests ask this one with the corpus's own.
     ///
     /// - Throws: the ``CraftError`` the engine refuses the frame with, and, as ``request(_:_:)`` throws them,
-    ///   ``CraftError/InvalidParams(detail:)`` for parameters JSON has no number for and
+    ///   ``CraftError/InvalidParams(detail:)`` for parameters ``JSONValue/jsonText()`` cannot write and
     ///   ``CraftError/Internal(detail:)`` once the engine has been shut down.
     public func frame(params: JSONValue, format: PixelFormat) async throws -> FrameBytes {
         try await frameJSON(params: params.jsonText(), format: format)

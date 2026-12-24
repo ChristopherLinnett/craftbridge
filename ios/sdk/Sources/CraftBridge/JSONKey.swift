@@ -16,8 +16,8 @@ public struct JSONKey: Sendable, Hashable {
         self.text = text
     }
 
-    /// Whether the two keys hold the same Unicode scalars. UTF-8 writes each scalar one way, so the bytes say it. The
-    /// hash is the text's own, which strings of the same scalars always share.
+    /// Whether the two keys hold the same Unicode scalars. UTF-8 writes each scalar one way, so the bytes say it, and
+    /// ``hash(into:)`` hashes them.
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text.utf8.elementsEqual(rhs.text.utf8)
     }

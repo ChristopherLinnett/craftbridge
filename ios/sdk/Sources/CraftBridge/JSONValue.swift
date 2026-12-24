@@ -207,11 +207,15 @@ extension JSONValue {
     /// object, in no order to rely on. It is the text a call's parameters cross the boundary in.
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for a value holding NaN or an infinity, the one value a
-    ///   `JSONValue` can hold that JSON has no number for.
+    ///   `JSONValue` can hold that JSON has no number for, and for one whose arrays and objects stand more than 256 deep
+    ///   in one another, as ``init(jsonText:)`` reads no text that deep.
     public func jsonText() throws -> String {
         var text = Data()
         do {
-            try write(to: &text, with: JSONEncoder())
+            try write(to: &text, with: JSONEncoder(), at: 0)
+        } catch is TooDeep {
+            throw CraftError.InvalidParams(
+                detail: "the parameters hold arrays and objects more than \(JSONReader.deepest) deep in one another")
         } catch {
             throw CraftError.InvalidParams(
                 detail: "the parameters hold NaN or an infinity, which JSON has no number for")
@@ -219,16 +223,21 @@ extension JSONValue {
         return String(decoding: text, as: UTF8.self)
     }
 
-    /// Writes the value to `text`. `JSONEncoder` gathers an object's members by `String`, so of two keys that are one
-    /// `String` it would write one: the brackets and the braces are written here, and everything inside them, the keys
-    /// too, is the encoder's own text.
-    private func write(to text: inout Data, with encoder: JSONEncoder) throws {
+    /// The value's arrays and objects stand deeper in one another than ``JSONReader/deepest``.
+    private struct TooDeep: Error {}
+
+    /// Writes the value to `text`, where it stands inside `depth` arrays and objects. `JSONEncoder` gathers an object's
+    /// members by `String`, so of two keys that are one `String` it would write one: the brackets and the braces are
+    /// written here, and everything inside them, the keys too, is the encoder's own text.
+    private func write(to text: inout Data, with encoder: JSONEncoder, at depth: Int) throws {
+        let isFull = depth == JSONReader.deepest
         switch self {
+        case .array where isFull, .object where isFull: throw TooDeep()
         case .array(let items):
             text.append(UInt8(ascii: "["))
             for (at, item) in items.enumerated() {
                 if at > 0 { text.append(UInt8(ascii: ",")) }
-                try item.write(to: &text, with: encoder)
+                try item.write(to: &text, with: encoder, at: depth + 1)
             }
             text.append(UInt8(ascii: "]"))
         case .object(let members):
@@ -237,7 +246,7 @@ extension JSONValue {
                 if at > 0 { text.append(UInt8(ascii: ",")) }
                 text.append(try encoder.encode(member.key.text))
                 text.append(UInt8(ascii: ":"))
-                try member.value.write(to: &text, with: encoder)
+                try member.value.write(to: &text, with: encoder, at: depth + 1)
             }
             text.append(UInt8(ascii: "}"))
         case .number(let value): text.append(try encoder.encode(value))

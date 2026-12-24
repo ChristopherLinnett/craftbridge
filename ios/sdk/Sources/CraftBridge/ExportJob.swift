@@ -23,8 +23,8 @@ public final class ExportJob: Sendable {
     private let call: Task<String, any Error>
 
     /// Starts `method` of the engine's method table on `engine`, with `params`, handing its progress to
-    /// `progress`. Parameters JSON cannot carry are refused here, with ``CraftError/InvalidParams(detail:)``,
-    /// and nothing is started.
+    /// `progress`. Parameters ``JSONValue/jsonText()`` cannot write are refused here, with
+    /// ``CraftError/InvalidParams(detail:)``, and nothing is started.
     package convenience init(
         engine: Engine,
         method: String,

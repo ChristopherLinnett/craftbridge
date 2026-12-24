@@ -407,10 +407,10 @@ extension EffectsEngine {
     /// starts the method at ``jobJSON(_:params:progress:)``, the same door in JSON text. The conformance
     /// tests start the corpus's jobs here too.
     ///
-    /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that hold NaN or an infinity, which JSON
-    ///   has no number for, and then nothing is started. What the engine refuses the method with is thrown
-    ///   by the job's ``ExportJob/result``: for a method that reports no progress, which ``request(_:_:)``
-    ///   answers and this door does not, that is ``CraftError/Unsupported(detail:)``.
+    /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters ``JSONValue/jsonText()`` cannot write, and
+    ///   then nothing is started. What the engine refuses the method with is thrown by the job's
+    ///   ``ExportJob/result``: for a method that reports no progress, which ``request(_:_:)`` answers and this
+    ///   door does not, that is ``CraftError/Unsupported(detail:)``.
     public func job(
         _ method: String,
         _ params: JSONValue,
