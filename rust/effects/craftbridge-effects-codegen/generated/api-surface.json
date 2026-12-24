@@ -24706,6 +24706,119 @@
       "withheldByPlugin": false
     }
   ],
+  "doors": [
+    {
+      "call": "frame",
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "The moment to render, in seconds, not given beside `frame`; with neither, the active composition's current time, whichever composition `comp` names.",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "The moment to render, as a frame number, which the composition's frame rate turns into seconds; not given beside `time`.",
+          "name": "frame",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "The longest side of the picture, in pixels, not given beside `scale`; with neither, or for 0 or a side longer than the composition's, the composition's own size. A `present` ignores it, since it scales the picture to its surface.",
+          "name": "maxSide",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "The size of the picture as a factor of the composition's, not given beside `maxSide`; a factor above 1 renders the composition's own size. A `present` ignores it, since it scales the picture to its surface.",
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "Keep the composition's own alpha; left out, the picture is laid over the composition's background colour. A `present` ignores it and keeps the alpha.",
+          "name": "transparent",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "frame"
+    },
+    {
+      "call": "present",
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "The moment to render, in seconds, not given beside `frame`; with neither, the active composition's current time, whichever composition `comp` names.",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "The moment to render, as a frame number, which the composition's frame rate turns into seconds; not given beside `time`.",
+          "name": "frame",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "The longest side of the picture, in pixels, not given beside `scale`; with neither, or for 0 or a side longer than the composition's, the composition's own size. A `present` ignores it, since it scales the picture to its surface.",
+          "name": "maxSide",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "The size of the picture as a factor of the composition's, not given beside `maxSide`; a factor above 1 renders the composition's own size. A `present` ignores it, since it scales the picture to its surface.",
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "Keep the composition's own alpha; left out, the picture is laid over the composition's background colour. A `present` ignores it and keeps the alpha.",
+          "name": "transparent",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "present"
+    },
+    {
+      "call": "frame",
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "The path of the template's file.",
+          "name": "template",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "An object that gives the template's controls their values, by the control's name; a control left out keeps the template's own.",
+          "name": "values",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "What to render of the template, as an object of the keys of a plain `frame` request, bar `comp`; left out, a request that gives none of them.",
+          "name": "frame",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "name": "template.frame"
+    }
+  ],
   "engineVersion": "0.27.1",
   "methods": [
     {
@@ -25244,13 +25357,13 @@
       "changesDocument": true,
       "keys": [
         {
-          "doc": "",
+          "doc": "The path of the template's file.",
           "name": "template",
           "required": true,
           "type": "string"
         },
         {
-          "doc": "",
+          "doc": "An object that gives the template's controls their values, by the control's name; a control left out keeps the template's own.",
           "name": "values",
           "required": false,
           "type": "json"
@@ -25263,13 +25376,13 @@
       "changesDocument": true,
       "keys": [
         {
-          "doc": "",
+          "doc": "The path of the template's file.",
           "name": "template",
           "required": true,
           "type": "string"
         },
         {
-          "doc": "",
+          "doc": "An object that gives the template's controls their values, by the control's name; a control left out keeps the template's own.",
           "name": "values",
           "required": false,
           "type": "json"

@@ -11,9 +11,11 @@ import CraftBridgeFFI
 /// A cancel that reaches the job while it runs ends it as cancelled even where the work had finished: the
 /// engine looks for the cancel once more as the work ends and deletes what it wrote, and a success it
 /// answers all the same is thrown away. Only a failure of the engine's own stands, and is thrown as it
-/// would have been. A cancel that comes once the job has its answer changes nothing. One that comes in the
-/// instant between, with the engine's answer on its way to the job, still ends the job as cancelled, and
-/// finds what the work wrote already settled: it stays.
+/// would have been. One that comes in the instant after, with the engine's answer on its way to the job,
+/// ends the job as cancelled too, and the job deletes the finished file before it ends: its own alone,
+/// never one another export has finished at the same path since, and an earlier file the work replaced
+/// does not come back. A finished content fill's layer and frames stay then. A cancel that comes once the
+/// job has its answer changes nothing, and what the work wrote is the caller's.
 ///
 /// The job's call is made from a task of its own, so a call made on the same engine just after the job
 /// may reach the engine before it; one that must follow the job is made once its answer has come.
@@ -44,7 +46,7 @@ public final class ExportJob: Sendable {
         paramsJSON: String,
         progress: @escaping ProgressHandler = { _, _, _ in }
     ) {
-        let token = CancelToken()
+        let token = CancelToken.holdingFiles()
         let listener = ClosureProgressListener(progress)
         self.token = token
         call = Task {
@@ -57,10 +59,13 @@ public final class ExportJob: Sendable {
             // The engine's own last look for the cancel is behind this answer, so one can have been asked
             // since. It is read here and nowhere else, so that the job has one answer however often and
             // whenever it is read: this read and `cancel()`'s set are of the one token, and whichever comes
-            // first decides. A failure of the engine's own has been thrown above, and stands.
+            // first decides. A failure of the engine's own has been thrown above, and stands. Until one of
+            // the two below has answered, the engine lists the files as a running job's.
             if token.isCancelled() {
+                try await token.takeBackFiles()
                 throw CraftError.Cancelled
             }
+            try await token.keepFiles()
             return answer
         }
     }
