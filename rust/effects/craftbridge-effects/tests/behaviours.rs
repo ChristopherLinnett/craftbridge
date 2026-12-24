@@ -8,6 +8,7 @@
 mod common;
 mod gone_window;
 mod scratch;
+mod window;
 mod withheld;
 
 use common::{EVERY_FORMAT, Scratch};
@@ -1190,8 +1191,7 @@ fn previewing(scratch: &Scratch, gpu: bool, width: impl FnOnce(u32) -> u32) -> R
     if gpu {
         app.attach_gpu(&device).map_err(|e| format!("the desktop device attaches: {e}"))?;
     }
-    let acquired = Arc::new(AtomicU32::new(0));
-    let surface = Surface::new(Box::new(GoneWindow(acquired.clone())), &device).map_err(|e| format!("a surface attaches on the desktop device: {e}"))?;
+    let (surface, acquired) = window::gone(&device)?;
     let width = width(surface.device().limits().max_texture_dimension_2d);
     app.request("run", json!({"steps": [{"command": "comp.new", "params": {"name": "C", "width": width, "height": 6}}]}))
         .map_err(|e| format!("a comp is made: {e}"))?;

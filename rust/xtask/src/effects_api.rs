@@ -229,7 +229,7 @@ pub(crate) const SURFACE_FILE: &str = "rust/effects/craftbridge-effects-codegen/
 pub(crate) struct SurfaceDiff {
     /// An app written against the old surface can fail to build or run against the new one.
     pub(crate) breaking: bool,
-    /// The codegen's listing of the commands, keys and tools added, removed and changed.
+    /// The codegen's listing of what was added, removed and changed.
     pub(crate) report: String,
 }
 

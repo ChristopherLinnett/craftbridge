@@ -1,5 +1,5 @@
-//! The diff of two API surfaces: which commands, keys, tools and methods were added, removed or changed, and
-//! whether any change breaks an app written against the old facade.
+//! The diff of two API surfaces: which commands, keys, tools, methods and doors were added, removed or
+//! changed, and whether any change breaks an app written against the old facade.
 //!
 //! # What breaks an app
 //!
@@ -41,6 +41,10 @@
 //!   report progress: a caller that kept a view of the document without a re-read, or that waits on the
 //!   call as a plain one, is wrong. A method's keys are judged as a command's are.
 //!
+//! - A door, a request with keys that a call of its own takes (`doors`), is judged as a method is: one that
+//!   is gone or that came to change the document breaks, a new one does not, and its keys are judged as a
+//!   command's are. One that moved to another call breaks too: the app sends it where it is no longer read.
+//!
 //! - An alias the engine's text stated beside an enum word that it stops stating: an app may pass it as
 //!   written. One that keeps its spelling and selects another word makes the same request do something
 //!   else. One it comes to state is compatible.
@@ -69,15 +73,18 @@
 //! where it took any text, a field it can no longer leave out or that a reply could always leave out and is
 //! gone, items or entries it holds no more), a form of a reply newly described, and a tick the old surface
 //! did not give — a changed `params` text is not listed beside a command whose keys changed, since it
-//! is the very text those changes came from. The `ignoresComp` mark says a command acts in the active
-//! composition whatever `comp` names, as the probe read it, and changes no parameter; unset, it says nothing
-//! of where a command acts, since one the probe could not decide is unset too, so neither way does it show an
-//! app losing what it relied on, and a `comp` key the probe listed goes, and breaks as any key that goes
-//! does, when the command stops acting in the composition `comp` names. A new enum word stays
-//! compatible only while the facades give an enum key a type no Swift `switch` or Kotlin `when` covers
-//! exhaustively, and a new optional key before another only while every Kotlin call names its arguments.
+//! is the very text those changes came from. The changed words of a method's or a door's key (`doc`) are
+//! listed with the key and break nothing, since neither carries a `params` text that would show them, and so
+//! are those of a property of a tool's input (`description`) that takes what it took. The `ignoresComp` mark
+//! says a command acts in the active composition whatever `comp` names, as the probe read it, and changes no
+//! parameter; unset, it says nothing of where a command acts, since one the probe could not decide is unset
+//! too, so neither way does it show an app losing what it relied on, and a `comp` key the probe listed goes,
+//! and breaks as any key that goes does, when the command stops acting in the composition `comp` names. A new
+//! enum word stays compatible only while the facades give an enum key a type no Swift `switch` or Kotlin
+//! `when` covers exhaustively, and a new optional key before another only while every Kotlin call names its
+//! arguments.
 
-use crate::model::{Alias, Command, JsonType, Key, Method, Reply, Shape, Surface, Tool};
+use crate::model::{Alias, Command, Door, JsonType, Key, Method, Reply, Shape, Surface, Tool};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,6 +103,7 @@ pub(crate) enum Kind {
     Key,
     Tool,
     Method,
+    Door,
     /// A constant of the engine the surface gives: its tick.
     Engine,
 }
@@ -104,7 +112,8 @@ pub(crate) enum Kind {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Change {
     pub(crate) kind: Kind,
-    /// A command's id, a key as `<command id>:<key name>`, a tool's name, the engine's constant's name.
+    /// A command's id, a tool's, a method's or a door's name, a key as `<the id or name of what takes it>:<key
+    /// name>`, the engine's constant's name.
     pub(crate) subject: String,
     pub(crate) verb: Verb,
     /// What changed, for a changed thing, with the surface's text in it escaped; empty otherwise.
@@ -133,22 +142,24 @@ pub(crate) fn compare(old: &Surface, new: &Surface) -> Vec<Change> {
     // a field the surface gains then stops the build until the diff judges it. The header (the app, the
     // engine's version, the pin) names the two surfaces, not their API, so it is no change an app sees; the
     // pin tells one thing more, whether one engine answers the replies both describe.
-    let Surface { app: _, engine_version: _, pin: _, ticks_per_second: _, commands: _, tools: _, methods: _ } = old;
+    let Surface { app: _, engine_version: _, pin: _, ticks_per_second: _, commands: _, tools: _, methods: _, doors: _ } = old;
     let one_engine = old.pin == new.pin;
     let command = |old: &Command, new: &Command| compare_command(old, new, one_engine);
     let tool = |old: &Tool, new: &Tool| compare_tool(old, new, one_engine);
     let commands = Entries::<Command> { kind: Kind::Command, name: |command| &command.id, callable: Command::callable, compare: &command };
     let tools = Entries::<Tool> { kind: Kind::Tool, name: |tool| &tool.name, callable: Tool::callable, compare: &tool };
     let methods = Entries::<Method> { kind: Kind::Method, name: |method| &method.name, callable: |_| true, compare: &compare_method };
+    let doors = Entries::<Door> { kind: Kind::Door, name: |door| &door.name, callable: |_| true, compare: &compare_door };
     let mut changes = commands.changes(&old.commands, &new.commands);
     changes.extend(tools.changes(&old.tools, &new.tools));
     changes.extend(methods.changes(&old.methods, &new.methods));
+    changes.extend(doors.changes(&old.doors, &new.doors));
     changes.extend(compare_tick(old.ticks_per_second, new.ticks_per_second));
     changes.sort();
     changes
 }
 
-/// How the diff reads one kind of entry, a command or a tool: its name, whether an app can call it, and
+/// How the diff reads one kind of entry, a command, a tool, a method or a door: its name, whether an app can call it, and
 /// what changed between its two sides.
 struct Entries<'a, T> {
     kind: Kind,
@@ -228,7 +239,7 @@ fn compare_command(old: &Command, new: &Command, one_engine: bool) -> Vec<Change
     changes
 }
 
-/// What changed of the keys of one command or method, each judged as it breaks a call written for the old
+/// What changed of the keys of one command, method or door, each judged as it breaks a call written for the old
 /// ones: the keys that came or went, those that changed, and their order.
 fn compare_keys(kind: Kind, id: &str, old: &[Key], new: &[Key]) -> Vec<Change> {
     let mut changes = Vec::new();
@@ -238,7 +249,7 @@ fn compare_keys(kind: Kind, id: &str, old: &[Key], new: &[Key]) -> Vec<Change> {
         match pair {
             (Some(_), None) => changes.push(Change::presence(Kind::Key, &subject, Verb::Removed, true)),
             (None, Some(key)) => changes.push(Change::presence(Kind::Key, &subject, Verb::Added, key.required)),
-            (Some(before), Some(after)) => compare_key(&subject, before, after, &mut changes),
+            (Some(before), Some(after)) => compare_key(kind, &subject, before, after, &mut changes),
             (None, None) => {}
         }
     }
@@ -254,14 +265,26 @@ fn compare_method(old: &Method, new: &Method) -> Vec<Change> {
     let Method { name: _, progress: _, changes_document: _, keys: _ } = old;
     let mut changes = compare_keys(Kind::Method, &old.name, &old.keys, &new.keys);
     changes.extend(flipped(Kind::Method, &old.name, "progress", (old.progress, new.progress), true));
-    changes.extend(flipped(
-        Kind::Method,
-        &old.name,
-        "changesDocument",
-        (old.changes_document, new.changes_document),
-        !old.changes_document && new.changes_document,
-    ));
+    changes.extend(document_mark(Kind::Method, &old.name, old.changes_document, new.changes_document));
     changes
+}
+
+/// What changed of a door both surfaces have: its keys as a command's are judged, the call it is sent
+/// through, and whether it can change the document.
+fn compare_door(old: &Door, new: &Door) -> Vec<Change> {
+    let Door { name: _, call: _, changes_document: _, keys: _ } = old;
+    let mut changes = compare_keys(Kind::Door, &old.name, &old.keys, &new.keys);
+    if old.call != new.call {
+        changes.push(Change::changed(Kind::Door, &old.name, format!("call {} -> {}", quoted(&old.call), quoted(&new.call)), true));
+    }
+    changes.extend(document_mark(Kind::Door, &old.name, old.changes_document, new.changes_document));
+    changes
+}
+
+/// The mark that a call can change the document, which breaks only as it becomes set: a caller that made the
+/// call and kept its view of the document would then hold an old one.
+fn document_mark(kind: Kind, subject: &str, was: bool, is: bool) -> Option<Change> {
+    flipped(kind, subject, "changesDocument", (was, is), is)
 }
 
 /// The word each alias of a key selects, by its spelling.
@@ -269,8 +292,8 @@ fn target(aliases: &[Alias]) -> BTreeMap<&str, &str> {
     aliases.iter().map(|alias| (alias.name.as_str(), alias.of.as_str())).collect()
 }
 
-fn compare_key(subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
-    // The name is the key's identity, and `doc` is its piece of the `params` text, judged with the command.
+/// What changed of one key both sides have, of an entry of `kind`, whose name is the key's identity.
+fn compare_key(kind: Kind, subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
     let Key { name: _, required: _, key_type: _, values: _, doc: _, aliases: _ } = old;
     if !old.required && new.required {
         changes.push(Change::changed(Kind::Key, subject, "required false -> true".to_string(), true));
@@ -321,6 +344,11 @@ fn compare_key(subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
     if !parts.is_empty() {
         changes.push(Change::changed(Kind::Key, subject, format!("aliases{}", parts.concat()), breaks));
     }
+    // A command's key holds its piece of the `params` text, which is judged with the command. A method and a
+    // door carry no such text, and a key's words alone say what a call without it gets.
+    if kind != Kind::Command && old.doc != new.doc {
+        changes.push(Change::changed(Kind::Key, subject, format!("doc {} -> {}", quoted(&old.doc), quoted(&new.doc)), false));
+    }
 }
 
 /// The old and the new order of a command's keys, when the keys the command keeps are in another order
@@ -343,7 +371,8 @@ fn names_of(keys: &[Key]) -> Vec<&str> {
 /// `withheldByPlugin`) breaks: on an entry an app could call it can only become set, which takes away
 /// the call, and an entry no app could call breaks nothing whatever its flags do ([`Entries::changes`]).
 /// `refusedInBatch` takes away only the step's place in a batch, and `changesDocument` a caller's kept view
-/// of the document, so each breaks when it becomes set alone; a method's `progress` breaks either way.
+/// of the document ([`document_mark`]), so each breaks when it becomes set alone; a method's `progress` breaks
+/// either way.
 /// Any other flag (`journal`, `ignoresComp`) changes nothing a call is typed by (module docs).
 fn flipped(kind: Kind, subject: &str, flag: &str, (was, is): (bool, bool), breaking: bool) -> Option<Change> {
     (was != is).then(|| Change::changed(kind, subject, format!("{flag} {was} -> {is}"), breaking))
@@ -360,13 +389,7 @@ fn compare_tool(old: &Tool, new: &Tool, one_engine: bool) -> Vec<Change> {
     changes.extend(flipped(Kind::Tool, subject, "bridgeOnly", (old.bridge_only, new.bridge_only), true));
     changes.extend(flipped(Kind::Tool, subject, "refusedUnderConfinement", (old.refused_under_confinement, new.refused_under_confinement), true));
     // A tool that came to change the document breaks a caller that kept its view of it without a re-read.
-    changes.extend(flipped(
-        Kind::Tool,
-        subject,
-        "changesDocument",
-        (old.changes_document, new.changes_document),
-        !old.changes_document && new.changes_document,
-    ));
+    changes.extend(document_mark(Kind::Tool, subject, old.changes_document, new.changes_document));
     for (detail, breaking) in schema_changes(&old.input_schema, &new.input_schema) {
         changes.push(Change::changed(Kind::Tool, subject, format!("input {detail}"), breaking));
     }
@@ -548,14 +571,20 @@ fn shape_changes(old: Place, new: Place, at: &str, changes: &mut Vec<ShapeChange
     }
 }
 
-/// How a tool's input schema changed, each change with whether it breaks a caller. Prose (`description`)
-/// is no part of what a schema accepts and is dropped first. A property or the required list is judged
-/// by its own rule; whatever else differs (`type`, `additionalProperties`, a bound) is a change the rule
-/// cannot judge, so it breaks.
-fn schema_changes(old: &Value, new: &Value) -> Vec<(String, bool)> {
-    let (old, new) = (without_prose(old), without_prose(new));
+/// How a tool's input schema changed, each change with whether it breaks a caller. A property or the
+/// required list is judged by its own rule; whatever else differs (`type`, `additionalProperties`, a bound)
+/// is a change the rule cannot judge, so it breaks. Prose (`description`) is no part of what a schema
+/// accepts, so it is judged by neither and breaks nothing. It alone says what a call without the property
+/// gets, so it is listed for a property that takes what it took, one that came to be required or optional
+/// among them, and for the rest of the schema where that takes what it took.
+fn schema_changes(worded_old: &Value, worded_new: &Value) -> Vec<(String, bool)> {
+    let (old, new) = (without_prose(worded_old), without_prose(worded_new));
     let mut changes = Vec::new();
     let none = Map::new();
+    let reworded = |name: &str| {
+        let property = |schema| properties_of(schema).and_then(|properties| properties.get(name));
+        property(worded_old) != property(worded_new)
+    };
     let (old_properties, new_properties) = (properties_of(&old).unwrap_or(&none), properties_of(&new).unwrap_or(&none));
     let (old_required, new_required) = (required_of(&old).unwrap_or_default(), required_of(&new).unwrap_or_default());
     let names: BTreeSet<&str> = old_properties
@@ -572,6 +601,7 @@ fn schema_changes(old: &Value, new: &Value) -> Vec<(String, bool)> {
             (Some(_), None) => changes.push((format!("`{shown}` removed"), true)),
             (None, Some(_)) => changes.push((format!("`{shown}` added"), new_required.contains(name))),
             (Some(before), Some(after)) if before != after => changes.push((format!("`{shown}` changed"), true)),
+            _ if reworded(name) => changes.push((format!("`{shown}` description"), false)),
             _ => {}
         }
         // A property that came or went is judged above; a name the list requires with no property behind it
@@ -586,19 +616,29 @@ fn schema_changes(old: &Value, new: &Value) -> Vec<(String, bool)> {
     }
     if rest_of(&old) != rest_of(&new) {
         changes.push(("schema changed".to_string(), true));
+    } else if rest_of(worded_old) != rest_of(worded_new) {
+        changes.push(("schema description".to_string(), false));
     }
     changes
 }
 
-/// A schema without its `description`s, anywhere in it. A property named `description` stays: only a
-/// string under that key is prose, and a property's own schema is an object.
+/// A schema without its `description`, nor that of any schema in it. A schema also holds names and values,
+/// and a `description` there is no prose: a property may have that name, and a value the input may be, or is
+/// where it is left out, may hold a text under it that is part of what the tool takes.
 fn without_prose(schema: &Value) -> Value {
+    let field = |name: &str, value: &Value| match (name, value) {
+        ("const" | "default" | "enum", _) => value.clone(),
+        ("properties" | "patternProperties" | "dependencies" | "dependentSchemas" | "$defs" | "definitions", Value::Object(named)) => {
+            Value::Object(named.iter().map(|(name, schema)| (name.clone(), without_prose(schema))).collect())
+        }
+        _ => without_prose(value),
+    };
     match schema {
         Value::Object(fields) => Value::Object(
             fields
                 .iter()
                 .filter(|(name, value)| !(*name == "description" && value.is_string()))
-                .map(|(name, value)| (name.clone(), without_prose(value)))
+                .map(|(name, value)| (name.clone(), field(name, value)))
                 .collect(),
         ),
         Value::Array(items) => Value::Array(items.iter().map(without_prose).collect()),
@@ -651,9 +691,9 @@ fn listed<'a>(words: impl IntoIterator<Item = &'a String>) -> String {
 }
 
 /// The report: one line per change, then one line that counts them. Fields are separated by a tab, in the
-/// order `breaking` or `compatible`, `added`, `removed` or `changed`, `command`, `key`, `tool`, `method` or
-/// `engine`, the subject (a key as `<command id>:<key name>`) and the detail, which is empty unless the thing
-/// changed.
+/// order `breaking` or `compatible`, `added`, `removed` or `changed`, `command`, `key`, `tool`, `method`,
+/// `door` or `engine`, the subject (a key as `<the id or name of what takes it>:<key name>`) and the detail,
+/// which is empty unless the thing changed.
 /// A line that starts with `#` is a comment, the count; every other line is a change.
 pub(crate) fn report(changes: &[Change]) -> String {
     let mut text = String::new();
@@ -669,6 +709,7 @@ pub(crate) fn report(changes: &[Change]) -> String {
             Kind::Key => "key",
             Kind::Tool => "tool",
             Kind::Method => "method",
+            Kind::Door => "door",
             Kind::Engine => "engine",
         };
         // The detail is escaped where it is made: it quotes text of its own (`label "…"`).
@@ -936,6 +977,85 @@ mod tests {
         assert_eq!(only(&one_tool(|t| t.changes_document = false)), ("t", Verb::Changed, "changesDocument true -> false", false));
     }
 
+    /// The changes between a surface of one door, a `frame` that takes `scale` and reads the document alone,
+    /// and the same surface with `edit` applied to its doors.
+    fn one_door(edit: impl FnOnce(&mut Vec<Door>)) -> Vec<Change> {
+        let keys = vec![Key::raw("scale", false, "number", None)];
+        let door = Door { name: "frame".to_string(), call: "frame".to_string(), changes_document: false, keys };
+        let old = Surface::of(vec![], vec![]).with_doors(vec![door]);
+        let mut new = old.clone();
+        edit(&mut new.doors);
+        compare(&old, &new)
+    }
+
+    #[test]
+    fn a_door_that_is_gone_breaks() {
+        let changes = one_door(Vec::clear);
+        assert_eq!(only(&changes), ("frame", Verb::Removed, "", true));
+        assert_eq!(report(&changes), "breaking\tremoved\tdoor\tframe\t\n# 0 added, 1 removed, 0 changed, 1 breaking\n");
+    }
+
+    #[test]
+    fn a_new_door_does_not_break() {
+        assert_eq!(only(&one_door(|doors| doors.push(Door { name: "present".to_string(), ..doors[0].clone() }))), ("present", Verb::Added, "", false));
+    }
+
+    #[test]
+    fn a_doors_key_that_is_gone_breaks() {
+        assert_eq!(only(&one_door(|doors| doors[0].keys.clear())), ("frame:scale", Verb::Removed, "", true));
+    }
+
+    #[test]
+    fn a_doors_key_under_another_name_breaks() {
+        let changes = one_door(|doors| doors[0].keys[0].name = "factor".to_string());
+        assert_eq!(
+            changes.iter().map(|change| (change.subject.as_str(), change.verb, change.breaking)).collect::<Vec<_>>(),
+            [("frame:factor", Verb::Added, false), ("frame:scale", Verb::Removed, true)]
+        );
+    }
+
+    #[test]
+    fn a_doors_key_that_became_required_or_is_new_and_required_breaks() {
+        assert_eq!(only(&one_door(|doors| doors[0].keys[0].required = true)), ("frame:scale", Verb::Changed, "required false -> true", true));
+        assert_eq!(only(&one_door(|doors| doors[0].keys.push(Key::raw("comp", true, "ref", None)))), ("frame:comp", Verb::Added, "", true));
+    }
+
+    #[test]
+    fn a_doors_new_optional_key_does_not_break() {
+        assert_eq!(only(&one_door(|doors| doors[0].keys.push(Key::raw("comp", false, "ref", None)))), ("frame:comp", Verb::Added, "", false));
+    }
+
+    /// The words of a door's or a method's key are the one place that says what a call without it gets, and no
+    /// `params` text carries them, so the key's own line shows them: a default that moved is read there.
+    #[test]
+    fn the_changed_words_of_a_doors_or_a_methods_key_are_listed_and_do_not_break() {
+        let default = |key: &mut Key| key.doc = "left out, half\tsize".to_string();
+        let expected = ("frame:scale", Verb::Changed, "doc \"\" -> \"left out, half\\tsize\"", false);
+        assert_eq!(only(&one_door(|doors| default(&mut doors[0].keys[0]))), expected);
+        let method = Method { name: "frame".to_string(), progress: false, changes_document: false, keys: vec![Key::raw("scale", false, "number", None)] };
+        let old = Surface::of(vec![], vec![]).with_methods(vec![method]);
+        let mut new = old.clone();
+        default(&mut new.methods[0].keys[0]);
+        assert_eq!(only(&compare(&old, &new)), expected);
+    }
+
+    #[test]
+    fn a_door_sent_through_another_call_breaks() {
+        assert_eq!(only(&one_door(|doors| doors[0].call = "present".to_string())), ("frame", Verb::Changed, "call \"frame\" -> \"present\"", true));
+    }
+
+    #[test]
+    fn a_door_that_came_to_change_the_document_breaks_and_one_that_stopped_does_not() {
+        let mut changes = one_door(|doors| doors[0].changes_document = true);
+        assert_eq!(only(&changes), ("frame", Verb::Changed, "changesDocument false -> true", true));
+        let changing =
+            Surface::of(vec![], vec![]).with_doors(vec![Door { name: "f".to_string(), call: "f".to_string(), changes_document: true, keys: vec![] }]);
+        let mut reading = changing.clone();
+        reading.doors[0].changes_document = false;
+        changes = compare(&changing, &reading);
+        assert_eq!(only(&changes), ("f", Verb::Changed, "changesDocument true -> false", false));
+    }
+
     #[test]
     fn the_params_text_is_not_listed_again_beside_the_key_change_it_carries() {
         let changes = one_command(|c| {
@@ -1100,6 +1220,7 @@ mod tests {
             (json!({"required": ["x"]}), json!({"required": "x"})),
             (json!({"required": ["x"]}), json!({"required": ["x", 1]})),
             (json!({"properties": {}}), json!({"properties": true})),
+            (json!({"dependentRequired": {"description": ["x"]}}), json!({"dependentRequired": {"description": ["y"]}})),
         ] {
             let changes = compare(&Surface::of(vec![], vec![Tool::of("t", was.clone())]), &Surface::of(vec![], vec![Tool::of("t", is.clone())]));
             assert!(is_breaking(&changes), "{was} -> {is}: {changes:?}");
@@ -1110,8 +1231,63 @@ mod tests {
     fn a_tool_input_that_it_takes_more_freely_or_describes_differently_does_not_break() {
         assert_eq!(only(&input_set("/required", json!([]))), ("t", Verb::Changed, "input `x` optional", false));
         assert_eq!(only(&input_set("/properties/z", json!({"type": "boolean"}))), ("t", Verb::Changed, "input `z` added", false));
-        assert!(input_set("/properties/x/description", json!("another")).is_empty(), "prose is no part of the schema");
         assert_eq!(only(&one_tool(|t| t.description = "Other.".to_string())), ("t", Verb::Changed, "description", false));
+    }
+
+    /// The words of a tool's input are listed, since a default that moved shows in them alone, and once: a
+    /// property that came to take something else is listed for that.
+    #[test]
+    fn the_changed_words_of_a_tools_input_are_listed_once_and_do_not_break() {
+        assert_eq!(only(&input_set("/properties/x/description", json!("another"))), ("t", Verb::Changed, "input `x` description", false));
+        assert_eq!(only(&input_set("/properties/x", json!({"type": "string", "description": "another"}))), ("t", Verb::Changed, "input `x` changed", true));
+        assert_eq!(only(&input_set("/description", json!("The whole input."))), ("t", Verb::Changed, "input schema description", false));
+        let nested = |words: &str| Surface::of(vec![], vec![Tool::of("t", json!({"properties": {"keys": {"items": {"oneOf": [{"description": words}]}}}}))]);
+        assert_eq!(only(&compare(&nested("d"), &nested("another"))), ("t", Verb::Changed, "input `keys` description", false));
+        let optional_and_reworded = one_tool(|t| {
+            t.input_schema =
+                json!({"type": "object", "properties": {"x": {"type": "integer", "description": "another"}, "y": {"type": "string"}}, "required": []});
+        });
+        assert_eq!(
+            optional_and_reworded.iter().map(|change| (change.detail.as_str(), change.breaking)).collect::<Vec<_>>(),
+            [("input `x` description", false), ("input `x` optional", false)],
+            "what a call without it now gets is in the words"
+        );
+        let required_and_reworded = one_tool(|t| {
+            t.input_schema = json!({"type": "object", "properties": {"x": {"type": "integer", "description": "d"}, "y": {"type": "string", "description": "new"}}, "required": ["x", "y"]});
+        });
+        assert_eq!(
+            required_and_reworded.iter().map(|change| (change.detail.as_str(), change.breaking)).collect::<Vec<_>>(),
+            [("input `y` description", false), ("input `y` required", true)],
+            "the words stand beside a property that came to be required too"
+        );
+    }
+
+    /// Only a schema's own `description` is words. A property of that name, or of the name of a field that holds
+    /// a value, is a property like any other, and a text under `description` in such a value is part of what the
+    /// tool takes.
+    #[test]
+    fn a_name_or_a_value_in_a_tools_input_is_not_taken_for_its_words() {
+        let change = |was: Value, is: Value| {
+            let with = |property: Value| Surface::of(vec![], vec![Tool::of("t", json!({"properties": property}))]);
+            let changes = compare(&with(was), &with(is));
+            let (_, _, detail, breaking) = only(&changes);
+            (detail.to_string(), breaking)
+        };
+        for name in ["description", "const", "default", "enum", "properties"] {
+            let named = |kind: &str, words: &str| json!({ name: {"type": kind, "description": words} });
+            assert_eq!(change(named("string", "d"), named("string", "another")), (format!("input `{name}` description"), false));
+            assert_eq!(change(named("string", "d"), named("number", "d")), (format!("input `{name}` changed"), true));
+            assert_eq!(change(named("string", "d"), named("number", "another")), (format!("input `{name}` changed"), true));
+        }
+        for value in ["const", "default", "enum"] {
+            let holding = |text: &str| json!({"x": {value: [{"description": text}]}});
+            assert_eq!(change(holding("a"), holding("b")), ("input `x` changed".to_string(), true), "{value}");
+        }
+        for names in ["patternProperties", "dependencies", "dependentSchemas", "$defs", "definitions"] {
+            let holding = |words: &str, required: &str| json!({"x": {names: {"default": {"description": words, "required": [required]}}}});
+            assert_eq!(change(holding("a", "k"), holding("b", "k")), ("input `x` description".to_string(), false), "{names}");
+            assert_eq!(change(holding("a", "k"), holding("a", "l")), ("input `x` changed".to_string(), true), "{names}");
+        }
     }
 
     #[test]

@@ -32,12 +32,12 @@
 //! the surface types their keys ([`surface::largest_enum`]): the conformance runner holds the descriptions of
 //! the read tools' replies to it, since a field of more words than that names things rather than choosing
 //! among the engine's words, and it is read before the surface, which carries those descriptions.
-//! `diff` reads two surface files and lists, on standard output, the commands, keys and tools that were
-//! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Between two surfaces of
-//! one pin, a reply whose new description still allows every reply the old one allowed breaks no reader. Its
-//! exit code is 0 when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or
-//! the report cannot be written, so that 2 means a breaking change and nothing else; a command line that is no
-//! command also exits 1.
+//! `diff` reads two surface files and lists, on standard output, the commands, keys, tools, methods and
+//! doors that were added, removed or changed (see [`diff`] for the lines and for what breaks an app). Between
+//! two surfaces of one pin, a reply whose new description still allows every reply the old one allowed breaks
+//! no reader. Its exit code is 0 when no change breaks an app, 2 when one does and 1 when a file cannot be
+//! read or parsed, or the report cannot be written, so that 2 means a breaking change and nothing else; a
+//! command line that is no command also exits 1.
 
 mod corpus_references;
 mod diff;
@@ -470,6 +470,12 @@ mod tests {
             ],
             vec![model::Tool::of("undo", input.clone()), hidden, model::Tool::of("redo", input)],
         )
+        .with_doors(vec![model::Door {
+            name: "frame".to_string(),
+            call: "frame".to_string(),
+            changes_document: false,
+            keys: vec![model::Key::raw("scale", false, "number", None)],
+        }])
     }
 
     /// Run `diff` on the fixture and the fixture with `edit` applied, in files of their own.
@@ -501,7 +507,7 @@ mod tests {
     #[test]
     fn a_diff_that_loses_a_command_key_or_tool_or_makes_one_stricter_exits_2() {
         type Edit = fn(&mut model::Surface);
-        let breaking: [(&str, Edit); 10] = [
+        let breaking: [(&str, Edit); 12] = [
             ("removed-command", |s| drop(s.commands.pop())),
             ("removed-key", |s| drop(first_command(s).keys.remove(0))),
             ("removed-tool", |s| drop(s.tools.pop())),
@@ -512,6 +518,8 @@ mod tests {
             ("removed-whole-word-list", |s| first_command(s).keys.get_mut(2).unwrap().values = None),
             ("keys-reordered", |s| first_command(s).keys.swap(0, 1)),
             ("tool-became-bridge-only", |s| s.tools.first_mut().unwrap().bridge_only = true),
+            ("frame-key-removed", |s| s.doors.first_mut().unwrap().keys.clear()),
+            ("frame-key-renamed", |s| s.doors.first_mut().unwrap().keys.first_mut().unwrap().name = "factor".to_string()),
         ];
         for (name, edit) in breaking {
             assert!(exit_of_diff(name, edit) == ExitCode::from(BREAKING), "{name}");
