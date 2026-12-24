@@ -6,6 +6,7 @@
 //! The tests of one file share a process, so each takes [`alone`] before it starts an engine, and no test that
 //! starts one belongs in this file without it.
 
+mod before_export;
 mod gone_window;
 mod scratch;
 
@@ -13,10 +14,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use before_export::before_export;
 use craftbridge_core::{CraftApp, GpuChoice, GpuDevice, PixelFormat, Surface};
 use craftbridge_effects::EffectCraftApp;
-use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings};
-use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter};
 use effectcraft_render::memory::{Accountant, Candidate, MemoryHolder};
 use gone_window::GoneWindow;
 use scratch::Scratch;
@@ -170,22 +170,6 @@ fn an_engine_that_starts_sets_no_budget_but_its_own() {
     assert!(seen.iter().all(|seen| [first_budget, second_budget].contains(seen)), "{seen:?}, of {first_budget} and {second_budget}");
 }
 
-/// An exporter that runs `meanwhile` as its export begins, and then the export.
-struct Meanwhile<F>(Arc<dyn Exporter>, F);
-
-impl<F: Fn() + Send + Sync> Exporter for Meanwhile<F> {
-    fn formats(&self) -> Vec<OutputFormat> {
-        self.0.formats()
-    }
-    fn supports_skip_existing(&self, settings: &RenderSettings) -> bool {
-        self.0.supports_skip_existing(settings)
-    }
-    fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
-        self.1();
-        self.0.export(job, progress)
-    }
-}
-
 #[test]
 fn an_engine_that_starts_and_ends_while_another_exports_leaves_the_export_and_the_budget_to_it() {
     let _alone = alone();
@@ -201,7 +185,8 @@ fn an_engine_that_starts_and_ends_while_another_exports_leaves_the_export_and_th
             started.fetch_add(1, Ordering::SeqCst);
         }
     };
-    let app = EffectCraftApp::wrapping(&first_folders.folders, |exporter| Arc::new(Meanwhile(exporter, start_another)), |expressions| expressions).unwrap();
+    let app =
+        EffectCraftApp::wrapping(&first_folders.folders, |exporter| before_export(exporter, move |_| start_another()), |expressions| expressions).unwrap();
     let (mut first, first_budget) = composed(app, 0).unwrap();
     let out = first_folders.path().join("a.png");
     let export = json!({"output": out, "format": "png", "start": 0, "end": 0.3});
@@ -288,7 +273,8 @@ fn two_engines_rendering_at_once_stand_their_budget_in_turn() {
             *midway.lock().unwrap_or_else(PoisonError::into_inner) = (own, budget());
         }
     };
-    let app = EffectCraftApp::wrapping(&first_folders.folders, |exporter| Arc::new(Meanwhile(exporter, start_another)), |expressions| expressions).unwrap();
+    let app =
+        EffectCraftApp::wrapping(&first_folders.folders, |exporter| before_export(exporter, move |_| start_another()), |expressions| expressions).unwrap();
     let (mut first, first_budget) = composed(app, 0).unwrap();
     frame(&mut first).unwrap();
     let first_holds = held();
