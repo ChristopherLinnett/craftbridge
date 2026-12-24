@@ -296,7 +296,9 @@ extension JSONValue {
         case let value as Double: self = .number(value)
         case let value as String: self = .string(value)
         case let value as [Any]: self = .array(try value.map { try JSONValue(tomlValue: $0, of: file) })
-        case let value as [String: Any]: self = .object(try value.mapValues { try JSONValue(tomlValue: $0, of: file) })
+        case let value as [String: Any]:
+            self = .object(
+                try value.reduce(into: [:]) { $0[JSONKey($1.key)] = try JSONValue(tomlValue: $1.value, of: file) })
         default: throw CraftError.InvalidParams(detail: "\(file) holds a TOML value JSON has none for: \(value)")
         }
     }

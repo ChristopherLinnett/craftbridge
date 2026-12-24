@@ -168,12 +168,12 @@ private func corpusCommands() throws -> Set<String> {
 }
 
 /// The field `key` of an object reply, or the reply's shape named when it is no object holding it.
-private func field(_ key: String, of reply: JSONValue) throws -> JSONValue {
+private func field(_ key: JSONKey, of reply: JSONValue) throws -> JSONValue {
     guard case .object(let fields) = reply, let value = fields[key] else { throw ReplyShape(reply: reply) }
     return value
 }
 
-private func items(_ key: String, of reply: JSONValue) throws -> [JSONValue] {
+private func items(_ key: JSONKey, of reply: JSONValue) throws -> [JSONValue] {
     guard case .array(let items) = try field(key, of: reply) else { throw ReplyShape(reply: reply) }
     return items
 }

@@ -35,7 +35,7 @@ extension EffectsEngine.EditHistoryCommands {
         id: JSONValue? = nil,
         steps: JSONValue? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.history.goto",
@@ -65,7 +65,7 @@ extension EffectsEngine.EditHistoryCommands {
         id: JSONValue? = nil,
         steps: JSONValue? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.history.goto",
@@ -87,7 +87,7 @@ extension EffectsEngine.EditHistoryCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.history.list",
@@ -103,7 +103,7 @@ extension EffectsEngine.EditHistoryCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.history.list",

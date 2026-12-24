@@ -53,7 +53,7 @@ public final class EffectsEngine: Sendable {
     ///   ``CraftError/InvalidParams(detail:)`` for parameters that hold NaN or an infinity, which JSON has no
     ///   number for; and ``CraftError/Internal(detail:)`` once the engine has been shut down.
     public func request(_ method: String, _ params: JSONValue) async throws -> JSONValue {
-        try JSONValue(jsonText: try await requestJSON(method, params: params.jsonText()))
+        try JSONValue(reply: try await requestJSON(method, params: params.jsonText()))
     }
 
     /// Sends one request of the engine's method table with its parameters as JSON text, and returns the
@@ -119,8 +119,8 @@ public final class EffectsEngine: Sendable {
     /// as ``given(_:over:)`` joins them.
     func command(
         _ id: String,
-        _ params: KeyValuePairs<String, JSONValue?>,
-        extra: [String: JSONValue]
+        _ params: KeyValuePairs<JSONKey, JSONValue?>,
+        extra: [JSONKey: JSONValue]
     ) async throws -> JSONValue {
         try await request("exec", ["command": .string(id), "params": given(params, over: extra)])
     }
@@ -130,7 +130,7 @@ public final class EffectsEngine: Sendable {
 /// the engine reads a key it does not find as "not named", which a key named with null is not; and a key
 /// of `extra` never replaces a typed one, so a typed value is not lost to a stray key. Every call that
 /// joins typed keys and untyped ones joins them here, so they all join them alike.
-func given(_ keys: KeyValuePairs<String, JSONValue?>, over extra: [String: JSONValue] = [:]) -> JSONValue {
+func given(_ keys: KeyValuePairs<JSONKey, JSONValue?>, over extra: [JSONKey: JSONValue] = [:]) -> JSONValue {
     var object = extra
     for (key, value) in keys {
         if let value {

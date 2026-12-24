@@ -99,7 +99,7 @@ extension EffectsEngine.PaintCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func brushPreset(
         preset: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paint.brushPreset",
@@ -120,7 +120,7 @@ extension EffectsEngine.PaintCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func brushPresetStep(
         preset: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paint.brushPreset",
@@ -202,7 +202,7 @@ extension EffectsEngine.PaintCommands {
         overlayOpacity: JSONValue? = nil,
         overlayDifference: JSONValue? = nil,
         reset: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paint.options",
@@ -313,7 +313,7 @@ extension EffectsEngine.PaintCommands {
         overlayOpacity: JSONValue? = nil,
         overlayDifference: JSONValue? = nil,
         reset: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paint.options",
@@ -362,7 +362,7 @@ extension EffectsEngine.PaintCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func presets(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paint.presets",
@@ -378,7 +378,7 @@ extension EffectsEngine.PaintCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func presetsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paint.presets",
@@ -400,7 +400,7 @@ extension EffectsEngine.PaintCommands {
     public func removeStroke(
         layer: ItemReference? = nil,
         stroke: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paint.removeStroke",
@@ -424,7 +424,7 @@ extension EffectsEngine.PaintCommands {
     public static func removeStrokeStep(
         layer: ItemReference? = nil,
         stroke: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paint.removeStroke",
@@ -451,7 +451,7 @@ extension EffectsEngine.PaintCommands {
         layer: JSONValue? = nil,
         point: Vec2,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paint.setCloneSource",
@@ -478,7 +478,7 @@ extension EffectsEngine.PaintCommands {
         layer: JSONValue? = nil,
         point: Vec2,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paint.setCloneSource",
@@ -556,7 +556,7 @@ extension EffectsEngine.PaintCommands {
         minSize: JSONValue? = nil,
         opacityPressure: JSONValue? = nil,
         flowPressure: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "paint.stroke",
@@ -658,7 +658,7 @@ extension EffectsEngine.PaintCommands {
         minSize: JSONValue? = nil,
         opacityPressure: JSONValue? = nil,
         flowPressure: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "paint.stroke",

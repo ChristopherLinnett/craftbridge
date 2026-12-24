@@ -490,7 +490,7 @@ extension Engine {
     func veil(
         _ name: String, width: Int, height: Int, color: String, opacity: Int, solid: (width: Int, height: Int)? = nil
     ) async throws {
-        var layer: [String: JSONValue] = ["comp": .string(name), "name": "Veil", "color": .string(color)]
+        var layer: [JSONKey: JSONValue] = ["comp": .string(name), "name": "Veil", "color": .string(color)]
         if let solid {
             layer["width"] = .number(Double(solid.width))
             layer["height"] = .number(Double(solid.height))
@@ -796,16 +796,16 @@ private func lockFailure(_ what: String, _ folder: URL, _ code: Int32) -> CraftE
 
 /// The value of each control of `card`'s instance, by the control's name, as the engine reads it. The
 /// wrapper composition holds the instance as its one layer, its first.
-func controls(of card: TemplateInstance, in engine: EffectsEngine) async throws -> [String: JSONValue] {
+func controls(of card: TemplateInstance, in engine: EffectsEngine) async throws -> [JSONKey: JSONValue] {
     let answer = try await engine.essential.instance(layer: "#1", extra: ["comp": card.comp.jsonValue])
     guard case .object(let fields) = answer, case .array(let controls)? = fields["controls"] else {
         Issue.record("the instance answered no controls: \(answer)")
         return [:]
     }
-    var values: [String: JSONValue] = [:]
+    var values: [JSONKey: JSONValue] = [:]
     for case .object(let control) in controls {
         if case .string(let name)? = control["name"] {
-            values[name] = control["value"] ?? .null
+            values[JSONKey(name)] = control["value"] ?? .null
         }
     }
     return values

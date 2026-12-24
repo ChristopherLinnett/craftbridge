@@ -242,7 +242,7 @@ extension EffectsEngine.KeysCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func audioToKeyframes(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.audioToKeyframes",
@@ -263,7 +263,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func audioToKeyframesStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.audioToKeyframes",
@@ -282,7 +282,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func copy(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.copy",
@@ -298,7 +298,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func copyStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.copy",
@@ -322,7 +322,7 @@ extension EffectsEngine.KeysCommands {
         keys: JSONValue? = nil,
         timeBase: DeleteTimeBase? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.delete",
@@ -349,7 +349,7 @@ extension EffectsEngine.KeysCommands {
         keys: JSONValue? = nil,
         timeBase: DeleteTimeBase? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.delete",
@@ -370,7 +370,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func deselectAll(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.deselectAll",
@@ -386,7 +386,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deselectAllStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.deselectAll",
@@ -406,7 +406,7 @@ extension EffectsEngine.KeysCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func easyEase(
         which: EasyEaseWhich? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.easyEase",
@@ -427,7 +427,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func easyEaseStep(
         which: EasyEaseWhich? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.easyEase",
@@ -446,7 +446,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func easyEaseIn(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.easyEaseIn",
@@ -462,7 +462,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func easyEaseInStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.easyEaseIn",
@@ -479,7 +479,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func easyEaseOut(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.easyEaseOut",
@@ -495,7 +495,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func easyEaseOutStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.easyEaseOut",
@@ -512,7 +512,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func exponentialScale(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.exponentialScale",
@@ -528,7 +528,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func exponentialScaleStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.exponentialScale",
@@ -548,7 +548,7 @@ extension EffectsEngine.KeysCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func info(
         keys: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.info",
@@ -569,7 +569,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func infoStep(
         keys: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.info",
@@ -609,7 +609,7 @@ extension EffectsEngine.KeysCommands {
         keys: JSONValue? = nil,
         timeBase: InterpolationTimeBase? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.interpolation",
@@ -657,7 +657,7 @@ extension EffectsEngine.KeysCommands {
         keys: JSONValue? = nil,
         timeBase: InterpolationTimeBase? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.interpolation",
@@ -690,7 +690,7 @@ extension EffectsEngine.KeysCommands {
     public func move(
         delta: Double,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.move",
@@ -714,7 +714,7 @@ extension EffectsEngine.KeysCommands {
     public static func moveStep(
         delta: Double,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.move",
@@ -739,7 +739,7 @@ extension EffectsEngine.KeysCommands {
     public func nudge(
         frames: JSONValue,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.nudge",
@@ -763,7 +763,7 @@ extension EffectsEngine.KeysCommands {
     public static func nudgeStep(
         frames: JSONValue,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.nudge",
@@ -783,7 +783,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func nudgeBackward(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.nudgeBackward",
@@ -799,7 +799,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nudgeBackwardStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.nudgeBackward",
@@ -816,7 +816,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func nudgeBackward10(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.nudgeBackward10",
@@ -832,7 +832,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nudgeBackward10Step(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.nudgeBackward10",
@@ -849,7 +849,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func nudgeForward(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.nudgeForward",
@@ -865,7 +865,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nudgeForwardStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.nudgeForward",
@@ -882,7 +882,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func nudgeForward10(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.nudgeForward10",
@@ -898,7 +898,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nudgeForward10Step(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.nudgeForward10",
@@ -924,7 +924,7 @@ extension EffectsEngine.KeysCommands {
         prop: JSONValue? = nil,
         path: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.paste",
@@ -954,7 +954,7 @@ extension EffectsEngine.KeysCommands {
         prop: JSONValue? = nil,
         path: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.paste",
@@ -983,7 +983,7 @@ extension EffectsEngine.KeysCommands {
         delta: JSONValue,
         merge: JSONValue? = nil,
         fromStart: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.quickOffset",
@@ -1010,7 +1010,7 @@ extension EffectsEngine.KeysCommands {
         delta: JSONValue,
         merge: JSONValue? = nil,
         fromStart: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.quickOffset",
@@ -1036,7 +1036,7 @@ extension EffectsEngine.KeysCommands {
     public func rpfCameraImport(
         path: JSONValue,
         comp: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.rpfCameraImport",
@@ -1060,7 +1060,7 @@ extension EffectsEngine.KeysCommands {
     public static func rpfCameraImportStep(
         path: JSONValue,
         comp: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.rpfCameraImport",
@@ -1093,7 +1093,7 @@ extension EffectsEngine.KeysCommands {
         toggle: Bool? = nil,
         selectProperties: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.select",
@@ -1129,7 +1129,7 @@ extension EffectsEngine.KeysCommands {
         toggle: Bool? = nil,
         selectProperties: Bool? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.select",
@@ -1158,7 +1158,7 @@ extension EffectsEngine.KeysCommands {
     public func selectAll(
         layers: [ItemReference]? = nil,
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.selectAll",
@@ -1182,7 +1182,7 @@ extension EffectsEngine.KeysCommands {
     public static func selectAllStep(
         layers: [ItemReference]? = nil,
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.selectAll",
@@ -1202,7 +1202,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func selectEqual(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.selectEqual",
@@ -1218,7 +1218,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectEqualStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.selectEqual",
@@ -1235,7 +1235,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func selectFollowing(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.selectFollowing",
@@ -1251,7 +1251,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectFollowingStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.selectFollowing",
@@ -1273,7 +1273,7 @@ extension EffectsEngine.KeysCommands {
     public func selectLabelGroup(
         scope: SelectLabelGroupScope,
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.selectLabelGroup",
@@ -1297,7 +1297,7 @@ extension EffectsEngine.KeysCommands {
     public static func selectLabelGroupStep(
         scope: SelectLabelGroupScope,
         visible: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.selectLabelGroup",
@@ -1317,7 +1317,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func selectPrevious(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.selectPrevious",
@@ -1333,7 +1333,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectPreviousStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.selectPrevious",
@@ -1369,7 +1369,7 @@ extension EffectsEngine.KeysCommands {
         value: JSONValue? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.set",
@@ -1414,7 +1414,7 @@ extension EffectsEngine.KeysCommands {
         value: JSONValue? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.set",
@@ -1462,7 +1462,7 @@ extension EffectsEngine.KeysCommands {
         influence: JSONValue? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.setEase",
@@ -1510,7 +1510,7 @@ extension EffectsEngine.KeysCommands {
         influence: JSONValue? = nil,
         merge: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.setEase",
@@ -1541,7 +1541,7 @@ extension EffectsEngine.KeysCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setLabel(
         label: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.setLabel",
@@ -1562,7 +1562,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setLabelStep(
         label: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.setLabel",
@@ -1584,7 +1584,7 @@ extension EffectsEngine.KeysCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setMuted(
         muted: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.setMuted",
@@ -1605,7 +1605,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setMutedStep(
         muted: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.setMuted",
@@ -1641,7 +1641,7 @@ extension EffectsEngine.KeysCommands {
         out: JSONValue? = nil,
         `break` breakValue: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.setSpatialTangents",
@@ -1683,7 +1683,7 @@ extension EffectsEngine.KeysCommands {
         out: JSONValue? = nil,
         `break` breakValue: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.setSpatialTangents",
@@ -1712,7 +1712,7 @@ extension EffectsEngine.KeysCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func smooth(
         tolerance: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.smooth",
@@ -1733,7 +1733,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func smoothStep(
         tolerance: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.smooth",
@@ -1752,7 +1752,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func timeReverse(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.timeReverse",
@@ -1768,7 +1768,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func timeReverseStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.timeReverse",
@@ -1785,7 +1785,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func toggleHold(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.toggleHold",
@@ -1801,7 +1801,7 @@ extension EffectsEngine.KeysCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func toggleHoldStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.toggleHold",
@@ -1823,7 +1823,7 @@ extension EffectsEngine.KeysCommands {
     public func toggleTransform(
         layers: JSONValue? = nil,
         prop: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.toggleTransform",
@@ -1847,7 +1847,7 @@ extension EffectsEngine.KeysCommands {
     public static func toggleTransformStep(
         layers: JSONValue? = nil,
         prop: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.toggleTransform",
@@ -1888,7 +1888,7 @@ extension EffectsEngine.KeysCommands {
         dims: JSONValue? = nil,
         merge: JSONValue? = nil,
         fromStart: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.transform",
@@ -1936,7 +1936,7 @@ extension EffectsEngine.KeysCommands {
         dims: JSONValue? = nil,
         merge: JSONValue? = nil,
         fromStart: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.transform",
@@ -1981,7 +1981,7 @@ extension EffectsEngine.KeysCommands {
         keys: JSONValue? = nil,
         timeBase: VelocityTimeBase? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.velocity",
@@ -2023,7 +2023,7 @@ extension EffectsEngine.KeysCommands {
         keys: JSONValue? = nil,
         timeBase: VelocityTimeBase? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.velocity",
@@ -2064,7 +2064,7 @@ extension EffectsEngine.KeysCommands {
         frequency: JSONValue? = nil,
         magnitude: JSONValue? = nil,
         seed: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.wiggle",
@@ -2103,7 +2103,7 @@ extension EffectsEngine.KeysCommands {
         frequency: JSONValue? = nil,
         magnitude: JSONValue? = nil,
         seed: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "keys.wiggle",

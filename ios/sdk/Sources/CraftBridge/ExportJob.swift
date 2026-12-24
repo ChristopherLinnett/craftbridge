@@ -99,7 +99,7 @@ public final class ExportJob: Sendable {
     /// does. It can be awaited any number of times, from any task.
     public var result: JSONValue {
         get async throws {
-            try JSONValue(jsonText: try await resultJSON)
+            try JSONValue(reply: try await resultJSON)
         }
     }
 }

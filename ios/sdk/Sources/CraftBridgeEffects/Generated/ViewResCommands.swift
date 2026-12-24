@@ -29,7 +29,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func auto(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "view.res.auto",
@@ -50,7 +50,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func autoStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "view.res.auto",
@@ -74,7 +74,7 @@ extension EffectsEngine.ViewResCommands {
     public func custom(
         factor: JSONValue? = nil,
         comp: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "view.res.custom",
@@ -98,7 +98,7 @@ extension EffectsEngine.ViewResCommands {
     public static func customStep(
         factor: JSONValue? = nil,
         comp: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "view.res.custom",
@@ -121,7 +121,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func full(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "view.res.full",
@@ -142,7 +142,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fullStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "view.res.full",
@@ -164,7 +164,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func half(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "view.res.half",
@@ -185,7 +185,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func halfStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "view.res.half",
@@ -207,7 +207,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func quarter(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "view.res.quarter",
@@ -228,7 +228,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func quarterStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "view.res.quarter",
@@ -250,7 +250,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func third(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "view.res.third",
@@ -271,7 +271,7 @@ extension EffectsEngine.ViewResCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func thirdStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "view.res.third",

@@ -365,7 +365,7 @@ extension EffectsEngine {
         to output: URL,
         format: RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await job(
             "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
@@ -383,7 +383,7 @@ extension EffectsEngine {
         to output: URL,
         format: RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await jobHeld(
             "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
@@ -488,7 +488,7 @@ extension EffectsEngine {
         comp: ItemReference?,
         to output: URL,
         format: RenderQueueCommands.AddFormat?,
-        extra: [String: JSONValue]
+        extra: [JSONKey: JSONValue]
     ) -> JSONValue {
         given(
             [

@@ -225,9 +225,9 @@ import Testing
                 do {
                     let sent = try Call.parameters(
                         of: method, params, files: files, in: folder, taking: fromAnswer, from: one.answer)
-                    let fields: [String: JSONValue] = if case .object(let fields) = sent { fields } else { [:] }
+                    let fields: [JSONKey: JSONValue] = if case .object(let fields) = sent { fields } else { [:] }
                     for name in fromAnswer.keys {
-                        let written = try fields[name].map { try $0.jsonText() } ?? ""
+                        let written = try fields[JSONKey(name)].map { try $0.jsonText() } ?? ""
                         #expect(
                             !written.isEmpty && written.allSatisfy { $0.isASCII && $0.isNumber },
                             "\(one.name): \(name) goes out as \(written), where a reference goes as an integer")
