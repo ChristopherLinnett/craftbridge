@@ -127,6 +127,7 @@ private let notJSONRefusal = CraftError.InvalidParams(detail: "expected ident at
             let job = engine.job
             let frame = engine.frame
             let requestJSON = engine.requestJSON
+            let requestJSONWithTurn = engine.requestJSONWithTurn
             let jobJSON = engine.jobJSON
             let frameJSON = engine.frameJSON
 
@@ -134,6 +135,7 @@ private let notJSONRefusal = CraftError.InvalidParams(detail: "expected ident at
             #expect(try JSONValue(readingJSON: made.writtenAsJSON()) == made, "the value form answered a value")
             let text: String = try await requestJSON("get", askPosition)
             #expect(text.contains(#""value":[32.0,18.0,0.0]"#), "the text form answered the engine's text: \(text)")
+            #expect(try await requestJSONWithTurn("get", askPosition, .unlessBusy) == text, "on a turn")
 
             let askFrame = #"{"comp":"Card"}"#
             let picture: FrameBytes = try await frame(try JSONValue(readingJSON: askFrame), .png)

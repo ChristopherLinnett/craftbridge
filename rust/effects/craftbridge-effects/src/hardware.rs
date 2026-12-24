@@ -350,6 +350,19 @@ struct Sound {
     seconds: f64,
 }
 
+/// Hands picture `index` of `movie` to its encoder, from the Targa frame EffectCraft wrote. The planes are made
+/// before the movie is held: the conversion is spread over the threads that render the frames, and one of those
+/// that waits for the others takes up more of their work meanwhile. Holding the movie, it could take up another
+/// frame of this export, which would wait for the movie for ever. No encoder waits for those threads either: the
+/// software one, whose work is spread over threads too, sees to that itself.
+fn push<B: craftbridge_media::Backend>(movie: &Mutex<Option<Movie<B, BufWriter<File>>>>, spec: &VideoSpec, index: u64, targa: &[u8]) -> Result<(), String> {
+    let planes = planes_of(targa, spec.width, spec.height)?;
+    match movie.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        Some(movie) => movie.push_frame(index, planes).map_err(describe),
+        None => Err("the movie was already finished".into()),
+    }
+}
+
 /// The file the movie is written to, its folder made as EffectCraft makes it.
 fn create(path: &str) -> Result<BufWriter<File>, String> {
     if let Some(folder) = std::path::Path::new(path).parent().filter(|folder| !folder.as_os_str().is_empty()) {
@@ -459,12 +472,7 @@ impl HardwareExporter {
             let (movie, failure, spec) = (movie.clone(), failure.clone(), plan.spec);
             move |path: &str, bytes: Vec<u8>| {
                 let Some(&index) = names.get(path) else { return failure.set(format!("EffectCraft wrote a file the movie did not ask for: {path}")) };
-                let pushed =
-                    planes_of(&bytes, spec.width, spec.height).and_then(|planes| match movie.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
-                        Some(movie) => movie.push_frame(index, planes).map_err(describe),
-                        None => Err("the movie was already finished".into()),
-                    });
-                if let Err(why) = pushed {
+                if let Err(why) = push(&movie, &spec, index, &bytes) {
                     failure.set(why);
                 }
             }
@@ -890,14 +898,18 @@ mod tests {
         with_job(project, item, |job| body(&ExportJob { footage, strict_footage: strict, label: job.label.clone(), ..*job }))
     }
 
+    /// The number of the frame a test's sink is handed as `path`.
+    fn number_of(path: &str) -> i64 {
+        (0..10).find(|index| sequence_path(FRAMES, *index) == path).unwrap()
+    }
+
     /// What the hardware path's frames come to: the frames its encoder is handed, by their numbers, and what
     /// ended the movie.
     fn frames_of(job: &ExportJob) -> (Vec<(i64, Vec<u8>)>, Option<String>) {
         let taken = Arc::new(Mutex::new(Vec::new()));
         let (failure, held) = (Arc::new(Failure::default()), taken.clone());
         let sink = move |path: &str, bytes| {
-            let index = (0..10).find(|index| sequence_path(FRAMES, *index) == path).unwrap();
-            held.lock().unwrap().push((index, bytes));
+            held.lock().unwrap().push((number_of(path), bytes));
         };
         let exporter = HardwareExporter::new(HardwareChoice::default());
         let rendered = exporter.frames(&Plan::of(job).unwrap(), job, &failure, sink, &mut |_, _| true);
@@ -1144,6 +1156,116 @@ mod tests {
     fn a_frame_that_is_not_a_targa_file_is_refused_in_words() {
         let error = planes_of(b"not a picture", 2, 2).unwrap_err();
         assert!(error.starts_with("a rendered frame could not be read: "), "{error}");
+    }
+
+    /// Movies the software encoder took over at their first picture, on render threads of the tests' own.
+    mod taken_over {
+        use std::path::Path;
+        use std::sync::mpsc;
+        use std::thread;
+        use std::time::Duration;
+
+        use craftbridge_media::{Backend, Failover, Packet, Software, SoftwareEncoder};
+
+        use super::*;
+
+        /// A device's encoder that has lost its session, as its first picture finds.
+        struct Gone;
+
+        impl Backend for Gone {
+            fn record(&self) -> Option<Vec<u8>> {
+                None
+            }
+            fn finish(&mut self) -> Result<Vec<Packet>, EncodeError> {
+                Ok(Vec::new())
+            }
+            fn encode(&mut self, _: u64, _: &Yuv420) -> Result<Vec<Packet>, EncodeError> {
+                Err(EncodeError::Failed("the session is gone".into()))
+            }
+        }
+
+        /// Footage whose every frame is a grey of its own.
+        struct Greys;
+
+        impl FootageSource for Greys {
+            fn frame(&self, _: ItemId, footage: &Footage, t: Tick) -> Option<Arc<Image>> {
+                let level = t.seconds() as f32;
+                Some(Arc::new(Image::filled(footage.width, footage.height, [level, level, level, 1.0])))
+            }
+        }
+
+        /// The movie of `plan`, begun at `path` with `encoder`.
+        fn begun<B: Backend>(encoder: B, plan: &Plan, path: &Path) -> Movie<B, BufWriter<File>> {
+            Movie::new(encoder, create(path.to_str().unwrap()).unwrap(), plan.spec, plan.frames, None).unwrap()
+        }
+
+        /// The bytes of `movie`'s file at `path`, once it is finished.
+        fn finished<B: Backend>(movie: Movie<B, BufWriter<File>>, path: &Path) -> Vec<u8> {
+            assert_eq!(movie.finish().unwrap().frames, 10);
+            std::fs::read(path).unwrap()
+        }
+
+        /// The frames of `job` rendered into the movie at `path`: the bytes of its file, or what ended it, and how
+        /// many frames it was handed. The job is cancelled at the first report of `until` frames or more.
+        fn taken_over(job: &ExportJob, path: &Path, until: u64) -> (Result<Vec<u8>, String>, usize) {
+            let plan = Plan::of(job).unwrap();
+            let encoder = Failover::<_, SoftwareEncoder>::new(Gone, plan.spec);
+            let movie = Arc::new(Mutex::new(Some(begun(encoder, &plan, path))));
+            let handed = Arc::new(AtomicUsize::new(0));
+            let (held, counted, spec) = (movie.clone(), handed.clone(), plan.spec);
+            let sink = move |path: &str, bytes: Vec<u8>| {
+                push(&held, &spec, number_of(path) as u64, &bytes).unwrap();
+                counted.fetch_add(1, Ordering::SeqCst);
+            };
+            let rendered = HardwareExporter::new(HardwareChoice::default()).frames(&plan, job, &Arc::default(), sink, &mut |done, _| done < until);
+            let movie = movie.lock().unwrap().take().unwrap();
+            (rendered.map(|_| finished(movie, path)), handed.load(Ordering::SeqCst))
+        }
+
+        /// What `movie` makes of a job of ten frames of 64 by 64, each a grey of its own, and of a file for its
+        /// movie, on a pool of `threads` render threads. It must be done within a minute, many times what it takes on
+        /// a busy machine: a movie that hangs fails its test, and holds no thread another test renders on.
+        fn on<R: Send + 'static>(threads: usize, movie: impl FnOnce(&ExportJob, &Path) -> R + Send + 'static) -> R {
+            let (answer, answered) = mpsc::channel();
+            thread::spawn(move || {
+                let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+                answer.send(pool.install(|| {
+                    let folder = tempfile::tempdir().unwrap();
+                    let (project, item) = showing(file("clip.mov", FootageKind::Video, "ProRes"), 0, false, None);
+                    with_footage(&project, &item, &Greys, false, |job| movie(job, &folder.path().join("movie.mp4")))
+                }))
+            });
+            answered.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|why| panic!("a movie on {threads} render threads: {why}"))
+        }
+
+        #[test]
+        fn it_ends_on_any_number_of_render_threads_with_every_frame_in_its_place() {
+            // The software encoder's own movie of the frames, handed to it in order by one thread.
+            let in_order = on(1, |job, path| {
+                let frames = frames_of(job).0;
+                let plan = Plan::of(job).unwrap();
+                let mut movie = begun(SoftwareEncoder::start(plan.spec, None).unwrap(), &plan, path);
+                for (index, targa) in frames {
+                    movie.push_frame(index as u64, planes_of(&targa, 64, 64).unwrap()).unwrap();
+                }
+                finished(movie, path)
+            });
+            // A render thread that took up another of the movie's frames while it holds the movie would hang here:
+            // the fewer threads there are, the sooner, since each has more frames of its own waiting.
+            for threads in [1, 2, 4, rayon::current_num_threads()] {
+                for repeat in 0..10 {
+                    let made = on(threads, |job, path| taken_over(job, path, u64::MAX));
+                    assert!(made == (Ok(in_order.clone()), 10), "movie {repeat} on {threads} render threads is another movie, of {} frames", made.1);
+                }
+            }
+        }
+
+        #[test]
+        fn cancelled_it_ends_with_the_frames_that_were_already_rendering() {
+            // EffectCraft asks whether to go on after every so many frames as it has threads, and two at least.
+            let (ended, handed) = on(2, |job, path| taken_over(job, path, 1));
+            assert_eq!((ended.unwrap_err().as_str(), handed), (CANCELLED, 2));
+        }
     }
 
     /// A WAV of 16-bit samples.

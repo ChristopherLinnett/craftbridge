@@ -165,7 +165,7 @@ class GeneratedFacadeTest {
 
     @Test
     fun anErrorFromTheEngineComesBackAsTheCallsOwnFailure() {
-        val refusing = EffectsEngine(fakeCore()) { _, _ -> throw Refused() }
+        val refusing = EffectsEngine(fakeCore()) { _, _, _ -> throw Refused() }
         val outcome = await { refusing.layer.newText() }
         assertTrue(outcome.exceptionOrNull() is Refused, "$outcome")
     }

@@ -221,8 +221,8 @@ mod tests {
     use crate::platform::foreign_futures::{free, future_of, poll_until_ready};
     use crate::platform::{attach_metal_layer, attach_metal_layer_slot, attach_pixel_buffer, attach_pixel_buffer_slot, attach_pixel_buffer_with_turn};
     use crate::surface_tests::{
-        Claimed, Heard, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, claimed, empty_preview_keeps_the_session, engine, engine_on_a_device,
-        engine_on_a_device_exporting_held, first_poll, held_in, holds, present_into,
+        Claimed, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, busy_exporting, claimed, empty_preview_keeps_the_session, engine,
+        engine_exporting_held, engine_on_a_device, export_inside, first_poll, held_in, holds, present_into,
     };
     use crate::{CancelToken, ProgressListener, SlotClaim};
     use craftbridge_core::frames::swizzle_and_premultiply_to_bgra;
@@ -236,7 +236,6 @@ mod tests {
     };
     use objc2_io_surface::{kIOSurfaceBytesPerElement, kIOSurfaceBytesPerRow, kIOSurfaceHeight, kIOSurfacePixelFormat, kIOSurfaceWidth};
     use std::cell::Cell;
-    use std::future::Future;
     use std::sync::{Arc, Mutex};
 
     /// A layer the size the test asks for, at a contents scale where points and pixels differ: that way
@@ -420,15 +419,6 @@ mod tests {
         std::ptr::from_ref(buffer) as u64
     }
 
-    /// An export of `engine`, polled once as the caller that makes it does, answered once the engine is inside it:
-    /// `engine` holds every export at its start, so every call made meanwhile waits behind this one.
-    fn export_inside<'a>(engine: &'a Engine, has_started: &std::sync::mpsc::Receiver<()>) -> impl Future<Output = Result<String, CraftError>> + Unpin + 'a {
-        let export = first_poll(Box::pin(engine.request_with_progress("export".into(), "{}".into(), Arc::new(Heard::default()), CancelToken::new())))
-            .expect_err("the export runs until its first report");
-        has_started.recv_timeout(std::time::Duration::from_secs(10)).expect("the engine is inside the export");
-        export
-    }
-
     /// Attach `buffer` as the engine's preview target, through the export.
     fn attached(engine: &Arc<Engine>, buffer: &CVPixelBuffer) -> Result<(), CraftError> {
         pollster::block_on(attach_pixel_buffer(engine.clone(), address(buffer)))
@@ -507,7 +497,7 @@ mod tests {
     /// buffer, once. The export then ends as it would have, with nothing attached.
     #[test]
     fn a_pixel_buffer_attach_that_does_not_wait_is_answered_busy_during_an_export_and_gives_its_retain_back() {
-        let (engine, has_started, let_go) = engine_on_a_device_exporting_held();
+        let (engine, has_started, let_go) = engine_exporting_held(true);
         let buffer = pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true);
         let before = buffer.retain_count();
         let export = export_inside(&engine, &has_started);
@@ -515,8 +505,7 @@ mod tests {
             .expect_err("the attach waits for the export's next beat");
         assert_eq!(buffer.retain_count(), before + 1, "the waiting attach holds the buffer once");
         let_go.send(()).expect("the export hears it may report");
-        let busy = CraftError::busy("the engine is running `export`, and this call asked not to wait behind it");
-        assert_eq!(pollster::block_on(attach), Err(busy));
+        assert_eq!(pollster::block_on(attach), Err(busy_exporting()));
         assert_eq!(buffer.retain_count(), before, "the busy attach gave its retain back by the time it was answered");
         assert!(pollster::block_on(export).is_ok(), "the export ended as it would have");
         assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "the busy attach attached nothing");
@@ -712,7 +701,7 @@ mod tests {
     /// the layer attaches again.
     #[test]
     fn a_slot_attach_dropped_before_the_engine_answered_leaves_its_claim_empty_and_the_layer_free() {
-        let (engine, has_started, let_go) = engine_on_a_device_exporting_held();
+        let (engine, has_started, let_go) = engine_exporting_held(true);
         let layer = layer_of_side(16.0);
         let export = export_inside(&engine, &has_started);
         let claim = SlotClaim::new();
