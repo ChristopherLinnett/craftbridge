@@ -118,17 +118,11 @@ impl CraftError {
         }
     }
 
-    /// The panic row, given what `std::panic::catch_unwind` returned: the payload's text when it is a
-    /// string, as `panic!` with a message makes it, and a fixed sentence otherwise, since a payload of
-    /// any other type holds nothing a user could read.
+    /// The panic row, given what `std::panic::catch_unwind` returned, in the panic's own words
+    /// ([`craftbridge_media::panic_words`]).
     #[must_use]
     pub fn from_panic(caught: Box<dyn Any + Send>) -> Self {
-        let message = caught
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| caught.downcast_ref::<&str>().map(|text| (*text).to_string()))
-            .unwrap_or_else(|| "a caught panic carried no message".to_string());
-        Self::Internal { message }
+        Self::internal(craftbridge_media::panic_words(&*caught))
     }
 }
 
