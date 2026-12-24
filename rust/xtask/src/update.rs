@@ -368,8 +368,9 @@ fn git_dir(root: &Path) -> Result<PathBuf, String> {
 
 /// The checkout's one lock, the update's ([`UPDATE_LOCK`]), which every run that writes the checkout at `root`
 /// holds: an update from before its first write until its last stage has answered, with every process it
-/// starts, and `cargo xtask generate` or the XCFramework's build run alone while they publish. None for a tree
-/// that is no checkout, where no update runs.
+/// starts, `cargo xtask generate` or the XCFramework's build run alone while they publish, and a device run of the
+/// Swift package's tests while it builds them (`tools/ios-device-test.sh`). None for a tree that is no checkout,
+/// where no update runs.
 pub(crate) fn lock_of(root: &Path) -> Result<Option<PathBuf>, String> {
     if !crate::git::is_checkout(root) {
         return Ok(None);
@@ -485,13 +486,13 @@ fn refuse_unlocked(lock: &Path, named: Option<std::ffi::OsString>) -> Result<std
 /// lock `tools/update-upstream.sh` takes before anything else ([`lock_of`], [`refuse_unlocked`]): this run, the
 /// Cargo and the gate it starts and whatever those start hold it with the script until the last of them has
 /// ended, and each takes it no more ([`inherits`]), which would wait on its own update. Every other run that
-/// writes the checkout waits for it, saying so: a second update, a put-back run alone, and `cargo xtask
-/// generate` or the XCFramework's build run alone, which take the same lock with the checkout's turn to publish
-/// (`crate::swap::Turn::take`). So no gate reads a tree another run moved under it, and no put-back runs while
-/// a process of this one can still write. The run holds its turn, under that lock, to its end, its gate
-/// included, whose Swift stages take theirs under it in processes of their own; taking it first puts back what a
-/// stopped publish left, so the tree it checks is the one the next run finds. Every file the run writes is
-/// replaced whole through that turn (`crate::swap::Turn::write`).
+/// writes the checkout waits for it, saying so: a second update, a put-back run alone, `cargo xtask generate` or
+/// the XCFramework's build run alone, which take the same lock with the checkout's turn to publish
+/// (`crate::swap::Turn::take`), and a device run of the Swift package's tests while it builds them. So no gate
+/// reads a tree another run moved under it, and no put-back runs while a process of this one can still write. The
+/// run holds its turn, under that lock, to its end, its gate included, whose Swift stages take theirs under it in
+/// processes of their own; taking it first puts back what a stopped publish left, so the tree it checks is the one
+/// the next run finds. Every file the run writes is replaced whole through that turn (`crate::swap::Turn::write`).
 ///
 /// It starts only where what steps 1 to 4 write stands as `HEAD` holds it, and marks the window in the git
 /// folder ([`MARKER`]) from before step 1 until the regeneration has ended well: a step that fails puts back

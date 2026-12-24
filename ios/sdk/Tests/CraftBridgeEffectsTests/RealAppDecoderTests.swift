@@ -98,10 +98,11 @@ struct Decoding: CustomStringConvertible {
     }
 }
 
-/// Expects what only a movie decoded in hardware shows. EffectCraft opens an H.264 or HEVC movie through a reader of
-/// its own, whose decoders are software alone, and asks the decoder the SDK registers for none of it, so `holds` is
-/// false and is a known issue. Once the engine asks the phone's decoder again it holds, and the known issue that no
-/// longer occurs fails the test until this function goes.
+/// Expects what only a movie decoded in hardware shows. EffectCraft opens the movies of these tests through a reader
+/// of its own, whose decoders are software alone, and asks the decoder the SDK registers for none of them, so `holds`
+/// is false and is a known issue. (Only a movie that reader leaves to FilmCraft's, such as one with a sound track in a
+/// format it cannot decode, asks that decoder.) Once the engine asks the phone's decoder for these movies again it
+/// holds, and the known issue that no longer occurs fails the test until this function goes.
 private func expectOfTheHardwareDecoder(
     _ holds: Bool, _ comment: Comment, sourceLocation: SourceLocation = #_sourceLocation
 ) {

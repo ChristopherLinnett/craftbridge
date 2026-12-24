@@ -25,10 +25,11 @@ const ENGINE: &str = "effectcraft";
 /// VideoToolbox's on an iPhone, or on Android one the codec list the app handed over names; false where it
 /// found none, as in the iOS Simulator, on the desktop, and on an Android device whose list names none or
 /// that was handed no list. It does not say that a movie was decoded on it: EffectCraft opens the MP4, MOV
-/// and Matroska movies its own reader takes with software decoders and asks for no other. `decoding` counts what
-/// the hardware decoders have done since the process started (see [`decoding`]), so an app can tell whether one
-/// decoded anything, and that one failed and the stream went on in software, and
-/// `encoding` counts which encoder made the pictures of the hardware exports (see [`encoding`]).
+/// and Matroska movies its own reader takes with software decoders and asks for no other; only a movie that reader
+/// leaves to FilmCraft's asks for a hardware one. `decoding` counts what the hardware decoders have done since the
+/// process started (see [`decoding`]), so an app can tell whether one decoded anything, and that one failed and the
+/// stream went on in software, and `encoding` counts which encoder made the pictures of the hardware exports (see
+/// [`encoding`]).
 pub(crate) fn info(backend: &mut Backend, params: &Value) -> Result<Value> {
     reject_unknown(&*object_params(params, "info")?, "info", &names(&crate::methods::NONE))?;
     let project = tool_json(backend, "get_project", &empty_params())?;

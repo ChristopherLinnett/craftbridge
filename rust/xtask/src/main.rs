@@ -1534,18 +1534,22 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         scratch
     }
 
-    /// `program` started in `scratch` as the gate starts its scripts, with git's repository variables removed,
+    /// `command` set to run in `scratch` as the gate starts its scripts, with git's repository variables removed,
     /// so a run from a hook asks the checkout it is in, not the repository the hook was started for; with the
     /// scratch's own `machine` folder for the home SwiftPM takes its machine-wide configuration from, and no
-    /// `SWIFTPM_MIRROR_CONFIG`, so the mirrors of the machine and the shell the tests run in decide nothing,
-    /// and then the variables `env` sets; its status, its output and its error output.
-    fn run_in(scratch: &crate::scratch::Scratch, mut command: std::process::Command, env: &[(&str, &str)]) -> (Option<i32>, String, String) {
+    /// `SWIFTPM_MIRROR_CONFIG`, so the mirrors of the machine and the shell the tests run in decide nothing.
+    fn placed_in(scratch: &crate::scratch::Scratch, mut command: std::process::Command) -> std::process::Command {
         command.current_dir(&scratch.0).env("CFFIXED_USER_HOME", scratch.0.join("machine")).env_remove("SWIFTPM_MIRROR_CONFIG");
         for variable in crate::git::local_env_vars() {
             command.env_remove(variable);
         }
-        command.envs(env.iter().copied());
-        let output = command.output().unwrap();
+        command
+    }
+
+    /// `command` run in `scratch` ([`placed_in`]) with the variables `env` sets; its status, its output and its
+    /// error output.
+    fn run_in(scratch: &crate::scratch::Scratch, command: std::process::Command, env: &[(&str, &str)]) -> (Option<i32>, String, String) {
+        let output = placed_in(scratch, command).envs(env.iter().copied()).output().unwrap();
         (output.status.code(), String::from_utf8_lossy(&output.stdout).trim_end().to_string(), String::from_utf8_lossy(&output.stderr).trim_end().to_string())
     }
 
@@ -1916,52 +1920,101 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         assert!(scratch.0.join(scheme).exists(), "the untouched scheme stays exactly as it was found");
     }
 
-    /// The phone and the tools of a device run, played by one script under several names (`xcrun`, `xcodebuild`,
-    /// `security`, `codesign`): it builds a bundle of the one test target it describes, or none beside a file named
-    /// `unbuilt`, installs nothing, and launches the host by printing `console` once the app is resumed. It lists the
-    /// app's process after one it names no executable of, as a phone does, and only while the launch waits for it: the
-    /// runner resumes a process once, so one listed sooner would be resumed before the launch looked, for nothing. What
-    /// the host writes for the runner alone, `results`, it puts under the name the launch gave the host, in the folder
-    /// the runner copies from: never over a file that folder already holds, which the host refuses, and nothing at all
-    /// beside a file named `silent`, as a host that died before it kept any. An uninstall takes nothing off, so what a
-    /// run put in that folder is there for the next one, as it is after a run that ended before its uninstall.
+    /// The phone and the tools of a device run, played by one script under several names ([`PLAYED`]). What a phone
+    /// holds and does is in the folder the run names for it: the files a test puts there say what goes wrong, and the
+    /// script's say what the runner asked of it.
+    ///
+    /// - It builds one bundle, of the one test target it describes, marked as this phone's run's, or none beside a file
+    ///   named `unbuilt`. It says in `built` that the build is done, and describes the target once `held` has gone. An
+    ///   install keeps the bundle's mark in `installed`.
+    /// - It notes each launch in `launches`, and each process the runner resumes in `resumed`. A launch's process is
+    ///   10 and the launch's number, listed after one with no executable named, as a phone lists some, from when the
+    ///   launch begins until it is resumed. The launch then prints `console`, and ends once `busy` has gone.
+    /// - What the host keeps for the runner, `results`, or `results.<n>` for the launch of that number, it puts under
+    ///   the name the launch gave the host, in the folder the runner copies from: never over a file that folder already
+    ///   holds, which the host refuses, and nothing at all beside a file named `silent`, as a host that died before it
+    ///   kept any. An uninstall takes nothing off, so what a run put in that folder is there for the next one, as it is
+    ///   after a run that ended before its uninstall. The phone refuses as many copies as `uncopied` says.
+    /// - Beside a file named `unconfirmed`, a resume does what it is asked and is answered as one that failed.
+    /// - Beside a file named `drops`, the first launch loses its connection as its app stands on the phone, stopped. The
+    ///   phone lists that app from a few seconds after, when the runner has seen the launch end, though it leaves the
+    ///   first ask for the list unanswered. The next launch ends the app, which a phone does a moment after it was
+    ///   asked: here, once the runner has read the list again.
+    /// - The ten seconds the runner gives a phone before it asks the same again pass at once.
     const FAKE_PHONE_TOOLS: &str = r#"#!/bin/bash
 set -euo pipefail
-phone="$(cd "$(dirname "$0")/../phone" && pwd)"
+phone="$CRAFTBRIDGE_STANDIN_PHONE"
 said=" ${0##*/} $* "
 after() { local wanted="$1"; shift; while [ "$1" != "$wanted" ]; do shift; done; printf '%s' "$2"; }
+# `within <seconds> <command>…`: waits for the command to hold, that long at most.
+within() { local tenths=$(($1 * 10)); shift; for _ in $(seq "$tenths"); do "$@" && return 0; /bin/sleep 0.1; done; return 1; }
+resumed() { grep -qx "$1" "$phone/resumed" 2>/dev/null; }
 case "$said" in
   " security "*) printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TeamIdentifier</key><array><string>TEAM</string></array></dict></plist>' ;;
   " codesign "*) ;;
+  " sleep 10 ") ;;
+  " sleep "*) exec /bin/sleep "$@" ;;
   " xcodebuild "*)
     bundle=.build/device-tests/Build/Products/Debug-iphoneos/SuiteTests.xctest
-    [ -e "$phone/unbuilt" ] || { mkdir -p "$bundle"; : >"$bundle/SuiteTests"; } ;;
-  *" swift package describe "*) printf '{"targets":[{"name":"SuiteTests","type":"test"}]}' ;;
+    [ -e "$phone/unbuilt" ] || { mkdir -p "$bundle"; printf '%s' "$phone" >"$bundle/SuiteTests"; } ;;
+  *" swift package describe "*)
+    : >"$phone/built"
+    within 120 [ ! -e "$phone/held" ]
+    printf '{"targets":[{"name":"SuiteTests","type":"test"}]}' ;;
   *" vtool "*) echo "minos 17.0" ;;
   *" swiftc "*) : >"$(after -o "$@")" ;;
   *" --show-sdk-"*) printf '%s' "$phone" ;;
   *" device info processes "*)
     app=""
-    [ ! -e "$phone/launched" ] || app=',{"executable":"file:///private/swift-tests.app/swift-tests","processIdentifier":7}'
-    printf '{"result":{"runningProcesses":[{"processIdentifier":3}%s]}}' "$app" >"$(after --json-output "$@")" ;;
-  *" device process resume "*) : >"$phone/resumed" ;;
+    for listed in left launched; do
+      process="$(cat "$phone/$listed" 2>/dev/null)" || continue
+      if [ "$listed" = left ]; then
+        [ $(($(date +%s) - $(stat -f %m "$phone/left"))) -ge 3 ] || continue
+        [ ! -e "$phone/unanswered" ] || { rm "$phone/unanswered"; exit 1; }
+      fi
+      [ -z "$process" ] || app+=",{\"executable\":\"file:///private/swift-tests.app/swift-tests\",\"processIdentifier\":$process}"
+    done
+    printf '{"result":{"runningProcesses":[{"processIdentifier":3}%s]}}' "$app" >"$(after --json-output "$@")"
+    : >"$phone/read" ;;
+  *" device process resume "*) after --pid "$@" >>"$phone/resumed"; echo >>"$phone/resumed"; [ ! -e "$phone/unconfirmed" ] ;;
   *" device process launch "*)
-    rm -f "$phone/resumed"
-    : >"$phone/launched"
-    for _ in $(seq 100); do [ -e "$phone/resumed" ] && break; sleep 0.1; done
-    rm -f "$phone/launched"
-    [ -e "$phone/resumed" ] || { echo "the app was never resumed"; exit 1; }
+    rm -f "$phone/read"
+    echo launch >>"$phone/launches"
+    number="$(grep -c launch "$phone/launches")"
+    process=$((10 + number))
+    if [ -e "$phone/drops" ]; then
+      mv "$phone/drops" "$phone/unanswered"
+      echo "$process" >"$phone/left"
+      echo "the connection was lost"
+      exit 1
+    fi
+    if [ -e "$phone/left" ]; then within 10 [ -e "$phone/read" ]; rm "$phone/left"; fi
+    echo "$process" >"$phone/launched"
+    within 10 resumed "$process" || { echo "the app was never resumed"; exit 1; }
+    rm "$phone/launched"
     if [ -n "${DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS:-}" ] && [ ! -e "$phone/silent" ]; then
+      results="$phone/results.$number"
+      [ -e "$results" ] || results="$phone/results"
       mkdir -p "$phone/Documents"
       [ -e "$phone/Documents/$DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS" ] ||
-        cp "$phone/results" "$phone/Documents/$DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS"
+        cp "$results" "$phone/Documents/$DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS"
     fi
-    cat "$phone/console" ;;
-  *" device copy from "*) cp "$phone/$(after --source "$@")" "$(after --destination "$@")" ;;
-  *" device install app "* | *" device uninstall app "*) ;;
+    cat "$phone/console"
+    within 120 [ ! -e "$phone/busy" ] ;;
+  *" device copy from "*)
+    refusals="$(cat "$phone/uncopied" 2>/dev/null || echo 0)"
+    [ "$refusals" = 0 ] || { echo $((refusals - 1)) >"$phone/uncopied"; echo "the connection was lost"; exit 1; }
+    cp "$phone/$(after --source "$@")" "$(after --destination "$@")" ;;
+  *" device install app "*)
+    app="${!#}"
+    [ ! -d "$app/PlugIns" ] || cp "$app/PlugIns/SuiteTests.xctest/SuiteTests" "$phone/installed" ;;
+  *" device uninstall app "*) ;;
   *) echo "the test's phone knows no$said" >&2; exit 1 ;;
 esac
 "#;
+
+    /// The programs [`FAKE_PHONE_TOOLS`] stands in for.
+    const PLAYED: [&str; 5] = ["xcrun", "xcodebuild", "security", "codesign", "sleep"];
 
     /// The runner's scripts and the stand-ins for a phone and its tools, in a scratch folder that keeps what each
     /// run leaves on the phone, in the build folder and among the logs.
@@ -1969,31 +2022,45 @@ esac
         let scripts = ["ios-device-test.sh", "ios-test-host.swift", "device-tests.tsv", "env.sh", "refused-switches.tsv"];
         let scratch = scratch_tree("device-runner-results", &scripts, true, &[], &["conformance/effects/corpus.jsonl", "profile"]);
         scratch.program("tools/build-xcframework.sh", "#!/bin/bash\n");
-        for tool in ["xcrun", "xcodebuild", "security", "codesign"] {
+        for tool in PLAYED {
             scratch.program(&format!("bin/{tool}"), FAKE_PHONE_TOOLS);
         }
         scratch
     }
 
-    /// What a Swift run on `phone` prints of a launch whose console held `console` and whose host wrote `results`
-    /// for the runner: its exit status, its output and its error output.
-    fn swift_run(phone: &crate::scratch::Scratch, console: &str, results: &str) -> (Option<i32>, String, String) {
+    /// The stand-ins for two phones: the folder in the scratch that is each one's own, and the name CoreDevice gives it.
+    const PHONE: (&str, &str) = ("phone", "00000000-0000-4000-8000-0000000000A1");
+    const OTHER_PHONE: (&str, &str) = ("other-phone", "00000000-0000-4000-8000-0000000000A2");
+
+    /// A Swift run in `checkout` on a phone, ready to start, of a launch whose console holds `console` and whose host
+    /// writes `results` for the runner. Its logs are kept in `logs` in the phone's folder.
+    fn swift_run_on((phone, device): (&str, &str), checkout: &crate::scratch::Scratch, console: &str, results: &str) -> std::process::Command {
         // The console a phone hands on ends its lines with a carriage return.
-        phone.write("phone/console", console.replace('\n', "\r\n"));
-        phone.write("phone/results", results);
-        let device = "00000000-0000-4000-8000-0000000000A1";
+        checkout.write(&format!("{phone}/console"), console.replace('\n', "\r\n"));
+        checkout.write(&format!("{phone}/results"), results);
         let mut command = std::process::Command::new("bash");
         command
-            .arg(phone.0.join("tools/ios-device-test.sh"))
+            .arg(checkout.0.join("tools/ios-device-test.sh"))
             .arg("--swift")
-            .env("PATH", format!("{}:{}", phone.0.join("bin").display(), std::env::var("PATH").unwrap()))
+            .env("PATH", format!("{}:{}", checkout.0.join("bin").display(), std::env::var("PATH").unwrap()))
+            .env("CRAFTBRIDGE_STANDIN_PHONE", checkout.0.join(phone))
             // The run under the device's lock is the one whose parent holds it: no phone is here to share.
             .env("CRAFTBRIDGE_DEVICE_LOCK", format!("{device}:{}", std::process::id()))
             .env("CRAFTBRIDGE_DEVICE_ID", device)
             .env("CRAFTBRIDGE_SIGNING_IDENTITY", "no identity")
-            .env("CRAFTBRIDGE_PROVISIONING_PROFILE", phone.0.join("profile"))
-            .env("CRAFTBRIDGE_DEVICE_LOGS", phone.0.join("logs"));
-        run_in(phone, command, &[])
+            .env("CRAFTBRIDGE_PROVISIONING_PROFILE", checkout.0.join("profile"))
+            .env("CRAFTBRIDGE_DEVICE_LOGS", checkout.0.join(phone).join("logs"));
+        placed_in(checkout, command)
+    }
+
+    /// What a Swift run on the phone prints ([`swift_run_on`]): its exit status, its output and its error output.
+    fn swift_run(checkout: &crate::scratch::Scratch, console: &str, results: &str) -> (Option<i32>, String, String) {
+        run_in(checkout, swift_run_on(PHONE, checkout, console, results), &[])
+    }
+
+    /// What `file` of the phone's folder holds, where a stand-in keeps what was asked of it; nothing for none.
+    fn on_the_phone(checkout: &crate::scratch::Scratch, (phone, _): (&str, &str), file: &str) -> String {
+        std::fs::read_to_string(checkout.0.join(phone).join(file)).unwrap_or_default()
     }
 
     /// [`swift_run`] on a phone and in folders no run has used.
@@ -2063,6 +2130,13 @@ esac
     /// What the host of a run that passes writes for the runner.
     const PASSED: &str = "running 1 test\nbegun S/passes()\ntest S/passes() ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s\n";
 
+    /// What the host of a run that fails its one test writes for the runner.
+    const FAILED: &str = "running 1 test\nbegun S/fails()\nfailure S/fails(): nope\ntest S/fails() ... FAILED\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s\n";
+
+    /// What the runner says of [`FAILED`], the failure named and counted.
+    const SAID_OF_FAILED: &str =
+        "  cause of S/fails(): nope\n  FAILED S/fails()\nswift-tests SuiteTests: FAILED (0 passed, 1 failed)\nswift-tests: 0 passed, 1 failed";
+
     /// A run reads only the results its own host wrote. An install over an app keeps the app's Documents folder, so
     /// a run that ended before its uninstall leaves its results on the phone, where the host writes over no file, and
     /// a folder of logs used again holds the copy that run took of them. Here a run passes and leaves both: the next
@@ -2075,11 +2149,10 @@ esac
         assert_eq!(code, Some(0), "{out}\n{err}");
         assert!(out.ends_with("swift-tests SuiteTests: ok (1 passed)\nswift-tests: 1 passed, 0 failed"), "{out}\n{err}");
 
-        let failed = "running 1 test\nbegun S/fails()\nfailure S/fails(): nope\ntest S/fails() ... FAILED\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s\n";
-        let (code, out, err) = swift_run(&phone, failed, failed);
+        let (code, out, err) = swift_run(&phone, FAILED, FAILED);
         assert_eq!(
             (code, out.split_once("swift-tests\n").map_or("", |(_, said)| said)),
-            (Some(1), "  cause of S/fails(): nope\n  FAILED S/fails()\nswift-tests SuiteTests: FAILED (0 passed, 1 failed)\nswift-tests: 0 passed, 1 failed"),
+            (Some(1), SAID_OF_FAILED),
             "a run after one that passed says its own failure: {err}"
         );
 
@@ -2088,6 +2161,80 @@ esac
         assert_eq!(code, Some(1), "{out}\n{err}");
         assert!(out.ends_with("swift-tests"), "nothing is claimed of a launch that kept no results: {out}\n{err}");
         assert!(err.contains("swift-tests SuiteTests did not start its tests on the phone"), "{err}");
+    }
+
+    /// A launch whose app was let run is made once, whatever the runner could read of it: it may have failed a test, and
+    /// a second launch that passed would pass over that. Here the one that runs fails a test, and a second would pass.
+    /// The phone does not hand its results over, or the host kept none, or none that say its tests began: the run fails,
+    /// says that what failed is not known and claims nothing of any test. The run says its failure where the phone hands
+    /// the results over when it is asked again, and where it let the app run and answered that it had not.
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
+    fn a_launch_whose_app_ran_is_never_made_again() {
+        let run_with = |file: &str, holds: &str| {
+            let phone = swift_phone();
+            phone.write("phone/results.2", PASSED);
+            phone.write(&format!("phone/{file}"), holds);
+            let (code, out, err) = swift_run(&phone, FAILED, FAILED);
+            assert_eq!((code, on_the_phone(&phone, PHONE, "launches").as_str()), (Some(1), "launch\n"), "{file}: {out}\n{err}");
+            (out, err)
+        };
+        for (file, holds) in [("uncopied", "1000"), ("silent", ""), ("results.1", "")] {
+            let (out, err) = run_with(file, holds);
+            assert!(out.ends_with("swift-tests"), "{file}: nothing is claimed of a launch whose results could not be read: {out}\n{err}");
+            assert!(err.contains("though its app ran: what failed in it is not known"), "{file}: {err}");
+            assert!(err.contains("test S/fails() ... FAILED"), "{file}: the launch's console is shown: {err}");
+        }
+        for (file, holds) in [("uncopied", "2"), ("unconfirmed", "")] {
+            let (out, err) = run_with(file, holds);
+            assert!(out.ends_with(SAID_OF_FAILED), "{file}: {out}\n{err}");
+        }
+    }
+
+    /// A launch whose app was never let run did nothing, so it is made again. The app it left on the phone, stopped, is
+    /// not the next launch's own and is never let run: its tests would run with nothing to read them.
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
+    fn a_launch_whose_app_never_ran_is_made_again_and_the_app_it_left_never_runs() {
+        let phone = swift_phone();
+        phone.write("phone/drops", "");
+        let (code, out, err) = swift_run(&phone, PASSED, PASSED);
+        assert_eq!((code, on_the_phone(&phone, PHONE, "launches").as_str()), (Some(0), "launch\nlaunch\n"), "{out}\n{err}");
+        assert_eq!(on_the_phone(&phone, PHONE, "resumed"), "12\n", "only the second launch's own app was let run");
+    }
+
+    /// Two runs for two phones may share a checkout, and with it the build folder. Each puts on its phone the bundle its
+    /// own build made. Here the second starts once the first has built its bundle and before the first has taken it: it
+    /// waits, and builds as soon as the first has, while that one's tests still run.
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
+    fn a_run_tests_what_it_built_though_another_run_of_the_checkout_builds_too() {
+        use crate::lock_run::tests::PATIENCE;
+        let checkout = swift_phone();
+        let of = |(phone, _): (&str, &str), file: &str| checkout.0.join(phone).join(file);
+        checkout.write("phone/held", "");
+        checkout.write("phone/busy", "");
+        std::thread::scope(|runs| {
+            let first = runs.spawn(|| swift_run(&checkout, PASSED, PASSED));
+            let first_built = craftbridge_process::poll_until(PATIENCE, || of(PHONE, "built").exists());
+            let said = checkout.0.join("second-run.txt");
+            let mut second = swift_run_on(OTHER_PHONE, &checkout, PASSED, PASSED);
+            let mut second = second.stdout(std::fs::File::create(&said).unwrap()).spawn().unwrap();
+            let waits = || std::fs::read_to_string(&said).unwrap().contains(crate::swap::WAITING);
+            craftbridge_process::poll_until(PATIENCE, || waits() || of(OTHER_PHONE, "built").exists());
+            let built_over_the_first = of(OTHER_PHONE, "built").exists();
+            std::fs::remove_file(of(PHONE, "held")).unwrap();
+            let built_beside_its_tests = craftbridge_process::poll_until(PATIENCE / 2, || of(OTHER_PHONE, "built").exists());
+            std::fs::remove_file(of(PHONE, "busy")).unwrap();
+            let (first, second) = (first.join().unwrap(), second.wait().unwrap());
+            assert_eq!((first.0, second.code()), (Some(0), Some(0)), "{first:?}");
+            assert_eq!(
+                [PHONE, OTHER_PHONE].map(|phone| on_the_phone(&checkout, phone, "installed")),
+                [PHONE, OTHER_PHONE].map(|(phone, _)| checkout.0.join(phone).display().to_string()),
+                "each phone holds the bundle its own run built"
+            );
+            assert_eq!((first_built, built_over_the_first, built_beside_its_tests), (true, false, true));
+        });
     }
 
     /// A run tests only what its own build made. The build folder keeps the bundles of earlier builds, and a test
@@ -2110,7 +2257,7 @@ esac
     #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
     fn a_launch_does_nothing_an_earlier_run_asked_for() {
         let phone = swift_phone();
-        let log = "logs/swift-tests.SuiteTests.log";
+        let log = "phone/logs/swift-tests.SuiteTests.log";
         phone.write(log, "craftbridge-runner: send the app to the background for 1 seconds\n");
         let _unwritable = crate::scratch::Withheld::new(phone.0.join(log), 0o400);
         let (code, _, err) = swift_run(&phone, PASSED, PASSED);

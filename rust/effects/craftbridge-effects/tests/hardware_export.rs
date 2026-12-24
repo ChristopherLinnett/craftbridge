@@ -247,26 +247,41 @@ fn an_hevc_export_with_hardware_is_within_d12_of_the_software_export() {
     hardware_matches_software("hevc", VideoCodec::Hevc).unwrap();
 }
 
+/// How many of the streams decoded so far the decoder the SDK registers was asked for: each counts as a session where
+/// the device decodes it and as a decline where it does not, as on a Mac, so on neither does one go unseen.
+fn streams_asked_for() -> u64 {
+    let stats = craftbridge_media::decoding_stats();
+    stats.sessions + stats.declined
+}
+
 /// EffectCraft opens an H.264 or HEVC movie through a reader of its own, whose decoders are software alone, and asks
-/// the decoder the SDK registers for neither, so a phone decodes them in software. A stream the registered decoder is
-/// asked for counts as a session where the device decodes it and as a decline where it does not, as on a Mac, so on
-/// neither does a movie go unseen. Once an EffectCraft asks again this fails: the SDK's word on which movies decode in
-/// hardware, and the known issue the phone's own decoder tests hold, are then out of date.
+/// the decoder the SDK registers for neither, so a phone decodes them in software. A movie that reader cannot open
+/// whole it leaves to FilmCraft's, which asks the registered decoder first: here the same movie with its sound marked
+/// as a format neither reader can decode. Once an EffectCraft asks for the first too, or no more for the second, this
+/// fails: the SDK's word on which movies decode in hardware, and the known issue the phone's own decoder tests hold,
+/// are then out of date.
 #[test]
-fn a_movie_effectcraft_opens_itself_asks_the_registered_decoder_for_nothing() {
+fn the_registered_decoder_is_asked_only_for_a_movie_effectcrafts_own_reader_leaves() {
     craftbridge_media::register(true);
     let scratch = Scratch::new().unwrap();
-    let mut app = started(&scratch).unwrap();
-    let asked = || {
-        let stats = craftbridge_media::decoding_stats();
-        stats.sessions + stats.declined
-    };
+    let mut app = with_sound(&scratch).unwrap();
     for format in ["h264", "hevc"] {
         let movie = scratch.path().join(format!("{format}.mp4"));
         export(&mut app, small(format, &movie)).unwrap();
-        let before = asked();
-        assert!(!decoded(&movie).unwrap().2.is_empty(), "{format}: the movie gives its pictures");
-        assert_eq!(asked(), before, "{format}: the registered decoder was asked for the movie");
+        let before = streams_asked_for();
+        let pictures = decoded(&movie).unwrap();
+        assert!(!pictures.2.is_empty(), "{format}: the movie gives its pictures");
+        assert_eq!(streams_asked_for(), before, "{format}: the registered decoder was asked for the movie");
+
+        let mut bytes = std::fs::read(&movie).unwrap();
+        let sound: Vec<usize> = bytes.windows(4).enumerate().filter(|(_, code)| code == b"mp4a").map(|(at, _)| at).collect();
+        assert_eq!(sound.len(), 1, "{format}: the movie has one sound track, whose code stands once");
+        bytes[sound[0]..sound[0] + 4].copy_from_slice(b"xxxx");
+        let left = scratch.path().join(format!("{format}-left.mp4"));
+        std::fs::write(&left, bytes).unwrap();
+        assert!(decoded(&left).unwrap() == pictures, "{format}: the movie gives the same pictures");
+        assert!(streams_asked_for() > before, "{format}: the registered decoder was never asked for the movie left to FilmCraft's reader");
+        eprintln!("{format}, left to FilmCraft's reader: {:?}", craftbridge_media::decoding_stats());
     }
 }
 
