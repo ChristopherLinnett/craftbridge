@@ -37,6 +37,11 @@ pub(crate) struct Surface {
     /// the section existed lacks.
     #[serde(default)]
     pub(crate) methods: Vec<Method>,
+    /// The requests an app sends through a call other than those two, which a file written before the section
+    /// existed lacks. They are a section of their own, not marked entries of `methods`, so a generator that
+    /// knows nothing of them writes no method for a name `request` refuses.
+    #[serde(default)]
+    pub(crate) doors: Vec<Door>,
 }
 
 /// One method of the plugin's table: what a caller of the generic doors sends, as the table itself says.
@@ -50,6 +55,21 @@ pub(crate) struct Method {
     pub(crate) changes_document: bool,
     /// The keys the method takes, as its parser refuses every other key by; for a method that hands its
     /// call to an engine command, that command's own keys.
+    pub(crate) keys: Vec<Key>,
+}
+
+/// One request with keys that the plugin answers through a call of its own, as a rendered frame is, since
+/// `request`'s JSON cannot carry one: what a caller of that call sends, as the plugin's own list says.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Door {
+    /// The name the request is listed under, which is no method's.
+    pub(crate) name: String,
+    /// The call the request is sent through: two doors can share one, told apart by the keys they require.
+    pub(crate) call: String,
+    /// Whether a call can change the history or the state of the document ([`Tool::changes_document`]).
+    pub(crate) changes_document: bool,
+    /// The keys the door takes, as its parser refuses every other key by.
     pub(crate) keys: Vec<Key>,
 }
 
@@ -98,7 +118,7 @@ impl Command {
     }
 }
 
-/// One key a command takes.
+/// One key a command, a method or a door takes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Key {
     pub(crate) name: String,
@@ -221,8 +241,9 @@ impl Surface {
         Ok(text)
     }
 
-    /// Every command id, every tool name and every key name of a command is there once: a surface is
-    /// compared and typed by those names, and a name twice would leave one of its two entries unread.
+    /// Every command id, every tool, method and door name, and every key name of a command, a method or a door
+    /// is there once: a surface is compared and typed by those names, and a name twice would leave one of its
+    /// two entries unread.
     pub(crate) fn ensure_unique(&self) -> Result<(), String> {
         first_repeat(self.commands.iter().map(|command| command.id.as_str()))
             .map_or(Ok(()), |id| Err(format!("two commands are named `{id}`: the surface needs every id once")))?;
@@ -230,9 +251,12 @@ impl Surface {
             .map_or(Ok(()), |name| Err(format!("two tools are named `{name}`: the surface needs every name once")))?;
         first_repeat(self.methods.iter().map(|method| method.name.as_str()))
             .map_or(Ok(()), |name| Err(format!("two methods are named `{name}`: the surface needs every name once")))?;
-        for method in &self.methods {
-            if let Some(name) = first_repeat(method.keys.iter().map(|key| key.name.as_str())) {
-                return Err(format!("method `{}` has two keys named `{name}`: a method needs every key name once", method.name));
+        first_repeat(self.doors.iter().map(|door| door.name.as_str()))
+            .map_or(Ok(()), |name| Err(format!("two doors are named `{name}`: the surface needs every name once")))?;
+        let methods = self.methods.iter().map(|method| ("method", &method.name, &method.keys));
+        for (kind, name, keys) in methods.chain(self.doors.iter().map(|door| ("door", &door.name, &door.keys))) {
+            if let Some(key) = first_repeat(keys.iter().map(|key| key.name.as_str())) {
+                return Err(format!("{kind} `{name}` has two keys named `{key}`: a {kind} needs every key name once"));
             }
         }
         for command in &self.commands {
@@ -310,12 +334,18 @@ impl Surface {
             commands,
             tools,
             methods: Vec::new(),
+            doors: Vec::new(),
         }
     }
 
     /// The same surface with `methods` in it.
     pub(crate) fn with_methods(self, methods: Vec<Method>) -> Self {
         Surface { methods, ..self }
+    }
+
+    /// The same surface with `doors` in it.
+    pub(crate) fn with_doors(self, doors: Vec<Door>) -> Self {
+        Surface { doors, ..self }
     }
 }
 
@@ -375,9 +405,9 @@ mod tests {
         );
         assert_eq!(read.tools.first().map(|tool| (tool.description.as_str(), tool.bridge_only, tool.refused_under_confinement)), Some(("", false, false)));
         assert_eq!(
-            (read.tools.first().map(|tool| tool.changes_document), read.methods.len()),
-            (Some(true), 0),
-            "a file written before the marks and the methods reads a tool that can change the document and no methods"
+            (read.tools.first().map(|tool| tool.changes_document), read.methods.len(), read.doors.len()),
+            (Some(true), 0, 0),
+            "a file written before the marks, the methods and the doors reads a tool that can change the document, no methods and no doors"
         );
         assert_eq!(
             (read.ticks_per_second, read.tools.first().map(|tool| tool.replies.len()), read.commands.first().map(|command| command.replies.len())),
@@ -408,6 +438,16 @@ mod tests {
         let json = Key::typed("k", false, &KeyType::Json, "");
         let keys = Surface::of(vec![Command::of("a", "A label", vec![json.clone(), json.clone()])], vec![]);
         assert!(keys.ensure_unique().unwrap_err().contains("two keys named `k`"));
+        let door = |name: &str, keys: &[&str]| Door {
+            name: name.to_string(),
+            call: "frame".to_string(),
+            changes_document: false,
+            keys: keys.iter().map(|key| Key::raw(key, false, "number", None)).collect(),
+        };
+        let doors = |doors: Vec<Door>| Surface::of(vec![], vec![]).with_doors(doors).ensure_unique();
+        assert!(doors(vec![door("frame", &[]), door("frame", &[])]).unwrap_err().contains("two doors are named `frame`"));
+        assert!(doors(vec![door("frame", &["scale", "scale"])]).unwrap_err().contains("door `frame` has two keys named `scale`"));
+        assert_eq!(doors(vec![door("frame", &["scale"]), door("template.frame", &["scale"])]), Ok(()));
         assert!(Surface::parse(&twice.render().unwrap()).is_err(), "a file is checked as it is read");
         let apart = Surface::of(
             vec![Command::of("a", "A label", vec![json.clone()]), Command::of("b", "A label", vec![json])],

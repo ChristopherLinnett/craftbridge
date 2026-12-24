@@ -1,4 +1,4 @@
-//! The claim the API surface makes of every method and every MCP tool it marks as unable to change the
+//! The claim the API surface makes of every method, door and MCP tool it marks as unable to change the
 //! document: run on the conformance corpus's composition with two layers added, the history and the
 //! state read before and after are the same. Every method and every tool the headless engine can run is
 //! run, the ones the surface says can change the document too, and each call must succeed: the set run is
@@ -10,9 +10,10 @@ mod corpus;
 mod fixtures;
 mod media_template;
 mod scratch;
+mod window;
 
 use craftbridge_core::CraftApp;
-use craftbridge_effects::{Described, EffectCraftApp, methods, tool_changes_document};
+use craftbridge_effects::{Described, EffectCraftApp, doors, methods, tool_changes_document};
 use effectcraft_automation::backend::NEED_BRIDGE;
 use effectcraft_automation::tools;
 use scratch::Scratch;
@@ -152,6 +153,24 @@ fn a_method_the_surface_says_cannot_change_the_document_does_not() {
         changed.contains(&"exec") && changed.contains(&"set") && changed.contains(&"template.setMedia"),
         "the comparison sees a change when one is made: {changed:?}"
     );
+}
+
+/// Each valid call of a door is answered and leaves the history and the state as they were, unless the
+/// surface says the door can change the document, when it changes them.
+#[test]
+fn a_door_changes_the_document_only_where_the_surface_says_so() {
+    let scratch = Scratch::new().unwrap();
+    let made = fixtures::made(&scratch).unwrap();
+    for door in doors() {
+        fixtures::on_own_sessions(door.name, &scratch, &made, |app, params| {
+            let before = read(app).expect("the document reads before the call");
+            let answered = fixtures::through(app, door, params.clone());
+            assert!(answered.is_ok(), "`{}` {params} must be answered: {answered:?}", door.name);
+            let after = read(app).expect("the document reads after the call");
+            assert_eq!(after != before, door.changes_document, "`{}` {params} changed the document, or left it, against its mark", door.name);
+        })
+        .unwrap();
+    }
 }
 
 /// Every tool of the catalogue is run but the ones `NOT_RUNNABLE` names, each call answered; the ones the
