@@ -2704,8 +2704,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
             .map(|folder| folder.join("git"))
             .find(|git| git.metadata().is_ok_and(|found| found.permissions().mode() & 0o111 != 0))
             .expect("a real git to stand behind the stand-in");
-        shims.write("git", format!("#!/bin/sh\n{before}exec '{}' {} \"$@\"\n", real.display(), crate::git::NO_BACKGROUND.join(" ")));
-        std::fs::set_permissions(shims.0.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        shims.program("git", format!("#!/bin/sh\n{before}exec '{}' {} \"$@\"\n", real.display(), crate::git::NO_BACKGROUND.join(" ")));
         let path = format!("{}:{path}", shims.0.display());
         (shims, path)
     }
