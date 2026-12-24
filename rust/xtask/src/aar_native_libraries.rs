@@ -168,9 +168,8 @@ mod tests {
     /// every file, as `jar` refuses one it cannot open. Each is written once, before any is run.
     #[cfg(unix)]
     fn tools(scratch: &Scratch, aar: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
         let listing = scratch.0.join("listing.txt");
-        scratch.write(
+        let jar = scratch.program(
             "bin/jar",
             format!(
                 "#!/bin/sh\n[ \"$#\" = 3 ] && [ \"$1\" = --list ] && [ \"$2\" = --file ] && [ \"$3\" = '{}' ] || {{ echo \"asked $*\" >&2; exit 2; }}\ncat '{}'\n",
@@ -178,11 +177,7 @@ mod tests {
                 listing.display()
             ),
         );
-        scratch.write("bin/refusing-jar", "#!/bin/sh\necho 'java.nio.file.NoSuchFileException' >&2\nexit 1\n");
-        for tool in ["bin/jar", "bin/refusing-jar"] {
-            std::fs::set_permissions(scratch.0.join(tool), std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        (scratch.0.join("bin/jar"), scratch.0.join("bin/refusing-jar"))
+        (jar, scratch.program("bin/refusing-jar", "#!/bin/sh\necho 'java.nio.file.NoSuchFileException' >&2\nexit 1\n"))
     }
 
     /// What the check makes of the listing `jar` prints, through the verdict a run says: the effects AAR
