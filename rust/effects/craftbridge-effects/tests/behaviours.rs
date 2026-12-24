@@ -6,13 +6,14 @@
 //! so the GPU is dropped on its first failure.
 
 mod common;
+mod gone_window;
 mod scratch;
 mod withheld;
 
 use common::{EVERY_FORMAT, Scratch};
-use craftbridge_core::surface::Swapchain;
 use craftbridge_core::{CraftApp, CraftError, Engine, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Surface};
 use craftbridge_effects::EffectCraftApp;
+use gone_window::GoneWindow;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1177,33 +1178,6 @@ fn a_resume_with_no_device_answers_the_cpu_note() {
     assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), note);
     assert!(held(&seen.devices).is_empty(), "no device ever came");
     render(&engine).expect("the CPU renders");
-}
-
-/// A preview surface whose window is already gone: it takes a configuration like any, and every frame
-/// asked of it is lost, so a `present` that gets as far as drawing fails at the surface and no further.
-/// It counts the frames asked of it, which tells a `present` that rendered from one that was refused first.
-struct GoneWindow(Arc<AtomicU32>);
-
-impl Swapchain for GoneWindow {
-    fn capabilities(&self, _: &wgpu::Adapter) -> wgpu::SurfaceCapabilities {
-        wgpu::SurfaceCapabilities {
-            formats: vec![wgpu::TextureFormat::Bgra8Unorm],
-            present_modes: vec![wgpu::PresentMode::Fifo],
-            alpha_modes: vec![wgpu::CompositeAlphaMode::Opaque],
-            ..Default::default()
-        }
-    }
-
-    fn configure(&self, _: &wgpu::Device, _: &wgpu::SurfaceConfiguration) {}
-
-    fn acquire(&self) -> wgpu::CurrentSurfaceTexture {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        wgpu::CurrentSurfaceTexture::Lost
-    }
-
-    fn current_size(&self) -> (u32, u32) {
-        (64, 48)
-    }
 }
 
 /// The app with a comp to preview, the surface on the device it was handed, and the count of frames that

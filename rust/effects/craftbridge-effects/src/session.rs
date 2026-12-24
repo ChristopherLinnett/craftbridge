@@ -15,16 +15,20 @@ use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 
-use craftbridge_core::Platform;
 use craftbridge_core::folders::Folders;
+use craftbridge_core::{Platform, TotalMemory, available_memory, total_memory};
 use effectcraft_automation::Backend;
 use effectcraft_automation::confine::{Access, Confinement};
+use effectcraft_engine::prefs::{HEADLESS_MEDIA_CACHE, Prefs};
 use effectcraft_engine::project::{Footage, Project};
+use effectcraft_engine::sysinfo::SysMemory;
 use effectcraft_engine::{Importer, PCRAFT_MAX_INPUT, PictureInput, Services, Session, doc_path};
+use effectcraft_render::memory::Accountant;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::hardware::{HardwareChoice, HardwareExporter};
+use crate::methods::reached;
 use crate::{fonts, plugins};
 
 /// The most bytes one read of a model's files asks for, a PhotoCraft document's apart ([`read_limit`]):
@@ -305,12 +309,130 @@ fn exporter(choice: HardwareChoice) -> Arc<HardwareExporter> {
     Arc::new(HardwareExporter::new(choice))
 }
 
+/// 2.5 GiB: the most of a machine's memory [`kept_back_gb`] leaves where it keeps back less than the engine's
+/// default. The caches take four fifths of it, 2 GiB, which is what a preview's two caches hold by the limits
+/// each has of its own in EffectCraft: 1 GiB of processed layers (`LayerCache::default`) and 1 GiB of footage
+/// frames (`DEFAULT_BUDGET`). A third, of decoded planes, fills from OpenEXR footage alone. So keeping back less
+/// than the default never lets a preview's caches hold more together than those two limits let them. One of them
+/// may hold more than its own: a composition without footage may fill the whole budget with layers.
+const MACHINE_CACHES_FROM: u64 = 5 << 29;
+
+/// The memory the session keeps out of its caches' reach, in the whole gigabytes of EffectCraft's setting for
+/// it, "RAM Reserved for Other Applications", whose default is `default_gb`. The engine gives the caches four
+/// fifths of the rest, and never less than 192 MiB, with which a preview computes the layers that do not fit
+/// again on each frame.
+///
+/// - Of a machine's memory, all but [`MACHINE_CACHES_FROM`]; at least 3 GB, which leaves the system and the
+///   other apps of a small phone most of its memory; and never more than the default, which is a computer's
+///   and would leave a phone of 6 GB or less the least budget.
+/// - Of an app's own limit, 1 GB. No other app takes from it, and an iPhone's is commonly less than the
+///   default keeps back. Nothing kept back is too little: the fifth the engine leaves beside its budget is some
+///   400 MB of a limit of 2 GB, less than an export needs for one 4K frame. One gigabyte leaves room for that
+///   frame beside caches that are full, and for what the app itself holds.
+fn kept_back_gb(total: TotalMemory, default_gb: u32) -> u32 {
+    match total {
+        TotalMemory::Machine(bytes) => {
+            let past = bytes.saturating_sub(MACHINE_CACHES_FROM).div_ceil(1 << 30);
+            u32::try_from(past).unwrap_or(u32::MAX).max(3).min(default_gb)
+        }
+        TotalMemory::AppLimit(_) => 1,
+    }
+}
+
+/// The memory the platform states: its total, and how much of it is available. Nothing where it states no
+/// total. A platform that states its total and not what is available is taken to have none to spare, for
+/// which the engine halves the budget: the budget for unknown memory is a desktop's, and past most phones'.
+fn stated_memory() -> Option<(TotalMemory, u64)> {
+    let total = total_memory().ok()?;
+    Some((total, available_memory().unwrap_or(0)))
+}
+
+/// Give the session's caches the one budget they share, as EffectCraft's host gives a headless session's
+/// (`crates/host/src/lib.rs`, `headless_session`): the footage frames capped, since a render reads each about
+/// once; the layer cache put in the memory accountant with the others; and one reading of the memory
+/// `stated`, a share of which the budget then is. With none stated no reading is taken, and the budget is
+/// the engine's for unknown memory.
+///
+/// The accountant is one for the process, so the sessions of two engines share one budget rather than take
+/// one each: together their caches are kept within the budget of the one that was called last ([`call_begins`]).
+fn share_memory(session: &mut Session, stated: Option<(TotalMemory, u64)>) {
+    session.footage_cap = Some(usize::try_from(HEADLESS_MEDIA_CACHE).unwrap_or(usize::MAX));
+    if let Some((total, available)) = stated {
+        // The session is new, so its settings are EffectCraft's own defaults.
+        session.prefs.memory.ram_reserved_gb = kept_back_gb(total, session.prefs.memory.ram_reserved_gb);
+        session.take_memory_reading(Some(SysMemory { total: total.bytes(), available }));
+    }
+    // After the reading, which applies a budget only where it changes one: another engine may be rendering
+    // within the accountant's budget, and the one for unknown memory must not stand even for that moment.
+    session.apply_cache_budgets();
+}
+
+/// Have the budget of the session `backend` runs stand while it answers a call. The accountant is the
+/// process's, so an engine that started since this one's last call, whether it still runs, has been closed or
+/// failed half way through its start, has left it a budget of its own: one halved, it may be, because this
+/// engine's caches were full as it started, and in any case one that knows nothing of what the app told this
+/// session to keep back.
+///
+/// Of two engines rendering at once, the one whose call began last has its budget stand, until the other's next
+/// call. A budget bounds only what the caches keep, so no render fails for it.
+pub(crate) fn call_begins(backend: &mut Backend) {
+    if let Some(session) = backend.session()
+        && Accountant::global().budget() != session.memory_budget().bytes
+    {
+        session.apply_cache_budgets();
+    }
+}
+
+/// The page of EffectCraft's settings that holds what the session keeps back, and the setting's own key.
+const MEMORY_PAGE: &str = "memory";
+const KEPT_BACK: &str = "memory.ramReservedGb";
+
+/// Whether the last of `commands` to change what the session keeps back is a `prefs.reset`, of every setting or
+/// of the memory page, and not a `prefs.set` that names it or its page (`crates/engine/src/cmd/settings.rs`,
+/// `prefs_set` and `prefs_reset`).
+fn reset_kept_back<'a>(commands: impl IntoIterator<Item = (&'a str, &'a Value)>) -> bool {
+    commands.into_iter().flat_map(|(command, params)| reached(command, params)).fold(false, |reset, (command, params)| {
+        let text = |field: &str| params.get(field).and_then(Value::as_str);
+        match command {
+            "prefs.reset" => reset || text("page").is_none_or(|page| page == MEMORY_PAGE),
+            "prefs.set" => {
+                let values = params.get("values").and_then(Value::as_object);
+                let mut keys = values.into_iter().flat_map(|values| values.keys().map(String::as_str)).chain(text("key"));
+                reset && !keys.any(|key| key == KEPT_BACK || key == MEMORY_PAGE)
+            }
+            _ => reset,
+        }
+    })
+}
+
+/// The rule every door runs once its call has run, given the commands the call ran, in order: a reset of the
+/// settings gives the session back what it kept back of the memory as it was built, `kept_back_gb`, and not
+/// EffectCraft's own default, a computer's, which would hold most phones' caches to the least budget. A call that
+/// failed may have reset them first, so its outcome is not asked: what a reset leaves is the setting at that
+/// default, and any other value is one an app set.
+pub(crate) fn after_call(backend: &mut Backend, kept_back_gb: u32, commands: &[(impl AsRef<str>, Value)]) {
+    if reset_kept_back(commands.iter().map(|(command, params)| (command.as_ref(), params)))
+        && let Some(session) = backend.session()
+        && session.prefs.memory.ram_reserved_gb == Prefs::default().memory.ram_reserved_gb
+    {
+        session.prefs.memory.ram_reserved_gb = kept_back_gb;
+        session.prefs_changed();
+    }
+}
+
 /// Build the session (plan §19, steps 1 and 2): every field from public inputs, the plug-in hooks from the
-/// PD13 switch for `platform`, no helper hooks, and then EffectCraft's own script-runner install. The
-/// platform is a parameter so a test can build the iOS session's shape on the host and pin its
-/// policy there, while the gate's phone builds prove the code compiles for the phones. The exporter
-/// encodes in hardware while `choice` says the request being answered chose it.
+/// PD13 switch for `platform`, no helper hooks, and then EffectCraft's own script-runner install, with its
+/// caches held to one budget of the memory the platform states. The platform is a parameter so a test can
+/// build the iOS session's shape on the host and pin its policy there, while the gate's phone builds prove
+/// the code compiles for the phones. The exporter encodes in hardware while `choice` says the request being
+/// answered chose it.
 pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoice) -> Session {
+    build_with_memory(platform, folders, choice, stated_memory())
+}
+
+/// [`build`] with the memory `stated`, so a test builds the session of a phone of any size, and of a platform
+/// that states none.
+fn build_with_memory(platform: Platform, folders: &Folders, choice: &HardwareChoice, stated: Option<(TotalMemory, u64)>) -> Session {
     let hooks = plugins::hooks_for(platform, folders);
     let mut session = Session {
         models_dir: Some(folders.models.clone()),
@@ -337,6 +459,7 @@ pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoi
     // call of the phone's reaches the runner: the confinement refuses every command that runs a
     // script, and a script would reach the engine past it (PD13).
     effectcraft_script::install(&mut session);
+    share_memory(&mut session, stated);
     // AD2 (plan §19, step 1): then the phone's fonts. The platform's font folders are registered
     // through EffectCraft's one registration entry, and the font-list filter is set from the same
     // answer, before the session serves its first command.
@@ -433,6 +556,162 @@ pub(crate) mod tests {
         // so this test pins the type, and the export tests pin what an export of each kind comes to.
         let _: Arc<HardwareExporter> = exporter(HardwareChoice::default());
         assert!(build(Platform::current(), &folders(None), &HardwareChoice::default()).exporter.is_some());
+    }
+
+    /// The session `build` makes where the platform states `stated`.
+    fn built_with(stated: Option<(TotalMemory, u64)>) -> Session {
+        build_with_memory(Platform::current(), &folders(None), &HardwareChoice::default(), stated)
+    }
+
+    /// The most the footage frames of a session with no window keep, 1 GiB.
+    const FOOTAGE_CAP: usize = 1 << 30;
+
+    #[test]
+    fn the_footage_frames_keep_at_most_a_headless_sessions_cap() {
+        let session = build(Platform::current(), &folders(None), &HardwareChoice::default());
+        assert_eq!(session.footage_cap, Some(FOOTAGE_CAP));
+        assert!(session.footage.cache_budget().is_some_and(|budget| budget <= FOOTAGE_CAP), "{:?}", session.footage.cache_budget());
+    }
+
+    #[test]
+    fn the_layer_cache_holds_the_shared_budget_and_is_in_the_memory_accountant() {
+        // The accountant keeps each cache registered with it by a weak reference, and nothing else keeps one
+        // of a session's layer cache: a session nobody gave a budget has none.
+        assert_eq!(Arc::weak_count(&Session::default().layer_cache), 0);
+        for stated in [stated_memory(), Some((TotalMemory::AppLimit(3 << 30), 2 << 30)), None] {
+            let session = built_with(stated);
+            assert_eq!(session.layer_cache.budget(), session.memory_budget().bytes, "{stated:?}");
+            assert_eq!(Arc::weak_count(&session.layer_cache), 1, "{stated:?}");
+        }
+    }
+
+    /// What the engine keeps back for other applications unless it is told otherwise.
+    fn default_reserve_gb() -> u32 {
+        Prefs::default().memory.ram_reserved_gb
+    }
+
+    /// The budget of each phone is the engine's share of the memory stated for it, and every cache follows it:
+    /// four fifths of what is left past what is kept back, never less than 192 MiB, and half where the memory
+    /// is low.
+    #[test]
+    fn the_budget_is_a_share_of_the_memory_the_platform_states() {
+        const GIB: u64 = 1 << 30;
+        const MIB: u64 = 1 << 20;
+        const LEAST: u64 = 192 * MIB;
+        use TotalMemory::{AppLimit, Machine};
+        for (total, available, kept_back, budget) in [
+            // The memory a machine states: phones of 2.5, 4, 6, 8, 10 and 12 GB, the kernel's own part left out.
+            (Machine(2478 * MIB), 1197 * MIB, 3, LEAST),
+            (Machine(3770 * MIB), 1844 * MIB, 3, 698 * MIB * 4 / 5),
+            (Machine(5600 * MIB), 3000 * MIB, 3, 2528 * MIB * 4 / 5),
+            (Machine(7500 * MIB), 4000 * MIB, 5, 2380 * MIB * 4 / 5),
+            (Machine(7500 * MIB), 500 * MIB, 5, 2380 * MIB * 4 / 5 / 2),
+            (Machine(9600 * MIB), 5000 * MIB, 6, 3456 * MIB * 4 / 5),
+            (Machine(11_400 * MIB), 6000 * MIB, 6, 5256 * MIB * 4 / 5),
+            // The app's own limit, which no other app takes from.
+            (AppLimit(2 * GIB), 2 * GIB - LEAST, 1, GIB * 4 / 5),
+            (AppLimit(3 * GIB), 3 * GIB - LEAST, 1, 2 * GIB * 4 / 5),
+            (AppLimit(GIB), GIB - LEAST, 1, LEAST),
+        ] {
+            let session = built_with(Some((total, available)));
+            let taken = session.memory_budget();
+            assert_eq!(session.prefs.memory.ram_reserved_gb, kept_back, "{total:?}");
+            assert_eq!((taken.installed, taken.bytes as u64), (Some(total.bytes()), budget), "{total:?} with {available} available");
+            assert_eq!(session.layer_cache.budget(), taken.bytes, "{total:?}");
+            assert_eq!(session.footage.cache_budget(), Some(taken.bytes.min(FOOTAGE_CAP)), "{total:?}");
+            assert_eq!(session.export_cache_budget(), taken.bytes, "{total:?}");
+        }
+    }
+
+    /// Every total of a machine up to 16 GiB, a MiB at a time (none at all is unknown memory): at least 3 GB is
+    /// kept back and never more than the engine's default, and where it is less, the budget is at most what the
+    /// layer cache and the footage frames hold by their own limits, which the largest such budget reaches.
+    #[test]
+    fn a_machine_that_keeps_back_less_than_the_default_holds_no_more_than_the_caches_own_limits() {
+        let own_limits = Session::default().layer_cache.budget() + effectcraft_media::DEFAULT_BUDGET;
+        let mut prefs = Prefs::default();
+        let mut most = 0;
+        for total in (1..=16_u64 << 10).map(|mib| mib << 20) {
+            let kept_back = kept_back_gb(TotalMemory::Machine(total), default_reserve_gb());
+            assert!((3..=default_reserve_gb()).contains(&kept_back), "{kept_back} GB of {total} bytes");
+            if kept_back < default_reserve_gb() {
+                prefs.memory.ram_reserved_gb = kept_back;
+                let budget = prefs.memory_budget(Some(SysMemory { total, available: total }), false).bytes;
+                assert!(budget <= own_limits, "{budget} bytes of caches with {kept_back} GB of {total} bytes kept back");
+                most = most.max(budget);
+            }
+        }
+        assert_eq!(most, own_limits);
+    }
+
+    /// What is kept back at each edge of the rule for a machine, a byte to either side of it, and for an app's
+    /// limit of any size.
+    #[test]
+    fn what_is_kept_back_turns_at_the_byte_past_each_gigabyte() {
+        const HALF: u64 = 1 << 29;
+        for (total, kept_back) in
+            [(0, 3), (1, 3), (5 * HALF + 1, 3), (11 * HALF, 3), (11 * HALF + 1, 4), (15 * HALF, 5), (15 * HALF + 1, 6), (17 * HALF, 6), (u64::MAX, 6)]
+        {
+            assert_eq!(kept_back_gb(TotalMemory::Machine(total), 6), kept_back, "a machine of {total} bytes");
+            assert_eq!(kept_back_gb(TotalMemory::AppLimit(total), 6), 1, "an app's limit of {total} bytes");
+        }
+    }
+
+    /// A platform that states no memory, and one whose total is nothing.
+    #[test]
+    fn a_platform_that_states_no_memory_gives_the_budget_for_unknown_memory() {
+        let unknown = Prefs::default().memory_budget(None, false);
+        assert_eq!((unknown.installed, unknown.bytes), (None, 5 << 30));
+        for stated in [None, Some((TotalMemory::Machine(0), 0)), Some((TotalMemory::AppLimit(0), 0))] {
+            let session = built_with(stated);
+            assert_eq!(session.memory_budget(), unknown, "{stated:?}");
+            assert_eq!(session.layer_cache.budget(), unknown.bytes, "{stated:?}");
+            assert_eq!(session.footage.cache_budget(), Some(FOOTAGE_CAP), "{stated:?}");
+        }
+    }
+
+    #[test]
+    fn a_reset_of_the_memory_settings_is_told_from_a_value_an_app_set_after_it() {
+        let step = |command: &'static str, params: Value| (command, params);
+        let set = |key: &str| step("prefs.set", serde_json::json!({"key": key, "value": 6}));
+        let set_all = |key: &str| step("prefs.set", serde_json::json!({"values": {key: 6}}));
+        let reset = |page: Value| step("prefs.reset", serde_json::json!({"page": page}));
+        let every = || step("prefs.reset", Value::Null);
+        let batch = |steps: Value| step("engine.batch", serde_json::json!({"steps": steps}));
+        for (commands, is_reset) in [
+            (vec![every()], true),
+            (vec![reset(Value::Null)], true),
+            (vec![reset("memory".into())], true),
+            (vec![reset("general".into())], false),
+            (vec![set(KEPT_BACK), every()], true),
+            (vec![every(), reset("general".into())], true),
+            (vec![every(), set("general.undoLevels")], true),
+            (vec![every(), set(KEPT_BACK)], false),
+            (vec![every(), set_all(KEPT_BACK)], false),
+            (vec![every(), set_all(MEMORY_PAGE)], false),
+            (vec![every(), set(KEPT_BACK), every()], true),
+            (vec![batch(serde_json::json!([{"command": "prefs.reset"}]))], true),
+            (vec![batch(serde_json::json!([{"id": "prefs.reset"}, {"command": "prefs.set", "params": {"key": KEPT_BACK, "value": 6}}]))], false),
+            (vec![step("comp.new", Value::Null)], false),
+        ] {
+            assert_eq!(reset_kept_back(commands.iter().map(|(command, params)| (*command, params))), is_reset, "{commands:?}");
+        }
+    }
+
+    /// The memory `build` states is the platform's own total: the machine's to the byte, and on an iPhone,
+    /// whose two figures are read again here, one of the app's limit.
+    #[test]
+    fn the_session_reads_the_platforms_own_total() {
+        let session = build(Platform::current(), &folders(None), &HardwareChoice::default());
+        let (budget, reserve) = (session.memory_budget(), session.prefs.memory.ram_reserved_gb);
+        eprintln!("total_memory() = {:?}, the caches' budget {budget:?} with {reserve} GB kept back", total_memory());
+        match total_memory() {
+            Ok(total) => {
+                assert_eq!(reserve, kept_back_gb(total, default_reserve_gb()));
+                assert!(budget.installed.is_some_and(|stated| matches!(total, TotalMemory::AppLimit(_)) || stated == total.bytes()), "{budget:?}");
+            }
+            Err(why) => assert_eq!(budget.installed, None, "{why}"),
+        }
     }
 
     #[test]

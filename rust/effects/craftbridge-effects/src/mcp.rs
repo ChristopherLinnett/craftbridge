@@ -130,7 +130,7 @@ fn handle(server: &mut McpServer, kept: Option<&Kept>, message: &Value, filter: 
             None => {
                 let reply = handle_staged(server, kept.map(|kept| kept.staged.as_path()), message, filter);
                 let succeeded = reply.as_ref().and_then(|reply| reply.pointer("/result/isError")).and_then(Value::as_bool) == Some(false);
-                crate::open_check::after_call(server.backend(), kept.map(|kept| &kept.former), succeeded, &ran(message));
+                crate::app::after_call(server.backend(), kept, succeeded, &ran(message));
                 reply
             }
         },

@@ -419,36 +419,74 @@ pub(super) fn outputs_in(scratch: &Scratch) -> Result<Vec<PathBuf>, String> {
 /// working folders and what they hold: the files, then the folders.
 pub(super) fn contents_in(scratch: &Scratch) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     let working = scratch.folders.working().map(|(_, folder)| folder.to_path_buf());
-    let (mut files, mut folders) = (Vec::new(), Vec::new());
-    for path in entries_under(scratch.path(), &working.iter().collect::<Vec<_>>())? {
-        if scratch.path().join(&path).is_dir() {
-            folders.push(path);
-        } else {
-            files.push(path);
-        }
-    }
-    Ok((files, folders))
+    walk(scratch.path(), &working.iter().collect::<Vec<_>>(), |_| ())
 }
 
 /// Every file and folder under `root` but those in `skip` and below them, by its path inside `root`,
 /// sorted.
 pub(super) fn entries_under(root: &Path, skip: &[&PathBuf]) -> Result<Vec<PathBuf>, String> {
-    let mut found = Vec::new();
-    let mut folders = vec![root.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        for entry in std::fs::read_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))? {
+    let (mut found, folders) = walk(root, skip, |_| ())?;
+    found.extend(folders);
+    found.sort();
+    Ok(found)
+}
+
+/// The files, then the folders, under `root` but those in `skip` and below them, each by its path inside
+/// `root`, sorted. `before` is told each folder as its turn to be read comes.
+///
+/// A folder listed may be gone when its turn comes, where a child process still renders into the container:
+/// it is then in neither list. The root must be there, or a walk of the wrong place would read as an empty one.
+fn walk(root: &Path, skip: &[&PathBuf], before: impl Fn(&Path)) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
+    let inside = |path: &Path| path.strip_prefix(root).map(Path::to_path_buf).map_err(|e| e.to_string());
+    let (mut files, mut folders) = (Vec::new(), Vec::new());
+    let mut unread = vec![root.to_path_buf()];
+    while let Some(folder) = unread.pop() {
+        before(&folder);
+        let entries = match std::fs::read_dir(&folder) {
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound && folder != root => continue,
+            entries => entries.map_err(|e| format!("{}: {e}", folder.display()))?,
+        };
+        if folder != root {
+            folders.push(inside(&folder)?);
+        }
+        for entry in entries {
             let path = entry.map_err(|e| e.to_string())?.path();
             if skip.contains(&&path) {
                 continue;
             }
             if path.is_dir() {
-                folders.push(path.clone());
+                unread.push(path);
+            } else {
+                files.push(inside(&path)?);
             }
-            found.push(path.strip_prefix(root).map_err(|e| e.to_string())?.to_path_buf());
         }
     }
-    found.sort();
-    Ok(found)
+    files.sort();
+    folders.sort();
+    Ok((files, folders))
+}
+
+#[test]
+fn a_walk_passes_a_folder_that_went_after_it_was_listed_and_fails_on_one_that_refuses_and_on_no_root() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new().expect("a scratch folder");
+    let container = scratch.path().join("container");
+    let midway = container.join("midway");
+    std::fs::create_dir_all(&midway).expect("a folder for the walk to list");
+    std::fs::write(container.join("kept.png"), b"kept").expect("a file beside it");
+    let goes = |folder: &Path| {
+        if folder == midway {
+            std::fs::remove_dir(folder).expect("it goes once it is listed");
+        }
+    };
+    assert_eq!(walk(&container, &[], goes), Ok((vec![PathBuf::from("kept.png")], vec![])));
+    assert!(!midway.exists(), "the walk listed it");
+    std::fs::create_dir(&midway).expect("a folder to refuse");
+    std::fs::set_permissions(&midway, std::fs::Permissions::from_mode(0o000)).expect("it refuses");
+    let refused = entries_under(&container, &[]);
+    std::fs::set_permissions(&midway, std::fs::Permissions::from_mode(0o755)).expect("it can be cleared away again");
+    assert!(refused.expect_err("a folder that refuses fails the walk").contains("midway"));
+    entries_under(&scratch.path().join("nowhere"), &[]).expect_err("a root that is not there is no empty folder");
 }
 
 #[test]

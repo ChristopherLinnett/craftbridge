@@ -36,6 +36,11 @@ unicase.workspace = true
 # (src/config_file.rs).
 libc.workspace = true
 
+# What an iPhone's app holds now, which with what it may still allocate is the limit the system holds it to
+# (src/platform/memory.rs). Every Apple target takes it, since a Mac's tests make the same call.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+mach2.workspace = true
+
 # The faces CoreText offers an iOS app, which only an iPhone or its simulator has; the features are the
 # framework headers the platform module reads (src/platform/coretext.rs).
 [target.'cfg(target_os = "ios")'.dependencies]

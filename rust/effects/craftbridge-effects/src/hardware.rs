@@ -450,13 +450,13 @@ impl Exporter for HardwareExporter {
         // The memory is asked before either path starts anything: the hardware path starts the device's
         // encoder, encodes the sound and makes the movie's file and folder before its frames reach the
         // pool, so a frame the memory refuses is refused here, while nothing of the export exists.
-        self.pooled.admit(job)?;
-        if self.choice.chosen()
-            && let Some(done) = self.hardware(job, progress)
+        let admitted = Self::over(self.pooled.admit(job)?, self.choice.clone());
+        if admitted.choice.chosen()
+            && let Some(done) = admitted.hardware(job, progress)
         {
             return done;
         }
-        self.pooled.export(job, progress)
+        admitted.pooled.export(job, progress)
     }
 
     /// Both paths render on the pool's threads while this one waits, so there is nothing to await.
@@ -468,10 +468,11 @@ impl Exporter for HardwareExporter {
 #[cfg(test)]
 mod tests {
     use effectcraft_engine::project::render_queue::{AudioFormat, OutputModule};
+    use effectcraft_render::memory::Accountant;
     use image::ImageEncoder;
 
     use super::*;
-    use crate::exporter::tests::{project_with_comp, with_job, with_job_at};
+    use crate::exporter::tests::{Cache, ITEM, project_with_comp, with_job, with_job_at};
 
     /// The plan the job for `item` over a `width` by `height` composition gets.
     fn plan_of(width: u32, height: u32, change: impl FnOnce(&mut RenderQueueItem)) -> Result<Plan, Decline> {
@@ -826,6 +827,25 @@ mod tests {
             .expect_err("the frame cannot fit");
         assert_eq!(refused, "a frame of 1920x1080 needs 132710400 bytes to render on the CPU and write, and the device reports 1048576 bytes available");
         assert!(!folder.exists(), "the refused export made its movie's folder, so something of it was written first");
+    }
+
+    /// The platform's figure never shows here what the caches let go of, and they hold nothing more to give: an
+    /// export weighed a second time, on the path it takes, would be refused.
+    #[test]
+    fn an_export_the_caches_made_room_for_runs_on_either_path_on_that_one_weighing() {
+        // A frame of 64 by 64 needs 64 items, and lacks all but one.
+        static CACHES: Accountant = Accountant::new(64 * ITEM);
+        let (project, item) = project_with_comp(64, 64);
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        for hardware in [false, true] {
+            let _cache = Cache::of(64, &CACHES);
+            let choice = HardwareChoice::default();
+            let exporter = HardwareExporter::over(PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), || Ok(ITEM as u64)), choice.clone());
+            let _chosen = choice.scope(hardware);
+            let path = scratch.path().join(format!("{hardware}.mp4"));
+            let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut |_, _| true));
+            assert_eq!(done.expect("the export runs").frames, 10, "hardware chosen: {hardware}");
+        }
     }
 
     #[test]

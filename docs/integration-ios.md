@@ -205,6 +205,12 @@ The presents into every slot share the engine's one thread, in the order they we
 
 A binding to another language draws into a slot with the slot's own `present(params:turn:)` or `presentShown(params:turn:)`, handing it the `requestText` that `previewRequest(_:at:width:height:)` answers. An app that holds the core `Engine` attaches into a slot of its own with `attachMetalLayerSlot(_:turn:)` and `attachPixelBufferSlot(_:turn:)`.
 
+### What the engine keeps in memory
+
+A frame shown again takes its processed layers and its footage frames from memory, where the engine keeps them within one budget, and the least useful go first once it is full. The budget follows the memory the app may have, which on an iPhone is the limit iOS sets the app: 1 GB of it is kept back for the app itself, four fifths of the rest is the budget, half of that where the phone was short of memory as the engine started, and never less than 192 MiB. An app changes what is kept back with `exec` of `prefs.set` and the key `memory.ramReservedGb`, in whole gigabytes, and its value wins: no project carries a setting, and what another engine of the app keeps back changes nothing for this one. It stands until the engine is shut down, since the engine saves no settings, or until `prefs.reset` of every setting or of the `memory` page, which gives back the phone's own figure above.
+
+Two engines in one app share one budget, the budget of the one called last. The kept layers never cost an app an export: where they leave too little memory for the export's frame, they are let go before the export is refused.
+
 ### When a preview call waits
 
 The engine runs one call at a time, in the order the calls were made, so a preview call — `preview(_:into:at:turn:)`, `previewShown(_:into:at:turn:)`, their JSON forms `previewJSON(params:into:turn:)` and `previewShownJSON(params:into:turn:)`, and `endPreview(turn:)`, a `PreviewTarget`'s `attach(_:turn:)`, of a layer or of a pixel buffer, and `detach(turn:)` under them, a preview into a slot and `attachPreviewSlot(_:turn:)`, a `PreviewSlot`'s `present`, `presentShown`, `detach` and `holdsSurface`, and the engine handle's `attachMetalLayer(_:turn:)`, `attachPixelBuffer(_:turn:)`, `attachMetalLayerSlot(_:turn:)`, `attachPixelBufferSlot(_:turn:)`, `present`, `presentShown`, `detachPreview` and `hasPreviewSurface` — waits:

@@ -53,6 +53,6 @@ fn file_command(backend: &mut Backend, kept: &Kept, params: &Value, method: &str
     reject_unknown(&obj, method, &names(known))?;
     let arguments = string_param(&obj, "path", method)?.map_or_else(empty_params, |path| object([("path", Value::from(path))]));
     let answered = execute(backend, None, command, arguments.clone(), None);
-    crate::open_check::after_call(backend, Some(&kept.former), answered.is_ok(), &[(command, arguments)]);
+    crate::app::after_call(backend, Some(kept), answered.is_ok(), &[(command, arguments)]);
     answered
 }

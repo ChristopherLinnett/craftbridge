@@ -24,9 +24,9 @@ mod tasks;
 mod testing;
 
 /// The platform's own calls, the one place hand-written `unsafe` may sit in this crate (AGENTS.md §4):
-/// how much memory the app may still allocate on every target, on Android arm64 the kernel's
-/// capability bits every engine start checks first (plan §16, PD11), and on iOS the faces CoreText
-/// offers an app (plan §19, AD2, AD7).
+/// how much memory the app may still allocate, and how much there is in all, on every target, on Android
+/// arm64 the kernel's capability bits every engine start checks first (plan §16, PD11), and on iOS the
+/// faces CoreText offers an app (plan §19, AD2, AD7).
 #[allow(unsafe_code)]
 pub mod platform;
 
@@ -42,7 +42,7 @@ pub use frames::{FrameBytes, PixelFormat};
 pub use gpu::{GpuChoice, GpuDevice, GpuFailure, Platform};
 pub use gpu_refusal::GpuRefusal;
 pub use journal::{JOURNAL_FILE, Recovery};
-pub use platform::memory::available_memory;
+pub use platform::memory::{TotalMemory, available_memory, total_memory};
 pub use preview::{Attaching, Surface, SurfaceMaker};
 pub use surface::{Presented, PreviewAlpha, PreviewSurface, PreviewTexture};
 pub use tasks::{TaskEvent, TaskListener};

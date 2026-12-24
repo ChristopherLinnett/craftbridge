@@ -62,7 +62,7 @@ pub(crate) fn replay(backend: &mut Backend, kept: &Kept, params: &Value) -> Resu
     let report = replay::run(session, &script, &options);
     staged.finish(backend);
     let (succeeded, commands) = ran(&report, &script, &found);
-    crate::open_check::after_call(backend, Some(&kept.former), succeeded, &commands);
+    crate::app::after_call(backend, Some(kept), succeeded, &commands);
     serde_json::to_value(&report).map_err(|error| CraftError::internal(format!("`replay`: the report cannot be written: {error}")))
 }
 

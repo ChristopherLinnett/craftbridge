@@ -52,7 +52,7 @@ pub(crate) fn exec(backend: &mut Backend, kept: &Kept, params: &Value) -> Result
     let command = string_param(&obj, "command", "exec")?.ok_or_else(|| CraftError::invalid_params("`exec`: needs a `command`"))?;
     let params = step_params(&obj);
     let answered = execute(backend, Some(&kept.staged), command, params.clone(), None);
-    crate::open_check::after_call(backend, Some(&kept.former), answered.is_ok(), &[(command, params)]);
+    crate::app::after_call(backend, Some(kept), answered.is_ok(), &[(command, params)]);
     answered
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<
         results.push(object([("command", Value::from(command.as_str())), ("result", result)]));
         Ok(())
     });
-    crate::open_check::after_call(backend, Some(&kept.former), answered.is_ok(), &parsed);
+    crate::app::after_call(backend, Some(kept), answered.is_ok(), &parsed);
     answered.map(|()| Value::Array(results))
 }
 

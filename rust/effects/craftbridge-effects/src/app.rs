@@ -18,7 +18,7 @@ use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
 use crate::shape::{Contract, Described, Shape, Takes};
-use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
+use crate::{files, fill, info, mcp, methods, open_check, orphans, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
 /// (`crates/engine/src/background/jobs.rs`:206-209 at the pin).
@@ -64,6 +64,20 @@ pub(crate) struct Kept {
     /// The places the container and the bundle have had, from which an opening follows the media a
     /// project saved before they moved names ([`crate::open_check`]).
     pub(crate) former: FormerRoots,
+    /// The gigabytes of the memory the session keeps out of its caches' reach until an app says otherwise,
+    /// which a reset of the settings gives it back ([`session::after_call`]).
+    kept_back_gb: u32,
+}
+
+/// What every door that runs commands an app names does once its call has run, given those commands in order and
+/// whether the call succeeded: the footage check of an opening ([`crate::open_check`]), and the session's own share
+/// of the memory again after a reset of its settings ([`session::after_call`]). `kept` is what the app keeps, which
+/// a server no app holds has none of.
+pub(crate) fn after_call(backend: &mut Backend, kept: Option<&Kept>, succeeded: bool, commands: &[(impl AsRef<str>, Value)]) {
+    open_check::after_call(backend, kept.map(|kept| &kept.former), succeeded, commands);
+    if let Some(kept) = kept {
+        session::after_call(backend, kept.kept_back_gb, commands);
+    }
 }
 
 impl EffectCraftApp {
@@ -109,6 +123,7 @@ impl EffectCraftApp {
         // it with nothing chosen, and `request_with_progress` sets it for the length of one call.
         let hardware = HardwareChoice::default();
         let mut session = session::build(platform, folders, &hardware);
+        let kept_back_gb = session.prefs.memory.ram_reserved_gb;
         session.exporter = session.exporter.map(wrap);
         let mut backend = Backend::headless(session);
         let confinement = EngineConfinement::new(roots.read_roots(), &[roots.write_root().to_path_buf()]).map_err(|error| CraftError::io(error.to_string()))?;
@@ -117,7 +132,7 @@ impl EffectCraftApp {
             server: McpServer::new(backend),
             gpu_failure: None,
             display: None,
-            kept: Kept { staged: folders.staged.clone(), former: FormerRoots::remember(folders) },
+            kept: Kept { staged: folders.staged.clone(), former: FormerRoots::remember(folders), kept_back_gb },
             hardware,
             _admission: admission,
             last_told: None,
@@ -208,6 +223,7 @@ impl CraftApp for EffectCraftApp {
     /// through calls of its own for the binary `frame`, the line `mcp` and a call with progress
     /// (plan §16), so a name refused here can be one the app answers through another call.
     fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+        session::call_begins(self.server.backend());
         match METHODS.iter().find(|(name, ..)| *name == method) {
             Some((_, answer, _)) => {
                 let params = self.staged(method, params)?;
@@ -231,6 +247,7 @@ impl CraftApp for EffectCraftApp {
         on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
         list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
     ) -> Result<Value> {
+        session::call_begins(self.server.backend());
         match PROGRESS_METHODS.iter().find(|(name, ..)| *name == method) {
             Some((_, answer, request_of, _)) => {
                 let params = self.staged(method, params)?;
@@ -246,6 +263,7 @@ impl CraftApp for EffectCraftApp {
     /// `render-frame --template` renders it. It has no row in [`METHODS`], so `request` keeps refusing
     /// the name.
     fn frame(&mut self, params: Value, format: PixelFormat) -> Result<FrameBytes> {
+        session::call_begins(self.server.backend());
         let params = self.staged(templates::FRAME, params)?;
         templates::frame(self.server.backend(), &params, format)
     }
@@ -255,6 +273,7 @@ impl CraftApp for EffectCraftApp {
     /// where the app holds one and the project asks for GPU acceleration, and from the CPU's pixels
     /// otherwise, the same picture either way ([`requests::picture`], §17).
     fn present(&mut self, params: Value, surface: &mut Surface) -> Result<()> {
+        session::call_begins(self.server.backend());
         requests::present(self.server.backend(), self.display.as_ref(), &params, surface)
     }
 
@@ -262,6 +281,7 @@ impl CraftApp for EffectCraftApp {
     /// session every method reaches. It is not a row of [`METHODS`]: a line is not a method call, so
     /// `request` keeps refusing the name `mcp`.
     fn mcp(&mut self, line: &str) -> Option<String> {
+        session::call_begins(self.server.backend());
         mcp::answer(&mut self.server, &self.kept, line)
     }
 
@@ -480,6 +500,61 @@ mod tests {
         assert_eq!(on_gpu.len(), on_cpu.len());
         let apart = on_gpu.iter().zip(&on_cpu).map(|(gpu, cpu)| gpu.abs_diff(*cpu)).max();
         assert!(apart <= Some(1), "the GPU's and the CPU's pictures differ by {apart:?}: {on_gpu:?} against {on_cpu:?}");
+    }
+
+    /// An app's `memory.ramReservedGb` is obeyed until a `prefs.reset`, which gives the session back what it kept
+    /// back of the memory as it was built and not EffectCraft's default, whichever door the reset comes through;
+    /// and a value set after a reset is obeyed again.
+    #[test]
+    fn a_reset_of_the_settings_gives_the_session_back_what_it_kept_of_the_phones_memory() {
+        let line = |name: &str, arguments: Value| {
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).to_string()
+        };
+        let mcp = |app: &mut EffectCraftApp, line: String| {
+            let reply: Value = serde_json::from_str(&app.mcp(&line).expect("a reply")).expect("JSON");
+            assert_eq!(reply.pointer("/result/isError"), Some(&json!(false)), "{reply}");
+        };
+        type Door<'a> = (&'a str, &'a dyn Fn(&mut EffectCraftApp));
+        let doors: [Door; 9] = [
+            ("exec", &|app| drop(app.request("exec", json!({"command": "prefs.reset"})).expect("the reset"))),
+            ("exec of the page", &|app| drop(app.request("exec", json!({"command": "prefs.reset", "params": {"page": "memory"}})).expect("the reset"))),
+            ("exec of a batch", &|app| {
+                drop(app.request("exec", json!({"command": "engine.batch", "params": {"steps": [{"command": "prefs.reset"}]}})).expect("the batch's reset"))
+            }),
+            ("run", &|app| drop(app.request("run", json!({"steps": [{"command": "prefs.reset"}]})).expect("the reset"))),
+            ("a run that fails after it", &|app| {
+                drop(app.request("run", json!({"steps": [{"command": "prefs.reset"}, {"command": "none"}]})).expect_err("no such command"))
+            }),
+            ("replay", &|app| drop(app.request("replay", json!({"script": r#"{"command": "prefs.reset"}"#})).expect("the reset"))),
+            ("mcp", &|app| mcp(app, line("command_run", json!({"id": "prefs.reset"})))),
+            ("an mcp batch", &|app| mcp(app, line("command_batch", json!({"steps": [{"id": "prefs.reset"}]})))),
+            ("an mcp tool batch", &|app| mcp(app, line("batch", json!({"steps": [{"command": "prefs.reset"}]})))),
+        ];
+        let scratch = Scratch::new(false, None);
+        let mut app = scratch.app(Platform::current());
+        let kept_back = |app: &mut EffectCraftApp| {
+            let session = app.server.backend().session().expect("a session");
+            assert_eq!(session.layer_cache.budget(), session.memory_budget().bytes, "the caches follow the setting");
+            session.prefs.memory.ram_reserved_gb
+        };
+        assert_eq!(kept_back(&mut app), app.kept.kept_back_gb, "the app keeps what its session was built with");
+        // As on an iPhone, which this machine is not.
+        app.kept.kept_back_gb = 1;
+        let set = |app: &mut EffectCraftApp, gigabytes: u32| {
+            app.request("exec", json!({"command": "prefs.set", "params": {"key": "memory.ramReservedGb", "value": gigabytes}})).expect("the setting is taken")
+        };
+        for (door, reset) in doors {
+            set(&mut app, 2);
+            app.request("exec", json!({"command": "prefs.reset", "params": {"page": "general"}})).expect("another page's reset");
+            assert_eq!(kept_back(&mut app), 2, "an app's own value, before {door}");
+            reset(&mut app);
+            assert_eq!(kept_back(&mut app), 1, "{door}");
+        }
+        set(&mut app, 2);
+        app.request("run", json!({"steps": [{"command": "none"}, {"command": "prefs.reset"}]})).expect_err("no such command");
+        assert_eq!(kept_back(&mut app), 2, "a run that stops before its reset resets nothing");
+        set(&mut app, 6);
+        assert_eq!(kept_back(&mut app), 6, "an app may ask for EffectCraft's own default");
     }
 
     /// The exporter a caller wraps is the one the session exports through, and the wrapper's answer is used
