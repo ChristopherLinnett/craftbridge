@@ -155,27 +155,33 @@ fn every_route_refuses_to_leave_an_effect_out_and_hands_its_job_what_the_request
     }
 }
 
-/// A template's export that left an effect out says so among its warnings, as `file.findMissing` reports the
-/// layer. The project's own layer with the same effect is not the template's to warn about, nor is an effect
-/// of the template's that is switched off, which the render had nothing to leave out of.
+/// A template's export that left effects out says so among its warnings, naming each layer that lost one as
+/// `file.findMissing` names it. A layer whose same effect is off, or that is hidden, lost nothing, and the
+/// project's own layer with the effect is not the template's to warn about.
 #[test]
 fn a_templates_export_warns_of_the_effects_it_left_out() {
     let mut rig = Rig::missing_an_effect();
+    for (name, command, params) in [
+        ("Off", "effect.toggle", json!({"comp": 1, "layer": "Off", "effect": 1, "value": false})),
+        ("Hidden", "layer.setSwitch", json!({"comp": 1, "layers": ["Hidden"], "switch": "video", "value": false})),
+    ] {
+        let copy = rig.exec("edit.duplicate", json!({"comp": 1, "layers": ["Back"]}))[0].clone();
+        rig.exec("layer.rename", json!({"comp": 1, "layer": copy, "name": name}));
+        rig.exec(command, params);
+    }
     rig.ready(Route::Template);
     let (answer, _) = rig.export(Route::Template, &["allowMissingEffects"]);
     let warnings = answer.expect("the template exports")["warnings"].clone();
     let found = rig.exec("file.findMissing", json!({"what": "effects"}));
     let rows = found["effects"].as_array().expect("the rows");
-    let theirs: Vec<&Value> = rows.iter().filter(|row| row["comp"] != json!(1)).collect();
-    assert_eq!((rows.len(), theirs.len()), (2, 1), "the project's layer and the template's: {found}");
-    assert_eq!(theirs[0]["effect"], UNAVAILABLE);
-    assert_eq!(warnings, json!(theirs));
-
-    let mut rig = Rig::missing_an_effect();
-    rig.exec("effect.toggle", json!({"comp": 1, "layer": "Back", "effect": 1, "value": false}));
-    rig.ready(Route::Template);
-    let (answer, _) = rig.export(Route::Template, &["allowMissingEffects"]);
-    assert_eq!(answer.expect("the template exports")["warnings"], json!([]), "an effect that is off was never going to run");
+    assert_eq!(rows.len(), 6, "three layers of the project's and the template's three: {found}");
+    let imported = rows.iter().map(|row| &row["comp"]).find(|comp| **comp != json!(1)).expect("the template's composition").clone();
+    let back = rig.exec("comp.info", json!({"comp": imported}))["layers"]
+        .as_array()
+        .and_then(|layers| layers.iter().find(|layer| layer["name"] == "Back"))
+        .map(|layer| layer["id"].clone())
+        .expect("the template's own `Back`");
+    assert_eq!(warnings, json!([{"comp": imported, "layer": back, "effect": UNAVAILABLE}]));
 }
 
 /// A project whose footage is gone is not exported, in the engine's own words, which name the file and the

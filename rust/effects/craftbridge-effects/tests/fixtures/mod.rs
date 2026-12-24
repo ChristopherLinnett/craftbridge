@@ -3,22 +3,16 @@
 //! method a call that is valid by what the method does and not by what its description says, so a test
 //! that holds the description to the call is held to something the description did not write.
 
-use std::path::{Path, PathBuf};
-
 use craftbridge_core::CraftApp;
 use craftbridge_effects::EffectCraftApp;
 use serde_json::{Value, json};
 
+use crate::corpus;
 use crate::scratch::Scratch;
-
-/// A file of the conformance corpus's fixtures, which every platform's runner reads.
-pub fn corpus(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures").join(name)
-}
 
 /// The corpus's own script, which builds the composition `R` every call below names as comp 1.
 pub fn corpus_script() -> Result<String, String> {
-    std::fs::read_to_string(corpus("pass.jsonl")).map_err(|error| format!("the corpus script: {error}"))
+    std::fs::read_to_string(corpus::fixture("pass.jsonl")).map_err(|error| format!("the corpus script: {error}"))
 }
 
 fn exec(app: &mut EffectCraftApp, command: &str, params: Value) -> Result<Value, String> {

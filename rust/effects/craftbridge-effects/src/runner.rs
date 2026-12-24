@@ -15,11 +15,11 @@
 use craftbridge_core::export::{Outlived, work_outlives_the_call};
 use craftbridge_core::{CraftError, PROGRESS_INTERVAL, Result};
 use effectcraft_automation::Backend;
-use effectcraft_engine::Session;
 use effectcraft_engine::history::History;
-use effectcraft_engine::project::Project;
 use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings, RenderStatus};
+use effectcraft_engine::project::{GroupKind, ItemKind, Node, Project};
 use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter, LocalFuture};
+use effectcraft_engine::{Session, effects};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -139,9 +139,9 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
 pub(crate) struct Rendered {
     /// `{rendered: [{comp, output, seconds, timing, timingSummary}]}`.
     pub(crate) answer: Value,
-    /// The ids of the effects the render left out because nothing provides them, none unless the request
-    /// allowed it.
-    pub(crate) left_out: Vec<String>,
+    /// Each layer the render left an effect out of because nothing provides it, as `file.findMissing` names
+    /// one, `{comp, layer, effect}`; none unless the request allowed it.
+    pub(crate) left_out: Vec<Value>,
 }
 
 /// Queue the request (or take the project's own queue), refuse it where the render would leave an effect
@@ -164,9 +164,9 @@ pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progres
     // project the queueing and removing installed detaches the branch that grew from the state
     // before the export, so it can be listed no more nor reached. EffectCraft's own rollback of a
     // failed command batch restores the project and the history from one snapshot, which is the
-    // behaviour this follows (cmd/batch.rs). The queue commands reach nothing else of what that
-    // rollback restores — no editor state, no selection, no epoch — so an export puts back what it
-    // changed, and nothing more.
+    // behaviour this follows (cmd/batch.rs), down to the two marks it sets once they are back
+    // ([`undo_the_add`]). The queue commands reach nothing else of what that rollback restores — no
+    // editor state, no selection, no epoch — so an export puts back what it changed, and nothing more.
     let (recorded, project) = {
         let session = session(backend)?;
         (session.history.clone(), session.project.clone())
@@ -253,10 +253,13 @@ fn unqueue_all_but(backend: &mut Backend, added: Option<u64>) -> Result<()> {
 /// The engine leaves such an effect out without an error, so the look is the caller's to make before it
 /// renders, as the command line makes it. The refusal is the command line's up to the end of the list;
 /// after it the command line names a variable of its environment and a flag, and this the request's field.
-fn missing_effects(session: &Session, allowed: bool) -> Result<Vec<String>> {
+fn missing_effects(session: &Session, allowed: bool) -> Result<Vec<Value>> {
     let missing = session.queued_missing_effects();
-    if missing.is_empty() || allowed {
-        return Ok(missing);
+    if missing.is_empty() {
+        return Ok(Vec::new());
+    }
+    if allowed {
+        return Ok(layers_left_without(Arc::clone(&session.project)));
     }
     let words = format!(
         "the queued render would run effects that are not installed, so it would leave them out: {}. Effects that an After Effects import could not convert are listed here too. Set `{ALLOW_MISSING_EFFECTS}` to render without them",
@@ -265,13 +268,44 @@ fn missing_effects(session: &Session, allowed: bool) -> Result<Vec<String>> {
     Err(CraftError::command_failed(RENDER, words, None))
 }
 
+/// The layers whose effects the queue of `project` leaves out. The engine answers the effects alone, and a
+/// layer with one of them may lose nothing: its effect may be off, or the layer never drawn. So it is asked
+/// once more, of a copy of the project where each effect nothing provides is known by the layer it is on, and
+/// its own rule of what a render runs says which layers those are.
+fn layers_left_without(mut project: Arc<Project>) -> Vec<Value> {
+    let mut layers = Vec::new();
+    for (comp, item) in &mut Arc::make_mut(&mut project).items {
+        let ItemKind::Comp(shown) = &mut item.kind else { continue };
+        for layer in &mut Arc::make_mut(shown).layers {
+            for node in layer.props.sub_mut("effects").into_iter().flat_map(|effects| &mut effects.children) {
+                if let Node::Group(group) = node
+                    && let GroupKind::Effect { effect } = &mut group.kind
+                    && effects::find(effect).is_none()
+                {
+                    let known = format!("craftbridge.left-out.{}", layers.len());
+                    let id = std::mem::replace(effect, known.clone());
+                    layers.push((known, object([("comp", Value::from(comp.0)), ("layer", Value::from(layer.id.0)), ("effect", Value::from(id))])));
+                }
+            }
+        }
+    }
+    let mut asked = Session::new();
+    asked.project = project;
+    let left_out = asked.queued_missing_effects();
+    layers.into_iter().filter(|(known, _)| left_out.contains(known)).map(|(_, layer)| layer).collect()
+}
+
 /// The one step back of every export refused after it queued its item and before its render ran:
 /// the item this export added goes back with the engine's own removal, and where the engine took
 /// it, the record and the project the queue steps replaced go back with it, in the pair and for
 /// the reason at their capture in [`render`]. The ticks of the project's other items, which the
-/// export took off, and their statuses live in the project, which goes back whole. Where the
-/// engine will not take the item back the queue still holds it and the record must stay the
-/// truth; the caller hears the refusal either way, which is what it needs.
+/// export took off, and their statuses live in the project, which goes back whole. The session is
+/// then told that its project is another again (`Session::bump`): that is where the engine finds a
+/// project equal to the saved one and clears the mark of unsaved edits the queue steps set, which
+/// would otherwise have an app ask its user to save a project nobody changed. Its plug-in effects are
+/// marked to be brought up to date again, which one of the queue steps may have done to the project
+/// that is gone. Where the engine will not take the item back the queue still holds it and the record
+/// must stay the truth; the caller hears the refusal either way, which is what it needs.
 fn undo_the_add(backend: &mut Backend, added: Option<u64>, recorded: History, project: Arc<Project>) {
     if let Some(item) = added
         && execute(backend, None, "renderQueue.remove", object([("item", Value::from(item))]), None).is_ok()
@@ -279,6 +313,8 @@ fn undo_the_add(backend: &mut Backend, added: Option<u64>, recorded: History, pr
     {
         session.history = recorded;
         session.project = project;
+        session.plugins_seen = usize::MAX;
+        session.bump();
     }
 }
 
@@ -414,7 +450,7 @@ pub(crate) mod tests {
 
     use craftbridge_core::folders::Folders;
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice, JOURNAL_FILE};
-    use effectcraft_engine::project::{GroupKind, ItemId};
+    use effectcraft_engine::project::ItemId;
     use effectcraft_engine::render_queue::CANCELLED;
 
     use crate::outputs::tests::files_below;
@@ -1228,12 +1264,17 @@ pub(crate) mod tests {
     /// Give the layer `layer` of the composition `comp` an effect nothing provides: one of the engine's own,
     /// whose id is then changed, since the engine applies none it does not know.
     fn lose_an_effect(backend: &mut Backend, comp: u64, layer: &str) {
+        lose_an_effect_to(backend, comp, layer, GONE);
+    }
+
+    /// [`lose_an_effect`], with the effect known by `id` from then on.
+    fn lose_an_effect_to(backend: &mut Backend, comp: u64, layer: &str, id: &str) {
         let applied = backend.exec("effect.apply", serde_json::json!({"comp": comp, "layers": [layer], "effect": "fill"})).expect("the effect applies");
-        let id = applied["effects"][0].as_u64().expect("the effect is named");
+        let effect = applied["effects"][0].as_u64().expect("the effect is named");
         let project = Arc::make_mut(&mut backend.session().expect("a session").project);
         let comp = project.comp_mut(ItemId(comp)).expect("the composition is there");
-        let group = comp.layers.iter_mut().find_map(|layer| layer.props.find_group_mut(id)).expect("the effect is on the layer");
-        group.kind = GroupKind::Effect { effect: GONE.into() };
+        let group = comp.layers.iter_mut().find_map(|layer| layer.props.find_group_mut(effect)).expect("the effect is on the layer");
+        group.kind = GroupKind::Effect { effect: id.into() };
     }
 
     /// The refusal of an export that would leave the effect `id` out.
@@ -1271,6 +1312,70 @@ pub(crate) mod tests {
             let after = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed after the refusal");
             assert_eq!(after, states, "{request}: the history changed");
         }
+    }
+
+    /// Whatever refuses an export once its item is queued, an effect nothing provides, the listing or the
+    /// render's start, the app is told of no change, since none was made: a project saved before it is still
+    /// saved, one with edits of its own still has them unsaved, and the queue, with an item already rendered
+    /// and one the user took off, and the undo and the redo waiting are the ones that were there.
+    #[test]
+    fn a_refused_export_leaves_a_saved_project_saved_and_an_unsaved_one_unsaved() {
+        for (refusal, format) in [("a missing effect", "h264"), ("the listing", "h264"), ("the render's start", "gif")] {
+            for saved in [true, false] {
+                let mut rig = rig(1);
+                let rendered = serde_json::json!({"output": out(&rig, "rendered.mp4"), "format": "h264"});
+                export(&mut rig.backend, &rendered, &mut |_, _, _| true, &mut unlisted).expect("the first item renders");
+                if refusal == "a missing effect" {
+                    lose_an_effect(&mut rig.backend, 1, "Bg");
+                }
+                for (command, params) in [
+                    ("renderQueue.add", serde_json::json!({"output": out(&rig, "off.mp4"), "format": "h264"})),
+                    ("renderQueue.setRender", serde_json::json!({"index": 2, "render": false})),
+                    ("renderQueue.add", serde_json::json!({"output": out(&rig, "waiting.mp4"), "format": "h264"})),
+                    ("layer.newSolid", serde_json::json!({"comp": 1, "name": "Undone"})),
+                    ("edit.undo", serde_json::json!({})),
+                ] {
+                    rig.backend.exec(command, params).expect("the project is edited");
+                }
+                let session = rig.backend.session().expect("a session");
+                if saved {
+                    session.mark_saved();
+                }
+                assert_eq!(session.is_dirty(), !saved, "the project is not in the state this case is about");
+                let (project, before) = (session.project.clone(), queue(&mut rig));
+                assert_eq!(
+                    before.iter().map(|(_, ticked, status)| (*ticked, status.as_str())).collect::<Vec<_>>(),
+                    [(false, "Done"), (false, "Unqueued"), (true, "Queued")]
+                );
+                let history = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed");
+                let request = serde_json::json!({"output": out(&rig, "refused.x"), "format": format});
+                let listing = |_: &[PathBuf]| if refusal == "the listing" { Err(CraftError::io("the journal cannot be written")) } else { Ok(()) };
+                export(&mut rig.backend, &request, &mut |_, _, _| true, &mut { listing }).expect_err("the export is refused");
+                let session = rig.backend.session().expect("a session");
+                assert_eq!(session.is_dirty(), !saved, "{refusal}, saved {saved}: the refused export changed whether the project has unsaved edits");
+                assert!(Arc::ptr_eq(&session.project, &project), "{refusal}, saved {saved}: the session holds another project");
+                assert_eq!(queue(&mut rig), before, "{refusal}, saved {saved}: the queue changed");
+                let after = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed after the refusal");
+                assert_eq!(after, history, "{refusal}, saved {saved}: the history changed");
+            }
+        }
+    }
+
+    /// The engine brings a project's plug-in effects up to date once for every plug-in that is registered,
+    /// after the first command that follows, and here that command is the refused export's own. The project
+    /// put back is the one from before it, so the next command has to bring it up to date again.
+    #[test]
+    fn a_refused_export_leaves_a_plug_ins_new_parameters_for_the_next_command_to_add() {
+        const LATE: &str = "io.github.christopherlinnett.craftbridge.late";
+        let mut rig = rig(1);
+        lose_an_effect_to(&mut rig.backend, 1, "Bg", LATE);
+        effectcraft_plugin::loader(&crate::test_plugin::module(LATE), "late.wasm").expect("the plug-in is registered");
+        let held = rig.backend.session().expect("a session").project.clone();
+        refused_export(&mut rig, "refused.mp4");
+        assert!(Arc::ptr_eq(&rig.backend.session().expect("a session").project, &held), "the refused export left another project");
+        rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the next command runs");
+        let upgraded = rig.backend.session().expect("a session").project.clone();
+        assert!(!Arc::ptr_eq(&upgraded, &held), "the next command did not bring the project's plug-in effects up to date");
     }
 
     /// A request that allows missing effects renders without them, and answers what any export answers: the
@@ -1354,5 +1459,172 @@ pub(crate) mod tests {
         assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the exporter was never reached");
         assert!(!Path::new(&output).exists());
         assert_eq!(asked, [PathBuf::from(&output), PathBuf::from(out(&rig, "listed_RenderLog.txt"))]);
+    }
+
+    /// The id the project's composition named `name` answers to.
+    fn comp_id(backend: &mut Backend, name: &str) -> u64 {
+        let session = backend.session().expect("a session");
+        session.project.items.iter().find(|(_, item)| item.name == name).expect("the composition is there").0.0
+    }
+
+    /// The id of the layer named `name` of the composition known by `comp`.
+    fn layer_id(backend: &mut Backend, comp: u64, name: &str) -> u64 {
+        let session = backend.session().expect("a session");
+        let project = session.project.clone();
+        let comp = project.comp(ItemId(comp)).expect("the composition is there");
+        comp.layers.iter().find(|layer| layer.name == name).expect("the layer is there").id.0
+    }
+
+    /// What the app reads of the session — `info` and `edit.history.list` — answers the same after a
+    /// refused export as before it, every key and every state id alike: an export refused for an
+    /// effect nothing provides, or by the journal, moved no epoch, told no listener of a change,
+    /// and leaves a saved project read as saved and an edited one read as edited, in the answers
+    /// themselves and not only in the session's own mark.
+    #[test]
+    fn a_refused_export_answers_the_same_info_and_history_as_before() {
+        for refusal in ["a missing effect", "the listing"] {
+            for saved in [true, false] {
+                let mut rig = rig(1);
+                if refusal == "a missing effect" {
+                    lose_an_effect(&mut rig.backend, 1, "Bg");
+                }
+                let own = out(&rig, "own.mp4");
+                rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "h264"})).expect("the user queues an item");
+                let session = rig.backend.session().expect("a session");
+                if saved {
+                    session.mark_saved();
+                }
+                assert_eq!(session.is_dirty(), !saved, "the project is not in the state this case is about");
+                let info = crate::info::info(&mut rig.backend, &serde_json::json!({})).expect("the session answers its info");
+                let history = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed");
+                let request = serde_json::json!({"output": out(&rig, "refused.x"), "format": "h264"});
+                let listing = |_: &[PathBuf]| if refusal == "the listing" { Err(CraftError::io("the journal cannot be written")) } else { Ok(()) };
+                let refused = export(&mut rig.backend, &request, &mut |_, _, _| true, &mut { listing });
+                assert_eq!(
+                    refused,
+                    if refusal == "a missing effect" { Err(refused_without(GONE)) } else { Err(CraftError::io("the journal cannot be written")) },
+                    "{refusal}: the export was not refused as this case means"
+                );
+                let now_info = crate::info::info(&mut rig.backend, &serde_json::json!({})).expect("the session answers its info after the refusal");
+                let now_history = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed after the refusal");
+                assert_eq!(
+                    serde_json::to_string(&now_info).expect("the info answers as text"),
+                    serde_json::to_string(&info).expect("the earlier info answered as text"),
+                    "{refusal}, saved {saved}: `info` read a change after a refused export"
+                );
+                assert_eq!(
+                    serde_json::to_string(&now_history).expect("the history lists as text"),
+                    serde_json::to_string(&history).expect("the earlier history listed as text"),
+                    "{refusal}, saved {saved}: the history reads a change after a refused export"
+                );
+            }
+        }
+    }
+
+    /// The app drags with a run of edits that share one merge key, and the session keeps that key
+    /// open between them. A refused export between two of the edits puts the record back with the
+    /// queue, and the key is part of the record: the next edit under the same key joins the drag's
+    /// one undo step, and one undo still takes the whole drag rather than half of it.
+    #[test]
+    fn a_refused_export_leaves_a_drag_under_one_merge_key_one_undo_step() {
+        let mut rig = rig(1);
+        lose_an_effect(&mut rig.backend, 1, "Bg");
+        for start in [0.1, 0.2] {
+            rig.backend.exec("comp.workArea", serde_json::json!({"comp": 1, "start": start, "merge": "drag"})).expect("the drag moves the work area");
+        }
+        let before = rig.backend.exec("project.summary", serde_json::json!({})).expect("the project is summarized");
+        let request = serde_json::json!({"output": out(&rig, "refused.mp4"), "format": "h264"});
+        assert_eq!(
+            export(&mut rig.backend, &request, &mut |_, _, _| true, &mut unlisted),
+            Err(refused_without(GONE)),
+            "the export is refused between the drag's edits"
+        );
+        rig.backend.exec("comp.workArea", serde_json::json!({"comp": 1, "start": 0.3, "merge": "drag"})).expect("the drag continues past the refusal");
+        let after = rig.backend.exec("project.summary", serde_json::json!({})).expect("the project is summarized once the drag ends");
+        let steps =
+            |summary: &Value| summary["undo"].as_array().expect("the undo steps are listed").iter().filter(|step| step.as_str() == Some("Work Area")).count();
+        assert_eq!(steps(&before), 1, "the test's own two edits did not merge into one step");
+        assert_eq!(steps(&after), 1, "a refused export ended the drag: its edits stand as two undo steps");
+    }
+
+    /// A render that is allowed to go on without effects answers one warning row per layer and
+    /// effect it left out, in the order the project holds them: a layer that lost two effects is
+    /// named twice, and an effect on a layer the render never draws is no warning at all — the
+    /// engine was asked which layers were left out about a copy it renamed to tell them apart, and
+    /// only keeps what its own render-rule says it would leave out. The project the render ran
+    /// keeps its missing effects under the ids they had: nothing of the copy's rename reaches the
+    /// render, or any binding that names an effect by id or path.
+    #[test]
+    fn a_render_left_without_effects_answers_one_row_per_layer_and_effect() {
+        let mut rig = rig(1);
+        lose_an_effect_to(&mut rig.backend, 1, "Bg", "vendor.helper.first");
+        lose_an_effect_to(&mut rig.backend, 1, "Bg", "vendor.helper.second");
+        rig.backend.exec("layer.newSolid", serde_json::json!({"comp": 1, "name": "Off"})).expect("a second layer");
+        lose_an_effect_to(&mut rig.backend, 1, "Off", "vendor.helper.undrawn");
+        rig.backend
+            .exec("layer.setSwitch", serde_json::json!({"comp": 1, "layers": ["Off"], "switch": "video", "value": false}))
+            .expect("the second layer is hidden");
+        let bg = layer_id(&mut rig.backend, 1, "Bg");
+        let request = serde_json::json!({"output": out(&rig, "left-out.mp4"), "format": "h264", "allowMissingEffects": true});
+        let rendered = render(&mut rig.backend, &request, &mut |_, _, _| true, &mut unlisted).expect("the render runs, leaving the effects out");
+        assert_eq!(
+            rendered.left_out,
+            vec![
+                serde_json::json!({"comp": 1, "layer": bg, "effect": "vendor.helper.first"}),
+                serde_json::json!({"comp": 1, "layer": bg, "effect": "vendor.helper.second"}),
+            ],
+            "the two effects one layer lost answered as other than one row each, in the order the layer holds them, or the layer nothing draws warned of its effect too"
+        );
+        let session = rig.backend.session().expect("a session");
+        let comp = session.project.comp(ItemId(1)).expect("the composition is there");
+        let mut ids: Vec<String> = comp
+            .layers
+            .iter()
+            .flat_map(|layer| layer.effects().into_iter().flat_map(|effects| effects.groups()))
+            .filter_map(|group| match &group.kind {
+                GroupKind::Effect { effect } => Some(effect.clone()),
+                _ => None,
+            })
+            .collect();
+        ids.sort();
+        assert_eq!(ids, ["vendor.helper.first", "vendor.helper.second", "vendor.helper.undrawn"], "the copy's rename reached the project the render ran");
+    }
+
+    /// Two layers of one composition, each missing one effect, inside a queue that reaches that
+    /// composition twice, with a third missing effect on a layer of a composition the queue never
+    /// draws: the warnings name each drawn layer once, however many items draw it, and no other.
+    #[test]
+    fn a_queue_that_draws_one_composition_twice_warns_of_its_layers_once() {
+        let mut rig = rig(1);
+        rig.backend
+            .exec("comp.new", serde_json::json!({"name": "Inner", "width": 8, "height": 8, "duration": 1, "frameRate": 10}))
+            .expect("the inner comp builds");
+        rig.backend.exec("layer.newSolid", serde_json::json!({"comp": "Inner", "name": "X"})).expect("the first layer");
+        rig.backend.exec("layer.newSolid", serde_json::json!({"comp": "Inner", "name": "Y"})).expect("the second layer");
+        let inner = comp_id(&mut rig.backend, "Inner");
+        lose_an_effect_to(&mut rig.backend, inner, "X", GONE);
+        lose_an_effect_to(&mut rig.backend, inner, "Y", GONE);
+        lose_an_effect_to(&mut rig.backend, 1, "Bg", GONE);
+        for name in ["p1.mp4", "p2.mp4"] {
+            rig.backend
+                .exec("renderQueue.add", serde_json::json!({"comp": "Inner", "output": out(&rig, name), "format": "h264"}))
+                .expect("the comp is queued again");
+        }
+        let (x, y) = (layer_id(&mut rig.backend, inner, "X"), layer_id(&mut rig.backend, inner, "Y"));
+        let expected: Vec<Value> =
+            vec![serde_json::json!({"comp": inner, "layer": x, "effect": GONE}), serde_json::json!({"comp": inner, "layer": y, "effect": GONE})];
+        let rendered = render(&mut rig.backend, &serde_json::json!({"queue": true, "allowMissingEffects": true}), &mut |_, _, _| true, &mut unlisted)
+            .expect("the queue renders, leaving the effects out");
+        let left_out = rendered.left_out;
+        let as_rows = |rows: &[Value]| {
+            let mut rows: Vec<String> = rows.iter().map(Value::to_string).collect();
+            rows.sort();
+            rows
+        };
+        assert_eq!(
+            as_rows(&left_out),
+            as_rows(&expected),
+            "two items drawing one composition repeated its layers' rows, or the undrawn composition warned of its layer too"
+        );
     }
 }

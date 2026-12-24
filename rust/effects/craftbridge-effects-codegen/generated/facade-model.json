@@ -292,7 +292,7 @@
           "type": "bool"
         },
         {
-          "doc": "Render although footage is missing, or a movie or a vector gives no picture part way, without those pictures; left out, missing footage refuses the export, and a picture missing part way fails one that EffectCraft's encoders make.",
+          "doc": "Render although footage is missing, or a movie or a vector gives no picture part way, without those pictures; left out, missing footage refuses the export, and a picture missing part way fails it.",
           "name": "allowMissing",
           "required": false,
           "type": "bool"

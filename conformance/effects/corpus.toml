@@ -40,8 +40,9 @@
 #                            kind = "mcp": every line of stdin, each reply printed
 #   [[scenario.expect]]      step, output, pointer (RFC 6901), and equals, length or contains: a value in a JSON
 #                            document a step printed, on every side that ran, which is that value, holds that
-#                            many items, or is a string that holds that text, for a refusal whose words the two
-#                            sides share only in part; a plug-in call that fails prints
+#                            many items, or is a string that holds that text, which is only for a refusal whose
+#                            words the two sides share in part: contains passes whatever else the string says, so
+#                            words they share whole are held by equals; a plug-in call that fails prints
 #                            {"error", "kind"} where the command line's --json prints {"error"}. A failure a
 #                            document reports is the scenario's to state: only by an expectation of that
 #                            document at one of the failure's own fields, or below one, since a field a

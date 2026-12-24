@@ -4,6 +4,7 @@
 //! out in turn and given a value of another kind, so a description that parts from its parser fails. A
 //! method no valid call reaches is left out of a well-shaped call one required key at a time instead.
 
+mod corpus;
 mod fixtures;
 mod media_template;
 mod scratch;

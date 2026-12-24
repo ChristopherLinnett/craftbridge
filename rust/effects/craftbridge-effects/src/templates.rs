@@ -38,8 +38,8 @@
 //!
 //! `warnings` lists the template's text layers whose font the phone lacks, as EffectCraft's own
 //! `file.findMissing` reports them: the engine substitutes a fallback face and says nothing else. An
-//! export that was allowed to leave effects out lists the template's layers with those effects as well,
-//! from the same report, since the engine leaves them out as silently.
+//! export that was allowed to leave effects out lists the template's layers that lost one as well, in that
+//! report's form, since the engine leaves them out as silently.
 
 use std::path::Path;
 
@@ -216,15 +216,12 @@ pub(crate) fn render_request(params: &Value) -> Option<&Value> {
 /// `template.render`: export the instance. The request under `output` is `export`'s, bar the two fields
 /// the command line refuses beside `--template`, which renders a new instance and so names neither a
 /// comp nor the queue; the answer is `export`'s with the template's `warnings` beside `rendered`: its
-/// missing fonts, then the effects of its layers the render left out.
+/// missing fonts, then its layers that lost an effect, the only ones this render shows.
 pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
     let (call, request) = read_render(params)?;
-    let SetUp { mut warnings, items, .. } = prepare(backend, &call)?;
-    // Read before the render: a query that failed after it would fail an export that had succeeded, and an
-    // export that fails has its files deleted.
-    let effects = missing(backend, "effects", &items)?;
+    let mut warnings = prepare(backend, &call)?.warnings;
     let Rendered { mut answer, left_out } = runner::render(backend, &request, on_progress, list_outputs)?;
-    warnings.extend(effects.into_iter().filter(|row| row.get("effect").and_then(Value::as_str).is_some_and(|effect| left_out.iter().any(|id| id == effect))));
+    warnings.extend(left_out);
     if let Some(rendered) = answer.as_object_mut() {
         rendered.insert("warnings".to_string(), Value::Array(warnings));
     }
@@ -360,12 +357,11 @@ fn same_file(_: &std::path::Path, _: &std::path::Path) -> bool {
 }
 
 /// An instance set up: its wrapper composition, its identity, none for a template with no control an
-/// instance can set, the template's missing fonts, and the project items its import brought in.
+/// instance can set, and the template's missing fonts.
 struct SetUp {
     comp: u64,
     instance: Option<u64>,
     warnings: Vec<Value>,
-    items: Vec<u64>,
 }
 
 /// The command line's `prepare`: check the values on a scratch copy when there are any, import the
@@ -379,16 +375,16 @@ fn prepare(backend: &mut Backend, call: &Call) -> Result<SetUp> {
         imported.get("comp").and_then(Value::as_u64).ok_or_else(|| CraftError::command_failed(IMPORT, "template import did not return a composition", None))?;
     let (comp, instance) = instantiate(backend, source, &call.values, true)?;
     let items: Vec<u64> = imported.get("items").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).collect();
-    Ok(SetUp { comp, instance, warnings: missing(backend, "fonts", &items)?, items })
+    Ok(SetUp { comp, instance, warnings: missing_fonts(backend, &items)? })
 }
 
-/// The template's layers that miss `what`, `fonts` or `effects`, as `file.findMissing` reports them
-/// (`{comp, layer, font}` or `{comp, layer, effect}`), among the compositions the import brought in: the
-/// project's own layers are not the template's to warn about.
-fn missing(backend: &mut Backend, what: &str, items: &[u64]) -> Result<Vec<Value>> {
-    let found = execute(backend, None, "file.findMissing", object([("what", Value::from(what))]), None)?;
-    let rows = found.get(what).and_then(Value::as_array).into_iter().flatten();
-    Ok(rows.filter(|row| row.get("comp").and_then(Value::as_u64).is_some_and(|comp| items.contains(&comp))).cloned().collect())
+/// The template's text layers whose font is missing, as `file.findMissing` reports them
+/// (`{comp, layer, font}`), among the compositions the import brought in: the project's own layers are
+/// not the template's to warn about.
+fn missing_fonts(backend: &mut Backend, items: &[u64]) -> Result<Vec<Value>> {
+    let found = execute(backend, None, "file.findMissing", object([("what", Value::from("fonts"))]), None)?;
+    let fonts = found.get("fonts").and_then(Value::as_array).into_iter().flatten();
+    Ok(fonts.filter(|font| font.get("comp").and_then(Value::as_u64).is_some_and(|comp| items.contains(&comp))).cloned().collect())
 }
 
 /// Apply the values to a scratch copy of the template, which fails on a bad one before the real

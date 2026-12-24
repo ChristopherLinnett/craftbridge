@@ -106,7 +106,7 @@ pub(crate) const FIELDS: [Param; 29] = [
     Param::new("exrDepth", Kind::Str),
     Param::new(QUEUE, Kind::Bool),
     Param::new(ALLOW_MISSING, Kind::Bool).with_doc(
-        "Render although footage is missing, or a movie or a vector gives no picture part way, without those pictures; left out, missing footage refuses the export, and a picture missing part way fails one that EffectCraft's encoders make.",
+        "Render although footage is missing, or a movie or a vector gives no picture part way, without those pictures; left out, missing footage refuses the export, and a picture missing part way fails it.",
     ),
     Param::new(ALLOW_MISSING_EFFECTS, Kind::Bool)
         .with_doc("Render although nothing provides an effect the export would run, without that effect; left out, the export is refused, naming the effects."),
@@ -245,7 +245,7 @@ pub struct RenderRequest {
     pub queue: bool,
     /// `--allow-missing`: render although footage is missing, or a movie or a vector gives no picture part
     /// way, without those pictures. Without it the engine refuses to render an item whose footage is
-    /// missing, naming the footage, and its exporter fails at the first picture it cannot have.
+    /// missing, naming the footage, and the export fails at the first picture it cannot have.
     pub allow_missing: bool,
     /// `--allow-missing-effects`: render although nothing provides an effect the render would run,
     /// without that effect. Without it the export is refused, naming the effects.
