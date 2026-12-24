@@ -167,13 +167,13 @@ internal val boundarySmokeChecks: List<Case> =
                     require(readBack.contentEquals(plain)) { "the native reply does not hold the reply the plain door answered" }
                 }
                 // Each request that does not wait, with no job running, answers as the request that waits.
-                val infoAgain = called.made("Engine.request_with_turn") { boundary.requestWithTurn("info", "{}", PreviewTurn.UNLESS_BUSY) }
-                require(infoAgain == info) { "`info` on another turn answered $infoAgain, not $info" }
+                val again = called.made("Engine.request_with_turn") { boundary.requestWithTurn("previewRequest", box, PreviewTurn.UNLESS_BUSY) }
+                require(again.toByteArray(Charsets.UTF_8).contentEquals(plain)) { "the request on another turn answered $again" }
                 NativeReply().use { reply ->
                     called.made("Engine.request_to_native_with_turn") {
-                        boundary.requestToNativeWithTurn("info", "{}", PreviewTurn.UNLESS_BUSY, reply)
+                        boundary.requestToNativeWithTurn("previewRequest", box, PreviewTurn.UNLESS_BUSY, reply)
                     }
-                    require(reply.size().toLong() == infoBytes.size.toLong()) { "on another turn the reply is ${reply.size()} bytes" }
+                    require(reply.size().toLong() == plain.size.toLong()) { "on another turn the reply is ${reply.size()} bytes" }
                 }
 
                 // One frame, asked small: what the core says it answers is the frame scaled so its
