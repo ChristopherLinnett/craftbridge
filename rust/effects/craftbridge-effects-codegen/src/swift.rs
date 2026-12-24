@@ -3,15 +3,15 @@
 //!
 //! ```swift
 //! extension EffectsEngine.LayerCommands {
-//!     public func newText(text: String? = nil, extra: [String: JSONValue] = [:]) async throws -> JSONValue
+//!     public func newText(text: String? = nil, extra: [JSONKey: JSONValue] = [:]) async throws -> JSONValue
 //! }
 //! ```
 //!
 //! Grouping, naming, ordering and the documentation's sentences come from [`crate::facade`]; only how
-//! Swift spells and lays them out is here. The emitted code names `EffectsEngine`, `JSONValue`, `Vec2`,
-//! `Vec3`, `CraftColor` and `ItemReference`, which the hand-written Swift sources define, and the internal
-//! `EffectsEngine.command` they call through; a list of references, `[ItemReference]`, is sent through the
-//! `jsonValue` the core gives an array of values it can send. It meets every Swift rule written code does,
+//! Swift spells and lays them out is here. The emitted code names `EffectsEngine`, `JSONValue`, `JSONKey`,
+//! `Vec2`, `Vec3`, `CraftColor` and `ItemReference`, which the hand-written Swift sources define, and the
+//! internal `EffectsEngine.command` they call through; a list of references, `[ItemReference]`, is sent through
+//! the `jsonValue` the core gives an array of values it can send. It meets every Swift rule written code does,
 //! which the gate's Swift stages read it for: no force unwrap, `try!` or `fatalError`, so a call that fails
 //! throws.
 
@@ -103,6 +103,7 @@ const NAMED_TYPES: &[&str] = &[
     "EffectsEngine",
     "Hashable",
     "ItemReference",
+    "JSONKey",
     "JSONStringRepresentable",
     "JSONValue",
     "RunStep",
@@ -264,7 +265,7 @@ fn parameters_doc(dialect: &dyn Dialect, method: &Method, summary: &str) -> Stri
 /// The parameters of a method or a step, one to a line, ending with `extra` and no line break.
 fn parameter_list(dialect: &dyn Dialect, method: &Method) -> String {
     let mut parameters: Vec<String> = method.params.iter().map(|param| parameter(dialect, param)).collect();
-    parameters.push(format!("{EXTRA}: [String: JSONValue] = [:]"));
+    parameters.push(format!("{EXTRA}: [JSONKey: JSONValue] = [:]"));
     parameters.iter().map(|parameter| format!("        {parameter}")).collect::<Vec<_>>().join(",\n")
 }
 
@@ -349,7 +350,7 @@ mod tests {
         let text = text_of(&[Command::of("layer.newText", "New Text.", keys)], "LayerCommands.swift");
         for wanted in [
             "extension EffectsEngine.LayerCommands {",
-            "    public func newText(\n        text: String? = nil,\n        effect: ItemReference,\n        extra: [String: JSONValue] = [:]\n    ) async throws -> JSONValue {",
+            "    public func newText(\n        text: String? = nil,\n        effect: ItemReference,\n        extra: [JSONKey: JSONValue] = [:]\n    ) async throws -> JSONValue {",
             "        try await self.engine.command(\n            \"layer.newText\",\n            [\n                \"text\": text?.jsonValue,\n                \"effect\": effect.jsonValue,\n            ],\n            extra: extra\n        )",
             "    /// New Text.\n",
             "    /// - Parameters:\n    ///   - text: The key `text`: text?\n",
@@ -370,7 +371,7 @@ mod tests {
         let text = text_of(&[Command::of("layer.newText", "New Text.", keys)], "LayerCommands.swift");
         let call_body = "            \"layer.newText\",\n            [\n                \"text\": text?.jsonValue,\n                \"effect\": effect.jsonValue,\n            ],\n            extra: extra\n";
         for wanted in [
-            "    public static func newTextStep(\n        text: String? = nil,\n        effect: ItemReference,\n        extra: [String: JSONValue] = [:]\n    ) -> RunStep {\n        RunStep(\n",
+            "    public static func newTextStep(\n        text: String? = nil,\n        effect: ItemReference,\n        extra: [JSONKey: JSONValue] = [:]\n    ) -> RunStep {\n        RunStep(\n",
             "    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.\n",
             "    /// New Text. The same step as a call of this command makes",
         ] {
@@ -483,8 +484,11 @@ mod tests {
         crate::facade::assert_facade_names_are_refused(check, NAMED_TYPES, type_name);
         // The name this language's JSON machinery declares for convertible strings is weighed too.
         let kind = KeyType::Enum(vec!["layer".to_string(), "comp".to_string()]);
-        let error = refusal(check, &[Command::of("a.jSONString", "J", vec![Key::of("representable", false, kind)])]);
+        let error = refusal(check, &[Command::of("a.jSONString", "J", vec![Key::of("representable", false, kind.clone())])]);
         assert!(error.contains("`JSONStringRepresentable`"), "{error}");
+        // So is the key an object's untyped members are given by, which only `extra` is typed with.
+        let error = refusal(check, &[Command::of("a.jSON", "J", vec![Key::of("key", false, kind)])]);
+        assert!(error.contains("`JSONKey`"), "{error}");
     }
 
     #[test]

@@ -4,6 +4,11 @@ import CraftBridgeFFI
 import Foundation
 
 /// A JSON value: what a request carries to the engine and what its reply holds.
+///
+/// ``init(jsonText:)`` reads one from JSON text and ``jsonText()`` writes it, and both keep every key of an object, as
+/// ``JSONKey`` tells keys apart. A `Decoder` and an `Encoder` name a member by a `String`, which takes two such keys
+/// for one where they differ only in how an accent is composed: `JSONDecoder` hands over one of the two members, and
+/// a value that holds both is refused by ``encode(to:)``.
 public enum JSONValue: Sendable, Hashable, Codable {
     /// JSON's `null`.
     case null
@@ -15,10 +20,11 @@ public enum JSONValue: Sendable, Hashable, Codable {
     case string(String)
     /// A JSON array.
     case array([JSONValue])
-    /// A JSON object.
-    case object([String: JSONValue])
+    /// A JSON object: its members by their keys.
+    case object([JSONKey: JSONValue])
 
-    /// Reads the value JSON holds, whichever kind it is.
+    /// Reads the value JSON holds, whichever kind it is. The members of an object are those the decoder tells apart
+    /// by a `String`; ``init(jsonText:)`` keeps every one the text holds.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
@@ -32,11 +38,14 @@ public enum JSONValue: Sendable, Hashable, Codable {
         } else if let value = try? container.decode([JSONValue].self) {
             self = .array(value)
         } else {
-            self = .object(try container.decode([String: JSONValue].self))
+            self = JSONValue(members: try container.decode([String: JSONValue].self).lazy.map { ($0.key, $0.value) })
         }
     }
 
     /// Writes the value as JSON.
+    ///
+    /// - Throws: `EncodingError.invalidValue` for an object with two keys that are one `String`, of which the encoder
+    ///   would write one: ``jsonText()`` writes both.
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
@@ -45,7 +54,16 @@ public enum JSONValue: Sendable, Hashable, Codable {
         case .number(let value): try container.encode(value)
         case .string(let value): try container.encode(value)
         case .array(let value): try container.encode(value)
-        case .object(let value): try container.encode(value)
+        case .object(let members):
+            let named = Dictionary(members.map { ($0.key.text, $0.value) }, uniquingKeysWith: { first, _ in first })
+            guard named.count == members.count else {
+                throw EncodingError.invalidValue(
+                    self,
+                    .init(
+                        codingPath: encoder.codingPath,
+                        debugDescription: "the object holds two keys that are one `String`: `jsonText()` writes both"))
+            }
+            try container.encode(named)
         }
     }
 }
@@ -83,7 +101,12 @@ extension JSONValue: ExpressibleByArrayLiteral {
 extension JSONValue: ExpressibleByDictionaryLiteral {
     /// A dictionary literal is a JSON object; a key written twice keeps its last value.
     public init(dictionaryLiteral elements: (String, JSONValue)...) {
-        self = .object(Dictionary(elements, uniquingKeysWith: { _, last in last }))
+        self.init(members: elements)
+    }
+
+    /// The object of `members`, each under the key its name spells; a key given twice keeps its last value.
+    private init(members: some Sequence<(String, JSONValue)>) {
+        self = .object(Dictionary(members.lazy.map { (JSONKey($0), $1) }, uniquingKeysWith: { _, last in last }))
     }
 }
 
@@ -180,23 +203,76 @@ public enum CraftColor: Sendable, Hashable, JSONRepresentable {
 }
 
 extension JSONValue {
-    /// The value as the JSON text a call's parameters cross the boundary in. JSON has no number for NaN or
-    /// an infinity, the one value a `JSONValue` can hold that it cannot write, so parameters holding one are
-    /// refused as the call's parameters.
-    package func jsonText() throws -> String {
+    /// The value as JSON text: every number, string and word as `JSONEncoder` writes it, and every member of an
+    /// object, in no order to rely on. It is the text a call's parameters cross the boundary in.
+    ///
+    /// - Throws: ``CraftError/InvalidParams(detail:)`` for a value holding NaN or an infinity, the one value a
+    ///   `JSONValue` can hold that JSON has no number for, and for one whose arrays and objects stand more than 256 deep
+    ///   in one another, as ``init(jsonText:)`` reads no text that deep.
+    public func jsonText() throws -> String {
+        var text = Data()
         do {
-            return String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+            try write(to: &text, with: JSONEncoder(), at: 0)
+        } catch is TooDeep {
+            throw CraftError.InvalidParams(
+                detail: "the parameters hold arrays and objects more than \(JSONReader.deepest) deep in one another")
         } catch {
             throw CraftError.InvalidParams(
                 detail: "the parameters hold NaN or an infinity, which JSON has no number for")
         }
+        return String(decoding: text, as: UTF8.self)
     }
 
-    /// The value the JSON text an engine answers with holds. The engine answers with JSON alone, so text
-    /// that is none is the engine's own failure.
-    package init(jsonText text: String) throws {
+    /// The value's arrays and objects stand deeper in one another than ``JSONReader/deepest``.
+    private struct TooDeep: Error {}
+
+    /// Writes the value to `text`, where it stands inside `depth` arrays and objects. `JSONEncoder` gathers an object's
+    /// members by `String`, so of two keys that are one `String` it would write one: the brackets and the braces are
+    /// written here, and everything inside them, the keys too, is the encoder's own text.
+    private func write(to text: inout Data, with encoder: JSONEncoder, at depth: Int) throws {
+        let isFull = depth == JSONReader.deepest
+        switch self {
+        case .array where isFull, .object where isFull: throw TooDeep()
+        case .array(let items):
+            text.append(UInt8(ascii: "["))
+            for (at, item) in items.enumerated() {
+                if at > 0 { text.append(UInt8(ascii: ",")) }
+                try item.write(to: &text, with: encoder, at: depth + 1)
+            }
+            text.append(UInt8(ascii: "]"))
+        case .object(let members):
+            text.append(UInt8(ascii: "{"))
+            for (at, member) in members.enumerated() {
+                if at > 0 { text.append(UInt8(ascii: ",")) }
+                text.append(try encoder.encode(member.key.text))
+                text.append(UInt8(ascii: ":"))
+                try member.value.write(to: &text, with: encoder, at: depth + 1)
+            }
+            text.append(UInt8(ascii: "}"))
+        case .number(let value): text.append(try encoder.encode(value))
+        case .string(let value): text.append(try encoder.encode(value))
+        case .null, .bool: text.append(try encoder.encode(self))
+        }
+    }
+
+    /// The value the JSON `text` holds, with every member of every object in it and every scalar of every string. A
+    /// number is the double nearest what the text says, and a key written twice keeps its last value.
+    ///
+    /// - Throws: ``CraftError/InvalidParams(detail:)`` for text that is not JSON, that holds a number past every
+    ///   double, or whose arrays and objects stand more than 256 deep in one another.
+    public init(jsonText text: String) throws {
         do {
-            self = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+            self = try JSONReader.value(of: text)
+        } catch {
+            throw CraftError.InvalidParams(detail: "the text is not JSON")
+        }
+    }
+
+    /// The value an engine's reply `text` holds. The engine answers with JSON alone, so text that is none is the
+    /// engine's own failure.
+    package init(reply text: String) throws {
+        do {
+            try self.init(jsonText: text)
         } catch {
             throw CraftError.Internal(detail: "the engine answered with text that is not JSON")
         }

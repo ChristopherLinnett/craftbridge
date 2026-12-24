@@ -90,7 +90,7 @@ extension EffectsEngine.ContentFillCommands {
         lightingCorrection: SetLightingCorrection? = nil,
         referenceLayer: JSONValue? = nil,
         referenceTime: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "contentFill.set",
@@ -126,7 +126,7 @@ extension EffectsEngine.ContentFillCommands {
         lightingCorrection: SetLightingCorrection? = nil,
         referenceLayer: JSONValue? = nil,
         referenceTime: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "contentFill.set",

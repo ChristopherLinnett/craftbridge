@@ -276,7 +276,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_walk_asks_git_one_question_however_many_files_and_folders_it_finds() {
-        use std::os::unix::fs::PermissionsExt;
         let checkout = Scratch::new("walker-counted");
         crate::git::output(&checkout.0, &["init", "-q"]).unwrap();
         checkout.write(".gitignore", "/ignored/\n");
@@ -286,8 +285,7 @@ mod tests {
         let real = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|folder| folder.join("git")).find(|git| git.is_file()).unwrap();
         let counting = Scratch::new("walker-counting-git");
         let log = counting.0.join("started.log");
-        counting.write("bin/git", format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n", log.display(), real.display()));
-        fs::set_permissions(counting.0.join("bin/git"), fs::Permissions::from_mode(0o755)).unwrap();
+        counting.program("bin/git", format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\nexec '{}' \"$@\"\n", log.display(), real.display()));
         craftbridge_process::rerun(
             "scan::tests::child_walks_a_checkout_through_a_counting_git",
             &[("PATH", counting.0.join("bin").as_os_str()), ("XTASK_SCAN_CHECKOUT", checkout.0.as_os_str()), ("XTASK_SCAN_GIT_LOG", log.as_os_str())],

@@ -58,7 +58,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func about(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.about",
@@ -74,7 +74,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func aboutStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.about",
@@ -91,7 +91,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func capabilities(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.capabilities",
@@ -107,7 +107,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func capabilitiesStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.capabilities",
@@ -127,7 +127,7 @@ extension EffectsEngine.AppCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func commandPalette(
         query: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.commandPalette",
@@ -148,7 +148,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func commandPaletteStep(
         query: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.commandPalette",
@@ -172,7 +172,7 @@ extension EffectsEngine.AppCommands {
     public func find(
         query: String? = nil,
         status: FindStatus? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.find",
@@ -196,7 +196,7 @@ extension EffectsEngine.AppCommands {
     public static func findStep(
         query: String? = nil,
         status: FindStatus? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.find",
@@ -216,7 +216,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func gpuInfo(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.gpuInfo",
@@ -232,7 +232,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func gpuInfoStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.gpuInfo",
@@ -249,7 +249,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func hide(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.hide",
@@ -265,7 +265,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func hideStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.hide",
@@ -282,7 +282,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func hideOthers(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.hideOthers",
@@ -298,7 +298,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func hideOthersStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.hideOthers",
@@ -315,7 +315,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func keyboardShortcuts(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.keyboardShortcuts",
@@ -331,7 +331,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func keyboardShortcutsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.keyboardShortcuts",
@@ -348,7 +348,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func quit(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.quit",
@@ -364,7 +364,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func quitStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.quit",
@@ -384,7 +384,7 @@ extension EffectsEngine.AppCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func settings(
         page: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.settings",
@@ -405,7 +405,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func settingsStep(
         page: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.settings",
@@ -424,7 +424,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func showAll(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.showAll",
@@ -440,7 +440,7 @@ extension EffectsEngine.AppCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func showAllStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.showAll",
@@ -460,7 +460,7 @@ extension EffectsEngine.AppCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func templates(
         kind: TemplatesKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "app.templates",
@@ -481,7 +481,7 @@ extension EffectsEngine.AppCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func templatesStep(
         kind: TemplatesKind,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "app.templates",

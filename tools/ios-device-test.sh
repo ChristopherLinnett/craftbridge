@@ -173,6 +173,7 @@ if [ "${CRAFTBRIDGE_DEVICE_LOCK:-}" != "$device:$PPID" ]; then
   wait "$!" || lock_status=$?
   exit "$lock_status"
 fi
+craftbridge_start_no_git_monitor
 
 # What a line of the table may hold, each problem on a line `<file>:<line>: <problem>`: seven fields, none
 # empty since a shell read collapses an empty one, a kind the runner knows, a reason, and a child test only

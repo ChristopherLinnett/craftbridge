@@ -50,16 +50,16 @@ private let notJSONRefusal = CraftError.InvalidParams(detail: "expected ident at
                 #expect(text.contains(written), "the engine wrote \(written): \(text)")
             }
             print("TEXT-DOOR reply: \(text)")
-            let value = try await engine.request("get", try JSONValue(readingJSON: askPosition))
-            let rewritten = try value.writtenAsJSON()
+            let value = try await engine.request("get", try JSONValue(jsonText: askPosition))
+            let rewritten = try value.jsonText()
             print("TEXT-DOOR rewritten: \(rewritten)")
-            #expect(try JSONValue(readingJSON: text) == value, "the text and the value say the same")
+            #expect(try JSONValue(jsonText: text) == value, "the text and the value say the same")
             #expect(rewritten.contains("[32,18,0]"), "the control: a value written back drops the fraction")
         }
     }
 
     /// A real job's text is the engine's own too: its path as the engine wrote it, where a value written back
-    /// through `JSONEncoder` escapes every slash, which is the control.
+    /// escapes every slash, which is the control.
     @Test func aJobAnswersTheEnginesTextAsAValueReadsIt() async throws {
         try await withEngine("text-job") { engine, container in
             _ = try await engine.requestJSON("run", params: makeCard)
@@ -73,8 +73,8 @@ private let notJSONRefusal = CraftError.InvalidParams(detail: "expected ident at
                 "the job's text is the engine's report, in its order: \(text)")
             #expect(try await job.resultJSON == text, "the text can be awaited again")
             let value = try await job.result
-            #expect(try JSONValue(readingJSON: text) == value, "the value reads the same text")
-            #expect(try value.writtenAsJSON().contains(#"\/"#), "the control: a value written back escapes the path")
+            #expect(try JSONValue(jsonText: text) == value, "the value reads the same text")
+            #expect(try value.jsonText().contains(#"\/"#), "the control: a value written back escapes the path")
         }
     }
 
@@ -131,14 +131,14 @@ private let notJSONRefusal = CraftError.InvalidParams(detail: "expected ident at
             let jobJSON = engine.jobJSON
             let frameJSON = engine.frameJSON
 
-            let made: JSONValue = try await request("run", try JSONValue(readingJSON: makeCard))
-            #expect(try JSONValue(readingJSON: made.writtenAsJSON()) == made, "the value form answered a value")
+            let made: JSONValue = try await request("run", try JSONValue(jsonText: makeCard))
+            #expect(try JSONValue(jsonText: made.jsonText()) == made, "the value form answered a value")
             let text: String = try await requestJSON("get", askPosition)
             #expect(text.contains(#""value":[32.0,18.0,0.0]"#), "the text form answered the engine's text: \(text)")
             #expect(try await requestJSONWithTurn("get", askPosition, .unlessBusy) == text, "on a turn")
 
             let askFrame = #"{"comp":"Card"}"#
-            let picture: FrameBytes = try await frame(try JSONValue(readingJSON: askFrame), .png)
+            let picture: FrameBytes = try await frame(try JSONValue(jsonText: askFrame), .png)
             let picturedFromText: FrameBytes = try await frameJSON(askFrame, .png)
             #expect(picture.data == picturedFromText.data, "both forms of `frame` asked for the same picture")
 

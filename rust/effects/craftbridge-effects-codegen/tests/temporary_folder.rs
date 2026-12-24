@@ -83,7 +83,7 @@ fn a_codegen_installed_where_it_cannot_write_still_writes_the_surface() -> std::
     let installed = base.join("installed");
     std::fs::create_dir(&installed)?;
     let program = installed.join("craftbridge-effects-codegen");
-    std::fs::copy(built(), &program)?;
+    craftbridge_process::write_program(&program, std::fs::read(built())?).expect("the codegen is installed");
     let read_only = |mode: u32| std::fs::set_permissions(&installed, std::os::unix::fs::PermissionsExt::from_mode(mode));
     read_only(0o555)?;
     let run = surface(&program, &base.join("out"), &base.join("temp"));

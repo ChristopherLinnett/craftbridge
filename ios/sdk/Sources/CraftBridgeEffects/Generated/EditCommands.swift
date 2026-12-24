@@ -29,7 +29,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func clear(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.clear",
@@ -50,7 +50,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.clear",
@@ -72,7 +72,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func copy(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.copy",
@@ -93,7 +93,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func copyStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.copy",
@@ -112,7 +112,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func copyExpressionOnly(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.copyExpressionOnly",
@@ -128,7 +128,7 @@ extension EffectsEngine.EditCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func copyExpressionOnlyStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.copyExpressionOnly",
@@ -148,7 +148,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func copyWithPropertyLinks(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.copyWithPropertyLinks",
@@ -169,7 +169,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func copyWithPropertyLinksStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.copyWithPropertyLinks",
@@ -191,7 +191,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func copyWithRelativePropertyLinks(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.copyWithRelativePropertyLinks",
@@ -212,7 +212,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func copyWithRelativePropertyLinksStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.copyWithRelativePropertyLinks",
@@ -234,7 +234,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func cut(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.cut",
@@ -255,7 +255,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cutStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.cut",
@@ -274,7 +274,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func deselectAll(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.deselectAll",
@@ -290,7 +290,7 @@ extension EffectsEngine.EditCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deselectAllStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.deselectAll",
@@ -312,7 +312,7 @@ extension EffectsEngine.EditCommands {
     public func duplicate(
         layers: [ItemReference]? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.duplicate",
@@ -336,7 +336,7 @@ extension EffectsEngine.EditCommands {
     public static func duplicateStep(
         layers: [ItemReference]? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.duplicate",
@@ -359,7 +359,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func extractWorkArea(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.extractWorkArea",
@@ -380,7 +380,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func extractWorkAreaStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.extractWorkArea",
@@ -406,7 +406,7 @@ extension EffectsEngine.EditCommands {
         steps: Double? = nil,
         redo: Double? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.history",
@@ -433,7 +433,7 @@ extension EffectsEngine.EditCommands {
         steps: Double? = nil,
         redo: Double? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.history",
@@ -463,7 +463,7 @@ extension EffectsEngine.EditCommands {
         layers: [ItemReference]? = nil,
         keys: JSONValue? = nil,
         target: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.label",
@@ -493,7 +493,7 @@ extension EffectsEngine.EditCommands {
         layers: [ItemReference]? = nil,
         keys: JSONValue? = nil,
         target: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.label",
@@ -518,7 +518,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func liftWorkArea(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.liftWorkArea",
@@ -539,7 +539,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func liftWorkAreaStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.liftWorkArea",
@@ -558,7 +558,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func paste(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.paste",
@@ -574,7 +574,7 @@ extension EffectsEngine.EditCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pasteStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.paste",
@@ -600,7 +600,7 @@ extension EffectsEngine.EditCommands {
         prop: JSONValue? = nil,
         path: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.pasteReversedKeyframes",
@@ -630,7 +630,7 @@ extension EffectsEngine.EditCommands {
         prop: JSONValue? = nil,
         path: JSONValue? = nil,
         time: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.pasteReversedKeyframes",
@@ -659,7 +659,7 @@ extension EffectsEngine.EditCommands {
         svg: JSONValue,
         name: JSONValue? = nil,
         comp: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.pasteSvg",
@@ -686,7 +686,7 @@ extension EffectsEngine.EditCommands {
         svg: JSONValue,
         name: JSONValue? = nil,
         comp: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.pasteSvg",
@@ -710,7 +710,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func pasteTextFormattingOnly(
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.pasteTextFormattingOnly",
@@ -731,7 +731,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pasteTextFormattingOnlyStep(
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.pasteTextFormattingOnly",
@@ -753,7 +753,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func pasteTextMatchFormatting(
         text: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.pasteTextMatchFormatting",
@@ -774,7 +774,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pasteTextMatchFormattingStep(
         text: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.pasteTextMatchFormatting",
@@ -798,7 +798,7 @@ extension EffectsEngine.EditCommands {
     public func purge(
         what: JSONValue? = nil,
         wait: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.purge",
@@ -822,7 +822,7 @@ extension EffectsEngine.EditCommands {
     public static func purgeStep(
         what: JSONValue? = nil,
         wait: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.purge",
@@ -842,7 +842,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func purgeUndo(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.purgeUndo",
@@ -858,7 +858,7 @@ extension EffectsEngine.EditCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func purgeUndoStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.purgeUndo",
@@ -880,7 +880,7 @@ extension EffectsEngine.EditCommands {
     public func redo(
         steps: JSONValue? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.redo",
@@ -904,7 +904,7 @@ extension EffectsEngine.EditCommands {
     public static func redoStep(
         steps: JSONValue? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.redo",
@@ -924,7 +924,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func selectAll(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.selectAll",
@@ -940,7 +940,7 @@ extension EffectsEngine.EditCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectAllStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.selectAll",
@@ -957,7 +957,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func selectLabelGroup(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.selectLabelGroup",
@@ -973,7 +973,7 @@ extension EffectsEngine.EditCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectLabelGroupStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.selectLabelGroup",
@@ -993,7 +993,7 @@ extension EffectsEngine.EditCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func splitLayer(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.splitLayer",
@@ -1014,7 +1014,7 @@ extension EffectsEngine.EditCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func splitLayerStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.splitLayer",
@@ -1038,7 +1038,7 @@ extension EffectsEngine.EditCommands {
     public func undo(
         steps: JSONValue? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.undo",
@@ -1062,7 +1062,7 @@ extension EffectsEngine.EditCommands {
     public static func undoStep(
         steps: JSONValue? = nil,
         expect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "edit.undo",

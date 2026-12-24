@@ -29,7 +29,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func delete(
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.delete",
@@ -50,7 +50,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deleteStep(
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.delete",
@@ -69,7 +69,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func deleteWithoutConfirmation(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.deleteWithoutConfirmation",
@@ -85,7 +85,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deleteWithoutConfirmationStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.deleteWithoutConfirmation",
@@ -105,7 +105,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func duplicate(
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.duplicate",
@@ -126,7 +126,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func duplicateStep(
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.duplicate",
@@ -150,7 +150,7 @@ extension EffectsEngine.ProjectCommands {
     public func move(
         items: [ItemReference]? = nil,
         folder: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.move",
@@ -174,7 +174,7 @@ extension EffectsEngine.ProjectCommands {
     public static func moveStep(
         items: [ItemReference]? = nil,
         folder: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.move",
@@ -201,7 +201,7 @@ extension EffectsEngine.ProjectCommands {
         name: JSONValue? = nil,
         parent: JSONValue? = nil,
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.newFolder",
@@ -228,7 +228,7 @@ extension EffectsEngine.ProjectCommands {
         name: JSONValue? = nil,
         parent: JSONValue? = nil,
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.newFolder",
@@ -254,7 +254,7 @@ extension EffectsEngine.ProjectCommands {
     public func rename(
         item: ItemReference? = nil,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.rename",
@@ -278,7 +278,7 @@ extension EffectsEngine.ProjectCommands {
     public static func renameStep(
         item: ItemReference? = nil,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.rename",
@@ -303,7 +303,7 @@ extension EffectsEngine.ProjectCommands {
     public func select(
         items: [ItemReference],
         add: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.select",
@@ -327,7 +327,7 @@ extension EffectsEngine.ProjectCommands {
     public static func selectStep(
         items: [ItemReference],
         add: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.select",
@@ -352,7 +352,7 @@ extension EffectsEngine.ProjectCommands {
     public func setComment(
         items: [ItemReference]? = nil,
         comment: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.setComment",
@@ -376,7 +376,7 @@ extension EffectsEngine.ProjectCommands {
     public static func setCommentStep(
         items: [ItemReference]? = nil,
         comment: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.setComment",
@@ -401,7 +401,7 @@ extension EffectsEngine.ProjectCommands {
     public func setLabel(
         items: [ItemReference]? = nil,
         label: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.setLabel",
@@ -425,7 +425,7 @@ extension EffectsEngine.ProjectCommands {
     public static func setLabelStep(
         items: [ItemReference]? = nil,
         label: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.setLabel",
@@ -450,7 +450,7 @@ extension EffectsEngine.ProjectCommands {
     public func setProjectComment(
         comment: JSONValue,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.setProjectComment",
@@ -474,7 +474,7 @@ extension EffectsEngine.ProjectCommands {
     public static func setProjectCommentStep(
         comment: JSONValue,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.setProjectComment",
@@ -494,7 +494,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func summary(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.summary",
@@ -510,7 +510,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func summaryStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.summary",
@@ -530,7 +530,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func usage(
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.usage",
@@ -551,7 +551,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func usageStep(
         items: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.usage",
@@ -573,7 +573,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func usedIn(
         item: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.usedIn",
@@ -594,7 +594,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func usedInStep(
         item: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.usedIn",
