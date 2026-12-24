@@ -44,6 +44,7 @@ mod exporter;
 mod files;
 mod fill;
 mod fonts;
+mod gate;
 mod hardware;
 mod imports;
 /// What the generator writes, one file to a module under `src/generated/`.

@@ -11,47 +11,54 @@
 //! ([`staging::stage`]), and the call reads the copy, beside which its writes land inside the
 //! container.
 //!
-//! [`staged`] is the one door on every way a call reaches any of the three: `exec` and each step of
-//! `run` ([`crate::methods::execute`]), each tool call of `mcp` and each line of `replay`, and inside
-//! any of them each step of an `engine.batch`, read by the one reader of the commands a call reaches
-//! that the door withholding commands reads too ([`crate::methods::reached`]). It runs before the
-//! call, since the engine runs a batch's steps, a tool's and a replay's itself, and hands the call the
-//! copy of each file the call may write beside that lies where the session may not write:
+//! This is the one door on every way a command reaches any of the three: `exec` and each step of `run`
+//! ([`staged`], from [`crate::methods::execute`]), and each command of a tool call of `mcp` and each line
+//! of a `replay` ([`staged_in_turn`]), and inside any of them each step of an `engine.batch`, read by the
+//! one reader of the commands a call reaches that the door withholding commands reads too
+//! ([`crate::methods::reached`]). It runs before the command, since the engine runs a batch's steps itself,
+//! and hands it the copy of each file it may write beside that lies where the session may not write:
 //!
 //! - for the Lottie import, the file its `path` names, when the import, run on a scratch session that
 //!   refuses every write ([`Probe`]), tries to write beside it: a Lottie file that embeds no image is
 //!   read where it is;
-//! - for a conversion of vector footage, every vector file the call names or the project's footage
+//! - for a conversion of vector footage, every vector file the command names or the project's footage
 //!   shows, since which footage a conversion reads turns on the layers, the selection and the footage
-//!   the call's earlier steps may make, which nothing can read before the call runs;
+//!   the earlier steps of its batch may make, which nothing can read before the batch runs;
 //! - for the template's import, the file its `path` names, as the command reads it, whatever the
 //!   template holds: its media are in its bytes, and no probe is needed to tell that it writes.
 //!
-//! The call then reads the copy wherever it names the source, and every footage item that shows the
-//! source names the copy. Only a call the door withholding commands and the confinement let run as it
-//! came is handed a copy: a write to the source is refused there, so the source is named in such a call
-//! only where it is read, and a refused call stays refused in its own words, its source neither read
-//! nor copied. Each line of a `replay` and each row of an MCP tool's list is such a call of its own,
-//! which the engine checks only as it reaches it, so one that will be refused is left as it came and the
-//! others are handed their copies all the same.
+//! The command then reads the copy wherever it names the source, and every footage item that shows the
+//! source names the copy. Only a command the door withholding commands and the confinement let run as it
+//! came is handed a copy: a write to the source is refused there, so the source is named in such a command
+//! only where it is read, and a refused one stays refused in its own words, its source neither read
+//! nor copied. Each line of a `replay` and each row of an MCP tool's list is a command of its own, as a
+//! call of `exec` is: one that will be refused is left as it came, and the others are handed theirs.
+//!
+//! The files a line or a row names are copied before the list runs, since the copy's path is written into
+//! the script or the tool's arguments the engine is given. The project's own footage waits for the
+//! conversion: a list may stop before it, or put another project in the session, so the session asks for
+//! the copies as it reaches the conversion ([`handing`]), and one never reached leaves the project, and
+//! the disk, as they were. A copy a line names stays when its line is not reached, as when its import
+//! fails: it is found again by what it holds ([`staging::stage`]), and nothing names it until then.
 //!
 //! An image a Lottie file names by a relative path, rather than embedding it, is resolved by the
 //! import against the folder of the file it reads, which for a copy is the copy's. The command line
-//! names the file beside the source, and the source's folder may be read, so once the call has run
-//! each footage item the copy's import made that way names that file again ([`Staged::finish`]). Such
+//! names the file beside the source, and the source's folder may be read, so once the import has run, and
+//! before a list's next command, each footage item it made that way names that file again
+//! ([`Staged::finish`]). Such
 //! an image is not copied beside the copy: the copy's folder is named by the Lottie file's bytes alone,
 //! so an image that changed would be written over under a project that names it, and an image a `..`
 //! leads to lies outside the copy's folder altogether.
 //!
-//! A call that converts vector footage after reading into the session a document that shows such a
-//! file where it must be read from a copy — a `replay`'s `start` project, a `file.open` step of a batch
-//! — is handed no copy and refused instead, in the words of a capability this build lacks. What that
-//! document shows is in no file the call names and is not in the project before the call, the opened
-//! document goes on naming the file where it lies, and EffectCraft runs a batch's and a replay's steps on
-//! the session itself, with no call between them the door could stand in (AD22). The refusal names the
-//! call that works: the open in one call, the conversion in the next, which is handed a copy as every
-//! other conversion is. Whether the document shows such a file is told before the call by the command
-//! that reads it in, run on a scratch session, so a call whose document needs no copy runs as it came.
+//! A batch that converts vector footage after reading into the session a document that shows such a
+//! file where it must be read from a copy, a `file.open` step ahead of the conversion, is handed no copy
+//! and refused instead, in the words of a capability this build lacks. What that document shows is in no
+//! file the batch names and is not in the project before it, the opened document goes on naming the file
+//! where it lies, and EffectCraft runs a batch's steps on the session itself, asking nothing between them
+//! (AD22). The refusal names the call that works: the open in one call, or one line or row, and the
+//! conversion in the next, which is handed a copy as every other conversion is. Whether the document shows
+//! such a file is told before the batch by the command that reads it in, run on a scratch session, so a
+//! batch whose document needs no copy runs as it came.
 //!
 //! The imports read a project or an `.aep` too, without a command of the call naming it as one:
 //! EffectCraft sends such a path given to `file.import` or `file.importMultiple` to the commands that read
@@ -67,20 +74,22 @@
 //! folder of its own, which goes whole once the probe has run ([`Links`]): a call refused for its conversion
 //! leaves no empty media folder behind, beside a template in the bundle, its copy, or one read where it is.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use craftbridge_core::{CraftError, Result};
 use effectcraft_automation::Backend;
 use effectcraft_automation::confine::{Access, Confinement};
 use effectcraft_engine::project::{ItemId, ItemKind, Project};
-use effectcraft_engine::{Services, Session, vector};
+use effectcraft_engine::{CommandGate, Services, Session, vector};
 use serde_json::Value;
 
 use crate::methods::{reached, withheld};
 use crate::services::{StandIn, Writes};
+use crate::session::restate;
 use crate::staging;
 use crate::templates;
 
@@ -95,7 +104,8 @@ const CONVERT: &str = "layer.create";
 const CONVERT_OP: &str = "op";
 const FROM_VECTOR: &str = "shapesFromVector";
 
-/// What the door leaves for after the call it handed copies to.
+/// What the door leaves for after the import it handed a copy to.
+#[derive(Default)]
 #[must_use = "a Lottie copy's external images name the files the command line names only once `finish` runs"]
 pub(crate) struct Staged {
     /// Whether a parameter of the call now names a copy, so a path that holds the call in a form of
@@ -106,9 +116,16 @@ pub(crate) struct Staged {
     externals: Vec<(String, String)>,
 }
 
+/// What the door leaves for the commands of a list: the gate that is asked of each holds it beside the call,
+/// so an import is finished before the command after it runs ([`handing`]), and the last at the call's end.
+pub(crate) type StagedInTurn = Arc<Mutex<Staged>>;
+
 impl Staged {
-    fn none() -> Self {
-        Self { rewritten: false, externals: Vec::new() }
+    /// What the door leaves for two commands of one call, `next` the later.
+    fn and(mut self, next: Self) -> Self {
+        self.rewritten |= next.rewritten;
+        self.externals.extend(next.externals);
+        self
     }
 
     /// Whether a parameter of the call was given a copy in place of its source.
@@ -116,32 +133,28 @@ impl Staged {
         self.rewritten
     }
 
-    /// Once the call has run, have each footage item a Lottie copy's import made, that names a file
+    /// Once an import has run, have each footage item a Lottie copy's import made, that names a file
     /// beside the copy for an image the Lottie file names, name the file the command line names. The
     /// items are taken in the order the project made them, which is the order the call's imports ran,
     /// so two sources of one name and bytes in two folders, which share one copy, each get their own
-    /// folder's file. It is no undo step: the item is the import's, as the command line makes it.
-    pub(crate) fn finish(self, backend: &mut Backend) {
-        let Some(session) = backend.session().filter(|_| !self.externals.is_empty()) else { return };
-        let mut pending: Vec<Option<(String, String)>> = self.externals.into_iter().map(Some).collect();
-        let mut named: Vec<(ItemId, String)> = Vec::new();
-        for item in session.project.items.values() {
-            let ItemKind::Footage(footage) = &item.kind else { continue };
-            let first = pending.iter_mut().find(|slot| slot.as_ref().is_some_and(|(on_copy, _)| *on_copy == footage.path));
-            if let Some((_, beside_source)) = first.and_then(Option::take) {
-                named.push((item.id, beside_source));
-            }
-        }
-        if named.is_empty() {
+    /// folder's file. It is no undo step: the item is the import's, as the command line makes it. What an
+    /// import still to run leaves is kept for after it.
+    pub(crate) fn finish(&mut self, session: &mut Session) {
+        if self.externals.is_empty() {
             return;
         }
-        let project = Arc::make_mut(&mut session.project);
-        for (id, path) in named {
-            if let Some(ItemKind::Footage(footage)) = project.items.get_mut(&id).map(|item| &mut item.kind) {
-                footage.path = path;
+        let mut project = Arc::clone(&session.project);
+        let mut named = false;
+        for item in Arc::make_mut(&mut project).items.values_mut() {
+            let ItemKind::Footage(footage) = &mut item.kind else { continue };
+            if let Some(at) = self.externals.iter().position(|(on_copy, _)| *on_copy == footage.path) {
+                footage.path = self.externals.remove(at).1;
+                named = true;
             }
         }
-        session.bump();
+        if named {
+            restate(session, project);
+        }
     }
 }
 
@@ -153,77 +166,101 @@ struct Lottie {
     externals: Vec<String>,
 }
 
-/// The door: `folder` is the staged folder of the app whose call this is, where the copies go, and
-/// `calls` are the commands the call names, each with the parameters it runs with, which the door
-/// rewrites in place where they name a file it copies. With no folder (a command of the plugin's own,
-/// or a server no app holds), and behind a bridge, which has no files of its own to stage, every call
-/// goes on as it came.
-pub(crate) fn staged(backend: &mut Backend, folder: Option<&Path>, calls: &mut [(&str, &mut Value)]) -> Result<Staged> {
-    if !calls.iter().any(|(command, params)| reached(command, params).any(|(reached, given)| writes_beside(reached, given))) {
-        return Ok(Staged::none());
+/// The door on a command that is the next thing the session runs: what [`staged_in_turn`] hands it, and the
+/// copies of the project's own footage at once, for a conversion.
+pub(crate) fn staged(backend: &mut Backend, folder: Option<&Path>, command: &str, params: &mut Value) -> Result<Staged> {
+    let staged = staged_in_turn(backend, folder, &mut [(command, &mut *params)])?;
+    if let (Some(folder), Some(confinement)) = (folder, backend.confinement().cloned())
+        && converts(command, params)
+        && lets_run(&confinement, command, params)
+        && let Some(session) = backend.session()
+    {
+        hand_footage(session, &confinement, folder)?;
     }
-    let (Some(folder), Some(confinement)) = (folder, backend.confinement().cloned()) else { return Ok(Staged::none()) };
-    // A call the confinement or the door refuses is left out of everything below, one by one: a refused
-    // write to a source another call reads would otherwise be handed the copy in its place, and run.
-    let lets_run = |command: &str, params: &Value| withheld(command, params).is_none() && confinement.check_command(command, params).is_ok();
-    let mut calls: Vec<(&str, &mut Value)> =
-        calls.iter_mut().filter(|(command, params)| lets_run(command, params)).map(|(command, params)| (*command, &mut **params)).collect();
-    let reaches: Vec<(&str, &Value)> = calls.iter().flat_map(|call| reached(call.0, call.1)).collect();
+    Ok(staged)
+}
+
+/// The door on the commands of one call, which the session runs in turn: `folder` is the staged folder of
+/// the app whose call this is, where the copies go, and `calls` are the commands the call names, each with
+/// the parameters it runs with, which the door rewrites in place where they name a file it copies. Each is
+/// handed its copies by itself, as a call of its own would be, but for those of the project's own footage,
+/// which the session asks for as it reaches the conversion ([`handing`]). With no folder (a command of the
+/// plugin's own, or a server no app holds), and behind a bridge, which has no files of its own to stage,
+/// every command goes on as it came.
+pub(crate) fn staged_in_turn(backend: &mut Backend, folder: Option<&Path>, calls: &mut [(&str, &mut Value)]) -> Result<Staged> {
+    let (Some(folder), Some(confinement)) = (folder, backend.confinement().cloned()) else { return Ok(Staged::default()) };
+    calls.iter_mut().try_fold(Staged::default(), |staged, (command, params)| Ok(staged.and(named(backend, folder, &confinement, command, params)?)))
+}
+
+/// Whether the door withholding commands and the confinement let `command` run as it came. One either
+/// refuses is handed nothing: a refused write to a source would otherwise be handed the copy in its place,
+/// and run.
+fn lets_run(confinement: &Confinement, command: &str, params: &Value) -> bool {
+    withheld(command, params).is_none() && confinement.check_command(command, params).is_ok()
+}
+
+/// Whether `command`, or a step of it when it is a batch, is the conversion that writes beside the vector
+/// file it reads.
+fn converts(command: &str, params: &Value) -> bool {
+    reached(command, params).any(|(reached, given)| converting(reached, given))
+}
+
+/// Hand `command` the copy of each file its parameters name that it would write beside.
+fn named(backend: &mut Backend, folder: &Path, confinement: &Confinement, command: &str, params: &mut Value) -> Result<Staged> {
+    if !reached(command, params).any(|(reached, given)| writes_beside(reached, given)) || !lets_run(confinement, command, params) {
+        return Ok(Staged::default());
+    }
+    let reaches: Vec<(&str, &Value)> = reached(command, params).collect();
     let imports: Vec<Value> = reaches.iter().filter(|(reached, _)| *reached == LOTTIE).map(|(_, given)| (*given).clone()).collect();
-    let converts = reaches.iter().any(|(reached, given)| converting(reached, given));
-    // A conversion of vector footage a document read in by the same call shows cannot be handed a
-    // copy: the door hands copies before the call, and the document goes on naming the file where it
-    // lies, since its paths are written in the file the command reads. EffectCraft runs a batch's and a
-    // replay's steps on the session itself, with no call between them for the door to stand in, only a
-    // replay's gate, which looks things up and lets a line run or not ([`left_without_a_copy`]) (AD22),
-    // so such a call is refused in these words, which name the call that works. Only one whose document
-    // shows such footage is: the command itself tells what the document shows, before the call, and a
-    // call that reads in nothing needing a copy runs as the command line's does. Where the call's own
-    // earlier steps decide what is read in, nothing can tell it before the call, and it is refused.
+    // A conversion of vector footage a document read in by the same batch shows cannot be handed a
+    // copy: the door hands copies before the batch, and the document goes on naming the file where it
+    // lies, since its paths are written in the file the command reads. EffectCraft runs a batch's steps
+    // on the session itself and asks nothing between them (AD22), so such a batch is refused in these
+    // words, which name the call that works. Only one whose document shows such footage is: the command
+    // itself tells what the document shows, before the batch, and a batch that reads in nothing needing a
+    // copy runs as the command line's does. Where the batch's own earlier steps decide what is read in,
+    // nothing can tell it before the batch, and it is refused.
     let refused = match opening(&reaches) {
         Opening::Nothing => false,
         Opening::Undecided => true,
-        Opening::Reads(opener, given) => reads_in_what_needs_a_copy(backend, &confinement, &[(opener, given.clone())]),
+        Opening::Reads(opener, given) => reads_in_what_needs_a_copy(backend, confinement, &[(opener, given.clone())]),
     };
     if refused {
         return Err(CraftError::unsupported(opened_and_converted()));
     }
     let mut lotties: Vec<Lottie> = Vec::new();
     for params in imports {
-        let Some(source) = params.get(LOTTIE_PATH).and_then(Value::as_str).filter(|source| staging::needs_copy(&confinement, source).is_some()) else {
+        let Some(source) = params.get(LOTTIE_PATH).and_then(Value::as_str).filter(|source| staging::needs_copy(confinement, source).is_some()) else {
             continue;
         };
         let source = source.to_string();
-        let (written, externals) = probe(backend, &confinement, &params);
+        let (written, externals) = probe(backend, confinement, &params);
         if written.iter().any(|written| Path::new(written).parent() == Path::new(&source).parent()) {
             lotties.push(Lottie { params, source, externals });
         }
     }
     let mut sources: Vec<String> = lotties.iter().map(|lottie| lottie.source.clone()).collect();
     sources.extend(template_files(&reaches));
-    if converts {
-        vector_files(backend, &confinement, &calls, &mut sources);
+    if reaches.iter().any(|(reached, given)| converting(reached, given)) {
+        vector_files(backend, confinement, params, &mut sources);
     }
     // An import reads a project or an `.aep` it is given as the commands above do, so a conversion after
     // one is refused in the same words when what the imports bring in, given the copies the call is given,
     // still shows such footage.
     let mut copies: Vec<(String, String)> = Vec::new();
-    if imports_what_needs_a_copy(backend, folder, &confinement, &reaches, &sources, &mut copies)? {
+    if imports_what_needs_a_copy(backend, folder, confinement, &reaches, &sources, &mut copies)? {
         return Err(CraftError::unsupported(opened_and_converted()));
     }
-    let mut staged = Staged::none();
+    let mut staged = Staged::default();
     for source in &sources {
         let Some(copy) = copy_of(backend, folder, &mut copies, source)? else { continue };
-        for (_, params) in calls.iter_mut() {
-            staged.rewritten |= substitute(params, source, &copy);
-        }
-        repoint(backend, source, &copy);
+        staged.rewritten |= substitute(params, source, &copy);
     }
     for lottie in lotties.into_iter().filter(|lottie| !lottie.externals.is_empty()) {
         let Some((_, copy)) = copies.iter().find(|(source, _)| *source == lottie.source) else { continue };
         let mut params = lottie.params;
         substitute(&mut params, &lottie.source, copy);
-        let (written, on_copy) = probe(backend, &confinement, &params);
+        let (written, on_copy) = probe(backend, confinement, &params);
         // The probe on the copy makes the same items in the same order as the probe on the source,
         // since both refuse every write: an image named where the import also writes one is the
         // written image, beside the copy as beside the source on the command line.
@@ -444,32 +481,66 @@ fn copy_of(backend: &Backend, folder: &Path, copies: &mut Vec<(String, String)>,
 /// itself, in the folder the caller hands it its template from ([`Links`]). One session runs them all, since what one does
 /// can turn on an earlier one: `file.importRecent` runs only once there is recent footage, which an
 /// import notes. A command the scratch session refuses reads in nothing the door could tell, and the
-/// next still runs, as the call may still run it.
+/// next still runs, since the batch, whose writes are not refused, may run both.
 fn reads_in_what_needs_a_copy(backend: &mut Backend, confinement: &Confinement, commands: &[(&str, Value)]) -> bool {
     let Some(session) = backend.session() else { return false };
     let mut scratch = scratch(session, Probe::over(session.services.clone()), Some(confinement), false);
     for (command, given) in commands {
-        // The call itself answers a command refused here, and may run the next all the same.
+        // The batch itself answers a command refused here, and may run both.
         let _ = scratch.exec(command, given.clone());
     }
     scratch.session().is_some_and(|read| vector_footage_to_copy(&read.project, confinement).next().is_some())
 }
 
-/// The words a conversion is refused in when, as it is reached, the project shows vector footage that must
-/// still be read from a copy; `None` for every other command. The copies are handed out before the call
-/// ([`staged`]), so footage left without one came in during it through a command that names no such file: the
-/// template a replay's new project loads, a folder missing footage is looked for in. Only a path that asks as
-/// it reaches each command can tell, a `replay`'s gate, and it refuses as the door refuses what it can tell
-/// before the call.
+/// What the session asks as it reaches each command of a call whose commands it runs in turn, a `replay`'s
+/// lines and the rows of an MCP tool's list: a conversion of vector footage is handed the copies of what the
+/// project shows then ([`hand_footage`]), whichever command before it brought the footage in and whether or
+/// not it named the file. A copy the disk will not take refuses the conversion, in the disk's words. What the
+/// door left for the import before the command, in `staged`, is done first ([`Staged::finish`]): a save would
+/// write, and an undo bring back, an image named beside the copy, where none lies.
 ///
-/// The session's file service refuses the images all the same ([`crate::session::confine`]), and the
-/// conversion makes its shapes without them and names each in the `skipped` of its result, which the caller of
-/// a batch or a tool reads. A replay's report holds no command's result, so without this its line would read
-/// as one that made everything. A batch that both brings the footage in and converts it is asked before it
-/// has done either, so in a replay it still runs, its images left out with no word of them in the report.
-pub(crate) fn left_without_a_copy(session: &Session, confinement: &Confinement, command: &str, params: &Value) -> Option<String> {
-    let converts = reached(command, params).any(|(reached, given)| converting(reached, given));
-    (converts && vector_footage_to_copy(&session.project, confinement).next().is_some()).then(opened_and_converted)
+/// A batch is asked about before its first step, so what its own steps bring in from a file they do not
+/// name, a folder missing footage is looked for in, has no copy yet when a later step converts it. The
+/// session's file service refuses the images that would land beside it ([`crate::session::confine`]), and
+/// the conversion makes its shapes without them and names each in the `skipped` of its result; a replay's
+/// report holds no command's result, so there the replay names each on the batch's line ([`crate::replay`]).
+pub(crate) fn handing(confinement: Confinement, folder: PathBuf, staged: StagedInTurn) -> CommandGate {
+    Arc::new(move |session: &mut Session, command: &str, params: &Value| {
+        finish(&staged, session);
+        if converts(command, params) { hand_footage(session, &confinement, &folder).map_err(|refused| refused.to_string()) } else { Ok(()) }
+    })
+}
+
+/// [`Staged::finish`] of what the door left for a list's commands.
+pub(crate) fn finish(staged: &StagedInTurn, session: &mut Session) {
+    staged.lock().unwrap_or_else(PoisonError::into_inner).finish(session);
+}
+
+/// Have every footage item of the project that is vector footage in a folder the session may not write show
+/// a copy, made first for all of them. It is no undo step, since each item shows the same bytes, but the
+/// project is changed, as it should be saved: a saved project then names a file inside the container, which
+/// an update of the bundle does not move.
+fn hand_footage(session: &mut Session, confinement: &Confinement, folder: &Path) -> Result<()> {
+    let sources: BTreeSet<String> = vector_footage_to_copy(&session.project, confinement).map(str::to_string).collect();
+    let mut copies: BTreeMap<String, String> = BTreeMap::new();
+    for source in sources {
+        if let Some(copy) = staging::stage_confined(confinement, folder, &source)? {
+            copies.insert(source, copy);
+        }
+    }
+    if copies.is_empty() {
+        return Ok(());
+    }
+    let mut project = Arc::clone(&session.project);
+    for item in Arc::make_mut(&mut project).items.values_mut() {
+        if let ItemKind::Footage(footage) = &mut item.kind
+            && let Some(copy) = copies.get(&footage.path)
+        {
+            footage.path.clone_from(copy);
+        }
+    }
+    restate(session, project);
+    Ok(())
 }
 
 /// The refusal of a call that converts vector footage in the same call that opens or imports a project,
@@ -491,24 +562,16 @@ fn vector_footage_to_copy<'a>(project: &'a Project, confinement: &'a Confinement
 }
 
 /// Add to `sources` every vector file, as the engine tells one ([`vector::is_vector`]), that must be
-/// read from a copy ([`staging::needs_copy`]) and that the project's footage shows or a string of the
-/// call names: the import a conversion's footage may come from is a step of the same call.
-fn vector_files(backend: &mut Backend, confinement: &Confinement, calls: &[(&str, &mut Value)], sources: &mut Vec<String>) {
-    let Some(session) = backend.session() else { return };
-    let mut add = |path: &str| {
-        if !sources.iter().any(|known| known == path) {
-            sources.push(path.to_string());
+/// read from a copy ([`staging::needs_copy`]) and that a string of a batch that converts names: the import
+/// the conversion's footage may come from is an earlier step of it.
+fn vector_files(backend: &mut Backend, confinement: &Confinement, params: &Value, sources: &mut Vec<String>) {
+    let Some(importer) = backend.session().and_then(|session| session.importer.clone()) else { return };
+    each_string(params, &mut |text| {
+        let names_one = staging::needs_copy(confinement, text).is_some() && importer.probe(text).is_ok_and(|footage| vector::is_vector(&footage));
+        if names_one && !sources.iter().any(|known| known == text) {
+            sources.push(text.to_string());
         }
-    };
-    vector_footage_to_copy(&session.project, confinement).for_each(&mut add);
-    let Some(importer) = session.importer.clone() else { return };
-    for (_, params) in calls {
-        each_string(params, &mut |text| {
-            if staging::needs_copy(confinement, text).is_some() && importer.probe(text).is_ok_and(|footage| vector::is_vector(&footage)) {
-                add(text);
-            }
-        });
-    }
+    });
 }
 
 /// Call `each` with every string `value` holds. The depth is the parse's: every call's parameters
@@ -593,25 +656,6 @@ pub(crate) fn rehearsal(backend: &mut Backend) -> Result<Backend> {
     let confinement = backend.confinement().cloned();
     let session = crate::runner::session(backend)?;
     Ok(scratch(session, Probe::over(session.services.clone()), confinement.as_ref(), true))
-}
-
-/// Make every footage item that shows `source` show `copy`. It is no undo step, since the item shows
-/// the same bytes, but the project is changed, as it should be saved: a saved project then names a
-/// file inside the container, which an update of the bundle does not move.
-fn repoint(backend: &mut Backend, source: &str, copy: &str) {
-    let Some(session) = backend.session() else { return };
-    let named = |kind: &ItemKind| matches!(kind, ItemKind::Footage(footage) if footage.path == source);
-    if !session.project.items.values().any(|item| named(&item.kind)) {
-        return;
-    }
-    for item in Arc::make_mut(&mut session.project).items.values_mut() {
-        if let ItemKind::Footage(footage) = &mut item.kind
-            && footage.path == source
-        {
-            footage.path = copy.to_string();
-        }
-    }
-    session.bump();
 }
 
 /// How the scratch session's file service, beneath its confinement, writes: both ways a command writes are

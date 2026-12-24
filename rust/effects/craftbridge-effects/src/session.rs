@@ -322,6 +322,19 @@ pub(crate) fn confine(backend: &mut Backend, confinement: Confinement) {
     }
 }
 
+/// Put `project`, the one `session` holds with another path here and there, in its place, as EffectCraft's
+/// own edits outside the undo history are made (`Session::edit_without_undo`,
+/// `crates/engine/src/session/edit.rs`:168-176, which it keeps to its crate): no undo step, and the steps
+/// undone from this state stay on their branches. A branch is attached to the state it grew from by that
+/// state's allocation, so one left on the project replaced would be dropped with the next edit.
+pub(crate) fn restate(session: &mut Session, project: Arc<Project>) {
+    for branch in session.history.branches.iter_mut().filter(|branch| Arc::ptr_eq(&branch.parent, &session.project)) {
+        branch.parent = Arc::clone(&project);
+    }
+    session.project = project;
+    session.bump();
+}
+
 /// The exporter seam: the one place the session's exporter is chosen. It is CraftBridge's own (AD7):
 /// EffectCraft's file exporter, the one the command line exports through, run on a pool the phone's
 /// memory can feed, with the device's hardware encoder for the H.264 and HEVC movies `choice` says a request

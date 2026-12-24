@@ -50,16 +50,14 @@ pub(crate) fn exec(backend: &mut Backend, kept: &Kept, params: &Value) -> Result
     let obj = object_params(params, "exec")?;
     reject_unknown(&obj, "exec", &names(&STEP))?;
     let command = string_param(&obj, "command", "exec")?.ok_or_else(|| CraftError::invalid_params("`exec`: needs a `command`"))?;
-    let params = step_params(&obj);
-    let answered = execute(backend, Some(&kept.staged), command, params.clone(), None);
-    crate::open_check::after_call(backend, Some(&kept.former), answered.is_ok(), &[(command, params)]);
-    answered
+    crate::open_check::watching(backend, Some(&kept.former), None, |backend| execute(backend, Some(&kept.staged), command, step_params(&obj), None))
 }
 
 /// `run`: run the steps in order through the door, as `exec` runs one, and answer
 /// `[{command, result}]`, failing at the first step that fails with its index, as the command line
-/// numbers them from zero. The steps are one call: a run whose last opening is not undone by a later
-/// step checks the project's media once, after its last step ([`crate::open_check`]).
+/// numbers them from zero. The steps are one call: a run that leaves a project it opened open, whether its
+/// steps all ran or one failed after the opening, checks the project's media once, after the last step
+/// it reached ([`crate::open_check`]).
 pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<Value> {
     let obj = object_params(params, "run")?;
     reject_unknown(&obj, "run", &names(&RUN))?;
@@ -78,12 +76,13 @@ pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<
         parsed.push((command.to_string(), step_params(&obj)));
     }
     let mut results = Vec::with_capacity(parsed.len());
-    let answered = parsed.iter().enumerate().try_for_each(|(index, (command, step_params))| {
-        let result = execute(backend, Some(&kept.staged), command, step_params.clone(), u32::try_from(index).ok())?;
-        results.push(object([("command", Value::from(command.as_str())), ("result", result)]));
-        Ok(())
+    let answered = crate::open_check::watching(backend, Some(&kept.former), None, |backend| {
+        parsed.into_iter().enumerate().try_for_each(|(index, (command, step_params))| {
+            let result = execute(backend, Some(&kept.staged), &command, step_params, u32::try_from(index).ok())?;
+            results.push(object([("command", Value::from(command)), ("result", result)]));
+            Ok(())
+        })
     });
-    crate::open_check::after_call(backend, Some(&kept.former), answered.is_ok(), &parsed);
     answered.map(|()| Value::Array(results))
 }
 
@@ -119,13 +118,15 @@ pub(crate) fn execute(backend: &mut Backend, folder: Option<&Path>, command: &st
     refuse_process(command, &params, step)?;
     // A copy that cannot be made is a refusal of the disk, and a call the door cannot hand a copy is a
     // refusal of this build: either is worded as every other row's is in a step of a `run`.
-    let staged = crate::imports::staged(backend, folder, &mut [(command, &mut params)]).map_err(|error| match error {
+    let mut staged = crate::imports::staged(backend, folder, command, &mut params).map_err(|error| match error {
         CraftError::Io { message } => CraftError::io(said(command, message, step)),
         CraftError::Unsupported { message } => CraftError::unsupported(said(command, message, step)),
         other => other,
     })?;
     let answered = exec_on_engine(backend, command, &params, step);
-    staged.finish(backend);
+    if let Some(session) = backend.session() {
+        staged.finish(session);
+    }
     answered.map(|value| crate::fonts::filtered(command, &params, value))
 }
 

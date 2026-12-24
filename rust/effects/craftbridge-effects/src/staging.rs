@@ -48,7 +48,12 @@ use siphasher::sip128::{Hasher128, SipHasher13};
 /// import wrote; and two sources of one name share a copy only when they hold the same bytes. The copy
 /// is written again on every call, whole before it takes the name ([`write_partial`]).
 pub(crate) fn stage(backend: &Backend, staged: &Path, source: &str) -> Result<Option<String>> {
-    let Some(confinement) = backend.confinement() else { return Ok(None) };
+    backend.confinement().map_or(Ok(None), |confinement| stage_confined(confinement, staged, source))
+}
+
+/// [`stage`], for a caller that holds the session and its confinement and no backend, as one the session
+/// asks before a command does.
+pub(crate) fn stage_confined(confinement: &Confinement, staged: &Path, source: &str) -> Result<Option<String>> {
     let Some(resolved) = needs_copy(confinement, source) else { return Ok(None) };
     let Some(name) = Path::new(source).file_name() else { return Ok(None) };
     let refused = |error: &dyn std::fmt::Display| CraftError::io(format!("cannot copy {source} into the container: {error}"));
