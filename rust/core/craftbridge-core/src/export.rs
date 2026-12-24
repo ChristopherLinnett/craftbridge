@@ -123,8 +123,9 @@ pub fn work_outlives_the_call() -> Outlived {
 ///    the one that was replaced. Where nothing stood, the new one goes with an export that does not succeed.
 /// 3. While the export runs, no start removes its folders.
 /// 4. As the call ends, whatever its outcome, each goes with all it holds, before the export's caller has the
-///    answer. When its work outlives it ([`work_outlives_the_call`]), they stay claimed with its files, and
-///    go at the next start once that work has ended.
+///    answer. One that holds a file another export still has listed stays, for that file. When the call's
+///    work outlives it ([`work_outlives_the_call`]), they stay claimed with its files, and go at the next start
+///    once that work has ended.
 /// 5. After a kill they go at the next start, which names them in [`crate::Recovery::removed`], and nothing
 ///    of what they held. So does one the disk would not let go of before.
 ///
