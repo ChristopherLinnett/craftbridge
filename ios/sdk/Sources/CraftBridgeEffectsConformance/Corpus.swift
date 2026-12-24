@@ -72,6 +72,9 @@ public func conformanceFile(_ name: String) -> URL {
 extension Corpus {
     /// The corpus file the desktop runner reads.
     public static let file = conformanceFile("corpus.toml")
+
+    /// The figures of the pinned EffectCraft the corpus names, which `cargo xtask generate` writes beside it.
+    public static let figuresFile = conformanceFile("figures/generated/pin-figures.json")
 }
 
 /// Which sides run a scenario.
@@ -90,7 +93,7 @@ public enum Sides: String, Decodable, Sendable {
 /// The corpus: its scenarios, in the order the file has them.
 public struct Corpus: Decodable, Sendable {
     /// The scenarios, in the order the file has them.
-    public let scenarios: [Scenario]
+    public private(set) var scenarios: [Scenario]
 
     private enum CodingKeys: String, CodingKey, CaseIterable { case scenario }
 
@@ -104,8 +107,9 @@ public struct Corpus: Decodable, Sendable {
     /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
     /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``) or expectation of an empty text, each refusal
     /// naming its scenario and where in it the refused text stands. So no scenario meets a malformed pointer when it
-    /// runs, and none states an expectation that checks nothing.
-    public init(toml text: String) throws {
+    /// runs, and none states an expectation that checks nothing. A figure an expectation names has its value in
+    /// `figures` by then, or is refused so too (``Expect/resolved(_:)``).
+    public init(toml text: String, figures: JSONValue = [:]) throws {
         for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
             let id = (try? scenario.string(forKey: "id")) ?? ""
             for (index, step) in ((try? scenario.array(forKey: "step"))?.tables ?? []).enumerated() {
@@ -119,6 +123,7 @@ public struct Corpus: Decodable, Sendable {
             }
         }
         self = try decoded(Corpus.self, toml: text, of: "the corpus")
+        scenarios = try scenarios.map { try $0.resolved(figures) }
         for scenario in scenarios {
             let read = scenario.expects.map { ("the expectation of step \($0.step)", $0.pointer) }
             let setAside = scenario.sames.flatMap { same in
@@ -136,9 +141,10 @@ public struct Corpus: Decodable, Sendable {
         }
     }
 
-    /// The corpus in `file`.
+    /// The corpus in `file`, with the figures in ``figuresFile``.
     public init(file: URL) throws {
-        try self.init(toml: try String(contentsOf: file, encoding: .utf8))
+        let figures = try JSONValue(jsonText: String(contentsOf: Self.figuresFile, encoding: .utf8))
+        try self.init(toml: try String(contentsOf: file, encoding: .utf8), figures: figures)
     }
 }
 
@@ -301,7 +307,9 @@ extension JSONValue {
         case let value as Double: self = .number(value)
         case let value as String: self = .string(value)
         case let value as [Any]: self = .array(try value.map { try JSONValue(tomlValue: $0, of: file) })
-        case let value as [String: Any]: self = .object(try value.mapValues { try JSONValue(tomlValue: $0, of: file) })
+        case let value as [String: Any]:
+            self = .object(
+                try value.reduce(into: [:]) { $0[JSONKey($1.key)] = try JSONValue(tomlValue: $1.value, of: file) })
         default: throw CraftError.InvalidParams(detail: "\(file) holds a TOML value JSON has none for: \(value)")
         }
     }
@@ -320,7 +328,7 @@ public struct Scenario: Decodable, Sendable, CustomStringConvertible {
     /// The steps, in the order they run.
     public let steps: [Step]
     /// Values the step outputs must hold.
-    public let expects: [Expect]
+    public private(set) var expects: [Expect]
     /// Outputs the two sides must print alike: the oracle's, so held on the desktop.
     public let sames: [Same]
     /// Files the sides must hold alike, the oracle's against the plug-in's: held on the desktop.
@@ -348,6 +356,19 @@ public struct Scenario: Decodable, Sendable, CustomStringConvertible {
         compares = try table.decodeIfPresent([Compare].self, forKey: .compare) ?? []
         folders = try table.decodeIfPresent([Folder].self, forKey: .folder) ?? []
     }
+
+    /// The scenario with each of its expectations resolved, a refusal naming the scenario and the step.
+    fileprivate func resolved(_ figures: JSONValue) throws -> Scenario {
+        var resolved = self
+        resolved.expects = try expects.map { expect in
+            do {
+                return try expect.resolved(figures)
+            } catch let refused as RunnerFailure {
+                throw RunnerFailure(description: "\(id): the expectation of step \(expect.step): \(refused)")
+            }
+        }
+        return resolved
+    }
 }
 
 /// A file a scenario starts with.
@@ -373,6 +394,10 @@ public struct Fixture: Decodable, Sendable {
     }
 }
 
+/// `path`, one the corpus names, as a path relative to the scenario's folder, which every one is: `<container>` in it
+/// is that folder.
+private func relative(_ path: String) -> String { path.replacingScalars(of: containerMarker, with: ".") }
+
 /// How the plug-in's app is built for one step.
 public struct Host: Decodable, Sendable {
     /// The plug-in folder the app names, relative to the scenario's folder; plug-ins are off without one.
@@ -385,7 +410,7 @@ public struct Host: Decodable, Sendable {
     /// Reads one host's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
         let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
-        plugins = try table.decodeIfPresent(String.self, forKey: .plugins)
+        plugins = try table.decodeIfPresent(String.self, forKey: .plugins).map(relative)
         gpu = try table.decodeIfPresent(Bool.self, forKey: .gpu) ?? false
     }
 }
@@ -480,7 +505,7 @@ public enum Call: Decodable, Sendable {
             self = .request(
                 method: try table.decode(String.self, forKey: .method),
                 params: params,
-                files: try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:],
+                files: (try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:]).mapValues(relative),
                 progress: try table.decodeIfPresent(Stop.self, forKey: .progress),
                 fromAnswer: try table.decodeIfPresent([String: String].self, forKey: .fromAnswer) ?? [:]
             )
@@ -488,7 +513,7 @@ public enum Call: Decodable, Sendable {
             self = .frame(
                 params: params,
                 format: try table.decode(FrameFormat.self, forKey: .format),
-                out: try table.decode(String.self, forKey: .out)
+                out: relative(try table.decode(String.self, forKey: .out))
             )
         case .mcp: self = .mcp
         }
@@ -496,7 +521,8 @@ public enum Call: Decodable, Sendable {
 }
 
 /// The value at a pointer (RFC 6901) in the JSON document a step printed equals `equals`, holds `length`
-/// items, or is a string that holds the text `contains`.
+/// items, or is a string that holds the text `contains`. A figure of the pin is named in place of either of the
+/// first two, and once the corpus is read its value is there (``resolved(_:)``).
 public struct Expect: Decodable, Sendable {
     /// The step whose output is read, from 0.
     public let step: Int
@@ -505,13 +531,19 @@ public struct Expect: Decodable, Sendable {
     /// Where in the document the value sits.
     public let pointer: String
     /// What the value must equal, when the expectation names a value.
-    public let equals: JSONValue?
+    public private(set) var equals: JSONValue?
     /// How many items the value must hold, when the expectation names a count.
-    public let length: Int?
+    public private(set) var length: Int?
     /// The text the value, a string, must hold, when the expectation names one.
     public let contains: String?
+    /// The figures named in place of `equals` and of `length`.
+    private let equalsFigure, lengthFigure: String?
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case step, output, pointer, equals, length, contains }
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case step, output, pointer, equals, length, contains
+        case equalsFigure = "equals_figure"
+        case lengthFigure = "length_figure"
+    }
 
     /// Reads one expectation's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
@@ -522,6 +554,34 @@ public struct Expect: Decodable, Sendable {
         equals = try table.decodeIfPresent(JSONValue.self, forKey: .equals)
         length = try table.decodeIfPresent(Int.self, forKey: .length)
         contains = try table.decodeIfPresent(String.self, forKey: .contains)
+        equalsFigure = try table.decodeIfPresent(String.self, forKey: .equalsFigure)
+        lengthFigure = try table.decodeIfPresent(String.self, forKey: .lengthFigure)
+    }
+
+    /// The expectation, held to state one thing, with the value the object `figures` holds for a figure it names in
+    /// ``equals`` or ``length``, so no check of a step knows of a figure. `runner-rules.toml` beside the corpus holds
+    /// what is refused, word for word.
+    public func resolved(_ figures: JSONValue) throws -> Expect {
+        let given = [equals != nil, equalsFigure != nil, length != nil, lengthFigure != nil, contains != nil]
+        guard given.filter({ $0 }).count == 1 else {
+            let keys = "`equals`, `equals_figure`, `length`, `length_figure` and `contains`"
+            throw RunnerFailure(description: "it needs exactly one of \(keys)")
+        }
+        func value(_ name: String) throws -> JSONValue {
+            guard case .object(let named) = figures, let value = named[JSONKey(name)] else {
+                throw RunnerFailure(description: "no figure of the pin is named \(try literal(name))")
+            }
+            return value
+        }
+        var resolved = self
+        if let equalsFigure { resolved.equals = try value(equalsFigure) }
+        if let lengthFigure {
+            guard case .number(let count) = try value(lengthFigure), let items = Int(exactly: count), items >= 0 else {
+                throw RunnerFailure(description: "the figure \(try literal(lengthFigure)) is no number of items")
+            }
+            resolved.length = items
+        }
+        return resolved
     }
 }
 

@@ -242,8 +242,9 @@ fn read_all(pipe: Option<impl Read>) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// The shell the crate's scripts run in: a group's guard, and the signals [`send`] sends.
-const SCRIPT_SHELL: &str = "/bin/sh";
+/// The shell the crate's scripts run in: a group's guard, the signals [`send`] sends, and the write of a program
+/// ([`crate::write_program`]).
+pub(crate) const SCRIPT_SHELL: &str = "/bin/sh";
 
 /// Wait, up to [`READY_BOUND`], for the guard at the other end of `held` to say it ignores a softer stop
 /// ([`GUARD`]), then leave `held` never to wait again, since from then on it is read only to learn whether
@@ -523,16 +524,11 @@ mod tests {
     /// the guard's shell takes to start: here one that waits a second before it runs the guard's script, as a
     /// loaded machine may hold a shell. The softer stop ends the process alone, and the guard ends by the
     /// stop's kill after it, never by the softer stop. The shell, a script written here, first runs once to
-    /// its end, so the system's first look at a new program is over before the guard's start is timed. A
-    /// shell of its own writes the script, never this test binary: a file the binary held open to write would
-    /// be held too by any child another test's thread was starting at that moment, until that child ran its
-    /// own program, and Linux refuses to run a file anything holds open to write ("Text file busy").
+    /// its end, so the system's first look at a new program is over before the guard's start is timed.
     #[test]
     fn a_softer_stop_sent_as_its_group_starts_meets_a_guard_that_ignores_it() {
         let slow = std::env::temp_dir().join(format!("craftbridge-process-slow-shell-{}", std::process::id()));
-        let write = "printf %s \"$2\" >\"$1\" && chmod 755 \"$1\"";
-        let written = Command::new(SCRIPT_SHELL).args(["-c", write, SCRIPT_SHELL]).arg(&slow).arg("#!/bin/sh\nsleep 1\neval \"$2\"\n").status().unwrap();
-        assert!(written.success(), "the slow shell was never written");
+        crate::write_program(&slow, "#!/bin/sh\nsleep 1\neval \"$2\"\n").unwrap();
         assert!(Command::new(&slow).args(["-c", ":"]).status().unwrap().success(), "the slow shell never ran to its end");
         let (held, reads) = UnixStream::pair().unwrap();
         let (process, guard) = guarded(&slow.to_string_lossy(), &held, reads, Command::new("/bin/sleep").arg(OUTLASTING)).unwrap();

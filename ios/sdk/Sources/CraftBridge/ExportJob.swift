@@ -25,8 +25,8 @@ public final class ExportJob: Sendable {
     private let call: Task<String, any Error>
 
     /// Starts `method` of the engine's method table on `engine`, with `params`, handing its progress to
-    /// `progress`. Parameters JSON cannot carry are refused here, with ``CraftError/InvalidParams(detail:)``,
-    /// and nothing is started.
+    /// `progress`. Parameters ``JSONValue/jsonText()`` cannot write are refused here, with
+    /// ``CraftError/InvalidParams(detail:)``, and nothing is started.
     package convenience init(
         engine: Engine,
         method: String,
@@ -104,7 +104,7 @@ public final class ExportJob: Sendable {
     /// does. It can be awaited any number of times, from any task.
     public var result: JSONValue {
         get async throws {
-            try JSONValue(jsonText: try await resultJSON)
+            try JSONValue(reply: try await resultJSON)
         }
     }
 }

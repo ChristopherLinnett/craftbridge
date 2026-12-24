@@ -3,17 +3,19 @@
 //! A generated file is committed and never edited by hand, so the generator that writes it has to be the
 //! only writer, and the gate has to prove nobody hand-edited one. Both come from one registry: each
 //! generator names the output directory it owns and writes its files there. `generate` runs every
-//! generator into a folder of its own and, only once every one has succeeded, puts each in place of its
-//! real directory, through the one swap of `crate::swap`, which says what a stopped run leaves, so a
-//! generator that fails leaves every output as it was and every output that goes in goes in whole;
-//! `generate --check` runs them into a scratch copy and compares it byte for byte with the working tree,
-//! so a hand edit or a generator that depends on the date fails the gate with the file named, and asks
-//! git whether every file there is tracked, because a comparison with the working tree alone would pass
-//! files that were never added or that a `.gitignore` hides. Either run ends at the first generator that
-//! returns an error and names the ones that did not run: generators run in the registry's order, a later
-//! one reads what an earlier one writes (the command reference reads the surface), and the ones that
-//! build the codegen crate fail again for a cause they share, so running them would only repeat that
-//! error. Files that merely differ end no `--check` run, so one run names every difference.
+//! generator into a folder of its own and, only once every one has succeeded, puts them all in place of
+//! their real directories through the one swap of `crate::swap`. So a run that fails, at a generator
+//! wherever it stands in the registry or at an output that cannot go in, leaves every output as it was.
+//! One stopped among the swap's moves may leave some outputs new and some old, each whole, as that module
+//! says, and running it again writes them all. `generate --check` runs them into a scratch copy and compares
+//! it byte for byte with the working tree, so a hand edit or a generator that depends on the date fails
+//! the gate with the file named, and asks git whether every file there is tracked, because a comparison
+//! with the working tree alone would pass files that were never added or that a `.gitignore` hides.
+//! Either run ends at the first generator that returns an error and names the ones that did not run:
+//! generators run in the registry's order, a later one reads what an earlier one writes (the command
+//! reference reads the surface), and the ones that build the codegen crate fail again for a cause they
+//! share, so running them would only repeat that error. Files that merely differ end no `--check` run, so
+//! one run names every difference.
 //!
 //! Every generator registers itself in [`generators`], in the change that adds it, so the gate regenerates
 //! and compares its files from that change on.
@@ -75,9 +77,12 @@ pub(crate) struct Generator {
     pub(crate) generate: GenerateFn,
 }
 
-/// The registry. Add a generator here when its files start being generated.
+/// The registry. Add a generator here when its files start being generated, after each one whose output it
+/// reads. The order decides that and which generators a failure keeps from running, never which outputs a
+/// failed write changes: none, or every one where it fails only once they all stand ([`write_registry`]).
 pub(crate) fn generators() -> Vec<Generator> {
     vec![
+        Generator { name: "effects-pin-figures", output_dir: crate::effects_api::FIGURES_OUTPUT_DIR, generate: crate::effects_api::generate_figures },
         Generator { name: "effects-read-replies", output_dir: crate::effects_api::REPLIES_OUTPUT_DIR, generate: crate::effects_api::generate_replies },
         Generator { name: "effects-api-surface", output_dir: crate::effects_api::OUTPUT_DIR, generate: crate::effects_api::generate },
         Generator { name: "effects-swift-facade", output_dir: crate::effects_api::SWIFT_OUTPUT_DIR, generate: crate::effects_api::generate_swift },
@@ -193,15 +198,14 @@ fn registry_problems(registry: &[Generator]) -> Vec<String> {
 const NOTHING_PUBLISHED: &str = "nothing was put in place: a run puts its outputs in place only once every generator has succeeded";
 
 /// Write every generator into the directory it owns, saying each line through `say`: each into a staged
-/// folder first, and only once every one has succeeded, each staged folder in place of its committed
-/// directory. A generator that fails leaves every output as it was, the ones that succeeded included, since
-/// the outputs are generated from one revision of the engine and the plugin, and the others' new outputs
-/// would otherwise stand beside the failed one's old one; it ends the run, which names the generators that
-/// did not run. Each output goes in by its own swap, so should one swap fail, or the line saying it went in
-/// not be said, the outputs before it stand new and the rest stand as they were, and the run fails naming
-/// it: an update regenerating under its turn then puts its tree back rather than carry on unheard. `turn`,
-/// the checkout's turn (`crate::swap`), is held from before anything is staged until the last output is in
-/// place.
+/// folder first, and only once every one has succeeded, all of them in place of their committed directories by
+/// one publish (`crate::swap`). A generator that fails, or an output that cannot go in, leaves every output as
+/// it was, the ones that succeeded included, since the outputs are generated from one revision of the engine
+/// and the plugin, and some new ones would otherwise stand beside others' old ones. A generator that fails ends
+/// the run, which names the generators that did not run. The lines naming the outputs are said once all of them
+/// stand, so one that cannot be said fails the run with every output new: an update regenerating under its turn
+/// then puts its tree back rather than carry on unheard. `turn`, the checkout's turn (`crate::swap`), is held
+/// from before anything is staged until the last output is in place.
 fn write_registry(turn: &crate::swap::Turn, registry: &[Generator], keeping: Keeping, say: &dyn Fn(&str) -> Result<(), String>) -> ExitCode {
     let failure = |line: &str| {
         let _ = say(line);
@@ -213,7 +217,7 @@ fn write_registry(turn: &crate::swap::Turn, registry: &[Generator], keeping: Kee
         match turn.stage(Path::new(generator.output_dir)).and_then(|entry| generate_into(generator, &entry.tree(), &written).map(|()| entry)) {
             Ok(entry) => {
                 written.0.push((generator.output_dir, entry.tree()));
-                staged.push((generator, entry));
+                staged.push(entry);
             }
             Err(error) => {
                 // Each staged entry goes as it is dropped.
@@ -226,11 +230,12 @@ fn write_registry(turn: &crate::swap::Turn, registry: &[Generator], keeping: Kee
     }
     // Cargo builds from what the generators write, and judges a build fresh by its sources' times, so each
     // output goes in with the present as its time.
-    for (generator, entry) in staged {
-        if let Err(error) = turn.publish(entry, crate::swap::Times::Now).and_then(|()| say(&format!("{} wrote {}", generator.name, generator.output_dir))) {
-            // The run stops at the output that could not go in, or whose line could not be said once it went
-            // in: the outputs before it stand new, and what comes after it stays as it was, its staged entry
-            // going as it is dropped, so a failed run puts no later output in place of its own.
+    if let Err(error) = turn.publish_all(staged, crate::swap::Times::Now) {
+        failure(&error);
+        return ExitCode::from(1);
+    }
+    for generator in registry {
+        if let Err(error) = say(&format!("{} wrote {}", generator.name, generator.output_dir)) {
             failure(&format!("{}: {error}", generator.name));
             return ExitCode::from(1);
         }
@@ -534,9 +539,8 @@ mod tests {
         }
     }
 
-    /// A line the write cannot say ends it as a swap that fails does: the output whose line it was stands in
-    /// place, the later ones are not put in place, and the run exits 1, so an update regenerating puts its
-    /// tree back.
+    /// A line the write cannot say ends it, and it exits 1, so an update regenerating puts its tree back. The
+    /// lines come once every output stands, so all of them do, never the first alone.
     #[test]
     fn a_line_the_write_cannot_say_ends_it() {
         let root = Scratch::new("write-unsaid");
@@ -547,7 +551,9 @@ mod tests {
         };
         assert_eq!(code(write_registry(&crate::swap::Turn::take(&root.0, &|_| Ok(())).unwrap(), &three(fake_generator), Keeping::Allowed, &refusing)), 1);
         assert_eq!(tried.lines(), ["first wrote gen/first/generated", "first: stdout is gone"]);
-        assert!(root.0.join("gen/first/generated/first.txt").exists() && !root.0.join("gen/second/generated").exists());
+        for output in ["first/generated/first.txt", "second/generated/first.txt", "third/generated/third.txt"] {
+            assert!(root.0.join("gen").join(output).exists(), "{output}");
+        }
     }
 
     /// A generator that writes `old.txt` with the time of the epoch, as a file written long before its publish.
@@ -746,8 +752,9 @@ mod tests {
     }
 
     /// The real registry's own shape, as far as a reader of a generated docs file or facade needs to trust
-    /// it: the command reference and both facades are made from the surface file, and the surface carries the
-    /// read replies' descriptions from theirs, so the generator that writes a file must run before each that
+    /// it: the command reference and both facades are made from the surface file, the surface carries the
+    /// read replies' descriptions from theirs, and the run of the corpus that describes them reads the pin's
+    /// figures, so the generator that writes a file must run before each that
     /// reads it, and the reference lives in the docs tree's generated folder, which no other generator writes
     /// into.
     #[test]
@@ -755,7 +762,14 @@ mod tests {
         let registry = generators();
         let place = |name: &str| registry.iter().position(|generator| generator.name == name);
         let surface = "effects-api-surface";
-        let reads = [("effects-read-replies", surface), (surface, "docs-commands"), (surface, "effects-swift-facade"), (surface, "effects-kotlin-facade")];
+        let replies = "effects-read-replies";
+        let reads = [
+            ("effects-pin-figures", replies),
+            (replies, surface),
+            (surface, "docs-commands"),
+            (surface, "effects-swift-facade"),
+            (surface, "effects-kotlin-facade"),
+        ];
         for (writer, reader) in reads {
             let (wrote, read) = (place(writer), place(reader));
             assert!(wrote.is_some() && read.is_some(), "{writer} and {reader} are in the registry");
@@ -764,6 +778,18 @@ mod tests {
         let docs = registry.iter().find(|generator| generator.name == "docs-commands").unwrap();
         assert_eq!(docs.output_dir, "docs/generated");
         assert!(registry_problems(&registry).is_empty(), "{:?}", registry_problems(&registry));
+    }
+
+    /// The run of the corpus that describes the reads' replies takes the figures this run wrote, never the tree's,
+    /// which on a pin move are the revision before's: handed a file that holds none, it stops at the first figure the
+    /// corpus names.
+    #[test]
+    fn the_replies_are_described_with_the_figures_this_run_wrote() {
+        let scratch = Scratch::new("generate-figures");
+        scratch.write("pin-figures.json", "{}");
+        let written = Written(vec![(crate::effects_api::FIGURES_OUTPUT_DIR, scratch.0.clone())], Keeping::Allowed);
+        let refused = crate::effects_api::generate_replies(&scratch.0.join("out"), &written).unwrap_err();
+        assert!(refused.contains("T1: the expectation of step 0: no figure of the pin is named \"version\""), "{refused}");
     }
 
     #[test]
@@ -795,59 +821,59 @@ mod tests {
         assert!(root.0.join("conformance/generated/nested/second.txt").exists() && !root.0.join("conformance/generated/half.txt").exists());
     }
 
-    /// One generator that fails, before or after the others, leaves every output as it was, the outputs of
-    /// the generators that succeeded included, so a failed generator leaves no two outputs from different
+    /// Three generators, the first and the last over committed outputs of their own and the second for a folder
+    /// where nothing stands yet.
+    fn over_committed(root: &Scratch) -> [Generator; 3] {
+        root.write("conformance/generated/first.txt", "first committed\n");
+        root.write("conformance/generated/nested/old.txt", "first committed, no longer written\n");
+        root.mkdir("docs");
+        root.write("rust/x/generated/first.txt", "third committed\n");
+        [("first", "conformance/generated"), ("second", "docs/generated"), ("third", "rust/x/generated")].map(|(name, output_dir)| Generator {
+            name,
+            output_dir,
+            generate: fake_generator,
+        })
+    }
+
+    /// One generator that fails, wherever it stands in the registry, leaves the tree byte for byte as it was, the
+    /// outputs of the generators that succeeded included, so a failed write leaves no two outputs from different
     /// runs.
     #[test]
     fn a_failing_generator_leaves_every_output_as_it_was() {
         fn fails(_out_dir: &Path, _written: &Written) -> Result<(), String> {
             Err("the probe could not read the registry".to_string())
         }
-        let root = Scratch::new("write-all-or-none");
-        root.write("conformance/generated/first.txt", "committed\n");
-        root.write("rust/x/generated/first.txt", "committed\n");
-        let fake = || Generator { name: "fake", output_dir: "conformance/generated", generate: fake_generator };
-        let failing = || Generator { name: "failing", output_dir: "rust/x/generated", generate: fails };
-        for registry in [vec![fake(), failing()], vec![failing(), fake()]] {
+        for failing_at in 0..3 {
+            let root = Scratch::new("write-all-or-none");
+            let mut registry = over_committed(&root);
+            registry[failing_at].generate = fails;
+            let before = collect_tree(&root.0).unwrap();
             assert_eq!(code(write_in_a_turn(&root.0, &registry, &quiet)), 1);
-            for output in ["conformance/generated", "rust/x/generated"] {
-                assert_eq!(fs::read_to_string(root.0.join(output).join("first.txt")).unwrap(), "committed\n", "{output}");
-                assert!(!root.0.join(output).join("nested").exists(), "{output}");
-            }
+            assert_eq!(collect_tree(&root.0).unwrap(), before, "with the failing generator at {failing_at}");
         }
     }
 
-    /// One output goes in by the one swap of `crate::swap`. Where that swap cannot be made, the outputs
-    /// before it stand new, the failed output stands as it was, and the run stops there: no later output
-    /// is put in place of its own, or the run would carry its outputs across the failure it failed with.
+    /// The outputs go in together by the one publish of `crate::swap`. Where the second or the third of three cannot
+    /// go in, here since its folder takes no change, every output before it, which had gone in, is put back, or taken
+    /// out where nothing stood, so each is byte for byte as it was, and the run says so once and names no output as
+    /// written.
     #[test]
-    fn a_swap_that_cannot_be_made_leaves_the_outputs_after_it_as_they_were() {
-        fn takes_its_folder_back(out_dir: &Path, _written: &Written) -> Result<(), String> {
-            // Succeeds without leaving the folder it was given to write, so the move that would put its
-            // output in place has nothing to move: the swap fails the way a blocked rename does.
-            fs::remove_dir_all(out_dir).map_err(|error| error.to_string())
+    fn an_output_that_cannot_go_in_leaves_every_output_as_it_was() {
+        for folder in ["docs", "rust/x"] {
+            let root = Scratch::new("publish-all-or-none");
+            let registry = over_committed(&root);
+            let outputs = || registry.each_ref().map(|generator| collect_tree(&root.0.join(generator.output_dir)).unwrap());
+            let (before, said) = (outputs(), Said::default());
+            let closed = crate::scratch::Withheld::new(root.0.join(folder), 0o500);
+            assert_eq!(code(write_in_a_turn(&root.0, &registry, &|line| said.line(line))), 1);
+            drop(closed);
+            assert_eq!(outputs(), before, "{folder}");
+            let lines = said.lines();
+            assert!(
+                matches!(lines.as_slice(), [line] if line.starts_with("could not move ") && line.ends_with("; every output stands as it was")),
+                "{lines:?}"
+            );
         }
-        let root = Scratch::new("publish-stop");
-        root.write("conformance/generated/first.txt", "first committed\n");
-        root.write("docs/generated/first.txt", "second committed\n");
-        root.write("rust/x/generated/first.txt", "third committed\n");
-        let registry = [
-            Generator { name: "first", output_dir: "conformance/generated", generate: fake_generator },
-            Generator { name: "second", output_dir: "docs/generated", generate: takes_its_folder_back },
-            Generator { name: "third", output_dir: "rust/x/generated", generate: fake_generator },
-        ];
-        assert_eq!(code(write_in_a_turn(&root.0, &registry, &quiet)), 1);
-        assert!(
-            fs::read_to_string(root.0.join("conformance/generated/first.txt")).unwrap().contains("by the test generator"),
-            "the output that went in stands new"
-        );
-        assert_eq!(fs::read_to_string(root.0.join("docs/generated/first.txt")).unwrap(), "second committed\n", "the output whose swap failed stands as it was");
-        assert_eq!(
-            fs::read_to_string(root.0.join("rust/x/generated/first.txt")).unwrap(),
-            "third committed\n",
-            "the output after the failure was never put in place"
-        );
-        assert!(!root.0.join("rust/x/generated/nested").exists(), "the output after the failure holds nothing of the failed run");
     }
 
     /// An output whose generator failed is no output of this run's, under `--check` as in a run that

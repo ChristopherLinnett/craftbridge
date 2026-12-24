@@ -34,6 +34,7 @@ mod baseline;
 mod bindings;
 mod boundary_surface;
 mod buildfiles;
+mod clock;
 mod compiled;
 mod device_lock;
 mod direction;
@@ -910,13 +911,9 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
 
     impl StoppedBuildStandin {
         fn new(tag: &str) -> Self {
-            use std::os::unix::fs::PermissionsExt;
             let scratch = crate::scratch::Scratch::new(tag);
-            scratch.write("bin/cargo", STANDING_CARGO);
+            scratch.program("bin/cargo", STANDING_CARGO);
             scratch.write("neighbour.sh", STANDING_NEIGHBOUR);
-            for name in ["bin/cargo", "neighbour.sh"] {
-                std::fs::set_permissions(scratch.0.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
             let record = scratch.0.join("cargo-saw");
             let marker = scratch.0.join("neighbour-was");
             Self { scratch, record, marker }
@@ -928,15 +925,13 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         /// shell that sets it, holding the one `llvm-readelf` the script finds. A run in the copy writes its
         /// libraries and its run folder there alone, and the work tree keeps every byte.
         fn walking(tag: &str) -> Self {
-            use std::os::unix::fs::PermissionsExt;
             let standin = Self::new(tag);
             let tools = crate::repo_root().join("tools");
             for name in ["build-android.sh", "build-xcframework.sh", "env.sh", "refused-switches.tsv"] {
                 standin.scratch.write(&format!("tree/tools/{name}"), std::fs::read(tools.join(name)).unwrap());
             }
             standin.scratch.mkdir("tree/rust");
-            standin.scratch.write("bin/cargo-ndk", "#!/bin/sh\nexit 0\n");
-            std::fs::set_permissions(standin.scratch.0.join("bin/cargo-ndk"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            standin.scratch.program("bin/cargo-ndk", "#!/bin/sh\nexit 0\n");
             let major = craftbridge_process::output_of(
                 std::process::Command::new("bash").args(["-c", "source \"$1\" && printf %s \"$CRAFTBRIDGE_NDK_MAJOR\"", "bash"]).arg(tools.join("env.sh")),
             )
