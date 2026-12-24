@@ -652,16 +652,18 @@ public protocol CancelTokenProtocol: AnyObject, Sendable {
      * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
      * told of the files by only once this has answered. A failure is the call's, in place of that answer,
      * since the next start may delete the files. With no files held it does nothing. It waits for no call of
-     * the engine.
+     * the engine. When no thread can be started for it, the `Internal` failure leaves the files with the
+     * token, so it can be asked for again.
      */
     func keepFiles() async throws
 
     /**
      * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
-     * finished. A file another export finished at the same path since is that export's and stays, one a
-     * running export writes is left to that export's end, and an earlier file the work replaced does not
-     * come back. A file the disk will not let go of is an `Io` failure naming it. With no files held it does
-     * nothing. It waits for no call of the engine.
+     * finished. A file another export finished at the same path since is that export's and stays, as does one
+     * any other writer has put there, one a running export writes is left to that export's end, and an earlier
+     * file the work replaced does not come back. A file the disk will not let go of, or will not tell from
+     * another writer's, is an `Io` failure naming it, and stays for the next start. With no files held it does
+     * nothing. It waits for no call of the engine, and can be asked for again as [`CancelToken::keep_files`] can.
      */
     func takeBackFiles() async throws
 
@@ -741,7 +743,8 @@ open class CancelToken: CancelTokenProtocol, @unchecked Sendable {
      * A token nobody has cancelled yet that holds the files of a call it was given to, once that call has
      * answered with a success, until [`CancelToken::keep_files`] or [`CancelToken::take_back_files`]. While
      * it holds them they are listed as a running export's are, so the next start deletes them if the
-     * process is killed. The token's end keeps them, and so does another call given the same token.
+     * process is killed. The token's end keeps them, and so does the next call given the same token, once it
+     * has answered with a success.
      */
     public static func holdingFiles() -> CancelToken {
         return try! FfiConverterTypeCancelToken_lift(
@@ -784,7 +787,8 @@ open class CancelToken: CancelTokenProtocol, @unchecked Sendable {
      * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
      * told of the files by only once this has answered. A failure is the call's, in place of that answer,
      * since the next start may delete the files. With no files held it does nothing. It waits for no call of
-     * the engine.
+     * the engine. When no thread can be started for it, the `Internal` failure leaves the files with the
+     * token, so it can be asked for again.
      */
     open func keepFiles() async throws {
         return
@@ -804,10 +808,11 @@ open class CancelToken: CancelTokenProtocol, @unchecked Sendable {
 
     /**
      * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
-     * finished. A file another export finished at the same path since is that export's and stays, one a
-     * running export writes is left to that export's end, and an earlier file the work replaced does not
-     * come back. A file the disk will not let go of is an `Io` failure naming it. With no files held it does
-     * nothing. It waits for no call of the engine.
+     * finished. A file another export finished at the same path since is that export's and stays, as does one
+     * any other writer has put there, one a running export writes is left to that export's end, and an earlier
+     * file the work replaced does not come back. A file the disk will not let go of, or will not tell from
+     * another writer's, is an `Io` failure naming it, and stays for the next start. With no files held it does
+     * nothing. It waits for no call of the engine, and can be asked for again as [`CancelToken::keep_files`] can.
      */
     open func takeBackFiles() async throws {
         return
@@ -4053,10 +4058,10 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() != 19283 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files() != 54349 {
+    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files() != 63620 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() != 5301 {
+    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() != 19276 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() != 52156 {
@@ -4155,7 +4160,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told() != 53210 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_holding_files() != 41476 {
+    if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_holding_files() != 6075 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() != 38661 {

@@ -81,9 +81,9 @@ private func alike(_ answers: [(call: String, made: JSONValue, other: JSONValue)
     /// are numbered alike whatever order their dictionaries keep the keys in: here one is built with room
     /// for many more keys, and filled from the other end.
     @Test func oneAnswersInstancesAreNumberedInTheOrderOfItsKeys() {
-        let keys = (0..<26).map { "layer \($0)" }
-        var made: [String: JSONValue] = [:]
-        var other = [String: JSONValue](minimumCapacity: 1024)
+        let keys = (0..<26).map { JSONKey("layer \($0)") }
+        var made: [JSONKey: JSONValue] = [:]
+        var other = [JSONKey: JSONValue](minimumCapacity: 1024)
         for (at, key) in keys.enumerated() {
             made[key] = ["instance": .number(Double(at + 1))]
         }

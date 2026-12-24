@@ -337,7 +337,7 @@ extension EffectsEngine.FileCommands {
     public func applyInterpretation(
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.applyInterpretation",
@@ -361,7 +361,7 @@ extension EffectsEngine.FileCommands {
     public static func applyInterpretationStep(
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.applyInterpretation",
@@ -384,7 +384,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func checkOutput(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.checkOutput",
@@ -405,7 +405,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func checkOutputStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.checkOutput",
@@ -424,7 +424,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func clearRecent(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.clearRecent",
@@ -440,7 +440,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearRecentStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.clearRecent",
@@ -457,7 +457,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func clearRecentFootage(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.clearRecentFootage",
@@ -473,7 +473,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearRecentFootageStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.clearRecentFootage",
@@ -493,7 +493,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func close(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.close",
@@ -514,7 +514,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func closeStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.close",
@@ -533,7 +533,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func closeProject(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.closeProject",
@@ -549,7 +549,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func closeProjectStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.closeProject",
@@ -569,7 +569,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func collectFiles(
         folder: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.collectFiles",
@@ -590,7 +590,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func collectFilesStep(
         folder: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.collectFiles",
@@ -609,7 +609,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func consolidateFootage(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.consolidateFootage",
@@ -625,7 +625,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func consolidateFootageStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.consolidateFootage",
@@ -655,7 +655,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue? = nil,
         output: JSONValue? = nil,
         resolution: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.createProxy",
@@ -691,7 +691,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue? = nil,
         output: JSONValue? = nil,
         resolution: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.createProxy",
@@ -715,7 +715,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func cycleBitDepth(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.cycleBitDepth",
@@ -731,7 +731,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cycleBitDepthStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.cycleBitDepth",
@@ -755,7 +755,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         allowLosses: Bool? = nil,
         dryRun: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.exportAep",
@@ -782,7 +782,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         allowLosses: Bool? = nil,
         dryRun: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.exportAep",
@@ -812,7 +812,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         includeExpressions: Bool? = nil,
         textAsShapes: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.exportLottie",
@@ -842,7 +842,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         includeExpressions: Bool? = nil,
         textAsShapes: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.exportLottie",
@@ -877,7 +877,7 @@ extension EffectsEngine.FileCommands {
         prerender: ExportTimelinePrerender? = nil,
         precomps: ExportTimelinePrecomps? = nil,
         background: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.exportTimeline",
@@ -913,7 +913,7 @@ extension EffectsEngine.FileCommands {
         prerender: ExportTimelinePrerender? = nil,
         precomps: ExportTimelinePrecomps? = nil,
         background: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.exportTimeline",
@@ -940,7 +940,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func findMissing(
         what: FindMissingWhat,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.findMissing",
@@ -961,7 +961,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func findMissingStep(
         what: FindMissingWhat,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.findMissing",
@@ -1005,7 +1005,7 @@ extension EffectsEngine.FileCommands {
         addToComp: Bool? = nil,
         newComp: Bool? = nil,
         background: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.import",
@@ -1059,7 +1059,7 @@ extension EffectsEngine.FileCommands {
         addToComp: Bool? = nil,
         newComp: Bool? = nil,
         background: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.import",
@@ -1098,7 +1098,7 @@ extension EffectsEngine.FileCommands {
         allowLosses: Bool? = nil,
         dryRun: Bool? = nil,
         applySettings: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importAep",
@@ -1128,7 +1128,7 @@ extension EffectsEngine.FileCommands {
         allowLosses: Bool? = nil,
         dryRun: Bool? = nil,
         applySettings: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importAep",
@@ -1153,7 +1153,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func importLottie(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importLottie",
@@ -1174,7 +1174,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func importLottieStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importLottie",
@@ -1196,7 +1196,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func importMultiple(
         paths: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importMultiple",
@@ -1217,7 +1217,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func importMultipleStep(
         paths: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importMultiple",
@@ -1247,7 +1247,7 @@ extension EffectsEngine.FileCommands {
         height: JSONValue? = nil,
         frameRate: JSONValue? = nil,
         duration: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importPlaceholder",
@@ -1280,7 +1280,7 @@ extension EffectsEngine.FileCommands {
         height: JSONValue? = nil,
         frameRate: JSONValue? = nil,
         duration: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importPlaceholder",
@@ -1306,7 +1306,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func importProject(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importProject",
@@ -1327,7 +1327,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func importProjectStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importProject",
@@ -1351,7 +1351,7 @@ extension EffectsEngine.FileCommands {
     public func importRecent(
         index: JSONValue? = nil,
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importRecent",
@@ -1375,7 +1375,7 @@ extension EffectsEngine.FileCommands {
     public static func importRecentStep(
         index: JSONValue? = nil,
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importRecent",
@@ -1404,7 +1404,7 @@ extension EffectsEngine.FileCommands {
         color: JSONValue? = nil,
         width: JSONValue? = nil,
         height: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importSolid",
@@ -1434,7 +1434,7 @@ extension EffectsEngine.FileCommands {
         color: JSONValue? = nil,
         width: JSONValue? = nil,
         height: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importSolid",
@@ -1463,7 +1463,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         format: ImportTimelineFormat? = nil,
         edlFrameRate: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importTimeline",
@@ -1490,7 +1490,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         format: ImportTimelineFormat? = nil,
         edlFrameRate: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importTimeline",
@@ -1511,7 +1511,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func importVanishingPoint(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.importVanishingPoint",
@@ -1527,7 +1527,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func importVanishingPointStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.importVanishingPoint",
@@ -1544,7 +1544,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func incrementAndSave(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.incrementAndSave",
@@ -1560,7 +1560,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func incrementAndSaveStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.incrementAndSave",
@@ -1630,7 +1630,7 @@ extension EffectsEngine.FileCommands {
         tenBitWhite: JSONValue? = nil,
         currentGamma: JSONValue? = nil,
         highlightRolloff: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.interpretFootage",
@@ -1726,7 +1726,7 @@ extension EffectsEngine.FileCommands {
         tenBitWhite: JSONValue? = nil,
         currentGamma: JSONValue? = nil,
         highlightRolloff: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.interpretFootage",
@@ -1823,7 +1823,7 @@ extension EffectsEngine.FileCommands {
         tenBitWhite: JSONValue? = nil,
         currentGamma: JSONValue? = nil,
         highlightRolloff: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.interpretProxy",
@@ -1919,7 +1919,7 @@ extension EffectsEngine.FileCommands {
         tenBitWhite: JSONValue? = nil,
         currentGamma: JSONValue? = nil,
         highlightRolloff: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.interpretProxy",
@@ -1980,7 +1980,7 @@ extension EffectsEngine.FileCommands {
         overlapDuration: Double? = nil,
         transition: NewCompFromSelectionTransition? = nil,
         addToRenderQueue: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.newCompFromSelection",
@@ -2022,7 +2022,7 @@ extension EffectsEngine.FileCommands {
         overlapDuration: Double? = nil,
         transition: NewCompFromSelectionTransition? = nil,
         addToRenderQueue: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.newCompFromSelection",
@@ -2048,7 +2048,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func newFromTemplate(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.newFromTemplate",
@@ -2064,7 +2064,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func newFromTemplateStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.newFromTemplate",
@@ -2081,7 +2081,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func newProject(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.newProject",
@@ -2097,7 +2097,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func newProjectStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.newProject",
@@ -2117,7 +2117,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func open(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.open",
@@ -2138,7 +2138,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func openStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.open",
@@ -2157,7 +2157,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func openDemoProject(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.openDemoProject",
@@ -2173,7 +2173,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func openDemoProjectStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.openDemoProject",
@@ -2195,7 +2195,7 @@ extension EffectsEngine.FileCommands {
     public func openRecent(
         index: JSONValue? = nil,
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.openRecent",
@@ -2219,7 +2219,7 @@ extension EffectsEngine.FileCommands {
     public static func openRecentStep(
         index: JSONValue? = nil,
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.openRecent",
@@ -2262,7 +2262,7 @@ extension EffectsEngine.FileCommands {
         renderer: ProjectSettingsRenderer? = nil,
         timeDisplay: JSONValue? = nil,
         frameStart: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.projectSettings",
@@ -2313,7 +2313,7 @@ extension EffectsEngine.FileCommands {
         renderer: ProjectSettingsRenderer? = nil,
         timeDisplay: JSONValue? = nil,
         frameStart: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.projectSettings",
@@ -2342,7 +2342,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func recoveryInfo(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.recoveryInfo",
@@ -2358,7 +2358,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func recoveryInfoStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.recoveryInfo",
@@ -2375,7 +2375,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func reduceProject(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.reduceProject",
@@ -2391,7 +2391,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func reduceProjectStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.reduceProject",
@@ -2415,7 +2415,7 @@ extension EffectsEngine.FileCommands {
         folder: String,
         dryRun: Bool? = nil,
         wait: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.relinkFootage",
@@ -2442,7 +2442,7 @@ extension EffectsEngine.FileCommands {
         folder: String,
         dryRun: Bool? = nil,
         wait: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.relinkFootage",
@@ -2468,7 +2468,7 @@ extension EffectsEngine.FileCommands {
     public func reloadFootage(
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.reloadFootage",
@@ -2492,7 +2492,7 @@ extension EffectsEngine.FileCommands {
     public static func reloadFootageStep(
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.reloadFootage",
@@ -2515,7 +2515,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func rememberInterpretation(
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.rememberInterpretation",
@@ -2536,7 +2536,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func rememberInterpretationStep(
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.rememberInterpretation",
@@ -2555,7 +2555,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func removeUnusedFootage(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.removeUnusedFootage",
@@ -2571,7 +2571,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeUnusedFootageStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.removeUnusedFootage",
@@ -2597,7 +2597,7 @@ extension EffectsEngine.FileCommands {
         item: JSONValue? = nil,
         sequence: Bool? = nil,
         alphabetical: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.replaceFootage",
@@ -2627,7 +2627,7 @@ extension EffectsEngine.FileCommands {
         item: JSONValue? = nil,
         sequence: Bool? = nil,
         alphabetical: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.replaceFootage",
@@ -2652,7 +2652,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func replaceWithLayeredComp(
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.replaceWithLayeredComp",
@@ -2673,7 +2673,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func replaceWithLayeredCompStep(
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.replaceWithLayeredComp",
@@ -2703,7 +2703,7 @@ extension EffectsEngine.FileCommands {
         height: JSONValue? = nil,
         frameRate: JSONValue? = nil,
         duration: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.replaceWithPlaceholder",
@@ -2736,7 +2736,7 @@ extension EffectsEngine.FileCommands {
         height: JSONValue? = nil,
         frameRate: JSONValue? = nil,
         duration: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.replaceWithPlaceholder",
@@ -2762,7 +2762,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func replaceWithPrecomp(
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.replaceWithPrecomp",
@@ -2783,7 +2783,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func replaceWithPrecompStep(
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.replaceWithPrecomp",
@@ -2811,7 +2811,7 @@ extension EffectsEngine.FileCommands {
         color: JSONValue? = nil,
         width: JSONValue? = nil,
         height: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.replaceWithSolid",
@@ -2841,7 +2841,7 @@ extension EffectsEngine.FileCommands {
         color: JSONValue? = nil,
         width: JSONValue? = nil,
         height: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.replaceWithSolid",
@@ -2863,7 +2863,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func revert(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.revert",
@@ -2879,7 +2879,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func revertStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.revert",
@@ -2899,7 +2899,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func save(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.save",
@@ -2920,7 +2920,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func saveStep(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.save",
@@ -2942,7 +2942,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func saveAs(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.saveAs",
@@ -2963,7 +2963,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func saveAsStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.saveAs",
@@ -2985,7 +2985,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func saveCopy(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.saveCopy",
@@ -3006,7 +3006,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func saveCopyStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.saveCopy",
@@ -3028,7 +3028,7 @@ extension EffectsEngine.FileCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func saveCopyAsXml(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.saveCopyAsXml",
@@ -3049,7 +3049,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func saveCopyAsXmlStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.saveCopyAsXml",
@@ -3075,7 +3075,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.setProxy",
@@ -3102,7 +3102,7 @@ extension EffectsEngine.FileCommands {
         path: JSONValue,
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.setProxy",
@@ -3128,7 +3128,7 @@ extension EffectsEngine.FileCommands {
     public func setProxyNone(
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.setProxyNone",
@@ -3152,7 +3152,7 @@ extension EffectsEngine.FileCommands {
     public static func setProxyNoneStep(
         items: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.setProxyNone",
@@ -3172,7 +3172,7 @@ extension EffectsEngine.FileCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func timelineFormats(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.timelineFormats",
@@ -3188,7 +3188,7 @@ extension EffectsEngine.FileCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func timelineFormatsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.timelineFormats",
@@ -3212,7 +3212,7 @@ extension EffectsEngine.FileCommands {
         items: JSONValue? = nil,
         item: JSONValue? = nil,
         on: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "file.useProxy",
@@ -3239,7 +3239,7 @@ extension EffectsEngine.FileCommands {
         items: JSONValue? = nil,
         item: JSONValue? = nil,
         on: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "file.useProxy",

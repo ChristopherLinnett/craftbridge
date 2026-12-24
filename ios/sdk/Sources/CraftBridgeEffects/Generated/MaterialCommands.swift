@@ -63,7 +63,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func duplicateAssign(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "material.duplicateAssign",
@@ -84,7 +84,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func duplicateAssignStep(
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "material.duplicateAssign",
@@ -108,7 +108,7 @@ extension EffectsEngine.MaterialCommands {
     public func reset(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "material.reset",
@@ -132,7 +132,7 @@ extension EffectsEngine.MaterialCommands {
     public static func resetStep(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "material.reset",
@@ -155,7 +155,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func revealSource(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "material.revealSource",
@@ -176,7 +176,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func revealSourceStep(
         layer: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "material.revealSource",
@@ -228,7 +228,7 @@ extension EffectsEngine.MaterialCommands {
         specularIntensity: JSONValue? = nil,
         specularShininess: JSONValue? = nil,
         metal: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "material.set",
@@ -294,7 +294,7 @@ extension EffectsEngine.MaterialCommands {
         specularIntensity: JSONValue? = nil,
         specularShininess: JSONValue? = nil,
         metal: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "material.set",

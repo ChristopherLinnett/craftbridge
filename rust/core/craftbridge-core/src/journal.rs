@@ -40,7 +40,9 @@
 //!   stays as it was, as a clean cancel leaves it. A file that could not be deleted stays listed for
 //!   the next start, until an export lists its path again and takes its entry over, keeping what
 //!   was there before: a finished file that export writes there is never deleted for the older entry,
-//!   and one that fails deletes only what it wrote there.
+//!   and one that fails deletes only what it wrote there. Once the export has finished, the entry also
+//!   keeps which file it left there, and only that very file is deleted from then on: another writer's
+//!   in its place stays, and one nobody can tell from it stays listed.
 //! * **Each listing belongs to one export.** Every entry keeps the identity of the export that made
 //!   it, unique among the exports of the process that wrote it, so an export's end takes apart exactly
 //!   its own listings, never another export's, and an entry a build without identities wrote keeps
@@ -166,7 +168,7 @@ use crate::Result;
 use crate::config_file::{self, Hold, bounded, open_lock};
 use crate::engine::lock;
 use crate::error::CraftError;
-use crate::folders::{Confined, Confinement, Folders, resolved};
+use crate::folders::{Confined, Confinement, Folders, NoPlace, resolved};
 use crate::own_folders::{self, OwnFolders};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
@@ -223,6 +225,18 @@ const MODIFIED: &str = "modified";
 /// Which export listed the entry, as [`NEXT_EXPORT`] numbers it; absent from an entry written before
 /// identities.
 const EXPORT: &str = "export";
+/// What the entry's export left at its path as it finished ([`Left`]): [`NOTHING`], [`UNREAD`], or the file's
+/// [`FILE`], [`BYTES`], [`MODIFIED`] and [`CHANGED`]; absent from the entry of an export that has not finished,
+/// and from one an earlier build wrote.
+const LEFT: &str = "left";
+/// What [`LEFT`] holds when nothing was there.
+const NOTHING: &str = "nothing";
+/// What [`LEFT`] holds when the disk would not say what was there.
+const UNREAD: &str = "unread";
+/// The number the volume gives the file an export left.
+const FILE: &str = "file";
+/// When that file last changed in any way, in nanoseconds since the Unix epoch.
+const CHANGED: &str = "changed";
 
 /// What a temporary file of the journal's atomic write starts with, and the name a probe of the
 /// volume's rules puts up beside it ([`probe_name`]), so a start can sweep what a killed write or
@@ -311,10 +325,13 @@ impl Known {
 
     /// Give up what earlier finished exports still hold of the files `ended` names, whose own export has
     /// now finished there: each is that export's file, whatever becomes of the earlier ones, by the rule
-    /// a later listing takes an entry over by ([`taken_over`]).
-    fn yield_undelivered(&mut self, ended: &[Entry], journal: &Journal) {
-        if !self.undelivered.is_empty() {
-            self.undelivered = taken_over(&self.undelivered, &mut ended.to_vec(), &journal.paths());
+    /// a later listing takes an entry over by ([`taken_over`]). One taken back while nobody could say whose
+    /// the file was is among those held ([`handed_over`]).
+    fn yield_finished(&mut self, ended: &[Entry], journal: &Journal) {
+        for earlier in [&mut self.undelivered, &mut self.held] {
+            if !earlier.is_empty() {
+                *earlier = taken_over(earlier, &mut ended.to_vec(), &journal.paths());
+            }
         }
     }
 }
@@ -707,7 +724,7 @@ impl Paths {
 
     /// Where the entry `entry` lies, to be dealt with, each folder of it looked at once for every
     /// entry beside it ([`Confined::entry`]).
-    fn target(&self, entry: &Path) -> Result<PathBuf, CraftError> {
+    fn target(&self, entry: &Path) -> Result<PathBuf, NoPlace> {
         self.confined.entry(&self.root, entry)
     }
 
@@ -1091,20 +1108,9 @@ pub(crate) struct Pending {
     /// The files this export listed again once it had written them, which it thereby says are finished:
     /// its end keeps them however the export ends.
     finished: BTreeSet<String>,
-    /// Once it has finished ([`Pending::await_delivery`]), each file as it left it, so taking it back
-    /// tells its own file from one another writer has put in its place.
-    written: Option<BTreeMap<String, Written>>,
-}
-
-/// Which file was at a path and what it held: the numbers its volume gives it, its stamp, and when it last
-/// changed in any way. A writer can put a file's size and modification time back as they were, and no
-/// writer can set the last, so it tells a file edited so from what it was.
-type Written = (Option<(u64, u64)>, Stamp, (i64, i64));
-
-/// The file at `path` now, or `None` when nothing the disk will describe is.
-fn written_at(path: &Path) -> Option<Written> {
-    use std::os::unix::fs::MetadataExt;
-    fs::symlink_metadata(path).ok().map(|now| (identity_of(&now), Stamp::of(&now), (now.ctime(), now.ctime_nsec())))
+    /// Whether the journal could not be written as this export finished, so what its entries leave
+    /// ([`Entry::left`]) is known to this process alone.
+    unrecorded: bool,
 }
 
 /// How an export's end settles its entries ([`Pending::clear`], [`Pending::remove`],
@@ -1178,6 +1184,32 @@ struct Entry {
     /// None for an entry a journal written without identities left, and for the entries a start
     /// invents for a set-aside journal's files: neither is any export running now's.
     export: Option<u64>,
+    /// What its export left there as it finished ([`Pending::await_delivery`]), which tells that export's
+    /// file from another writer's for as long as the entry is listed, in this process and the next. None for
+    /// a folder, and until its export finishes: what is there is then told by [`Kind::File`] alone.
+    left: Option<Left>,
+}
+
+/// What an export left at a listed path as it finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Left {
+    /// Nothing, so whatever is there since is another writer's.
+    Nothing,
+    /// This file.
+    File(Written),
+    /// The disk would not say, so nobody can tell whose the file there is.
+    Unread,
+}
+
+/// Which file an export left at a path and what it held. A writer can put a file's size and modification time
+/// back as they were, and no writer can set when it last changed in any way, so that tells a file edited so
+/// from what it was. The number of its volume is no part of it: the system numbers a volume anew as it mounts
+/// it, so after a restart of the phone the very file would read as another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Written {
+    number: u64,
+    stamp: Stamp,
+    changed: i64,
 }
 
 /// What a listed path is.
@@ -1221,7 +1253,7 @@ enum Locked {
 
 /// What a start did with one listed file.
 pub(crate) enum Settled {
-    /// Nothing is at its path.
+    /// Nothing of its export's is at its path.
     Absent,
     /// It is the file that was there when it was listed, or a folder that holds something the export
     /// did not write, so it is left.
@@ -1239,6 +1271,9 @@ pub(crate) enum Refusal {
     /// The disk refused.
     Disk(String),
 }
+
+/// Why a finished export's file stays, listed, when nobody can say whether it is that export's still.
+const UNTOLD: &str = "it cannot be told from a file another writer has put there";
 
 impl Journal {
     /// The journal of `folders`, whose config folder `confinement` (from [`Folders::prepare`]) has
@@ -1389,7 +1424,10 @@ impl Journal {
         // What stays listed, and what it claims, which grows with it.
         let (mut held, mut kept) = (Vec::new(), Claims::default());
         for entry in files.into_iter().chain(folders) {
-            if running.by(paths, &entry) {
+            // What a finished export left is that export's until it is handed over, which it is not while
+            // nobody can say whose it is ([`handed_over`]), so it stays listed beside the running one's entry.
+            let claimed = running.by(paths, &entry);
+            if claimed && entry.left.is_none() {
                 continue;
             }
             // A folder that holds a file this start could not delete stays listed with it, for the
@@ -1399,22 +1437,27 @@ impl Journal {
                 held.push(entry);
                 continue;
             }
-            let target = match paths.target(Path::new(&entry.path)) {
-                Ok(target) => target,
-                Err(refusal) => {
+            let (target, settled) = match paths.target(Path::new(&entry.path)) {
+                Ok(target) => {
+                    // The folder the entry lies in has been told for this operation, and a name its listing
+                    // holds nothing of is nowhere and left alone: a file put up after the listing, by a writer
+                    // that takes no journal lock, is never deleted for an entry, the side that loses no work.
+                    let absent = paths.absent(&entry.path);
+                    let settled = match entry.kind {
+                        // That export may be writing the file at this moment.
+                        _ if claimed => Err(Refusal::Disk(UNTOLD.to_string())),
+                        Kind::File(found) => settle(&target, found, entry.left, absent),
+                        Kind::Folder => settle_folder(&target, absent),
+                        // By the entry's own path, so one that a link leads to now is refused though it lies in the container.
+                        Kind::OwnFolder => own_folders::remove(&self.root, Path::new(&entry.path)),
+                    };
+                    (target, settled)
+                }
+                Err(NoPlace::Unread(error)) => (self.root.join(&entry.path), Err(Refusal::Disk(error.to_string()))),
+                Err(NoPlace::Refused(refusal)) => {
                     recovery.refused.push((PathBuf::from(entry.path), refusal.to_string()));
                     continue;
                 }
-            };
-            // The folder the entry lies in has been told for this operation, and a name its listing
-            // holds nothing of is nowhere and left alone: a file put up after the listing, by a writer
-            // that takes no journal lock, is never deleted for an entry, the side that loses no work.
-            let absent = paths.absent(&entry.path);
-            let settled = match entry.kind {
-                Kind::File(found) => settle(&target, found, absent),
-                Kind::Folder => settle_folder(&target, absent),
-                // By the entry's own path, so one that a link leads to now is refused though it lies in the container.
-                Kind::OwnFolder => own_folders::remove(&self.root, Path::new(&entry.path)),
             };
             match settled {
                 Ok(Settled::Absent) => {}
@@ -1554,7 +1597,7 @@ impl Journal {
             export: NEXT_EXPORT.fetch_add(1, Ordering::Relaxed),
             files: BTreeMap::new(),
             finished: BTreeSet::new(),
-            written: None,
+            unrecorded: false,
         }
     }
 
@@ -1586,7 +1629,7 @@ impl Journal {
             }
             None => self.resolved_entry(paths, output)?,
         };
-        Ok(Entry { path: listable("output file", output, &below)?, kind: Kind::File(found), export: Some(export) })
+        Ok(Entry { path: listable("output file", output, &below)?, kind: Kind::File(found), export: Some(export), left: None })
     }
 
     /// Where `output` lands below the container with its own name resolved as well, a link at it
@@ -1624,7 +1667,7 @@ impl Journal {
             }
             match fs::symlink_metadata(self.root.join(folder)) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    made.push(Entry { path: folder.to_string_lossy().into_owned(), kind: Kind::Folder, export: Some(export) });
+                    made.push(Entry { path: folder.to_string_lossy().into_owned(), kind: Kind::Folder, export: Some(export), left: None });
                 }
                 // Whatever is there was there before the export, so it is not the export's to remove;
                 // one the disk will not show is not counted as the export's either.
@@ -1838,7 +1881,7 @@ impl Pending {
     /// listed in one write of the journal before the first is made, so no kill leaves one unlisted.
     pub(crate) fn own_folders(&mut self, outputs: &[PathBuf]) -> Result<OwnFolders> {
         let (folders, chosen) = OwnFolders::chosen(&self.journal.root, outputs)?;
-        let entry = |folder: &PathBuf| Ok(Entry { path: listable("folder", folder, folder)?, kind: Kind::OwnFolder, export: Some(self.export) });
+        let entry = |folder: &PathBuf| Ok(Entry { path: listable("folder", folder, folder)?, kind: Kind::OwnFolder, export: Some(self.export), left: None });
         let entries = chosen.iter().map(entry).collect::<Result<Vec<_>>>()?;
         self.holding(|export, state| export.make_held(state, entries))?;
         Ok(folders)
@@ -1930,7 +1973,7 @@ impl Pending {
         // not make it a finished one.
         let found: Vec<(String, Kind)> =
             entries.iter().filter(|entry| matches!(entry.kind, Kind::File(_))).map(|entry| (entry.path.clone(), entry.kind)).collect();
-        let held = taken_over(&state.held, &mut entries, paths);
+        let held = handed_over(&state.held, &mut entries, paths);
         let listed: Vec<Entry> = held.iter().cloned().chain(state.exports()).chain(entries.iter().cloned()).collect();
         self.journal.write(&listed, &state.taken).map_err(|error| self.journal.unlisted(&error))?;
         state.held = held;
@@ -1954,15 +1997,27 @@ impl Pending {
     /// listed, so a kill before the caller has the answer leaves the files to the next start, and they
     /// refuse no later export the paths. [`Pending::clear`] then keeps what it wrote and
     /// [`Pending::remove`] takes it back.
+    ///
+    /// Each entry says from here on what the export left ([`Entry::left`]), in the journal too, so a start
+    /// after a kill tells the export's file from another writer's as a take-back does. A journal that cannot be
+    /// written now fails nothing, since the export has finished and its files are whole: this process knows
+    /// what they are, and the next write of the journal says it. Until then a kill has the next start take
+    /// what is at the paths for the export's, as after a kill while it ran; and [`Pending::clear`], which writes
+    /// the journal before the caller hears of the files, fails should it still refuse.
     pub(crate) fn await_delivery(&mut self) {
         let mut known = lock(&KNOWN);
         let Some(state) = known.get_mut(&self.journal.file) else { return };
+        // Looked at before anything else: removing a folder of many files takes seconds, and what another writer
+        // put at an output meanwhile would be taken for the export's.
+        for entry in state.running.iter_mut().filter(|entry| entry.export == Some(self.export) && matches!(entry.kind, Kind::File(_))) {
+            entry.left = Some(Left::at(&self.journal.root.join(&entry.path)));
+        }
         // One the disk keeps stays this export's: taken back, it may have to keep the folder it lies in listed.
         let kept = self.journal.remove_own_folders(state, self.export);
         let ended = state.taken_out(self.export, |_| true);
-        self.written = Some(ended.iter().filter_map(|entry| Some((entry.path.clone(), written_at(&self.journal.root.join(&entry.path))?))).collect());
-        state.yield_undelivered(&ended, &self.journal);
+        state.yield_finished(&ended, &self.journal);
         state.undelivered.extend(ended.into_iter().chain(kept));
+        self.unrecorded = self.journal.write(&state.entries(), &state.taken).is_err();
     }
 
     /// Remove the export's entries, because it has ended. When they cannot be cleared they stay
@@ -1984,9 +2039,10 @@ impl Pending {
     ///
     /// One that had finished ([`Pending::await_delivery`]) is taken back by the same rules, but for what
     /// may have come after it. A file a later export has finished is that export's. One another writer has
-    /// put in its place stays. One that is still this export's and that a running export lists goes over to
-    /// that export with this one's record of what was there before, so it stays if that export finishes it
-    /// and goes if it does not.
+    /// put in its place stays, and one nobody can tell from such a file stays listed, as one the disk will not
+    /// let go of does. One that is still this export's and that a running export lists goes over to that export
+    /// with this one's record of what was there before, so it stays if that export finishes it and goes if it
+    /// does not.
     pub(crate) fn remove(self) -> Result<()> {
         self.end(Ending::Removed, None)
     }
@@ -2002,7 +2058,7 @@ impl Pending {
     }
 
     fn end(self, ending: Ending, claim: Option<&Claim>) -> Result<()> {
-        let Self { journal, listed, finished, export, written, .. } = self;
+        let Self { journal, listed, finished, export, unrecorded, .. } = self;
         if listed.is_empty() {
             return Ok(());
         }
@@ -2030,6 +2086,8 @@ impl Pending {
             let kept = journal.remove_own_folders(state, export);
             state.held.extend(kept);
         }
+        // Whether it had finished, so another export may have listed or finished what it made since.
+        let awaited = state.undelivered.iter().any(|entry| entry.export == Some(export));
         // As the journal holds them now, and not as they were listed: an earlier export taken back since
         // hands a running one its record of a file, and a later one that finished has its files.
         let mine = state.taken_out(export, |entry| !claimed || finished.contains(&entry.path));
@@ -2040,18 +2098,14 @@ impl Pending {
         let mut removal = Recovery::default();
         // Whether the disk would not let go of a file the export wrote and did not finish.
         let mut file_held = false;
-        state.yield_undelivered(&kept, &journal);
+        state.yield_finished(&kept, &journal);
         let kept: Vec<&Entry> = kept.iter().filter(is_file).collect();
         // The claimed entries are still running, lock and all; they are handed over when the claim's last
         // handle drops ([`Claim`]), not now.
         if ending == Ending::Removed {
             let paths = journal.paths();
-            if let Some(written) = &written {
-                // What is no longer this export's goes first: a running export that found another writer's
-                // file there would else be handed a record older than that file, and its cancel would
-                // delete it.
-                unfinished.retain(|entry| !is_file(&entry) || written.get(&entry.path).copied() == written_at(&journal.root.join(&entry.path)));
-                unfinished = taken_over(&unfinished, &mut state.running, &paths);
+            if awaited {
+                unfinished = handed_over(&unfinished, &mut state.running, &paths);
                 // A folder the files of another export lie in was there when that export listed them, so
                 // no end of it removes the folder: it waits for a start.
                 let needed = Claims::of(&paths, &state.exports().collect::<Vec<_>>());
@@ -2092,11 +2146,18 @@ impl Pending {
                 }
             ))
         });
-        // Entries left in the journal matter only for a file the export keeps: the next start would
-        // delete it. With no file kept they name paths that are empty now, which a later export that
-        // lists them takes over, or what the export leaves for the next start to delete, or files a later
-        // export finished, whose caller hears of them, and the export's own end is the answer.
-        let unclearable = written.err().filter(|_| !kept.is_empty()).map(|error| uncleared(&kept, error.to_string()));
+        // Entries left in the journal matter only for a file that is to stay: the next start would
+        // delete it. That is each file the export keeps, and where the journal never heard what the
+        // finished export left ([`Pending::await_delivery`]), any other writer's file too that the entry's
+        // record of what was there before does not describe. With none of those they name paths that are
+        // empty now, which a later export that lists them takes over, what the export leaves for the next
+        // start to delete, or files a later export finished, whose caller hears of them, and the export's
+        // own end is the answer.
+        let doomed = |entry: &&Entry| matches!((entry.kind, Left::at(&journal.root.join(&entry.path))), (Kind::File(found), Left::File(now)) if found != Some(now.stamp));
+        let unclearable = written.err().and_then(|error| {
+            let named: Vec<&Entry> = if unrecorded { listed.iter().filter(doomed).collect() } else { kept };
+            (!named.is_empty()).then(|| uncleared(&named, error.to_string()))
+        });
         match (refused, unclearable) {
             (Some(refused), Some(unclearable)) => Err(refused.and_left(&unclearable)),
             (Some(only), None) | (None, Some(only)) => Err(only),
@@ -2114,26 +2175,17 @@ fn listable(subject: &str, named: &Path, below: &Path) -> Result<String> {
 impl Entry {
     /// The file entry a journal's JSON holds, or none for one that is not an entry.
     fn file_from(value: &Value) -> Option<Self> {
-        let path = path_from(value)?;
-        let export = listed_by(value)?;
-        let found = match (value.get(BYTES), value.get(MODIFIED)) {
-            (None, None) => None,
-            (Some(bytes), modified) => {
-                let modified = match modified {
-                    None => None,
-                    Some(modified) => Some(modified.as_u64()?),
-                };
-                Some(Stamp { bytes: bytes.as_u64()?, modified })
-            }
-            (None, Some(_)) => return None,
+        let left = match value.get(LEFT) {
+            None => None,
+            Some(left) => Some(Left::from_value(left)?),
         };
-        Some(Self { path, kind: Kind::File(found), export })
+        Some(Self { path: path_from(value)?, kind: Kind::File(Stamp::from_fields(value)?), export: listed_by(value)?, left })
     }
 
     /// The folder entry a journal's JSON holds, of the kind its list has, or none for one that is not an
     /// entry.
     fn folder_from(value: &Value, kind: Kind) -> Option<Self> {
-        Some(Self { path: path_from(value)?, kind, export: listed_by(value)? })
+        Some(Self { path: path_from(value)?, kind, export: listed_by(value)?, left: None })
     }
 
     fn to_value(&self) -> Value {
@@ -2142,12 +2194,53 @@ impl Entry {
             fields.insert(EXPORT.to_string(), Value::from(export));
         }
         if let Kind::File(Some(found)) = self.kind {
-            fields.insert(BYTES.to_string(), Value::from(found.bytes));
-            if let Some(modified) = found.modified {
-                fields.insert(MODIFIED.to_string(), Value::from(modified));
-            }
+            fields.extend(found.fields());
+        }
+        if let Some(left) = self.left {
+            fields.insert(LEFT.to_string(), left.to_value());
         }
         Value::Object(fields)
+    }
+}
+
+impl Left {
+    /// What is at `path` now, for the export that has just finished there.
+    fn at(path: &Path) -> Self {
+        match found_at(path, false) {
+            Ok(None) => Self::Nothing,
+            Ok(Some(now)) => Self::File(Written::of(&now)),
+            Err(_) => Self::Unread,
+        }
+    }
+
+    /// What an entry's JSON holds under [`LEFT`], or none for what is no such thing.
+    fn from_value(value: &Value) -> Option<Self> {
+        match value.as_str() {
+            Some(NOTHING) => Some(Self::Nothing),
+            Some(UNREAD) => Some(Self::Unread),
+            Some(_) => None,
+            None => {
+                Some(Self::File(Written { number: value.get(FILE)?.as_u64()?, stamp: Stamp::from_fields(value)??, changed: value.get(CHANGED)?.as_i64()? }))
+            }
+        }
+    }
+
+    fn to_value(self) -> Value {
+        match self {
+            Self::Nothing => Value::from(NOTHING),
+            Self::Unread => Value::from(UNREAD),
+            Self::File(Written { number, stamp, changed }) => {
+                let file = [(FILE.to_string(), Value::from(number)), (CHANGED.to_string(), Value::from(changed))];
+                Value::Object(file.into_iter().chain(stamp.fields()).collect())
+            }
+        }
+    }
+}
+
+impl Written {
+    fn of(file: &fs::Metadata) -> Self {
+        use std::os::unix::fs::MetadataExt;
+        Self { number: file.ino(), stamp: Stamp::of(file), changed: file.ctime().saturating_mul(1_000_000_000).saturating_add(file.ctime_nsec()) }
     }
 }
 
@@ -2176,6 +2269,27 @@ impl Stamp {
         let modified = file.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).and_then(|since| u64::try_from(since.as_nanos()).ok());
         Self { bytes: file.len(), modified }
     }
+
+    /// The stamp the JSON `value` holds, `Some(None)` when it holds none, or none for what is no stamp.
+    fn from_fields(value: &Value) -> Option<Option<Self>> {
+        match (value.get(BYTES), value.get(MODIFIED)) {
+            (None, None) => Some(None),
+            (Some(bytes), modified) => {
+                let modified = match modified {
+                    None => None,
+                    Some(modified) => Some(modified.as_u64()?),
+                };
+                Some(Some(Self { bytes: bytes.as_u64()?, modified }))
+            }
+            (None, Some(_)) => None,
+        }
+    }
+
+    /// The JSON fields that hold it.
+    fn fields(self) -> impl Iterator<Item = (String, Value)> {
+        let bytes = (BYTES.to_string(), Value::from(self.bytes));
+        iter::once(bytes).chain(self.modified.map(|modified| (MODIFIED.to_string(), Value::from(modified))))
+    }
 }
 
 /// Deal with the listed file at `target`, a path inside the container whose own name is not
@@ -2183,7 +2297,13 @@ impl Stamp {
 /// the export wrote it, and refuse anything that is not a regular file. `absent` says the folder it
 /// lies in has been listed for this operation and holds nothing of the name, which is the same answer
 /// as looking at the name and finding nothing.
-fn settle(target: &Path, found: Option<Stamp>, absent: bool) -> std::result::Result<Settled, Refusal> {
+///
+/// Where the export finished, `left` says what it left there, and that very file alone is the export's to
+/// delete: another one is a file nobody listed. The look and the removal are two calls of the system, since
+/// it has none that removes a name only while it is a given file: a file another writer puts there in the
+/// moment between the two goes. Moved aside first and looked at there, it would be gone from its path for a
+/// moment in every case, and for good after a kill.
+fn settle(target: &Path, found: Option<Stamp>, left: Option<Left>, absent: bool) -> std::result::Result<Settled, Refusal> {
     let Some(now) = found_at(target, absent)? else { return Ok(Settled::Absent) };
     let kind = now.file_type();
     if !kind.is_file() {
@@ -2191,6 +2311,12 @@ fn settle(target: &Path, found: Option<Stamp>, absent: bool) -> std::result::Res
     }
     if found == Some(Stamp::of(&now)) {
         return Ok(Settled::Untouched);
+    }
+    match left {
+        None => {}
+        Some(Left::Unread) => return Err(Refusal::Disk(UNTOLD.to_string())),
+        Some(left) if left != Left::File(Written::of(&now)) => return Ok(Settled::Absent),
+        Some(_) => {}
     }
     fs::remove_file(target).map(|()| Settled::Removed).map_err(|error| Refusal::Disk(error.to_string()))
 }
@@ -2283,6 +2409,30 @@ fn taken_over(held: &[Entry], listing: &mut [Entry], paths: &Paths) -> Vec<Entry
     held.iter().filter(|entry| !(is_file(entry) && listed_again.holds(&paths.id(&entry.path)))).cloned().collect()
 }
 
+/// [`taken_over`] by exports that have not ended, whose end may yet delete what is at the path by the record
+/// it is handed. So the entry of an export that finished ([`Entry::left`]) hands its record over only while
+/// the file is still the one that export left. For another writer's file the listing's own record stands and
+/// the entry goes, and an entry whose file nobody can tell from such a one stays: beside the listing's own it
+/// deletes only that export's file, or none.
+fn handed_over(held: &[Entry], listing: &mut [Entry], paths: &Paths) -> Vec<Entry> {
+    if held.iter().all(|entry| entry.left.is_none()) {
+        return taken_over(held, listing, paths);
+    }
+    let listed = Claims::of(paths, listing);
+    let (mut yielding, mut untold) = (Vec::new(), Vec::new());
+    for entry in held {
+        let left = entry.left.filter(|_| listed.by(paths, entry)).map(|left| (left, Left::at(&paths.root.join(&entry.path))));
+        match left {
+            Some((Left::Unread, _) | (_, Left::Unread)) => untold.push(entry.clone()),
+            Some((left, now)) if left != now => {}
+            _ => yielding.push(entry.clone()),
+        }
+    }
+    let mut still = taken_over(&yielding, listing, paths);
+    still.extend(untold);
+    still
+}
+
 /// What the journals set aside list (`set_aside`) that is still theirs to deal with. Each entry of a
 /// file `taken` names, which an export left as its own when it ended while a journal waited set
 /// aside, is handed to that export by the rule a later listing takes an entry over by, and is theirs
@@ -2319,7 +2469,7 @@ fn still_set_aside(set_aside: Contents, taken: &mut Taken, root: &Path, paths: &
         });
     }
     // The exports that ended at those files, as the later listing.
-    let mut ended: Vec<Entry> = yielding.into_iter().map(|path| Entry { path, kind: Kind::File(None), export: None }).collect();
+    let mut ended: Vec<Entry> = yielding.into_iter().map(|path| Entry { path, kind: Kind::File(None), export: None, left: None }).collect();
     taken_over(&entries, &mut ended, paths)
 }
 
@@ -4044,6 +4194,10 @@ pub(crate) mod tests {
             r#"{"outputs": [{"path": "card.mp4", "bytes": "four"}]}"#,
             r#"{"outputs": [{"path": "card.mp4", "modified": 1}]}"#,
             r#"{"outputs": [{"path": "card.mp4", "export": "one"}]}"#,
+            r#"{"outputs": [{"path": "card.mp4", "left": "gone"}]}"#,
+            r#"{"outputs": [{"path": "card.mp4", "left": {"file": 1, "bytes": 4}}]}"#,
+            r#"{"outputs": [{"path": "card.mp4", "left": {"file": 1, "changed": 2}}]}"#,
+            r#"{"outputs": [{"path": "card.mp4", "left": {"bytes": 4, "changed": 2}}]}"#,
             r#"{"files": []}"#,
             r#"{"outputs": [{"path": "card.mp4"}], "folders": "exports"}"#,
             r#"{"outputs": [{"path": "card.mp4"}], "folders": [{"path": 1}]}"#,
@@ -5486,7 +5640,7 @@ pub(crate) mod tests {
         sand.write_journal(&[entry("old.mp4")]);
         let before = fs::read(sand.file())?;
         let long = "x".repeat(1 << 20);
-        let entries: Vec<Entry> = (0..17).map(|n| Entry { path: format!("{n}{long}"), kind: Kind::File(None), export: None }).collect();
+        let entries: Vec<Entry> = (0..17).map(|n| Entry { path: format!("{n}{long}"), kind: Kind::File(None), export: None, left: None }).collect();
         let refused = journal.write(&entries, &Taken::default());
         assert!(refused.is_err(), "a journal past its bound was written");
         assert_eq!(fs::read(sand.file())?, before);
@@ -5915,7 +6069,7 @@ pub(crate) mod tests {
             };
             alike().map_err(|error| CraftError::io(error.to_string()))
         }
-        let cases: [Since; 10] = [
+        let cases: [Since; 11] = [
             (
                 "a later export finished and was kept",
                 |sand, first, later| {
@@ -5995,12 +6149,22 @@ pub(crate) mod tests {
                 |sand, first, later| {
                     later.remove()?;
                     let card = sand.folders.container.join("card.mp4");
-                    let finished = written_at(&card);
+                    let finished = Left::at(&card);
                     // The time of a change cannot be set, so the edit is made until the disk's clock has moved.
-                    assert!(eventually(|| write_alike(sand).is_ok() && written_at(&card) != finished));
+                    assert!(eventually(|| write_alike(sand).is_ok() && Left::at(&card) != finished));
                     first.remove()
                 },
                 Some(ALIKE),
+            ),
+            (
+                "another writer replaced it, and the process was killed before its caller had an answer",
+                |sand, first, later| {
+                    later.remove()?;
+                    sand.put("card.mp4", LATER);
+                    first.killed();
+                    sand.start().map(drop)
+                },
+                Some(LATER),
             ),
             (
                 "another writer replaced it before the export now running listed it, and that one is cancelled",
@@ -6077,6 +6241,255 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    /// An export in `sand` that has finished the file `name`, and whose caller has no answer yet, with that file.
+    fn undelivered(sand: &Sandbox, name: &str) -> std::result::Result<(Pending, PathBuf), CraftError> {
+        let mut export = sand.journal().pending();
+        export.list(&[sand.folders.container.join(name)])?;
+        let file = sand.put(name, b"the finished movie");
+        export.await_delivery();
+        Ok((export, file))
+    }
+
+    /// A folder an export made for its file waits for a start where a later export has finished in it, though the
+    /// earlier one, taken back, has no file there any more: the later one found the folder there and lists none.
+    #[test]
+    fn a_folder_made_for_a_file_a_later_export_finished_goes_once_both_are_taken_back() -> Test {
+        let sand = Sandbox::new()?;
+        let (earlier, card) = undelivered(&sand, "new/card.mp4")?;
+        let (later, _) = undelivered(&sand, "new/card.mp4")?;
+        earlier.remove()?;
+        assert!(card.exists(), "the later export's file went");
+        later.remove()?;
+        assert!(!card.exists());
+        assert_eq!(sand.start()?.recovery().removed, [sand.real("new")]);
+        Ok(())
+    }
+
+    /// A finished export that wrote nothing at a path it listed takes nothing back there: an earlier file
+    /// stays as it was found, and so does a file that came after it, at the time and after a kill.
+    #[test]
+    fn a_finished_export_takes_back_nothing_where_it_wrote_nothing() -> Test {
+        for (killed, earlier) in [(false, true), (false, false), (true, true), (true, false)] {
+            let sand = Sandbox::new()?;
+            let card = sand.folders.container.join("card.mp4");
+            if earlier {
+                sand.put("card.mp4", b"an earlier movie");
+            }
+            let mut finished = sand.journal().pending();
+            finished.list(std::slice::from_ref(&card))?;
+            finished.await_delivery();
+            if !earlier {
+                sand.put("card.mp4", b"a movie of another writer");
+            }
+            if killed {
+                finished.killed();
+                sand.start()?;
+            } else {
+                finished.remove()?;
+            }
+            assert!(card.exists() && !sand.file().exists(), "killed: {killed}, a file was there before: {earlier}");
+        }
+        Ok(())
+    }
+
+    /// A disk that will not say what is at a finished export's path, as the export finishes or as it is taken
+    /// back, gives no word on whose file is there: the take-back names the file and deletes nothing, and the
+    /// file stays listed. The next start deletes it once the disk says it is still the one the export
+    /// finished, and leaves it, saying so, where nothing ever told what that one was.
+    #[cfg(unix)]
+    #[test]
+    fn a_finished_file_the_disk_will_not_tell_of_is_named_and_left() -> Test {
+        for (folder, as_it_finished) in [("made/deep", true), ("made/deep", false), ("made", true), ("made", false)] {
+            let case = format!("{folder} shut as the export {}", if as_it_finished { "finished" } else { "was taken back" });
+            let sand = Sandbox::new()?;
+            if !permissions_hold(&sand)? {
+                return Ok(());
+            }
+            let (shut, card) = (sand.folders.container.join(folder), sand.folders.container.join("made/deep/card.mp4"));
+            let mut finished = sand.journal().pending();
+            finished.list(std::slice::from_ref(&card))?;
+            sand.put("made/deep/card.mp4", b"the finished movie");
+            set_mode(&shut, if as_it_finished { 0o000 } else { 0o700 })?;
+            finished.await_delivery();
+            set_mode(&shut, if as_it_finished { 0o700 } else { 0o000 })?;
+            let taken = finished.remove();
+            set_mode(&shut, 0o700)?;
+            let named = sand.real("made/deep/card.mp4").display().to_string();
+            assert!(matches!(&taken, Err(CraftError::Io { message }) if message.contains(&named)), "{case}: {taken:?}");
+            assert!(card.exists() && fs::read_to_string(sand.file())?.contains("card.mp4"), "{case}: the file went, or is no longer listed");
+            let start = sand.start()?;
+            let told = start.recovery();
+            assert_eq!(
+                (card.exists(), sand.file().exists(), told.failed.len()),
+                (as_it_finished, as_it_finished, usize::from(as_it_finished)),
+                "{case}: {told:?}"
+            );
+        }
+        Ok(())
+    }
+
+    /// While the disk will not tell whose the file is, a running export that lists its path is handed no record
+    /// of what was there before: its cancel leaves the file, which the next start deletes as the finished one's,
+    /// and its finish makes the file its own, with nothing of the earlier one still listed.
+    #[cfg(unix)]
+    #[test]
+    fn a_running_export_is_handed_no_file_the_disk_will_not_tell_of() -> Test {
+        for finishes in [false, true] {
+            let sand = Sandbox::new()?;
+            if !permissions_hold(&sand)? {
+                return Ok(());
+            }
+            let (finished, card) = undelivered(&sand, "made/card.mp4")?;
+            let mut running = sand.journal().pending();
+            running.list(std::slice::from_ref(&card))?;
+            let shut = sand.folders.container.join("made");
+            set_mode(&shut, 0o000)?;
+            let taken = finished.remove();
+            set_mode(&shut, 0o700)?;
+            assert!(matches!(&taken, Err(CraftError::Io { message }) if message.contains("card.mp4")), "{taken:?}");
+            assert_eq!(sand.start()?.recovery().removed, Vec::<PathBuf>::new(), "a start deleted a file under the export that lists it");
+            if finishes {
+                sand.put("made/card.mp4", b"the later export's movie");
+                running.clear()?;
+                assert!(!sand.file().exists(), "the earlier export's file stayed listed: {}", fs::read_to_string(sand.file())?);
+            } else {
+                running.remove()?;
+                assert!(card.exists(), "the running export's cancel took a file nobody could tell was the earlier one's");
+            }
+            sand.start()?;
+            assert_eq!(card.exists(), finishes, "the later export finishes: {finishes}");
+        }
+        Ok(())
+    }
+
+    /// A finished file the disk would not delete as it was taken back stays listed as that very file: a later
+    /// export of its path takes the entry over only while it is still there, so its cancel deletes that file
+    /// and never one another writer has put in its place.
+    #[cfg(unix)]
+    #[test]
+    fn a_later_export_takes_over_a_finished_file_left_listed_only_while_it_is_that_file() -> Test {
+        for replaced in [false, true] {
+            let sand = Sandbox::new()?;
+            if !permissions_hold(&sand)? {
+                return Ok(());
+            }
+            let (finished, card) = undelivered(&sand, "made/card.mp4")?;
+            let shut = sand.folders.container.join("made");
+            set_mode(&shut, 0o500)?;
+            let taken = finished.remove();
+            set_mode(&shut, 0o700)?;
+            assert!(matches!(&taken, Err(CraftError::Io { message }) if message.contains("card.mp4")), "{taken:?}");
+            if replaced {
+                sand.put("made/card.mp4", b"a movie of another writer");
+            }
+            let mut later = sand.journal().pending();
+            later.list(std::slice::from_ref(&card))?;
+            later.remove()?;
+            // The folder the finished export made waits for the next start.
+            let still = fs::read_to_string(sand.file())?;
+            assert_eq!((card.exists(), still.contains("card.mp4")), (replaced, false), "another writer replaced the file: {replaced}, {still}");
+        }
+        Ok(())
+    }
+
+    /// A journal that cannot be written as an export finishes loses no file: the export has finished all the
+    /// same, and the next write of the journal, the keep's or the take-back's own, makes good what this one
+    /// lacked. One that still cannot be written then says so of each file the next start would delete, the
+    /// one kept and the one another writer has put there, and of none that has gone.
+    #[cfg(unix)]
+    #[test]
+    fn a_journal_that_cannot_be_written_as_an_export_finishes_loses_no_file() -> Test {
+        for (written_later, replaced, kept) in
+            [(true, false, true), (true, false, false), (true, true, false), (false, false, true), (false, false, false), (false, true, false)]
+        {
+            let case = format!("the journal is written later: {written_later}, another writer replaced the file: {replaced}, kept: {kept}");
+            let sand = Sandbox::new()?;
+            if !permissions_hold(&sand)? {
+                return Ok(());
+            }
+            let config = &sand.folders.config;
+            let mut finished = sand.journal().pending();
+            finished.list(&[sand.folders.container.join("card.mp4")])?;
+            let card = sand.put("card.mp4", b"the finished movie");
+            set_mode(config, 0o500)?;
+            finished.await_delivery();
+            if written_later {
+                set_mode(config, 0o700)?;
+            }
+            if replaced {
+                sand.put("card.mp4", b"a movie of another writer");
+            }
+            let ended = if kept { finished.clear() } else { finished.remove() };
+            set_mode(config, 0o700)?;
+            let stays = kept || replaced;
+            assert_eq!(card.exists(), stays, "{case}");
+            if written_later || !stays {
+                assert_eq!(ended, Ok(()), "{case}");
+            } else {
+                assert!(
+                    matches!(&ended, Err(CraftError::Io { message }) if message.contains("the next start may delete") && message.contains("card.mp4")),
+                    "{case}: {ended:?}"
+                );
+            }
+            assert_eq!(sand.file().exists(), !written_later, "{case}");
+        }
+        // An earlier file the export never wrote is none the next start would delete, so nothing is said of it.
+        let sand = Sandbox::new()?;
+        let card = sand.put("card.mp4", b"an earlier movie");
+        let mut finished = sand.journal().pending();
+        finished.list(std::slice::from_ref(&card))?;
+        set_mode(&sand.folders.config, 0o500)?;
+        finished.await_delivery();
+        let taken = finished.remove();
+        set_mode(&sand.folders.config, 0o700)?;
+        assert_eq!((taken, card.exists()), (Ok(()), true));
+        Ok(())
+    }
+
+    /// An export whose file a later one has finished keeps nothing there, so a journal that cannot be written as
+    /// its caller takes the answer puts no file of its own at risk, and is no failure.
+    #[cfg(unix)]
+    #[test]
+    fn a_keep_of_a_file_a_later_export_has_finished_fails_for_no_journal() -> Test {
+        let sand = Sandbox::new()?;
+        if !permissions_hold(&sand)? {
+            return Ok(());
+        }
+        let (earlier, card) = undelivered(&sand, "card.mp4")?;
+        undelivered(&sand, "card.mp4")?.0.clear()?;
+        // Another export still runs, so the journal has something to hold.
+        let mut running = sand.journal().pending();
+        running.list(&[sand.folders.container.join("other.mp4")])?;
+        set_mode(&sand.folders.config, 0o500)?;
+        let kept = earlier.clear();
+        set_mode(&sand.folders.config, 0o700)?;
+        assert_eq!((kept, card.exists()), (Ok(()), true));
+        running.clear()?;
+        Ok(())
+    }
+
+    /// A start deletes a finished export's file only while all its entry says of it holds: the number its volume
+    /// gives it, its size and both its times. An entry that says nothing of it is one of an export that never
+    /// finished, or of an earlier build, and its file goes.
+    #[test]
+    fn a_start_deletes_a_finished_file_only_as_its_entry_describes_it() -> Test {
+        for (described, amiss) in [(false, None), (true, None), (true, Some(FILE)), (true, Some(BYTES)), (true, Some(MODIFIED)), (true, Some(CHANGED))] {
+            let sand = Sandbox::new()?;
+            let card = sand.put("card.mp4", b"the finished movie");
+            let mut listed = entry("card.mp4");
+            if described {
+                listed[LEFT] = Left::at(&card).to_value();
+            }
+            if let Some(key) = amiss {
+                listed[LEFT][key] = json!(listed[LEFT][key].as_u64().unwrap() + 1);
+            }
+            sand.write_journal(&[listed]);
+            sand.start()?;
+            assert_eq!((card.exists(), sand.file().exists()), (amiss.is_some(), false), "described: {described}, amiss: {amiss:?}");
+        }
+        Ok(())
+    }
+
     /// Taking a finished export back waits for no call of the engine: while the same engine runs a later
     /// export of the same path it answers at once, that export's file stays, and so it does after the
     /// engine has ended. Let go of unsaid, a finished export's files stay.
@@ -6150,41 +6563,43 @@ pub(crate) mod tests {
     /// The export an entry names is part of the record: an entry a start could not delete keeps the
     /// number of the export that listed it through the rewrite that lists it again, and when a later
     /// export lists the path and takes the entry over, the record of what was there before comes
-    /// along with it while the entry becomes the listing export's own.
+    /// along with it while the entry becomes the listing export's own. What a finished export left there
+    /// lasts through the rewrite too, and goes with the take-over, since the listing export has not finished.
     #[cfg(unix)]
     #[test]
     fn a_journals_export_identity_survives_a_restart_and_a_take_over() -> Test {
-        use std::os::unix::fs::PermissionsExt;
-        let sand = Sandbox::new()?;
-        if !permissions_hold(&sand)? {
-            return Ok(());
+        for finished in [false, true] {
+            let sand = Sandbox::new()?;
+            if !permissions_hold(&sand)? {
+                return Ok(());
+            }
+            let file = sand.put("locked/card.mp4", b"the finished movie");
+            let mut held = json!({ PATH: "locked/card.mp4", BYTES: 18, MODIFIED: 1234, EXPORT: 9 });
+            if finished {
+                held[LEFT] = Left::at(&file).to_value();
+            }
+            sand.write_journal(std::slice::from_ref(&held));
+            let locked = sand.folders.container.join("locked");
+            set_mode(&locked, 0o500)?;
+            let engine = sand.start()?;
+            set_mode(&locked, 0o700)?;
+            assert_eq!(engine.recovery().failed.len(), 1, "{:?}", engine.recovery());
+            let now: Value = serde_json::from_slice(&fs::read(sand.file())?)?;
+            assert_eq!(now[OUTPUTS], json!([held]), "the rewrite lost the export that listed the entry it could not delete: {now}");
+            // A later export listing the path takes the entry over: the record of what was there comes
+            // along, and the identity becomes the listing export's.
+            listed_as_one_entry(&sand, &file, "locked/card.mp4", 18, 1234)?;
         }
-        let file = sand.put("locked/card.mp4", b"the finished movie");
-        let held = json!({ PATH: "locked/card.mp4", BYTES: 18, MODIFIED: 1234, EXPORT: 9 });
-        sand.write_journal(std::slice::from_ref(&held));
-        let locked = sand.folders.container.join("locked");
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500))?;
-        let engine = sand.start()?;
-        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700))?;
-        if engine.recovery().failed.is_empty() {
-            // A user the permissions do not hold back (root) deleted it anyway.
-            return Ok(());
-        }
-        let now: Value = serde_json::from_slice(&fs::read(sand.file())?)?;
-        assert_eq!(now[OUTPUTS], json!([held]), "the rewrite lost the export that listed the entry it could not delete: {now}");
-        // A later export listing the path takes the entry over: the record of what was there comes
-        // along, and the identity becomes the listing export's.
-        listed_as_one_entry(&sand, &file, "locked/card.mp4", 18, 1234)?;
         Ok(())
     }
 
-    /// A listed file whose folder is now a file is not there to delete: the entry is dropped, not
-    /// tried again at every start.
+    /// A listed file whose folder, or a folder above that, is now a file is not there to delete: the entry
+    /// is dropped, not tried again at every start.
     #[test]
     fn an_entry_whose_folder_is_now_a_file_is_absent() -> Test {
         let sand = Sandbox::new()?;
         let in_the_way = sand.put("exports", b"a file where the folder was");
-        sand.write_journal(&[entry("exports/card.mp4")]);
+        sand.write_journal(&[entry("exports/card.mp4"), entry("exports/deep/card.mp4")]);
         let engine = sand.start()?;
         let recovery = engine.recovery();
         assert!(recovery.failed.is_empty() && recovery.removed.is_empty(), "{recovery:?}");
@@ -6774,7 +7189,7 @@ pub(crate) mod tests {
         (0..frames)
             .map(|frame| format!("{folder}/f_{frame:05}.png"))
             .chain(iter::once(format!("{folder}/late.png")))
-            .map(|path| Entry { path, kind: Kind::File(None), export: Some(1) })
+            .map(|path| Entry { path, kind: Kind::File(None), export: Some(1), left: None })
             .collect()
     }
 
@@ -6823,7 +7238,7 @@ pub(crate) mod tests {
             }
         }
         // The journal's own gatherings, over the paths the tellings were told by.
-        let entry = |path: &str| Entry { path: path.to_string(), kind: Kind::File(None), export: None };
+        let entry = |path: &str| Entry { path: path.to_string(), kind: Kind::File(None), export: None, left: None };
         let mut running = running_sequence("b", 32);
         running.push(entry("b/q.png"));
         let claims = Claims::of(&paths, &running);
@@ -6857,7 +7272,7 @@ pub(crate) mod tests {
             // The start's first look: what the running export claims, before its writer has put a frame up.
             assert!(Claims::of(&paths, &running).by(&paths, &running[running.len() - 1]));
             let late = sand.put("real/late.png", b"half of the frame");
-            let stale = vec![Entry { path: "link/late.png".to_string(), kind: Kind::File(None), export: None }];
+            let stale = vec![Entry { path: "link/late.png".to_string(), kind: Kind::File(None), export: None, left: None }];
             let mut recovery = Recovery::default();
             let left = sand.journal().deal_with_all(&paths, stale, &running, &mut recovery);
             assert!(left.is_empty() && recovery.removed.is_empty(), "{frames} frames: {recovery:?}");

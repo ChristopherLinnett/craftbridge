@@ -73,7 +73,7 @@ extension EffectsEngine.PropCommands {
         snapToFrame: Bool? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.addKey",
@@ -115,7 +115,7 @@ extension EffectsEngine.PropCommands {
         snapToFrame: Bool? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.addKey",
@@ -150,7 +150,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.convertExpressionToKeyframes",
@@ -180,7 +180,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.convertExpressionToKeyframes",
@@ -209,7 +209,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.deselect",
@@ -236,7 +236,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.deselect",
@@ -262,7 +262,7 @@ extension EffectsEngine.PropCommands {
     public func duplicateGroup(
         layer: ItemReference? = nil,
         prop: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.duplicateGroup",
@@ -286,7 +286,7 @@ extension EffectsEngine.PropCommands {
     public static func duplicateGroupStep(
         layer: ItemReference? = nil,
         prop: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.duplicateGroup",
@@ -315,7 +315,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.editGradient",
@@ -345,7 +345,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.editGradient",
@@ -378,7 +378,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         time: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.get",
@@ -411,7 +411,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         time: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.get",
@@ -443,7 +443,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue,
         parent: JSONValue? = nil,
         index: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.moveGroup",
@@ -473,7 +473,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue,
         parent: JSONValue? = nil,
         index: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.moveGroup",
@@ -510,7 +510,7 @@ extension EffectsEngine.PropCommands {
         expression: JSONValue? = nil,
         range: JSONValue? = nil,
         byIndex: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.pickWhip",
@@ -549,7 +549,7 @@ extension EffectsEngine.PropCommands {
         expression: JSONValue? = nil,
         range: JSONValue? = nil,
         byIndex: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.pickWhip",
@@ -579,7 +579,7 @@ extension EffectsEngine.PropCommands {
     public func removeGroup(
         layer: ItemReference? = nil,
         prop: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.removeGroup",
@@ -603,7 +603,7 @@ extension EffectsEngine.PropCommands {
     public static func removeGroupStep(
         layer: ItemReference? = nil,
         prop: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.removeGroup",
@@ -630,7 +630,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         prop: JSONValue,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.renameGroup",
@@ -657,7 +657,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         prop: JSONValue,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.renameGroup",
@@ -689,7 +689,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         `default` defaultValue: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.reset",
@@ -722,7 +722,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         `default` defaultValue: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.reset",
@@ -756,7 +756,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         add: JSONValue? = nil,
         selectKeys: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.select",
@@ -789,7 +789,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         add: JSONValue? = nil,
         selectKeys: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.select",
@@ -819,7 +819,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.separateDimensions",
@@ -846,7 +846,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.separateDimensions",
@@ -900,7 +900,7 @@ extension EffectsEngine.PropCommands {
         factor: JSONValue? = nil,
         addend: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.set",
@@ -966,7 +966,7 @@ extension EffectsEngine.PropCommands {
         factor: JSONValue? = nil,
         addend: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.set",
@@ -1015,7 +1015,7 @@ extension EffectsEngine.PropCommands {
         enabled: JSONValue? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.setExpression",
@@ -1054,7 +1054,7 @@ extension EffectsEngine.PropCommands {
         enabled: JSONValue? = nil,
         comp: ItemReference? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.setExpression",
@@ -1086,7 +1086,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         prop: JSONValue,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.setGroupEnabled",
@@ -1113,7 +1113,7 @@ extension EffectsEngine.PropCommands {
         layer: ItemReference? = nil,
         prop: JSONValue,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.setGroupEnabled",
@@ -1149,7 +1149,7 @@ extension EffectsEngine.PropCommands {
         merge: JSONValue? = nil,
         selected: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.toggleAnimation",
@@ -1188,7 +1188,7 @@ extension EffectsEngine.PropCommands {
         merge: JSONValue? = nil,
         selected: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.toggleAnimation",
@@ -1224,7 +1224,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         selected: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "prop.toggleKey",
@@ -1257,7 +1257,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         selected: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "prop.toggleKey",

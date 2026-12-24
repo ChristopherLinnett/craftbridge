@@ -35,7 +35,7 @@ extension EffectsEngine.PathCommands {
         layers: [ItemReference]? = nil,
         mask: JSONValue? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.convertToBezier",
@@ -65,7 +65,7 @@ extension EffectsEngine.PathCommands {
         layers: [ItemReference]? = nil,
         mask: JSONValue? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "path.convertToBezier",
@@ -102,7 +102,7 @@ extension EffectsEngine.PathCommands {
         offset: JSONValue? = nil,
         anchor: Vec2? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.freeTransform",
@@ -141,7 +141,7 @@ extension EffectsEngine.PathCommands {
         offset: JSONValue? = nil,
         anchor: Vec2? = nil,
         merge: String? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "path.freeTransform",
@@ -171,7 +171,7 @@ extension EffectsEngine.PathCommands {
     public func groupShapes(
         layer: JSONValue? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.groupShapes",
@@ -195,7 +195,7 @@ extension EffectsEngine.PathCommands {
     public static func groupShapesStep(
         layer: JSONValue? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "path.groupShapes",
@@ -222,7 +222,7 @@ extension EffectsEngine.PathCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.rotoBezier",
@@ -249,7 +249,7 @@ extension EffectsEngine.PathCommands {
         layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "path.rotoBezier",
@@ -277,7 +277,7 @@ extension EffectsEngine.PathCommands {
         layer: JSONValue? = nil,
         mask: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.setFirstVertex",
@@ -304,7 +304,7 @@ extension EffectsEngine.PathCommands {
         layer: JSONValue? = nil,
         mask: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "path.setFirstVertex",
@@ -325,7 +325,7 @@ extension EffectsEngine.PathCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func toggleClosed(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.toggleClosed",
@@ -341,7 +341,7 @@ extension EffectsEngine.PathCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func toggleClosedStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "path.toggleClosed",
@@ -363,7 +363,7 @@ extension EffectsEngine.PathCommands {
     public func ungroupShapes(
         layer: JSONValue? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.ungroupShapes",
@@ -387,7 +387,7 @@ extension EffectsEngine.PathCommands {
     public static func ungroupShapesStep(
         layer: JSONValue? = nil,
         items: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "path.ungroupShapes",

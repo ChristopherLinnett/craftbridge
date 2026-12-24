@@ -33,7 +33,7 @@ extension EffectsEngine.CompVrCommands {
         comp: ItemReference? = nil,
         size: JSONValue? = nil,
         position: Vec3? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.vr.createEnvironment",
@@ -60,7 +60,7 @@ extension EffectsEngine.CompVrCommands {
         comp: ItemReference? = nil,
         size: JSONValue? = nil,
         position: Vec3? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.vr.createEnvironment",
@@ -81,7 +81,7 @@ extension EffectsEngine.CompVrCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func environments(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.vr.environments",
@@ -97,7 +97,7 @@ extension EffectsEngine.CompVrCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func environmentsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.vr.environments",
@@ -119,7 +119,7 @@ extension EffectsEngine.CompVrCommands {
     public func extractCubemap(
         comp: ItemReference? = nil,
         faceSize: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.vr.extractCubemap",
@@ -143,7 +143,7 @@ extension EffectsEngine.CompVrCommands {
     public static func extractCubemapStep(
         comp: ItemReference? = nil,
         faceSize: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.vr.extractCubemap",
@@ -174,7 +174,7 @@ extension EffectsEngine.CompVrCommands {
         pan: JSONValue? = nil,
         tilt: JSONValue? = nil,
         roll: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.vr.setView",
@@ -207,7 +207,7 @@ extension EffectsEngine.CompVrCommands {
         pan: JSONValue? = nil,
         tilt: JSONValue? = nil,
         roll: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.vr.setView",

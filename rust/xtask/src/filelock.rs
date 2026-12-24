@@ -5,12 +5,21 @@
 //! let go however its holder ends, and excludes a second open of the same file even inside one process, so
 //! it is what every run that must take turns takes.
 
+use command_fds::{CommandFdExt, FdMapping};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
+use std::os::fd::{OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// The variable naming the folder of the locks, which `tools/env.sh` sets for every run on the machine.
 const FOLDER: &str = "CRAFTBRIDGE_SIMULATOR_LOCKS";
+
+/// Where a lock handed to a program stands inside it: the first descriptor above the three streams. A file
+/// crosses the exec into a program in a stream slot or through a descriptor mapping, and every stream is
+/// spoken for — the program's outputs are its run's, its input the caller's — so the lock rides on a mapping
+/// at 3, the first number no stream sits on.
+const HANDED: RawFd = 3;
 
 /// The folder `tools/env.sh` names for the locks, made when it is missing, since every lock file is made in
 /// it.
@@ -41,6 +50,13 @@ pub(crate) fn for_device(locks: &Path, id: &str) -> PathBuf {
 /// staging run and a device or simulator run wait on one lock.
 pub(crate) fn for_release(locks: &Path, name: &str) -> PathBuf {
     for_id(locks, &format!("release-{name}"))
+}
+
+/// The file of the work done under the lock at `marker`, beside it in the same folder (`crate::lock_run` says
+/// what it is for): no lock's own name, which ends in `.lock`, and one for each lock, since no lock's name
+/// holds a dot.
+pub(crate) fn work_beside(marker: &Path) -> PathBuf {
+    marker.with_extension("work")
 }
 
 /// Whether `name` is one a lock file may be named after: letters, digits, dashes and underscores, so
@@ -88,6 +104,20 @@ pub(crate) fn try_lock(file: &File) -> io::Result<bool> {
         Err(TryLockError::WouldBlock) => Ok(false),
         Err(TryLockError::Error(error)) => Err(error),
     }
+}
+
+/// Hand `lock`, a lock file held open, to the program `command` starts, as its descriptor [`HANDED`], and so
+/// to every process started with the descriptors its starter holds, as a shell, `make` and Cargo start theirs
+/// (`crate::lock_run` names what starts its own without). The system keeps the lock for the open file, which
+/// every copy of its descriptor shares, so it stands until the last process that holds a copy has closed it
+/// or gone, however each of them ends. The copy a mapping lays down crosses the exec because it carries no
+/// close-on-exec mark: the mark sits on this process's own, which std put there when the file was opened. A
+/// mapping is the only safe way to lay a file anywhere but a stream: the wider hook, `pre_exec`, is unsafe,
+/// which no host tool of this repository writes. One mapping collides with another only when both name one
+/// descriptor of the program's, so a command is handed one lock.
+pub(crate) fn hand_to(command: &mut Command, lock: &File) -> io::Result<()> {
+    let mapping = FdMapping { parent_fd: OwnedFd::from(lock.try_clone()?), child_fd: HANDED };
+    command.fd_mappings(vec![mapping]).map(|_| ()).map_err(io::Error::other)
 }
 
 #[cfg(test)]
@@ -156,6 +186,11 @@ mod tests {
         let udid = "E33474EA-1897-4EF8-9DFB-DD3FFA178C8D";
         assert_eq!(for_device(&scratch.0, "DEVICE").file_name().and_then(|name| name.to_str()), Some("device-DEVICE.lock"));
         assert_ne!(for_device(&scratch.0, udid), for_id(&scratch.0, udid), "a device given a simulator's UDID never takes the simulator's lock");
+        assert_eq!(
+            work_beside(&marker).file_name().and_then(|name| name.to_str()),
+            Some("DEVICE.work"),
+            "a lock's work file is named after it, and is no lock's own"
+        );
         assert!(!held(&scratch.0.join("no-such")).unwrap(), "no lock file is held by nobody");
         let holding = hold(&marker).unwrap();
         assert!(held(&marker).unwrap(), "someone holds it");

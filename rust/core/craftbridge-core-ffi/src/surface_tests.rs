@@ -795,6 +795,28 @@ fn a_finished_calls_files_are_kept_or_taken_back_through_a_token_that_holds_them
     assert_eq!((left(&earlier), left(&card)), ((true, false), (true, false)), "a token let go of keeps what it held");
 }
 
+/// A thread the system refuses fails a keep and a take-back with the files still the token's, so either can be
+/// asked for again.
+#[test]
+fn a_token_holds_its_files_until_a_thread_is_there_to_settle_them() {
+    type Settles = fn(craftbridge_core::FinishedFiles) -> craftbridge_core::Result<()>;
+    let ends: [(Settles, bool); 2] = [(craftbridge_core::FinishedFiles::keep, true), (craftbridge_core::FinishedFiles::take_back, false)];
+    for (end, stays) in ends {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let folders = folders_in(scratch.path());
+        let (engine, holding) = (engine_in(&folders), CancelToken::holding_files());
+        let output = scratch.path().join("card.mp4");
+        pollster::block_on(engine.request_with_progress("export".into(), json!({ "output": output }).to_string(), Arc::new(Heard::default()), holding.clone()))
+            .expect("the export finishes");
+        let left = || (output.exists(), folders.config.join(craftbridge_core::JOURNAL_FILE).exists());
+        let refused = pollster::block_on(holding.settle(crate::blocking::tests::refused_thread(), end));
+        assert!(matches!(&refused, Err(CraftError::Internal { message }) if message.contains("cannot start a thread")), "{refused:?}");
+        assert_eq!(left(), (true, true), "the files are no longer held, for a thread that never ran");
+        assert_eq!(pollster::block_on(holding.settle(crate::blocking::call_thread(), end)), Ok(()));
+        assert_eq!(left(), (stays, false), "the files were not settled as asked the second time");
+    }
+}
+
 /// Puts a folder where the journal of an export under way is, which no user of the disk can write over.
 struct BlocksTheJournal(PathBuf);
 

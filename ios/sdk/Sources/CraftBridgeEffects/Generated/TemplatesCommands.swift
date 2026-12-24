@@ -35,7 +35,7 @@ extension EffectsEngine.TemplatesCommands {
         path: JSONValue? = nil,
         projectPath: JSONValue? = nil,
         footageDir: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "templates.create",
@@ -65,7 +65,7 @@ extension EffectsEngine.TemplatesCommands {
         path: JSONValue? = nil,
         projectPath: JSONValue? = nil,
         footageDir: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "templates.create",
@@ -90,7 +90,7 @@ extension EffectsEngine.TemplatesCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func delete(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "templates.delete",
@@ -111,7 +111,7 @@ extension EffectsEngine.TemplatesCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deleteStep(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "templates.delete",
@@ -133,7 +133,7 @@ extension EffectsEngine.TemplatesCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
         thumbnails: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "templates.list",
@@ -154,7 +154,7 @@ extension EffectsEngine.TemplatesCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
         thumbnails: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "templates.list",
@@ -186,7 +186,7 @@ extension EffectsEngine.TemplatesCommands {
         overwrite: Bool? = nil,
         embedFootage: Bool? = nil,
         embedLimitMB: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "templates.saveAs",
@@ -222,7 +222,7 @@ extension EffectsEngine.TemplatesCommands {
         overwrite: Bool? = nil,
         embedFootage: Bool? = nil,
         embedLimitMB: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "templates.saveAs",
@@ -249,7 +249,7 @@ extension EffectsEngine.TemplatesCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func thumbnail(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "templates.thumbnail",
@@ -270,7 +270,7 @@ extension EffectsEngine.TemplatesCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func thumbnailStep(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "templates.thumbnail",

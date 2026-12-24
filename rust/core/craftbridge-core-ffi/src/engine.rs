@@ -1,6 +1,6 @@
 //! The engine handle an app calls: one exported object over the core's.
 
-use crate::blocking::off_thread;
+use crate::blocking::{call_thread, off_thread};
 use crate::cancel::CancelToken;
 use crate::crossing::{Crossing, Limits, carry};
 use crate::error::CraftError;
@@ -287,8 +287,7 @@ impl Engine {
         if !self.core.begin_close() {
             return Ok(());
         }
-        let core = Arc::clone(&self.core);
-        off_thread(move || core.close()).await
+        off_thread(call_thread(), || Arc::clone(&self.core), |core| core.close()).await
     }
 
     /// What the start did about the files an export killed mid-way left behind: the files it deleted,
