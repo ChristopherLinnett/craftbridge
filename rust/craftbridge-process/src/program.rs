@@ -10,7 +10,8 @@ use std::process::{Command, Stdio};
 pub fn write_program(path: &Path, text: impl AsRef<[u8]>) -> Result<(), String> {
     let failed = |why: String| format!("could not write the program {}: {why}", path.display());
     let mut shell = Command::new(SCRIPT_SHELL)
-        .args(["-c", "cat >\"$1\" && chmod 755 \"$1\"", SCRIPT_SHELL])
+        // `--`, since a path may begin with a dash, which `chmod` would read as options.
+        .args(["-c", "cat >\"$1\" && chmod -- 755 \"$1\"", SCRIPT_SHELL])
         .arg(path)
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
