@@ -22,7 +22,9 @@
 //!      places again and moves the old ones back before it ends (a folder made to hold an output where none
 //!      stood may stay, empty, which git does not hold). The error names each output that is not back: an old
 //!      one that cannot go back stays whole in its entry for the next turn, which puts it back only where nothing
-//!      stands at its path (below), and a new one that cannot be taken out stays whole in its place.
+//!      stands at its path (below), and a new one that cannot be taken out stays whole in its place. An old one goes
+//!      back over nothing: what another program wrote at its path meanwhile stays and stops it. Only an empty
+//!      folder there, which holds nothing to lose, gives way to a folder going back.
 //!    - Each move is one rename, so a publish stopped at any moment leaves every output whole, but perhaps some
 //!      of them new and some old: the new one in place or the old one, which between its two moves stands in its
 //!      entry while the output's own path is empty. The next turn puts that one back and leaves the others as
@@ -249,7 +251,7 @@ impl<'a> Turn<'a> {
             out.map_err(|stuck| format!("the new {} could not be taken out again: {stuck}", begun.new.output.display()))?;
         }
         let Some(previous) = &begun.previous else { return Ok(()) };
-        moved(&tree_of(previous, &begun.new.output), &at).map_err(|stuck| {
+        returned(&tree_of(previous, &begun.new.output), &at).map_err(|stuck| {
             format!("the old output stays in {} for the next run, which puts it back only where nothing stands at its path: {stuck}", previous.display())
         })?;
         if begun.went_in && times == Times::Now {
@@ -313,7 +315,7 @@ impl<'a> Turn<'a> {
                     Some(output) => {
                         let (at, tree) = (self.root.join(&output), tree_of(&entry, &output));
                         if !stands(&at)? && stands(&tree)? {
-                            moved(&tree, &at)?;
+                            returned(&tree, &at)?;
                             (self.said)(&format!("put back {}, which a stopped run had moved aside", output.display()))?;
                         }
                         self.discard(&entry)?;
@@ -396,10 +398,23 @@ pub(crate) fn replaced(beside: &Path, path: &Path, bytes: &[u8]) -> Result<(), S
 /// Rename `from` to `to`, making `to`'s folder when it is missing: one step, so `to` then holds all of
 /// `from` and `from` is gone, or nothing changed.
 fn moved(from: &Path, to: &Path) -> Result<(), String> {
+    placed(from, to, |from, to| fs::rename(from, to))
+}
+
+/// Put an old output back from its entry, which its caller removes next, over nothing: an editor may have written at
+/// `to` since it was last seen empty, and what it wrote stays. A rename puts a folder over nothing but an empty
+/// folder, which holds nothing to lose. It puts a file or a link over another without a word, so one of those is
+/// given `to` as a second name instead, which fails where anything stands.
+fn returned(from: &Path, to: &Path) -> Result<(), String> {
+    if fs::symlink_metadata(from).is_ok_and(|old| old.is_dir()) { moved(from, to) } else { placed(from, to, |from, to| fs::hard_link(from, to)) }
+}
+
+/// Have `place` put `from` at `to`, whose folder is made when it is missing.
+fn placed(from: &Path, to: &Path, place: impl FnOnce(&Path, &Path) -> std::io::Result<()>) -> Result<(), String> {
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("could not create {}: {error}", parent.display()))?;
     }
-    fs::rename(from, to).map_err(|error| format!("could not move {} to {}: {error}", from.display(), to.display()))
+    place(from, to).map_err(|error| format!("could not move {} to {}: {error}", from.display(), to.display()))
 }
 
 #[cfg(test)]
@@ -875,6 +890,68 @@ mod tests {
         assert_eq!(lines, ["put back gen/generated, which a stopped run had moved aside"]);
         assert_eq!(output_files(&root.0), old_files());
         assert_eq!(crate::bindings::files_under(&root.0.join(new)).unwrap(), [Path::new("new.txt")]);
+        assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// An old output, be it a folder, a file or a link, goes back over nothing: what another program wrote at its path
+    /// while it was out stays, and the failure names the entry that keeps the old one. Once the path is empty it goes
+    /// back as it was, and a folder also where an empty folder stands.
+    #[test]
+    fn an_old_output_goes_back_over_nothing_another_program_wrote() {
+        for (old, wrote) in [("folder", "file"), ("file", "file"), ("link", "file"), ("folder", "empty folder")] {
+            let root = Scratch::new("swap-over-nothing");
+            let at = root.0.join(OUTPUT);
+            match old {
+                "folder" => root.write("gen/generated/a.txt", "old\n"),
+                "file" => root.write(OUTPUT, "old\n"),
+                _ => {
+                    root.write("gen/a.txt", "old\n");
+                    std::os::unix::fs::symlink("a.txt", &at).unwrap();
+                }
+            }
+            let was = fs::symlink_metadata(&at).unwrap().file_type();
+            let (turn, _) = turn_saying(&root.0);
+            let staged = turn.stage(Path::new(OUTPUT)).unwrap();
+            let begun = [Begun { new: &staged, previous: turn.aside(&staged.output).unwrap(), went_in: false }];
+            let entry = begun[0].previous.as_deref().unwrap();
+            match wrote {
+                "file" => fs::write(&at, "another's\n").unwrap(),
+                _ => fs::create_dir(&at).unwrap(),
+            }
+            let mut failed = turn.undone("it could not go in", &begun, Times::Now);
+            if wrote == "file" {
+                assert!(failed.contains(&format!("the old output stays in {}", entry.display())), "{old}: {failed}");
+                assert_eq!(fs::read_to_string(&at).unwrap(), "another's\n", "{old}");
+                fs::remove_file(&at).unwrap();
+                failed = turn.undone("it could not go in", &begun, Times::Now);
+            }
+            assert_eq!(failed, format!("it could not go in; {AS_IT_WAS}"), "{old}: {failed}");
+            assert_eq!(fs::symlink_metadata(&at).unwrap().file_type(), was, "{old}");
+            assert_eq!(fs::read_to_string(if old == "folder" { at.join("a.txt") } else { at }).unwrap(), "old\n", "{old}");
+            drop(staged);
+            assert_eq!(entries(&root.0), Vec::<String>::new(), "{old}");
+        }
+    }
+
+    /// An old file goes back as one file under two names: the second name stands a step before the entry's own name
+    /// goes. A run stopped in between leaves the file whole at its path and in its entry; the next turn finds the path
+    /// taken, lets the entry go, and leaves that one file at its path, saying nothing.
+    #[test]
+    fn a_turn_takes_up_a_put_back_stopped_between_an_old_outputs_two_names() {
+        use std::os::unix::fs::MetadataExt;
+        let root = Scratch::new("swap-two-names");
+        root.write(OUTPUT, "old\n");
+        let (turn, _) = turn_saying(&root.0);
+        let staged = turn.stage(Path::new(OUTPUT)).unwrap();
+        let entry = turn.aside(&staged.output).unwrap().unwrap();
+        let at = root.0.join(OUTPUT);
+        returned(&tree_of(&entry, &staged.output), &at).unwrap(); // the second name stands: the run stops before the entry goes
+        std::mem::forget(staged);
+        drop(turn);
+        let (_next, lines) = turn_saying(&root.0);
+        assert!(lines.is_empty(), "{lines:?}");
+        assert_eq!(fs::read_to_string(&at).unwrap(), "old\n");
+        assert_eq!(fs::metadata(&at).unwrap().nlink(), 1, "the entry still holds a name of the file");
         assert_eq!(entries(&root.0), Vec::<String>::new());
     }
 
