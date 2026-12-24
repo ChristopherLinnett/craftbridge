@@ -33,6 +33,12 @@ use std::path::Path;
 /// The marker every generated file carries in its header.
 pub(crate) const MARKER: &str = "@generated";
 
+/// The header line of a file `cargo xtask generate` writes in a format whose comments start with `//`, naming its
+/// `writer`.
+pub(crate) fn notice(writer: &str) -> String {
+    format!("// {MARKER} by `cargo xtask generate` ({writer}): do not edit by hand.\n")
+}
+
 /// How many lines a header is allowed to hide in. Cargo's own banner is on line 1; UniFFI writes no
 /// marker at all, so whatever registers UniFFI's output prepends one. Five is a policy, room for a shebang
 /// and a licence line without letting a marker sink out of sight, not a fit to any tool's output.

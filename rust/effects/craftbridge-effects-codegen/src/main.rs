@@ -1,6 +1,6 @@
 //! Generates the EffectCraft API surface from the engine's command registry, the facade model planned
-//! from it, the Swift and Kotlin facades over it, the constants the plugin's `info` reports, and the diff
-//! between two surfaces. `cargo xtask generate` runs it.
+//! from it, the Swift and Kotlin facades over it, and the diff between two surfaces. `cargo xtask generate`
+//! runs it.
 //!
 //! ```text
 //! craftbridge-effects-codegen surface --pin <commit> <replies-file> <out-dir>
@@ -9,7 +9,7 @@
 //! craftbridge-effects-codegen kotlin <surface-file> <out-dir>
 //! craftbridge-effects-codegen docs <surface-file> <out-dir>
 //! craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>
-//! craftbridge-effects-codegen version --pin <commit> <out-dir>
+//! craftbridge-effects-codegen figures <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
 //! craftbridge-effects-codegen largest-enum
 //! ```
@@ -25,8 +25,9 @@
 //! reference, and `corpus-references` the conformance corpus's item references, each with the form of
 //! `ItemReference` that writes it ([`corpus_references`]), from the corpus too: each from a surface file,
 //! read by the one reader the file has, so the model, the facades, the reference and the references cannot
-//! disagree and the keys the probe found reach each of them, and `version` the plugin's Rust file of the
-//! engine's version and pin.
+//! disagree and the keys the probe found reach each of them.
+//! `figures` writes the figures of the pinned EffectCraft the conformance corpus names ([`figures`]), read from
+//! the registry as `largest-enum` is, since the corpus runs before the surface is written.
 //! `largest-enum` prints how many words the largest enum key of the pinned registry's commands offers, as
 //! the surface types their keys ([`surface::largest_enum`]): the conformance runner holds the descriptions of
 //! the read tools' replies to it, since a field of more words than that names things rather than choosing
@@ -43,6 +44,7 @@ mod diff;
 mod docs;
 mod facade;
 mod facade_model;
+mod figures;
 mod kotlin;
 mod model;
 mod probe;
@@ -51,7 +53,6 @@ mod replies;
 mod surface;
 mod swift;
 mod types;
-mod version;
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -80,16 +81,14 @@ fn run(args: &[OsString]) -> ExitCode {
         [command, surface, corpus, out_dir] if command == corpus_references::COMMAND => {
             write_corpus_references(Path::new(surface), Path::new(corpus), Path::new(out_dir))
         }
-        [command, flag, pin, out_dir] if command == version::COMMAND && flag == "--pin" => {
-            report(pin_text(pin).and_then(|pin| write_version(pin, Path::new(out_dir))))
-        }
+        [command, out_dir] if command == figures::COMMAND => report(write_figures(Path::new(out_dir))),
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
         [command, given @ ..] if command == probe::WORKER => report(probe::work(given)),
         [command] if command == LARGEST_ENUM => print_largest_enum(),
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <replies-file> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <replies-file> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen figures <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum",
             );
             ExitCode::FAILURE
         }
@@ -243,10 +242,10 @@ fn write_corpus_references(surface: &Path, corpus: &Path, out_dir: &Path) -> Exi
     }))
 }
 
-/// Write the engine's pin constant into `out_dir`.
-fn write_version(pin: &str, out_dir: &Path) -> Result<String, String> {
-    let file = write_into(out_dir, version::FILE, &version::build(pin)?)?;
-    Ok(format!("{} holds pin {pin}", file.display()))
+/// Write the figures the conformance corpus names into `out_dir`.
+fn write_figures(out_dir: &Path) -> Result<String, String> {
+    let file = write_into(out_dir, figures::FILE, &figures::render()?)?;
+    Ok(format!("{} holds the pin's figures", file.display()))
 }
 
 #[cfg(test)]
@@ -321,19 +320,6 @@ mod tests {
             assert!(text.contains(call), "{text}");
             let _ = std::fs::remove_dir_all(&out);
         }
-    }
-
-    #[test]
-    fn the_version_is_written_where_asked_and_a_bad_pin_writes_nothing() {
-        let out = temp("version");
-        let _ = std::fs::remove_dir_all(&out);
-        let done = write_version(surface::TEST_PIN, &out).unwrap();
-        assert!(done.contains(surface::TEST_PIN), "{done}");
-        let text = std::fs::read_to_string(out.join(version::FILE)).unwrap();
-        assert_eq!(text, version::build(surface::TEST_PIN).unwrap());
-        let _ = std::fs::remove_dir_all(&out);
-        assert!(write_version("main", &out).is_err());
-        assert!(!out.exists());
     }
 
     /// A surface file as small as one can be and still be read: what the tests of the commands that read a
@@ -437,9 +423,6 @@ mod tests {
         assert!(run(&line(&[b"kotlin", surface_file, folder])) == ExitCode::SUCCESS);
         assert!(out.join("LayerCommands.kt").is_file());
         let _ = std::fs::remove_dir_all(&out);
-        assert!(run(&line(&[b"version", b"--pin", pin, folder])) == ExitCode::SUCCESS);
-        assert!(out.join(version::FILE).is_file());
-        let _ = std::fs::remove_dir_all(&out);
         for usage in [
             &[b"surface" as &[u8], b"--pin", pin][..],
             &[b"surface", b"--pin", pin, folder],
@@ -451,9 +434,7 @@ mod tests {
             &[b"kotlin"],
             &[b"kotlin", folder],
             &[b"kotlin", surface_file, folder, b"more"],
-            &[b"version", b"--pin", pin],
-            &[b"version", b"--pins", pin, folder],
-            &[b"version", b"--pin", pin, b"--engine-version", b"1.2.3", folder],
+            &[b"version", b"--pin", pin, folder],
             &[b"diff", b"one"],
             &[],
         ] {

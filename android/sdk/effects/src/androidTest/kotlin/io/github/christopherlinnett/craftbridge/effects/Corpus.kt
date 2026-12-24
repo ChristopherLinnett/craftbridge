@@ -5,10 +5,14 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.InternalErrorException
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import org.tomlj.Toml
 import org.tomlj.TomlArray
 import org.tomlj.TomlTable
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 
 /** A failure of the runner, not of the plug-in: the scenario cannot be judged. */
 internal class RunnerFailure(
@@ -108,7 +112,8 @@ internal data class Step(
 
 /**
  * The value at a pointer (RFC 6901) in the JSON document a step printed equals [equals], holds [length] items, or is
- * a string that holds the text [contains].
+ * a string that holds the text [contains]. A figure of the pin is named in place of either of the first two, and once
+ * the corpus is read its value is there ([resolved]).
  */
 internal data class Expect(
     val step: Int,
@@ -116,9 +121,31 @@ internal data class Expect(
     val output: Int,
     val pointer: String,
     val equals: JSONValue?,
+    val equalsFigure: String?,
     val length: Int?,
+    val lengthFigure: String?,
     val contains: String?,
-)
+) {
+    /**
+     * The expectation, held to state one thing, with the value the object [figures] holds for a figure it names in
+     * [equals] or [length], so no check of a step knows of a figure. `runner-rules.toml` beside the corpus holds what
+     * is refused, word for word.
+     */
+    fun resolved(figures: JSONValue): Expect {
+        if (listOfNotNull(equals, equalsFigure, length, lengthFigure, contains).size != 1) {
+            throw RunnerFailure("it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`")
+        }
+
+        fun value(name: String): JSONValue =
+            (figures as? JSONValue.Object)?.entries?.get(name)
+                ?: throw RunnerFailure("no figure of the pin is named ${JSONValue.Text(name).shown}")
+
+        fun items(name: String): Int =
+            (value(name) as? JSONValue.Number)?.value?.let { count -> count.toInt().takeIf { it >= 0 && it.toDouble() == count } }
+                ?: throw RunnerFailure("the figure ${JSONValue.Text(name).shown} is no number of items")
+        return copy(equals = equalsFigure?.let(::value) ?: equals, length = lengthFigure?.let(::items) ?: length)
+    }
+}
 
 /** The two sides' output of a step compared: the oracle's, so a phone has no side to compare with. */
 internal data class Same(
@@ -184,7 +211,7 @@ internal data class Corpus(
  * A table of the corpus, read once every key it holds is one the runner reads: a key it does not read is a
  * check or a setting it would silently leave out.
  */
-private class Table(
+internal class Table(
     value: JSONValue,
     known: Set<String>,
 ) {
@@ -306,9 +333,15 @@ private fun tableOf(
     return kind to Table(value, known)
 }
 
+/**
+ * [path], one the corpus names, as a path relative to the scenario's folder, which every one is: `<container>` in it is
+ * that folder.
+ */
+private fun relative(path: String): String = path.replace(CONTAINER, ".")
+
 private fun decodeHost(value: JSONValue): Host {
     val table = Table(value, setOf("plugins", "gpu"))
-    return Host(table.textOrNull("plugins"), table.flag("gpu") ?: false)
+    return Host(table.textOrNull("plugins")?.let(::relative), table.flag("gpu") ?: false)
 }
 
 private fun decodeStop(value: JSONValue): Stop = Stop(Table(value, setOf("cancel_at")).number("cancel_at"))
@@ -330,7 +363,7 @@ private fun decodeCall(value: JSONValue): Call {
             Call.Request(
                 method = table.text("method"),
                 params = params,
-                files = table.textsOf("files", "file", "a path"),
+                files = table.textsOf("files", "file", "a path").mapValues { relative(it.value) },
                 progress = table.value("progress")?.let(::decodeStop),
                 fromAnswer = table.textsOf("from_answer", "parameter", "a pointer"),
             )
@@ -345,7 +378,7 @@ private fun decodeCall(value: JSONValue): Call {
                         "rgba8" -> FrameFormat.RGBA8
                         else -> throw RunnerFailure("the runner does not read the frame format `$format`")
                     },
-                out = table.text("out"),
+                out = relative(table.text("out")),
             )
         }
 
@@ -364,14 +397,16 @@ private fun decodeStep(value: JSONValue): Step {
     )
 }
 
-private fun decodeExpect(value: JSONValue): Expect {
-    val table = Table(value, setOf("step", "output", "pointer", "equals", "length", "contains"))
+internal fun decodeExpect(value: JSONValue): Expect {
+    val table = Table(value, setOf("step", "output", "pointer", "equals", "equals_figure", "length", "length_figure", "contains"))
     return Expect(
         step = table.int("step") ?: throw RunnerFailure("the corpus lacks the key `step`"),
         output = table.int("output") ?: 0,
         pointer = table.text("pointer"),
         equals = table.value("equals"),
+        equalsFigure = table.textOrNull("equals_figure"),
         length = table.int("length"),
+        lengthFigure = table.textOrNull("length_figure"),
         contains = table.textOrNull("contains"),
     )
 }
@@ -407,7 +442,7 @@ private fun decodeCompare(value: JSONValue): Compare {
     return Compare(actual, Tolerance(levels, table.number("allowed_fraction") ?: 0.0, table.level("cap") ?: levels))
 }
 
-private fun decodeFolder(value: JSONValue): Folder {
+internal fun decodeFolder(value: JSONValue): Folder {
     val table = Table(value, setOf("path", "holds"))
     return Folder(table.text("path"), table.texts("holds") ?: throw RunnerFailure("the corpus lacks the key `holds`"))
 }
@@ -418,12 +453,16 @@ private fun decodeFixture(value: JSONValue): Fixture {
 }
 
 /**
- * The scenario [value] holds, refused for its first call that [refusal] refuses and for the first pointer an expectation
- * reads that RFC 6901 does not allow ([pointerTokens]) or expectation of an empty text, each refusal naming the scenario
- * and where in it the refused text stands. So no scenario meets a malformed pointer when it runs, and none states an
- * expectation that checks nothing.
+ * The scenario [value] holds, refused for its first call that [refusal] refuses and for its first expectation whose
+ * pointer RFC 6901 does not allow ([pointerTokens]), that looks for an empty text, or that does not resolve with
+ * [figures] ([Expect.resolved]), each refusal naming the scenario and where in it the refused text stands. So no
+ * scenario meets a malformed pointer, or a figure's name for its value, when it runs, and none states an expectation
+ * that checks nothing.
  */
-private fun decodeScenario(value: JSONValue): Scenario {
+private fun decodeScenario(
+    value: JSONValue,
+    figures: JSONValue,
+): Scenario {
     val table = Table(value, setOf("id", "title", "sides", "fixture", "step", "expect", "same", "compare", "folder"))
     val scenario =
         Scenario(
@@ -450,11 +489,17 @@ private fun decodeScenario(value: JSONValue): Scenario {
             }
         }
     }
-    for (expect in scenario.expects) {
-        val why = pointerRefusal(expect.pointer) ?: "`contains` is empty, which every string holds".takeIf { expect.contains == "" }
-        why?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
-    }
-    return scenario
+    val expects =
+        scenario.expects.map { expect ->
+            try {
+                pointerTokens(expect.pointer)
+                if (expect.contains == "") throw RunnerFailure("`contains` is empty, which every string holds")
+                expect.resolved(figures)
+            } catch (refused: RunnerFailure) {
+                throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: ${refused.description}")
+            }
+        }
+    return scenario.copy(expects = expects)
 }
 
 /**
@@ -489,14 +534,63 @@ internal fun tomlDocument(
     return jsonOf(parsed.toMap(), file)
 }
 
-/** The corpus [text] holds, parsed as TOML. */
-internal fun corpusOf(text: String): Corpus {
+/** The figures of the pin [text] holds as JSON. Text that is not JSON is the runner's failure, as a corpus that is not TOML is. */
+internal fun figuresOf(text: String): JSONValue =
+    try {
+        jsonValueOf(text)
+    } catch (notJson: InternalErrorException) {
+        throw RunnerFailure("the figures of the pin are not JSON").apply { addSuppressed(notJson) }
+    }
+
+/** The corpus [text] holds, parsed as TOML, each figure of the pin it names given its value in [figures]. */
+internal fun corpusOf(
+    text: String,
+    figures: JSONValue = JSONValue.Object(emptyMap()),
+): Corpus {
     val table = Table(tomlDocument(text), setOf("scenario"))
-    return Corpus(table.tables("scenario", ::decodeScenario))
+    return Corpus(table.tables("scenario") { decodeScenario(it, figures) })
 }
 
-/** The JSON text of a value, which is how a failure names it. */
-internal val JSONValue.shown: String get() = jsonText(this)
+/**
+ * The value's canonical text, as every runner writes a value in a failure: `runner-rules.toml` beside the corpus describes
+ * it and holds it case by case, which every runner's tests hold theirs to.
+ */
+internal val JSONValue.shown: String
+    get() =
+        when (this) {
+            is JSONValue.Number -> {
+                fewestDigits(value).stripTrailingZeros().toPlainString()
+            }
+
+            is JSONValue.Array -> {
+                values.joinToString(",", "[", "]") { it.shown }
+            }
+
+            is JSONValue.Object -> {
+                val members = entries.toSortedMap(scalarOrder).entries
+                members.joinToString(",", "{", "}") { (key, value) -> "${JSONValue.Text(key).shown}:${value.shown}" }
+            }
+
+            else -> {
+                jsonText(this)
+            }
+        }
+
+/** The digits no double needs more than to be read back. */
+private const val MOST_DIGITS = 17
+
+/**
+ * [number] in the fewest digits that read back as it, which `Double.toString` writes only on the later releases of
+ * Android. They are its nearest of that length, or, at a power of two, whose neighbours are not equally far, the one
+ * past it.
+ */
+private fun fewestDigits(number: Double): BigDecimal {
+    val exact = BigDecimal(number)
+    return (1..MOST_DIGITS)
+        .asSequence()
+        .flatMap { digits -> listOf(RoundingMode.HALF_EVEN, RoundingMode.UP).map { exact.round(MathContext(digits, it)) } }
+        .first { it.toDouble() == number }
+}
 
 /**
  * The value at [pointer] (RFC 6901), if the document holds one: the one resolver of a pointer the runners here have,
