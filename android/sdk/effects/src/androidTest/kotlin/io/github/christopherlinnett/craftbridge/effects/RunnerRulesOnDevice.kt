@@ -11,15 +11,22 @@ private const val RUNNER_RULES = "runner-rules.toml"
 private val tables = setOf("value", "folder", "figure", "container", "same", "failure", "answer")
 
 /**
- * The rows of the table [name] of `runner-rules.toml` beside the corpus, which says what each of its tables holds, none
- * with a key but [keys].
+ * The rows of the table [name] of `runner-rules.toml` beside the corpus, which says what each of its tables holds, each
+ * with every key of [keys] and none beside them but [optional].
  */
 internal fun runnerRules(
     context: Context,
     name: String,
     vararg keys: String,
+    optional: Set<String> = emptySet(),
 ): List<Table> {
-    val rows = Table(tomlDocument(assetText(context, RUNNER_RULES), RUNNER_RULES), tables).tables(name) { Table(it, setOf(*keys)) }
+    val rows =
+        Table(tomlDocument(assetText(context, RUNNER_RULES), RUNNER_RULES), tables).tables(name) { value ->
+            val row = Table(value, setOf(*keys) + optional)
+            val missing = keys.firstOrNull { row.value(it) == null }
+            if (missing != null) throw RunnerFailure("$RUNNER_RULES: a row of the table `$name` lacks the key `$missing`")
+            row
+        }
     return rows.ifEmpty { throw RunnerFailure("$RUNNER_RULES: the table `$name` holds nothing") }
 }
 
@@ -32,7 +39,7 @@ private val valueCheck =
 
 private val folderCheck =
     Case("every folder rule is held as the table says") { context ->
-        for (case in runnerRules(context, "folder", "names", "rule", "fails")) {
+        for (case in runnerRules(context, "folder", "names", "rule", optional = setOf("fails"))) {
             val names = case.texts("names").orEmpty()
             agreed(ScenarioRunner.failure(decodeFolder(case.required("rule")), names), case.textOrNull("fails"), "$names")
         }
@@ -40,7 +47,7 @@ private val folderCheck =
 
 private val figureCheck =
     Case("every figure is read as the table says") { context ->
-        for (case in runnerRules(context, "figure", "figures", "expect", "equals", "length", "fails")) {
+        for (case in runnerRules(context, "figure", "figures", "expect", optional = setOf("equals", "length", "fails"))) {
             val expect = decodeExpect(case.required("expect"))
             val read =
                 try {
@@ -69,7 +76,7 @@ private fun documentsOf(step: JSONValue): List<JSONValue> =
 private val answerCheck =
     Case("every answer is judged as the table says") { context ->
         val reported = ReportedFailures(context)
-        for (case in runnerRules(context, "answer", "prints", "says", "step", "output", "own", "beside")) {
+        for (case in runnerRules(context, "answer", "prints", optional = setOf("says", "step", "output", "own", "beside"))) {
             val outputs = case.tables("prints", ::documentsOf)
             val said = listOfNotNull(case.textOrNull("says"))
             val judged = { pointer: String ->

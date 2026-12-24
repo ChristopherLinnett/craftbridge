@@ -472,11 +472,11 @@ private fun decodeFixture(value: JSONValue): Fixture {
 }
 
 /**
- * The scenario [value] holds, refused for its first call that [refusal] refuses, for its first expectation whose
- * pointer RFC 6901 does not allow ([pointerTokens]), that looks for an empty text, or that does not resolve with
- * [figures] ([Expect.resolved]), and for the first such pointer of a comparison, each refusal naming the scenario and
- * where in it the refused text stands. So no scenario meets a malformed pointer, or a figure's name for its value, when
- * it runs, and none states an expectation that checks nothing.
+ * The scenario [value] holds, refused for its first call that [refusal] refuses, then for its first expectation that
+ * does not resolve with [figures] ([Expect.resolved]), then for its first whose pointer RFC 6901 does not allow
+ * ([pointerTokens]) or that looks for an empty text, then for the first such pointer of a comparison, each refusal
+ * naming the scenario and where in it the refused text stands. So no scenario meets a malformed pointer, or a figure's
+ * name for its value, when it runs, and none states an expectation that checks nothing.
  */
 private fun decodeScenario(
     value: JSONValue,
@@ -508,14 +508,14 @@ private fun decodeScenario(
             }
         }
     }
-    val expects =
-        scenario.expects.map { expect ->
-            placed("${scenario.id}: the expectation of step ${expect.step}") {
-                pointerTokens(expect.pointer)
-                if (expect.contains == "") throw RunnerFailure("`contains` is empty, which every string holds")
-                expect.resolved(figures)
-            }
+    val placeOf = { expect: Expect -> "${scenario.id}: the expectation of step ${expect.step}" }
+    val expects = scenario.expects.map { expect -> placed(placeOf(expect)) { expect.resolved(figures) } }
+    for (expect in expects) {
+        placed(placeOf(expect)) {
+            pointerTokens(expect.pointer)
+            if (expect.contains == "") throw RunnerFailure("`contains` is empty, which every string holds")
         }
+    }
     for (same in scenario.sames) {
         placed("${scenario.id}: the comparison of step ${same.step}") { same.pointers.forEach(::pointerTokens) }
     }
@@ -612,8 +612,8 @@ private const val MOST_DIGITS = 17
 
 /**
  * [number] in the fewest digits that read back as it, which `Double.toString` writes only on the later releases of
- * Android. They are its nearest of that length, or, at a power of two, whose neighbours are not equally far, the one
- * past it.
+ * Android. They are its nearest of that length, the even of two as near, or, at a power of two, whose neighbours are not
+ * equally far, the one past it.
  */
 private fun fewestDigits(number: Double): BigDecimal {
     val exact = BigDecimal(number)

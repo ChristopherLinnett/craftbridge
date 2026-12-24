@@ -5,32 +5,38 @@ import CraftBridge
 import CraftBridgeEffectsConformance
 import Foundation
 
+/// A row of a table of `runner-rules.toml`, whose `CodingKeys` are every key it may hold.
+protocol RunnerRow: Decodable {
+    associatedtype CodingKeys: CodingKey, CaseIterable
+}
+
+/// A row read as strictly as a table of the corpus is: one with a key its `CodingKeys` do not name is refused.
+struct StrictRow<Row: RunnerRow>: Decodable {
+    let row: Row
+
+    init(from decoder: any Decoder) throws {
+        _ = try decoder.table(Row.CodingKeys.self, allowing: names(Row.CodingKeys.self))
+        row = try Row(from: decoder)
+    }
+}
+
 /// The rows of the table `name` of `runner-rules.toml`, which says what each of its tables holds. A table that is not
 /// there or that holds nothing is refused.
-func runnerRules<Row: Decodable>(_ name: String) throws -> [Row] {
+func runnerRules<Row: RunnerRow>(_ name: String) throws -> [Row] {
     let text = try String(contentsOf: conformanceFile("runner-rules.toml"), encoding: .utf8)
     let table = try JSONValue(toml: text, of: "runner-rules.toml").value(at: "/\(name)") ?? []
-    let rows = try JSONDecoder().decode([Row].self, from: Data(try table.jsonText().utf8))
+    let rows = try JSONDecoder().decode([StrictRow<Row>].self, from: Data(try table.jsonText().utf8))
     if rows.isEmpty { throw RunnerFailure(description: "runner-rules.toml: the table `\(name)` holds nothing") }
-    return rows
+    return rows.map(\.row)
 }
 
 /// A failure a step can answer inside its output: a row of the table `failure`, which says how one is reported and
 /// where it is stated.
-struct ReportedFailure: Decodable {
+struct ReportedFailure: RunnerRow {
+    enum CodingKeys: CodingKey, CaseIterable { case reports, fields }
+
     private let reports: [String: String]
     private let fields: [String]
-
-    /// The keys of a row, so the row refuses a key no runner of the table reads.
-    private enum Keys: String, CodingKey, CaseIterable {
-        case reports, fields
-    }
-
-    init(from decoder: any Decoder) throws {
-        let row = try decoder.table(Keys.self, allowing: names(Keys.self))
-        reports = try row.decode([String: String].self, forKey: .reports)
-        fields = try row.decode([String].self, forKey: .fields)
-    }
 
     /// The rows of the table, read once, or why they do not read: a runner without them can judge no step.
     private static let rows = Result { try runnerRules("failure") as [ReportedFailure] }

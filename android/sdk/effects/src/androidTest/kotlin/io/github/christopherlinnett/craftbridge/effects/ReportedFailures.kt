@@ -25,13 +25,8 @@ internal class ReportedFailures(
     }
 
     private val rows =
-        runnerRules(context, "failure", "reports", "fields").map { row ->
-            for (key in listOf("reports", "fields")) {
-                if (row.value(key) == null) {
-                    throw RunnerFailure("the table `failure` holds a row without the key `$key`")
-                }
-            }
-            Row(row.textsOf("reports", "pointer", "a text"), row.texts("fields").orEmpty())
+        runnerRules(context, "failure", "reports", "fields").map {
+            Row(it.textsOf("reports", "pointer", "a text"), it.texts("fields").orEmpty())
         }
 
     /**

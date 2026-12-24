@@ -104,11 +104,12 @@ public struct Corpus: Decodable, Sendable {
     }
 
     /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
-    /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison names
-    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``) or expectation of an empty text, each refusal
-    /// naming its scenario and where in it the refused text stands. So no scenario meets a malformed pointer when it
-    /// runs, and none states an expectation that checks nothing. A figure an expectation names has its value in
-    /// `figures` by then, or is refused so too (``Expect/resolved(_:)``).
+    /// `refusal(ofCall:afterRequest:)`), then for its first expectation that does not resolve with `figures`
+    /// (``Expect/resolved(_:)``), then scenario by scenario for the first expectation whose pointer RFC 6901 does not
+    /// allow (``JSONValue/pointerTokens(_:)``) or that looks for an empty text, and for the first such pointer of a
+    /// comparison, each refusal naming its scenario and where in it the refused text stands. So no scenario meets a
+    /// malformed pointer, or a figure's name for its value, when it runs, and none states an expectation that checks
+    /// nothing.
     public init(toml text: String, figures: JSONValue = [:]) throws {
         for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
             let id = (try? scenario.string(forKey: "id")) ?? ""
@@ -125,18 +126,16 @@ public struct Corpus: Decodable, Sendable {
         self = try decoded(Corpus.self, toml: text, of: "the corpus")
         scenarios = try scenarios.map { try $0.resolved(figures) }
         for scenario in scenarios {
-            let read = scenario.expects.map { ("the expectation of step \($0.step)", $0.pointer) }
-            let setAside = scenario.sames.flatMap { same in
-                same.pointers.map { ("the comparison of step \(same.step)", $0) }
+            let read = try scenario.expects.flatMap { expect in
+                let empty = expect.contains?.isEmpty == true ? "`contains` is empty, which every string holds" : nil
+                return [try refusal(ofPointer: expect.pointer), empty].compactMap { $0 }
+                    .map { "the expectation of step \(expect.step): \($0)" }
             }
-            for (place, pointer) in read + setAside {
-                if let why = try refusal(ofPointer: pointer) {
-                    throw RunnerFailure(description: "\(scenario.id): \(place): \(why)")
-                }
+            let setAside = try scenario.sames.flatMap { same in
+                try same.pointers.compactMap(refusal(ofPointer:)).map { "the comparison of step \(same.step): \($0)" }
             }
-            for expect in scenario.expects where expect.contains?.isEmpty == true {
-                let why = "`contains` is empty, which every string holds"
-                throw RunnerFailure(description: "\(scenario.id): the expectation of step \(expect.step): \(why)")
+            if let refused = (read + setAside).first {
+                throw RunnerFailure(description: "\(scenario.id): \(refused)")
             }
         }
     }
