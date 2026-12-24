@@ -428,8 +428,9 @@ private fun decodeFixture(value: JSONValue): Fixture {
 
 /**
  * The scenario [value] holds, refused for its first call that [refusal] refuses and for the first pointer an expectation
- * reads that RFC 6901 does not allow ([pointerTokens]), each refusal naming the scenario and where in it the refused
- * text stands. So no scenario meets a malformed pointer when it runs.
+ * reads that RFC 6901 does not allow ([pointerTokens]) or expectation of an empty text, each refusal naming the scenario
+ * and where in it the refused text stands. So no scenario meets a malformed pointer when it runs, and none states an
+ * expectation that checks nothing.
  */
 private fun decodeScenario(value: JSONValue): Scenario {
     val table = Table(value, setOf("id", "title", "sides", "fixture", "step", "expect", "same", "compare", "folder"))
@@ -459,7 +460,8 @@ private fun decodeScenario(value: JSONValue): Scenario {
         }
     }
     for (expect in scenario.expects) {
-        pointerRefusal(expect.pointer)?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
+        val why = pointerRefusal(expect.pointer) ?: "`contains` is empty, which every string holds".takeIf { expect.contains == "" }
+        why?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
     }
     return scenario
 }

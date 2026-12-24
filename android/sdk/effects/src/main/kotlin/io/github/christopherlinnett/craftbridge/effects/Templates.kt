@@ -52,7 +52,9 @@ public suspend fun TemplatesCommands.open(
  * engine makes in [onProgress]. The coroutine's cancel token reaches the engine, so cancelling the call
  * winds the render down and clears what it had written. The answer's `warnings` name the template's layers
  * whose font the phone lacks and, where `allowMissingEffects` let the render leave effects out, those that
- * lost one.
+ * lost one. Once the render has started, the instance it made stays in the project, as the active
+ * composition, however the render ends; a render refused before that leaves the project and its undo history
+ * as they were.
  *
  * @throws CraftException with whatever the engine answers the render request.
  */

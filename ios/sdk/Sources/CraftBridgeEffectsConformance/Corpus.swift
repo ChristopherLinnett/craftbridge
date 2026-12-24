@@ -102,8 +102,9 @@ public struct Corpus: Decodable, Sendable {
 
     /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
     /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
-    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``), each refusal naming its scenario and where in
-    /// it the refused text stands. So no scenario meets a malformed pointer when it runs.
+    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``) or expectation of an empty text, each refusal
+    /// naming its scenario and where in it the refused text stands. So no scenario meets a malformed pointer when it
+    /// runs, and none states an expectation that checks nothing.
     public init(toml text: String) throws {
         for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
             let id = (try? scenario.string(forKey: "id")) ?? ""
@@ -127,6 +128,10 @@ public struct Corpus: Decodable, Sendable {
                 if let why = try refusal(ofPointer: pointer) {
                     throw RunnerFailure(description: "\(scenario.id): \(place): \(why)")
                 }
+            }
+            for expect in scenario.expects where expect.contains?.isEmpty == true {
+                let why = "`contains` is empty, which every string holds"
+                throw RunnerFailure(description: "\(scenario.id): the expectation of step \(expect.step): \(why)")
             }
         }
     }

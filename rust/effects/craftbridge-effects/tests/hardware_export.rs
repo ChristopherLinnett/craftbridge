@@ -24,6 +24,7 @@ use craftbridge_core::{CraftApp, CraftError, available_memory};
 use craftbridge_effects::EffectCraftApp;
 use craftbridge_media::{ColourCodes, HardwareEncoder, RateControl, VideoCodec, VideoSpec};
 use effectcraft_engine::project::ItemId;
+use effectcraft_engine::project::render_queue::RenderTiming;
 use effectcraft_media::MediaPool;
 use effectcraft_render::FootageSource;
 use effectcraft_time::Tick;
@@ -188,14 +189,44 @@ fn lowest_psnr(expected: &Path, actual: &Path) -> Result<(usize, f64), String> {
     Ok((expected.len(), lowest))
 }
 
+/// Where the time of the one movie `answer` names went, once its line says the same and the measures agree with
+/// each other and with the `frames` of the movie.
+fn timed(answer: &Value, frames: u64) -> Result<RenderTiming, String> {
+    let of = |field: &str| answer.pointer(&format!("/rendered/0/{field}")).cloned().unwrap_or_default();
+    let timing: RenderTiming = serde_json::from_value(of("timing")).map_err(|e| format!("{e}: {answer}"))?;
+    eprintln!("{}", of("timingSummary"));
+    assert_eq!(of("timingSummary"), json!(timing.summary()));
+    assert_eq!((timing.frames, timing.frames_per_second), (frames, frames as f64 / timing.wall_seconds), "{timing:?}");
+    let stages = [Some(timing.render_seconds), timing.encode_seconds, timing.write_seconds, timing.audio_seconds];
+    assert!(stages.into_iter().flatten().all(|stage| stage > 0.0 && stage <= timing.wall_seconds), "{timing:?}");
+    assert!(of("seconds").as_f64().is_some_and(|item| timing.wall_seconds <= item), "{answer}");
+    Ok(timing)
+}
+
+/// Holds the `hardware` export's report to the `software` export's of the same `frames`: the same fields, the
+/// same compositor, and the encoder that made the movie, named for what it is.
+fn timed_as_the_software_export(software: &Value, hardware: &Value, frames: usize, codec: VideoCodec) -> Result<(), String> {
+    let fields = |answer: &Value| answer.pointer("/rendered/0").and_then(Value::as_object).map(|item| item.keys().cloned().collect::<Vec<_>>());
+    assert_eq!(fields(hardware), fields(software));
+    let [software, hardware] = [software, hardware].map(|answer| timed(answer, frames as u64));
+    let (software, hardware) = (software?, hardware?);
+    assert_eq!((hardware.renderer, hardware.gpu_fallback_frames), (software.renderer, software.gpu_fallback_frames));
+    assert_eq!(hardware.audio_seconds.is_some(), software.audio_seconds.is_some(), "whether the movie has sound to make");
+    let settings = software.encoder.strip_suffix(", built-in software encoder (not a hardware encoder)").ok_or("EffectCraft names its encoder otherwise")?;
+    let expected = if has_hardware(codec) { format!("{settings}, the device's hardware encoder") } else { software.encoder.clone() };
+    assert_eq!(hardware.encoder, expected);
+    Ok(())
+}
+
 /// `codec`'s movie from the demo, once as the command line writes it and once with hardware: the same frame
-/// count and size, every frame within D-12, and (where the device has the encoder) bytes that differ.
+/// count and size, every frame within D-12, (where the device has the encoder) bytes that differ, and a report of
+/// each one's time that says which encoder made it.
 fn hardware_matches_software(format: &str, codec: VideoCodec) -> Result<(), String> {
     let scratch = Scratch::new().map_err(|e| e.to_string())?;
     let mut app = started(&scratch)?;
     let software = scratch.path().join("software.mp4");
     let hardware = scratch.path().join("hardware.mp4");
-    export(&mut app, small(format, &software)).map_err(|e| e.to_string())?;
+    let plain = export(&mut app, small(format, &software)).map_err(|e| e.to_string())?;
     let answer = export(&mut app, with(small(format, &hardware), "hardware", json!(true))).map_err(|e| e.to_string())?;
     assert_eq!(answer.pointer("/rendered/0/output").and_then(Value::as_str), Some(hardware.display().to_string().as_str()), "{answer}");
     let same = std::fs::read(&software).map_err(|e| e.to_string())? == std::fs::read(&hardware).map_err(|e| e.to_string())?;
@@ -203,7 +234,7 @@ fn hardware_matches_software(format: &str, codec: VideoCodec) -> Result<(), Stri
     let (frames, lowest) = lowest_psnr(&software, &hardware)?;
     eprintln!("{format}: {frames} frames, the lowest PSNR against the software export is {lowest:.1} dB");
     assert!(lowest >= D12_DB, "{format}: {lowest:.1} dB is under D-12's {D12_DB}");
-    Ok(())
+    timed_as_the_software_export(&plain, &answer, frames, codec)
 }
 
 #[test]
@@ -563,9 +594,9 @@ fn a_movie_with_sound_has_the_sound_and_the_pictures_of_the_software_export() {
     let mut app = with_sound(&scratch).unwrap();
     let (software, hardware) = (scratch.path().join("software.mp4"), scratch.path().join("hardware.mp4"));
     let request = with(small("h264", &software), "end", json!(1.0));
-    export(&mut app, request.clone()).unwrap();
+    let plain = export(&mut app, request.clone()).unwrap();
     let chosen = with(with(request, "output", json!(hardware.display().to_string())), "hardware", json!(true));
-    assert!(export(&mut app, chosen).unwrap().get("rendered").is_some());
+    let answer = export(&mut app, chosen).unwrap();
     // The sound is the hardware path's too: a movie whose sound it could not make would fall back whole, and
     // the levels below would hold for that software export as well.
     let same = std::fs::read(&software).unwrap() == std::fs::read(&hardware).unwrap();
@@ -574,7 +605,9 @@ fn a_movie_with_sound_has_the_sound_and_the_pictures_of_the_software_export() {
         (loudness(&software, 0.8).expect("the software export has sound"), loudness(&hardware, 0.8).expect("the hardware export has sound"));
     eprintln!("the sound's level: {expected:.1} dB in the software export, {actual:.1} dB in the hardware export");
     assert!((expected - actual).abs() < 1.5, "{expected} against {actual}");
-    assert!(lowest_psnr(&software, &hardware).unwrap().1 >= D12_DB);
+    let (frames, lowest) = lowest_psnr(&software, &hardware).unwrap();
+    assert!(lowest >= D12_DB);
+    timed_as_the_software_export(&plain, &answer, frames, VideoCodec::H264).unwrap();
     let (a, b) = (effectcraft_media::probe(software.display().to_string()).unwrap(), effectcraft_media::probe(hardware.display().to_string()).unwrap());
     assert!((a.duration.seconds() - b.duration.seconds()).abs() < 0.05, "{} against {}", a.duration.seconds(), b.duration.seconds());
 }

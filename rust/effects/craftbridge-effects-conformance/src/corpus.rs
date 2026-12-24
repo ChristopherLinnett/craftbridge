@@ -450,6 +450,10 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if let Err(refused) = pointer::parse(&expect.pointer) {
             errors.push(format!("{id}: the expectation of step {}: {refused}", expect.step));
         }
+        // It would pass whatever text the value holds, so it checks nothing.
+        if expect.contains.as_deref() == Some("") {
+            errors.push(format!("{id}: the expectation of step {}: `contains` is empty, which every string holds", expect.step));
+        }
     }
     for same in &scenario.sames {
         if !reads(same.step()) {
@@ -616,6 +620,12 @@ reference_frame = 0
         for one in ["length = 2", "contains = \"7\""] {
             assert!(Corpus::parse(&GOOD.replace("equals = 763", one)).is_ok(), "{one:?}");
         }
+    }
+
+    #[test]
+    fn an_expectation_of_an_empty_text_is_refused_when_the_corpus_is_read() {
+        let refused = errors(&GOOD.replace("equals = 763", "contains = \"\""));
+        assert!(refused.contains("T5: the expectation of step 0: `contains` is empty, which every string holds"), "{refused}");
     }
 
     #[test]

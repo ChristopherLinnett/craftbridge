@@ -47,7 +47,9 @@ extension EffectsEngine.TemplatesCommands {
     /// request's other fields the way `export` takes them; the engine checks every key. The answer's
     /// `warnings` name the template's layers whose font the phone lacks and, where `allowMissingEffects`
     /// let the render leave effects out, those that lost one. Unlike ``open(_:values:)`` a render names
-    /// no composition of the session: its instance is fresh.
+    /// no composition of the session: its instance is fresh. Once the render has started, the instance stays
+    /// in the project, as the active composition, however the render ends; a render refused before that
+    /// leaves the project and its undo history as they were.
     public func render(
         _ template: URL,
         values: [JSONKey: JSONValue] = [:],

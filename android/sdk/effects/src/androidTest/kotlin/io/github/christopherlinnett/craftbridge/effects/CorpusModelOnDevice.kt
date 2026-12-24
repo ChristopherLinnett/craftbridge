@@ -119,6 +119,9 @@ private fun refusedCorpora(): List<Pair<String, String>> =
         ) to "X: step 0, call 1: `info`: the parameter \"at\": \"/a~2\" is no RFC 6901 pointer: $ESCAPE",
         corpusOfOneStep() + "[[scenario.expect]]\nstep = 0\npointer = \"a\"\nlength = 1\n" to
             "X: the expectation of step 0: \"a\" is no RFC 6901 pointer: it neither is empty nor starts with a slash",
+        // An expectation of an empty text, which would check nothing.
+        corpusOfOneStep() + "[[scenario.expect]]\nstep = 0\npointer = \"\"\ncontains = \"\"\n" to
+            "X: the expectation of step 0: `contains` is empty, which every string holds",
     )
 
 /** Why RFC 6901 refuses a pointer whose `~` is followed by neither `0` nor `1`. */
