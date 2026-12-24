@@ -60,16 +60,6 @@ struct CallbackState {
     output: Mutex<Output>,
 }
 
-/// The compression session, which moves between threads with the encoder that owns it.
-///
-/// A compression session may be used from any thread (Apple: "thread safe"), and the encoder uses it from one
-/// thread at a time (`&mut self`). objc2 does not mark the session `Send`, so this type says it for the session
-/// alone.
-struct SessionRef(CFRetained<VTCompressionSession>);
-
-// SAFETY: see the type's documentation.
-unsafe impl Send for SessionRef {}
-
 /// A packet's bytes, a copy out of the sample's block buffer.
 fn sample_bytes(sample: &CMSampleBuffer) -> Result<Vec<u8>, String> {
     // SAFETY: a query of a sample buffer that stays alive for the call.
@@ -241,9 +231,10 @@ fn surface(spec: &VideoSpec, frame: &Yuv420) -> Result<CFRetained<CVPixelBuffer>
     Ok(buffer)
 }
 
-/// The VideoToolbox encoder of one movie.
+/// The VideoToolbox encoder of one movie. Any call on its session, letting go of it above all, may never return
+/// once the system has taken the hardware away, so an export keeps it on a thread of its own ([`crate::own_thread`]).
 pub(crate) struct Encoder {
-    session: SessionRef,
+    session: CFRetained<VTCompressionSession>,
     spec: VideoSpec,
     state: Arc<CallbackState>,
 }
@@ -291,17 +282,17 @@ impl Encoder {
         }
         let session = NonNull::new(session).ok_or_else(|| EncodeError::Unavailable("VideoToolbox returned no session".into()))?;
         // SAFETY: a `Create` function returns its object retained once, and `CFRetained` takes that over.
-        let session = SessionRef(unsafe { CFRetained::from_raw(session) });
+        let session = unsafe { CFRetained::from_raw(session) };
         let encoder = Self { session, spec, state };
         // An encoder that cannot be set up as asked is no encoder for this movie: the caller encodes it another way.
         encoder.configure(&settings).map_err(|error| EncodeError::Unavailable(error.to_string()))?;
         // SAFETY: the session is valid.
-        check(unsafe { encoder.session.0.prepare_to_encode_frames() }, "preparing the encoder").map_err(EncodeError::Unavailable)?;
+        check(unsafe { encoder.session.prepare_to_encode_frames() }, "preparing the encoder").map_err(EncodeError::Unavailable)?;
         Ok(encoder)
     }
 
     fn configure(&self, settings: &Settings) -> Result<(), EncodeError> {
-        let session: &VTCompressionSession = &self.session.0;
+        let session: &VTCompressionSession = &self.session;
         // SAFETY: reading framework constants, which are never written.
         let (profile, reordering, open_gop, real_time, frame_rate, key_interval) = unsafe {
             (
@@ -386,7 +377,7 @@ impl Backend for Encoder {
         // encodes it, so it need not outlive the call; no per-frame properties or reference are given.
         let status = unsafe {
             let image: &CVImageBuffer = &image;
-            self.session.0.encode_frame(image, pts, duration, None, std::ptr::null_mut(), &mut info)
+            self.session.encode_frame(image, pts, duration, None, std::ptr::null_mut(), &mut info)
         };
         check(status, "encoding the picture").map_err(EncodeError::Failed)?;
         self.take()
@@ -394,7 +385,7 @@ impl Backend for Encoder {
 
     fn finish(&mut self) -> Result<Vec<Packet>, EncodeError> {
         // SAFETY: the session is valid; an invalid time asks for every picture still pending.
-        let status = unsafe { self.session.0.complete_frames(CMTime { value: 0, timescale: 0, flags: CMTimeFlags(0), epoch: 0 }) };
+        let status = unsafe { self.session.complete_frames(CMTime { value: 0, timescale: 0, flags: CMTimeFlags(0), epoch: 0 }) };
         check(status, "finishing the movie").map_err(EncodeError::Failed)?;
         self.take()
     }
@@ -409,8 +400,8 @@ impl Drop for Encoder {
         // SAFETY: the session is valid until it is released. Completing lets a callback that is running finish,
         // and invalidating ends them, so the state they read can be freed with the `Arc` afterwards.
         unsafe {
-            self.session.0.complete_frames(CMTime { value: 0, timescale: 0, flags: CMTimeFlags(0), epoch: 0 });
-            self.session.0.invalidate();
+            self.session.complete_frames(CMTime { value: 0, timescale: 0, flags: CMTimeFlags(0), epoch: 0 });
+            self.session.invalidate();
         }
     }
 }
