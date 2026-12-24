@@ -50,16 +50,14 @@ pub(crate) fn exec(backend: &mut Backend, kept: &Kept, params: &Value) -> Result
     let obj = object_params(params, "exec")?;
     reject_unknown(&obj, "exec", &names(&STEP))?;
     let command = string_param(&obj, "command", "exec")?.ok_or_else(|| CraftError::invalid_params("`exec`: needs a `command`"))?;
-    let params = step_params(&obj);
-    let answered = execute(backend, Some(&kept.staged), command, params.clone(), None);
-    crate::app::after_call(backend, Some(kept), answered.is_ok(), &[(command, params)]);
-    answered
+    crate::app::watching(backend, Some(kept), None, |backend| execute(backend, Some(&kept.staged), command, step_params(&obj), None))
 }
 
 /// `run`: run the steps in order through the door, as `exec` runs one, and answer
 /// `[{command, result}]`, failing at the first step that fails with its index, as the command line
-/// numbers them from zero. The steps are one call: a run whose last opening is not undone by a later
-/// step checks the project's media once, after its last step ([`crate::open_check`]).
+/// numbers them from zero. The steps are one call: a run that leaves open a project it opened or began, whether its
+/// steps all ran or one failed after that, checks the project's media once, after the last step
+/// it reached ([`crate::open_check`]).
 pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<Value> {
     let obj = object_params(params, "run")?;
     reject_unknown(&obj, "run", &names(&RUN))?;
@@ -78,12 +76,13 @@ pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<
         parsed.push((command.to_string(), step_params(&obj)));
     }
     let mut results = Vec::with_capacity(parsed.len());
-    let answered = parsed.iter().enumerate().try_for_each(|(index, (command, step_params))| {
-        let result = execute(backend, Some(&kept.staged), command, step_params.clone(), u32::try_from(index).ok())?;
-        results.push(object([("command", Value::from(command.as_str())), ("result", result)]));
-        Ok(())
+    let answered = crate::app::watching(backend, Some(kept), None, |backend| {
+        parsed.into_iter().enumerate().try_for_each(|(index, (command, step_params))| {
+            let result = execute(backend, Some(&kept.staged), &command, step_params, u32::try_from(index).ok())?;
+            results.push(object([("command", Value::from(command)), ("result", result)]));
+            Ok(())
+        })
     });
-    crate::app::after_call(backend, Some(kept), answered.is_ok(), &parsed);
     answered.map(|()| Value::Array(results))
 }
 
@@ -119,13 +118,15 @@ pub(crate) fn execute(backend: &mut Backend, folder: Option<&Path>, command: &st
     refuse_process(command, &params, step)?;
     // A copy that cannot be made is a refusal of the disk, and a call the door cannot hand a copy is a
     // refusal of this build: either is worded as every other row's is in a step of a `run`.
-    let staged = crate::imports::staged(backend, folder, &mut [(command, &mut params)]).map_err(|error| match error {
+    let mut staged = crate::imports::staged(backend, folder, command, &mut params).map_err(|error| match error {
         CraftError::Io { message } => CraftError::io(said(command, message, step)),
         CraftError::Unsupported { message } => CraftError::unsupported(said(command, message, step)),
         other => other,
     })?;
     let answered = exec_on_engine(backend, command, &params, step);
-    staged.finish(backend);
+    if let Some(session) = backend.session() {
+        staged.finish(session);
+    }
     answered.map(|value| crate::fonts::filtered(command, &params, value))
 }
 
@@ -150,11 +151,11 @@ fn exec_on_engine(backend: &mut Backend, command: &str, params: &Value, step: Op
 /// container — is the phone's way to get weights, and stays open.
 const NO_PROCESS: [&str; 2] = ["roto.model.download", "face.model.download"];
 
-/// The door itself, which every path that hands a command to the engine passes before the engine
-/// sees it — `exec`, each step of `run`, each line of a `replay` and each tool call of `mcp`: a call
-/// that reaches a model download, or a render or a fill nothing has listed, by whichever way, is refused as
-/// `Unsupported`, and a step of `run` puts the step's command and index around the words, as it does
-/// every other row's.
+/// The door on `exec` and each step of `run`, which a command passes before the engine sees it: a call
+/// that reaches a model download, or a render or a fill nothing has listed, is refused as `Unsupported`,
+/// and a step of `run` puts the step's command and index around the words, as it does every other row's.
+/// A line of a `replay` and a tool call of `mcp` are refused by the same reader ([`withheld`]), each as
+/// its own path refuses a call.
 pub(crate) fn refuse_process(command: &str, params: &Value, step: Option<u32>) -> Result<()> {
     match withheld(command, params) {
         Some(words) => Err(CraftError::unsupported(said(command, words, step))),
@@ -170,32 +171,14 @@ pub(crate) fn withheld(command: &str, params: &Value) -> Option<String> {
 
 /// Whether the door withholds `command` whatever it is given, so that every path that hands an app's
 /// call of it to the engine — `exec`, each step of `run`, each line of `replay`, each tool call of
-/// `mcp`, and each step of an `engine.batch` in any of them — answers `Unsupported` before the engine
-/// sees it: a model download, or a render or a fill nothing has listed, which only a runner starts,
-/// past the door, once it has listed ([`execute_listed`]). The API surface marks each such command,
-/// and neither facade offers a method for it, since every call of one could only be refused (plan
-/// §21). It is the door's own answer, [`withheld`], for the command given nothing, less the one command
-/// whose own parameters can let it through ([`read_by_its_parameters`]): no list is kept here beside
-/// the door's.
+/// `mcp`, and each step of an `engine.batch` in any of them — refuses it before the command runs: a
+/// model download, or a render or a fill nothing has listed, which only a runner starts, past the
+/// door, once it has listed ([`execute_listed`]). The API surface marks each such command, and neither
+/// facade offers a method for it, since every call of one could only be refused (plan §21). It is the
+/// door's own answer, [`withheld`], for the command given nothing, less the one command whose own
+/// parameters can let it through ([`read_by_its_parameters`]): no list is kept here beside the door's.
 pub fn withheld_outright(command: &str) -> bool {
     withheld(command, &Value::Null).is_some() && !read_by_its_parameters(command)
-}
-
-/// What the confinement refuses of a command that is to run later, asked without running it, for
-/// the paths that run commands past [`Backend::exec`] and so past the checks it makes (`replay`
-/// runs its lines on the session itself). The confinement already checks commands that run later
-/// than its check: the steps of an `engine.batch` (`crates/automation/src/confine.rs`:297-318). So the
-/// command is checked as the one step of a batch, in the confinement's own rule and words: as
-/// `Backend::exec` checks it, and a command whose destination only a live lookup can tell — Save,
-/// Increment and Save, rendering the queue — refused, since the lookup would be of a document the
-/// earlier lines have not yet made.
-pub(crate) fn check_unrun(backend: &Backend, command: &str, params: &Value) -> Result<()> {
-    let Some(confinement) = backend.confinement() else { return Ok(()) };
-    let as_a_step = object([("steps", Value::Array(vec![object([("command", Value::from(command)), ("params", params.clone())])]))]);
-    match confinement.check_command("engine.batch", &as_a_step) {
-        Ok(_) => Ok(()),
-        Err(error) => Err(failure(error, command, params, false)),
-    }
 }
 
 /// The command that starts a render, and names a render's failures.
@@ -254,6 +237,9 @@ fn starts_a_process(withheld: &str) -> String {
     format!("`{withheld}` is not available in this build: it downloads by starting the system `curl`, and this build starts no process")
 }
 
+/// The command that runs a list of others as one ([`reached`]).
+pub(crate) const BATCH: &str = "engine.batch";
+
 /// Every command one call reaches, each with the parameters it is reached with: the command itself,
 /// then, for an `engine.batch`, each of its steps, whose ids the plug-in must read here because the
 /// engine runs them itself and never brings them back through this door. It reads them as the engine
@@ -265,7 +251,7 @@ fn starts_a_process(withheld: &str) -> String {
 /// commands that write beside their source among them ([`crate::imports`]), and each rule is asked of
 /// every command it yields: a step a rule lets through must never stand in for the batch's later steps.
 pub(crate) fn reached<'a>(command: &'a str, params: &'a Value) -> impl Iterator<Item = (&'a str, &'a Value)> {
-    let steps = params.get("steps").and_then(Value::as_array).filter(|_| command == "engine.batch");
+    let steps = params.get("steps").and_then(Value::as_array).filter(|_| command == BATCH);
     std::iter::once((command, params)).chain(steps.into_iter().flatten().filter_map(|step| {
         let inner = step.get("command").or_else(|| step.get("id")).and_then(Value::as_str)?;
         Some((inner, step.get("params").unwrap_or(&Value::Null)))

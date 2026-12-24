@@ -1,19 +1,18 @@
 //! The check an opening runs before it answers (AD25): EffectCraft's own footage check, run inline by
-//! the plugin after a call that succeeded and whose last command that replaced the project was an
-//! opening. A project names each of its media by a whole path, and the folder an app's files sit in
-//! moves, so these tests stand a project with media in every place an app keeps them (under the
-//! project's own folder, in the staged folder and in the bundle) and in two that were never the app's,
-//! delete one of them, move the container and the bundle under new names, and open the project from where
-//! it now lies.
+//! the plugin after a call that leaves open a project it put in the session, whatever the call answers. A
+//! project names each of its media by a whole path, and the folder an app's files sit in moves, so
+//! these tests stand a project with media in every place an app keeps them (under the project's own folder,
+//! in the staged folder and in the bundle) and in two that were never the app's, delete one of them, move
+//! the container and the bundle under new names, and open the project from where it now lies.
 //!
 //! Each of the six doors a call opens a project through answers with every medium that came along named
 //! by its new path and present there, the deleted one and those that were never the app's named as they
 //! were and saying `missing`, the undo history still empty and the project still clean, and exactly one
-//! finished footage check in the job log. A call that
-//! opens no project runs no check; nor does a call that failed, one whose opening a later replacement
-//! or a save to another file undid, or a replay holding a line whose report hides how its command
-//! ended. A failed atomic batch that opened another project is the engine's fault the guides state:
-//! it leaves the session at the other project's file, and the call runs no check there.
+//! finished footage check in the job log, and so does a call that failed, or a replay that reports a
+//! failure or hides one, after its opening, or one that saved the project elsewhere or read it again. A call
+//! that began a project checks it alike, and one that puts no project in the session runs no check.
+//! A failed atomic batch that opened another project is the engine's fault the guides state: it leaves the
+//! session at the other project's file, and the call runs no check there.
 
 mod mcp_lines;
 mod media_template;
@@ -183,12 +182,22 @@ fn medium_of(app: &mut EffectCraftApp, summary: &Value, file: &str) -> Result<(V
     Err(format!("no medium of the project names a file called {file}: {summary}"))
 }
 
-/// What an opening writes before it answers: exactly one finished check, each medium that came along
-/// named by its new path and present there, the deleted one and those that were never the app's named as
-/// the project file names them and saying `missing`, and no undo step or unsaved change.
+/// What an opening writes before it answers: exactly one finished check, its findings, and no undo step or
+/// unsaved change.
 fn opened_and_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
     let checks = finished_checks(app)?;
     assert_eq!(checks, ["done"], "{door}: exactly one finished footage check");
+    media_checked(app, moved, door)?;
+    let summary = query(app, "project.summary", &json!({}))?;
+    assert_eq!(held(&summary, "undo"), &json!([]), "{door}: the opening wrote no undo step");
+    assert_eq!(held(&summary, "dirty"), &json!(false), "{door}: the opening left the project clean");
+    Ok(())
+}
+
+/// What a check found, in a project with the moved one's media: each medium that came along named by its new
+/// path and present there, the deleted one and those that were never the app's named as the project file names
+/// them and saying `missing`.
+fn media_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
     let summary = query(app, "project.summary", &json!({}))?;
     for medium in [FOUND, STAGED, BUNDLED] {
         found(app, moved, &summary, medium, door)?;
@@ -196,8 +205,6 @@ fn opened_and_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Re
     for medium in [GONE, NEIGHBOURS, ELSEWHERE] {
         gone(app, moved, &summary, medium, door)?;
     }
-    assert_eq!(held(&summary, "undo"), &json!([]), "{door}: the opening wrote no undo step");
-    assert_eq!(held(&summary, "dirty"), &json!(false), "{door}: the opening left the project clean");
     Ok(())
 }
 
@@ -247,6 +254,11 @@ fn opens_checked(door: &str, open: Door) -> Result<(), String> {
 /// An opening of `path`, as a step of a batch or a `run`, or a line of a replay.
 fn opening(path: &Path) -> Value {
     json!({"command": "file.open", "params": {"path": path}})
+}
+
+/// The import of the project at `path` into the open one, as a step.
+fn importing(path: &Path) -> Value {
+    json!({"command": "file.importProject", "params": {"path": path}})
 }
 
 /// A step or line that fails wherever it runs and replaces nothing: a text layer for a composition
@@ -393,63 +405,189 @@ fn a_call_that_opens_no_project_runs_no_check() -> Result<(), String> {
     Ok(())
 }
 
-/// A call that failed runs no check, even when its opening stood: a `run`, a batch that keeps its
-/// steps and the line's tool batches stop at a failed step after their opening, a replay reports a
-/// failed line, and a replay that allows errors reports one too, with the error beside it.
+/// An opening that stands is checked however its call ended: a `run`, a batch that keeps its steps and the
+/// line's tool batches stop at a failed step after it, and a replay reports a failed or a refused line, one
+/// a script that allows errors goes on past, or one that expects its error, whose report hides it. The
+/// project is the app's next call's to read, so it names its media where they lie now.
 #[test]
-fn a_call_that_failed_runs_no_check() -> Result<(), String> {
-    let calls: [(&str, Door); 6] = [
-        ("a `run` whose later step failed", |app, path| call(app, "run", &json!({"steps": [opening(path), a_layer_for_no_composition()]}))),
-        ("a batch that keeps its steps", |app, path| {
-            query(app, "engine.batch", &json!({"atomic": false, "steps": [opening(path), a_layer_for_no_composition()]}))
+fn an_opening_that_stands_is_checked_whatever_came_after_it() -> Result<(), String> {
+    // Each with whether its answer says a command failed.
+    let calls: [(&str, bool, Door); 8] = [
+        ("a `run` whose later step failed", true, |app, path| call(app, "run", &json!({"steps": [opening(path), a_layer_for_no_composition()]}))),
+        ("a batch that keeps its steps", true, |app, path| {
+            query(app, "engine.batch", &json!({"atomic": false, "steps": [opening(path), a_layer_for_no_composition(), {"command": "file.newProject"}]}))
         }),
-        ("a `replay` whose later line failed", |app, path| replayed(app, &[json!({"start": {"project": path}}), a_layer_for_no_composition()])),
-        ("a `replay` that allows errors", |app, path| {
+        ("a `replay` whose later line failed", true, |app, path| replayed(app, &[json!({"start": {"project": path}}), a_layer_for_no_composition()])),
+        ("a `replay` whose later line was refused", true, |app, path| {
+            replayed(app, &[json!({"start": {"project": path}}), opening(Path::new("/etc/hosts")), json!({"command": "file.newProject"})])
+        }),
+        ("a `replay` that allows errors", true, |app, path| {
             replayed(app, &[json!({"start": {"project": path}, "allow_errors": true}), a_layer_for_no_composition()])
         }),
-        ("the line's `batch` that keeps its steps", |app, path| {
+        ("a `replay` that expects one", false, |app, path| {
+            let mut expected = a_layer_for_no_composition();
+            expected["expect_error"] = json!(true);
+            replayed(app, &[json!({"start": {"project": path}}), expected])
+        }),
+        ("the line's `batch` that keeps its steps", true, |app, path| {
             mcp_line(app, "batch", &json!({"atomic": false, "steps": [opening(path), a_layer_for_no_composition()]}))
         }),
-        ("the line's `command_batch`", |app, path| mcp_line(app, "command_batch", &json!({"steps": [opening(path), a_layer_for_no_composition()]}))),
+        ("the line's `command_batch`", true, |app, path| mcp_line(app, "command_batch", &json!({"steps": [opening(path), a_layer_for_no_composition()]}))),
     ];
-    let moved = a_moved_project()?;
-    let mut app = moved.app()?;
-    for (door, failing) in calls {
-        let failed = match failing(&mut app, &moved.project()) {
+    let mut unchecked = Vec::new();
+    for (door, says_so, opens) in calls {
+        let moved = a_moved_project()?;
+        let mut app = moved.app()?;
+        let failed = match opens(&mut app, &moved.project()) {
             Err(_) => true,
             Ok(report) => {
                 held(&report, "ok") == &json!(false) || held(&report, "steps").as_array().into_iter().flatten().any(|step| step.get("error").is_some())
             }
         };
-        assert!(failed, "{door} failed");
-        answered_unchecked(&mut app, &moved, door)?;
+        assert_eq!(failed, says_so, "{door}: whether the answer says a command failed");
+        if finished_checks(&mut app)?.is_empty() {
+            unchecked.push(door);
+            continue;
+        }
+        opened_and_checked(&mut app, &moved, door)?;
+    }
+    assert_eq!(unchecked, Vec::<&str>::new(), "each leaves its opening unchecked");
+    Ok(())
+}
+
+/// A check writes what the disk holds, which is no edit, so to the engine the project is still the saved one and
+/// the one the call's undone steps grew from: a batch that is rolled back after it and a step undone leave no
+/// unsaved change, and two steps the call undid keep their branches once another is made. It is so for a check
+/// that names the media anew, and for one that finds each as the project file says.
+#[test]
+fn a_checked_project_is_still_the_saved_one_and_keeps_the_calls_branches() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let step = |command: &str| json!({"command": command});
+    for told in ["the media are named anew", "each medium is as the file says"] {
+        let mut app = moved.app()?;
+        let steps = [opening(&moved.project()), step("comp.new"), step("edit.undo"), step("comp.new"), step("edit.undo")];
+        call(&mut app, "run", &json!({"steps": steps}))?;
+        let mut dirty = vec![held(&query(&mut app, "project.summary", &json!({}))?, "dirty").clone()];
+        query(&mut app, "engine.batch", &json!({"steps": [a_layer_for_no_composition()]})).expect_err("the batch is rolled back");
+        dirty.push(held(&query(&mut app, "project.summary", &json!({}))?, "dirty").clone());
+        query(&mut app, "comp.new", &json!({}))?;
+        let branches = held(&query(&mut app, "edit.history.list", &json!({}))?, "branches").clone();
+        query(&mut app, "edit.undo", &json!({}))?;
+        dirty.push(held(&query(&mut app, "project.summary", &json!({}))?, "dirty").clone());
+        assert_eq!((dirty, branches), (vec![json!(false); 3], json!(2)), "{told}: unsaved changes after the opening, the batch and the undo, and the branches");
+        query(&mut app, "file.save", &json!({}))?;
     }
     Ok(())
 }
 
-/// An opening a later replacement or a save to another file undid runs no check: the project the call
-/// leaves open is not the one its opening read from the file the session stands at.
+/// EffectCraft's journal of the commands it ran holds ten thousand and drops its oldest thousand past that
+/// (`crates/engine/src/session/dispatch.rs`:60-63 at the pin), so a batch can open a project and run enough
+/// after it that no entry of the opening is left. The project it leaves open is one it opened all the same.
 #[test]
-fn an_opening_undone_later_in_the_call_runs_no_check() -> Result<(), String> {
-    let calls: [(&str, Door); 4] = [
+fn an_opening_its_batch_pushed_out_of_the_engines_journal_is_checked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let after = json!({"command": "time.set", "params": {"time": 0}});
+    let steps: Vec<Value> = std::iter::once(opening(&moved.project())).chain(std::iter::repeat_n(after, 10_001)).collect();
+    query(&mut app, "engine.batch", &json!({"steps": steps}))?;
+    let journal = query(&mut app, "journal.export", &json!({}))?;
+    let ran = held(&journal, "script").as_str().unwrap_or_default();
+    assert!(ran.contains("time.set") && !ran.contains("file.open"), "the journal holds what came after the opening alone");
+    opened_and_checked(&mut app, &moved, "a batch longer than the journal")
+}
+
+/// A project its call saved to another file, or read again, after opening it is one the call opened all the same,
+/// and is the app's next call's to read: it is checked beside the file the session stands at.
+#[test]
+fn an_opening_saved_elsewhere_or_read_again_in_its_call_is_checked() -> Result<(), String> {
+    let calls: [(&str, Door); 5] = [
         ("a revert after the opening", |app, path| call(app, "run", &json!({"steps": [opening(path), {"command": "file.revert"}]}))),
         ("a save as after the opening", |app, path| {
             let elsewhere = path.with_file_name("copy.ecproj");
             call(app, "run", &json!({"steps": [opening(path), {"command": "file.saveAs", "params": {"path": elsewhere}}]}))
         }),
-        ("a save to a path after the opening", |app, path| {
+        ("a save to a path in the opening's batch", |app, path| {
             let elsewhere = path.with_file_name("other.ecproj");
             query(app, "engine.batch", &json!({"steps": [opening(path), {"command": "file.save", "params": {"path": elsewhere}}]}))
         }),
         ("an increment and save after the opening", |app, path| {
             mcp_line(app, "command_batch", &json!({"steps": [opening(path), {"command": "file.incrementAndSave"}]}))
         }),
+        ("a save to its own path after a batch that began another project was rolled back", |app, path| {
+            let rolled_back = json!({"steps": [{"command": "file.newProject"}, a_layer_for_no_composition()]});
+            let rolled_back = json!({"command": "engine.batch", "params": rolled_back, "expect_error": "rolled back"});
+            replayed(app, &[json!({"start": {"project": path}}), rolled_back, json!({"command": "file.saveAs", "params": {"path": path}})])
+        }),
     ];
+    for (door, opens) in calls {
+        let moved = a_moved_project()?;
+        let mut app = moved.app()?;
+        opens(&mut app, &moved.project()).map_err(|error| format!("{door}: {error}"))?;
+        opened_and_checked(&mut app, &moved, door)?;
+    }
     let moved = a_moved_project()?;
     let mut app = moved.app()?;
-    for (door, undone) in calls {
-        undone(&mut app, &moved.project()).map_err(|error| format!("{door}: {error}"))?;
-        answered_unchecked(&mut app, &moved, door)?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    query(&mut app, "file.revert", &json!({}))?;
+    assert_eq!(finished_checks(&mut app)?, ["done", "done"], "a revert in a call of its own checks what it read");
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    found(&mut app, &moved, &summary, STAGED, "a revert in a call of its own")
+}
+
+/// An import of the one medium a project names, by the path the project's file gave, leaves the item that file
+/// marks missing marked so. The project is one the call opened all the same, whether the import is a command of
+/// its own or a step of the opening's batch, so that item answers present once its medium is back.
+#[test]
+fn an_opening_whose_only_medium_its_call_imports_again_is_checked() -> Result<(), String> {
+    let scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
+    let (clip, project) = (scratch.path().join(FOUND), scratch.path().join("one.ecproj"));
+    let put = || std::fs::write(&clip, PIXEL).map_err(|error| format!("the medium: {error}"));
+    let mut saves = scratch.app().map_err(|error| format!("an app: {error}"))?;
+    put()?;
+    query(&mut saves, "file.import", &json!({"paths": [clip]}))?;
+    query(&mut saves, "file.saveAs", &json!({"path": project}))?;
+    std::fs::remove_file(&clip).map_err(|error| format!("the medium goes: {error}"))?;
+    call(&mut saves, "open", &json!({"path": project}))?;
+    query(&mut saves, "file.save", &json!({}))?;
+    put()?;
+    let steps = json!({"steps": [opening(&project), {"command": "file.import", "params": {"paths": [clip]}}]});
+    for method in ["run", "engine.batch"] {
+        let mut app = scratch.app().map_err(|error| format!("an app: {error}"))?;
+        let opened = if method == "run" { call(&mut app, method, &steps) } else { query(&mut app, method, &steps) };
+        opened?;
+        assert_eq!(finished_checks(&mut app)?, ["done"], "{method}: exactly one finished footage check");
+        let summary = query(&mut app, "project.summary", &json!({}))?;
+        let missing: Vec<&Value> = held(&summary, "items").as_array().into_iter().flatten().map(|item| held(item, "missing")).collect();
+        assert_eq!(missing, [&json!(false), &json!(false)], "{method}: the project's item and the import's are present: {summary}");
+    }
+    Ok(())
+}
+
+/// A project the call began is checked as one it opened, saved since or not: one begun from the project the
+/// settings name as the template of new ones, and one a saved project was imported into, name the media of that
+/// project where it was made. The moved project is each one's here, so each names those that came along where
+/// they lie now, and says which are gone.
+#[test]
+fn a_project_the_call_began_is_checked_as_one_it_opened() -> Result<(), String> {
+    // Each with whether the settings have new projects begin on the moved one.
+    let begun: [(&str, bool, Door); 4] = [
+        ("the table's `new`", true, |app, _| call(app, "new", &json!({}))),
+        ("a new project, in place of the one opened", true, |app, path| call(app, "run", &json!({"steps": [opening(path), {"command": "file.newProject"}]}))),
+        ("a new project the moved one is imported into", false, |app, path| {
+            call(app, "run", &json!({"steps": [{"command": "file.newProject"}, importing(path)]}))
+        }),
+        ("one saved in the batch that began it", false, |app, path| {
+            let save = json!({"command": "file.saveAs", "params": {"path": path.with_file_name("begun.ecproj")}});
+            query(app, "engine.batch", &json!({"steps": [{"command": "file.newProject"}, importing(path), save]}))
+        }),
+    ];
+    for (door, from_template, begins) in begun {
+        let moved = a_moved_project()?;
+        let mut app = moved.app()?;
+        query(&mut app, "prefs.set", &json!({"values": {"project.useTemplate": from_template, "project.templatePath": moved.project()}}))?;
+        begins(&mut app, &moved.project()).map_err(|error| format!("{door}: {error}"))?;
+        assert_eq!(finished_checks(&mut app)?, ["done"], "{door}: exactly one finished footage check");
+        media_checked(&mut app, &moved, door)?;
     }
     Ok(())
 }
@@ -470,8 +608,9 @@ fn a_neighbour(moved: &Moved) -> Result<PathBuf, String> {
 
 /// The engine's fault, held as a statement: an atomic batch that opened another project and then
 /// failed restores the project, but leaves the session at the other project's file
-/// (`crates/engine/src/cmd/batch.rs`:102-109 at the pin). The call failed, so it runs no check, and the
-/// restored project's media are not looked for in the other project's folder.
+/// (`crates/engine/src/cmd/batch.rs`:102-109 at the pin). The project open does not stand at the file the
+/// session is left at, so the call runs no check, and the restored project's media are not looked for in
+/// the other project's folder.
 #[test]
 fn a_failed_batch_that_opened_another_project_runs_no_check() -> Result<(), String> {
     let moved = a_moved_project()?;
@@ -496,9 +635,10 @@ fn a_failed_batch_that_opened_another_project_runs_no_check() -> Result<(), Stri
 
 /// A replay line that expects an error reports a met expectation as it reports a command that
 /// succeeded (`crates/engine/src/replay.rs`:471 at the pin), so a batch that opened another project and
-/// rolled back is reported ok. Such a replay runs no check.
+/// rolled back is reported ok. The session tells what the report hides: it stands at the other project's
+/// file, with the project the replay opened first, which is not checked there.
 #[test]
-fn a_replay_line_whose_report_hides_how_its_command_ended_runs_no_check() -> Result<(), String> {
+fn a_replay_line_whose_report_hides_a_rolled_back_opening_runs_no_check() -> Result<(), String> {
     let moved = a_moved_project()?;
     let neighbour = a_neighbour(&moved)?;
     let mut app = moved.app()?;

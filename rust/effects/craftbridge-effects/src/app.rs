@@ -1,6 +1,7 @@
 //! [`EffectCraftApp`]: the construction of plan §19 and the dispatch of the §14 method table.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use craftbridge_core::folders::Folders;
 use craftbridge_core::former_roots::FormerRoots;
@@ -12,9 +13,11 @@ use effectcraft_automation::confine::Confinement as EngineConfinement;
 use effectcraft_automation::{Backend, McpServer};
 use effectcraft_engine::render::ExprHost;
 use effectcraft_engine::render_queue::Exporter;
+use effectcraft_engine::{CommandGate, Session};
 use serde_json::Value;
 use std::path::PathBuf;
 
+use crate::gate::OnSession;
 use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
@@ -66,19 +69,30 @@ pub(crate) struct Kept {
     /// project saved before they moved names ([`crate::open_check`]).
     pub(crate) former: FormerRoots,
     /// The gigabytes of the memory the session keeps out of its caches' reach until an app says otherwise,
-    /// which a reset of the settings gives it back ([`session::after_call`]).
+    /// which a reset of the settings gives it back ([`session::keep_back_again`]).
     kept_back_gb: u32,
 }
 
-/// What every door that runs commands an app names does once its call has run, given those commands in order and
-/// whether the call succeeded: the footage check of an opening ([`crate::open_check`]), and the session's own share
-/// of the memory again after a reset of its settings ([`session::after_call`]). `kept` is what the app keeps, which
-/// a server no app holds has none of.
-pub(crate) fn after_call(backend: &mut Backend, kept: Option<&Kept>, succeeded: bool, commands: &[(impl AsRef<str>, Value)]) {
-    open_check::after_call(backend, kept.map(|kept| &kept.former), succeeded, commands);
-    if let Some(kept) = kept {
-        session::after_call(backend, kept.kept_back_gb, commands);
+/// Run `call`, one call of an app that runs commands the app names, on `host`, as every door runs one, asking `gate`
+/// of each command it reaches: the project it leaves open has its footage checked ([`open_check::watching`]), and a
+/// reset of the settings gives the session its own share of the memory again ([`session::keep_back_again`]). `kept`
+/// is what the app keeps, which a server no app holds has none of.
+pub(crate) fn watching<H: OnSession, T>(host: &mut H, kept: Option<&Kept>, gate: Option<CommandGate>, call: impl FnOnce(&mut H) -> T) -> T {
+    let Some(kept) = kept else { return open_check::watching(host, None, gate, call) };
+    let reset = Arc::new(AtomicBool::new(false));
+    let noted = Arc::clone(&reset);
+    let noting: CommandGate = Arc::new(move |session: &mut Session, command: &str, params: &Value| {
+        gate.as_ref().map_or(Ok(()), |gate| gate(session, command, params))?;
+        noted.store(session::stands_reset(noted.load(Ordering::Relaxed), command, params), Ordering::Relaxed);
+        Ok(())
+    });
+    let answered = open_check::watching(host, Some(&kept.former), Some(noting), call);
+    if reset.load(Ordering::Relaxed)
+        && let Some(session) = host.on_session()
+    {
+        session::keep_back_again(session, kept.kept_back_gb);
     }
+    answered
 }
 
 impl EffectCraftApp {
@@ -581,6 +595,10 @@ mod tests {
         assert_eq!(kept_back(&mut app), 2, "a run that stops before its reset resets nothing");
         set(&mut app, 6);
         assert_eq!(kept_back(&mut app), 6, "an app may ask for EffectCraft's own default");
+        let refused = json!({"command": "engine.batch", "params": {"steps": [{"command": "prefs.reset"}, {"command": "script.run", "params": {"code": "1"}}]}});
+        let report = app.request("replay", json!({"script": refused.to_string()})).expect("a report");
+        assert_eq!(report["ok"], json!(false), "{report}");
+        assert_eq!(kept_back(&mut app), 6, "a line refused before it runs resets nothing");
     }
 
     /// The exporter a caller wraps is the one the session exports through, and the wrapper's answer is used
