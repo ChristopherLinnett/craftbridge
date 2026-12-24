@@ -1,7 +1,7 @@
 //! The generators behind `generated/api-surface.json` and the facade model planned from it, the Swift and
-//! Kotlin facades, the plugin's pin constant, the conformance corpus's item references and the
-//! descriptions of the read tools' replies the surface carries, and the comparison of two surfaces the
-//! upstream update makes: the codegen binary, and the conformance runner, built and run by cargo.
+//! Kotlin facades, the plugin's pin constant, the conformance corpus's item references and the figures of the
+//! pin it names, the descriptions of the read tools' replies the surface carries, and the comparison of two
+//! surfaces the upstream update makes: the codegen binary, and the conformance runner, built and run by cargo.
 //!
 //! The codegen links the pinned EffectCraft and reads its command registry at run time, and xtask may not
 //! depend on a host tool, so xtask asks cargo for the binary and runs it. The pin the surface records is
@@ -35,6 +35,13 @@ pub(crate) const DOCS_OUTPUT_DIR: &str = "docs/generated";
 /// instrumented checks get as assets of the folder the build already packs, and the simulator's read beside
 /// the corpus, as both read the corpus.
 pub(crate) const REFERENCES_OUTPUT_DIR: &str = "conformance/effects/references/generated";
+
+/// Where the figures of the pin the corpus names live: a folder beside the references', which the phones'
+/// tests get as they get that one.
+pub(crate) const FIGURES_OUTPUT_DIR: &str = "conformance/effects/figures/generated";
+
+/// The figures' file inside [`FIGURES_OUTPUT_DIR`], which the descriptions' generator hands the runner.
+const FIGURES_FILE_NAME: &str = "pin-figures.json";
 
 /// The conformance corpus the references are read from.
 const CORPUS_FILE: &str = "conformance/effects/corpus.toml";
@@ -70,6 +77,11 @@ pub(crate) fn generate(out_dir: &Path, written: &crate::generate::Written) -> Re
 /// Write the pin constant into `out_dir`.
 pub(crate) fn generate_version(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     run_codegen(&["version", "--pin", &pinned_commit(&crate::repository_root()?)?], out_dir)
+}
+
+/// Write the figures of the pin the corpus names into `out_dir`.
+pub(crate) fn generate_figures(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
+    run_codegen(&["figures"], out_dir)
 }
 
 /// The commit Cargo builds for the pin `rust/Cargo.toml` writes, in full.
@@ -112,14 +124,17 @@ fn written_surface(written: &crate::generate::Written) -> Result<String, String>
 /// Write the descriptions of the read tools' replies into `out_dir`: the conformance runner runs the corpus
 /// on the plug-in to read them, and holds a field of words to the most words an enum key of the engine's
 /// commands offers, which the codegen reads from the pinned registry as the surface types its keys. The
-/// surface carries the descriptions, so they read no other generator's output and are made before it. A step
+/// surface carries the descriptions, so they are made before it, and after the figures the corpus names. A step
 /// of the corpus asks for the GPU, so on a machine that gives none a plain regeneration keeps the folder as the
 /// repository holds it ([`made_or_kept`]), and the surface carries the descriptions it holds: the hosted macOS job,
 /// which has a GPU, makes them again, and its `generated` stage fails on a file that parts from what it makes. A pin
 /// move keeps nothing so, and stops there.
 pub(crate) fn generate_replies(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
     let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM], None)?).trim().to_string();
-    let output = output_of(CONFORMANCE, &["--largest-enum", &largest, "--replies"], Some(out_dir))?;
+    // This run's figures, never the tree's: the runner holds each step to the corpus, and on a pin move the tree
+    // still holds the figures of the revision before.
+    let figures = written.output(FIGURES_OUTPUT_DIR)?.join(FIGURES_FILE_NAME);
+    let output = output_of(CONFORMANCE, &["--figures", &figures.to_string_lossy(), "--largest-enum", &largest, "--replies"], Some(out_dir))?;
     let committed = crate::repository_root()?.join(REPLIES_OUTPUT_DIR);
     made_or_kept(output.status.code(), &output.stderr, &committed, out_dir, written.keeping())
 }

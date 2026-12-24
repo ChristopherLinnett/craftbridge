@@ -10,6 +10,9 @@
 //! craftbridge-effects-conformance --replies <out-dir> --largest-enum <n> [--hold <read-replies.json>] [--corpus <corpus.toml>]
 //! ```
 //!
+//! Every form that reads the corpus takes `--figures <pin-figures.json>`: the figures of the pin the corpus names,
+//! in place of the ones the repository holds.
+//!
 //! `tools/oracle.sh` builds the oracle from the pinned official revision. The plug-in runs as this runner
 //! started again for each step (`--plugin-step`, which is not for a person), so both sides are processes
 //! in the one environment `oracle.rs` makes. Exit status: 0 when every scenario passed, 1 when one failed
@@ -21,11 +24,12 @@
 //!
 //! `--replies` runs every scenario on the plug-in alone, each step held to what its scenario states and
 //! recording the reads of the document it left, and writes what those replies hold, `read-replies.json`,
-//! into `<out-dir>` (`replies.rs`); `cargo xtask generate` runs it, handing it the most words an enum key of
-//! the engine's registry offers. With `--hold`, every reply is first held to the descriptions of the file it
-//! names, and none is written where one parts from them. A step of the corpus asks for the GPU, so on a machine
-//! that gives none `--replies` writes nothing, says why on one line and ends with [`NO_GPU`], which `cargo
-//! xtask generate` reads as keeping the file the repository holds: the hosted macOS job makes it again.
+//! into `<out-dir>` (`replies.rs`); `cargo xtask generate` runs it, handing it the figures of the pin it has just
+//! written and the most words an enum key of the engine's registry offers. With `--hold`, every reply is first held
+//! to the descriptions of the file it names, and none is written where one parts from them. A step of the corpus
+//! asks for the GPU, so on a machine that gives none `--replies` writes nothing, says why on one line and ends with
+//! [`NO_GPU`], which `cargo xtask generate` reads as keeping the file the repository holds: the hosted macOS job
+//! makes it again.
 
 // Every line goes through `say!` or `complain!`: `print!`, `dbg!` and their kin panic on a closed pipe,
 // and the runner's output is piped, so a line written any other way would crash it where its reader stops
@@ -51,7 +55,7 @@ mod testing;
 mod timings;
 mod under_way;
 
-use corpus::Corpus;
+use corpus::{Corpus, Figures};
 use oracle::Cli;
 use plugin::Plugin;
 use std::ffi::OsString;
@@ -87,6 +91,7 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(300);
 struct Options {
     oracle: Option<PathBuf>,
     corpus: PathBuf,
+    figures: PathBuf,
     only: Vec<String>,
     list: bool,
     /// The plan of one step the plug-in makes, which is what this process then does (see `plugin.rs`).
@@ -110,12 +115,18 @@ fn default_corpus() -> PathBuf {
     root.join("conformance/effects/corpus.toml")
 }
 
+/// The figures of the pin the corpus names, as the repository holds them beside it.
+fn default_figures() -> PathBuf {
+    default_corpus().with_file_name("figures/generated/pin-figures.json")
+}
+
 /// The arguments as the system gives them: a path is any bytes the system allows, and a flag or a scenario
 /// id that is no UTF-8 is an error the runner names, never the panic `std::env::args` would raise.
 fn parse_options(args: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
     let mut options = Options {
         oracle: None,
         corpus: default_corpus(),
+        figures: default_figures(),
         only: Vec::new(),
         list: false,
         plugin_step: None,
@@ -131,6 +142,7 @@ fn parse_options(args: impl IntoIterator<Item = OsString>) -> Result<Options, St
         match flag.as_str() {
             "--oracle" => options.oracle = Some(PathBuf::from(value("the path of the EffectCraft command line")?)),
             "--corpus" => options.corpus = PathBuf::from(value("the path of corpus.toml")?),
+            "--figures" => options.figures = PathBuf::from(value("the path of pin-figures.json")?),
             "--scenario" => {
                 let id = value("a scenario id")?.into_string().map_err(|id| format!("scenario id {id:?} is not UTF-8, as every corpus id is"))?;
                 options.only.push(id);
@@ -167,10 +179,12 @@ fn parse_options(args: impl IntoIterator<Item = OsString>) -> Result<Options, St
     Ok(options)
 }
 
-/// The corpus the options name, read and checked whole.
-fn read_corpus(options: &Options) -> Result<Corpus, String> {
-    let text = std::fs::read_to_string(&options.corpus).map_err(|error| format!("cannot read {}: {error}", options.corpus.display()))?;
-    Corpus::parse(&text).map_err(|error| format!("{}: {error}", options.corpus.display()))
+/// The corpus in the file `corpus`, read and checked whole, each figure it names given its value in the file
+/// `figures`.
+fn read_corpus(corpus: &Path, figures: &Path) -> Result<Corpus, String> {
+    let text_of = |file: &Path| std::fs::read_to_string(file).map_err(|error| format!("cannot read {}: {error}", file.display()));
+    let held: Figures = serde_json::from_str(&text_of(figures)?).map_err(|error| format!("{}: {error}", figures.display()))?;
+    Corpus::parse(&text_of(corpus)?, &held).map_err(|error| format!("{}: {error}", corpus.display()))
 }
 
 /// The plug-in's side: this runner started again for each step.
@@ -185,7 +199,7 @@ fn fixtures(options: &Options) -> &Path {
 }
 
 fn run(options: &Options) -> Result<bool, String> {
-    let corpus = read_corpus(options)?;
+    let corpus = read_corpus(&options.corpus, &options.figures)?;
     if let Some(unknown) = options.only.iter().find(|id| !corpus.scenarios.iter().any(|scenario| &scenario.id == *id)) {
         return Err(format!("the corpus has no scenario {unknown}"));
     }
@@ -232,7 +246,7 @@ fn step_host(plan: &str) -> Result<(), String> {
 /// `--replies`: the descriptions written into `out` ([`write_replies`]), or, on a machine that gives no GPU
 /// where a step of the corpus asks for one, nothing, with why said on one line and the status [`NO_GPU`].
 fn replies_into(options: &Options, out: &Path, most: usize) -> ExitCode {
-    let corpus = match read_corpus(options) {
+    let corpus = match read_corpus(&options.corpus, &options.figures) {
         Ok(corpus) => corpus,
         Err(error) => return done(Err(error)),
     };
@@ -325,8 +339,9 @@ mod tests {
     fn the_command_line_names_an_oracle_unless_it_only_lists() {
         assert!(parsed(&[]).err().is_some_and(|error| error.contains("--oracle")));
         assert!(parsed(&["--list"]).is_ok_and(|options| options.list));
-        let options = parsed(&["--oracle", "cli", "--scenario", "T1", "--scenario", "T5", "--corpus", "c.toml"]).expect("parses");
+        let options = parsed(&["--oracle", "cli", "--scenario", "T1", "--scenario", "T5", "--corpus", "c.toml", "--figures", "f.json"]).expect("parses");
         assert_eq!((options.only, options.corpus), (vec!["T1".to_string(), "T5".to_string()], PathBuf::from("c.toml")));
+        assert_eq!(options.figures, PathBuf::from("f.json"));
     }
 
     #[test]

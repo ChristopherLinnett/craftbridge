@@ -50,8 +50,8 @@ private func document(of error: CraftError) -> JSONValue {
 }
 
 extension JSONValue {
-    /// The value as JSON text, which is how a failure names it.
-    var shown: String { (try? jsonText()) ?? "a value JSON cannot hold" }
+    /// The value's canonical text, which is how a failure names it.
+    var shown: String { (try? canonicalText()) ?? "a value JSON cannot hold" }
 
     /// How many items an array or an object holds, or nil for any other value.
     fileprivate var itemCount: Int? {
@@ -250,7 +250,9 @@ struct ScenarioRunner: Sendable {
             if case .string(let value) = found, value.range(of: text, options: .literal) != nil { return nil }
             return "\(at): found \(found.shown), which does not hold the text \(JSONValue.string(text).shown)"
         }
-        return found == expect.equals ? nil : "\(at): found \(found.shown), expected \(expect.equals?.shown ?? "none")"
+        // As they are written, scalar for scalar, where `String`'s own equality takes two spellings of an accent as one.
+        let (held, wanted) = (found.shown, expect.equals?.shown ?? "none")
+        return JSONKey(held) == JSONKey(wanted) ? nil : "\(at): found \(held), expected \(wanted)"
     }
 
     /// The failure of one folder rule, if the folder does not hold exactly the names it says: the entries
@@ -260,8 +262,16 @@ struct ScenarioRunner: Sendable {
         guard let held = try? FileManager.default.contentsOfDirectory(atPath: at.path) else {
             return "\(rule.path): cannot read the folder"
         }
-        let names = held.filter { !$0.hasPrefix(".") }.sorted()
-        return names == rule.holds.sorted() ? nil : "\(rule.path) holds \(names), expected \(rule.holds.sorted())"
+        return failure(of: rule, holding: held)
+    }
+
+    /// The failure of one folder rule, given every name its folder holds, each name read as `JSONKey` reads a text:
+    /// held to another, and put in order, by its Unicode scalars.
+    static func failure(of rule: Folder, holding names: [String]) -> String? {
+        let held = names.filter { $0.unicodeScalars.first != "." }.map { JSONKey($0) }.sorted()
+        let wanted = rule.holds.map { JSONKey($0) }.sorted()
+        func listed(_ names: [JSONKey]) -> String { JSONValue.array(names.map { .string($0.text) }).shown }
+        return held == wanted ? nil : "\(rule.path) holds \(listed(held)), expected \(listed(wanted))"
     }
 
     /// The failures of one comparison of files, as far as a phone makes it: the plug-in's file is there and

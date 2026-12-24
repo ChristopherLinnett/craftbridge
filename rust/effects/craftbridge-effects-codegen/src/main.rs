@@ -10,6 +10,7 @@
 //! craftbridge-effects-codegen docs <surface-file> <out-dir>
 //! craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>
 //! craftbridge-effects-codegen version --pin <commit> <out-dir>
+//! craftbridge-effects-codegen figures <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
 //! craftbridge-effects-codegen largest-enum
 //! ```
@@ -27,6 +28,8 @@
 //! read by the one reader the file has, so the model, the facades, the reference and the references cannot
 //! disagree and the keys the probe found reach each of them, and `version` the plugin's Rust file of the
 //! engine's version and pin.
+//! `figures` writes the figures of the pinned EffectCraft the conformance corpus names ([`figures`]), read from
+//! the registry as `largest-enum` is, since the corpus runs before the surface is written.
 //! `largest-enum` prints how many words the largest enum key of the pinned registry's commands offers, as
 //! the surface types their keys ([`surface::largest_enum`]): the conformance runner holds the descriptions of
 //! the read tools' replies to it, since a field of more words than that names things rather than choosing
@@ -43,6 +46,7 @@ mod diff;
 mod docs;
 mod facade;
 mod facade_model;
+mod figures;
 mod kotlin;
 mod model;
 mod probe;
@@ -83,13 +87,14 @@ fn run(args: &[OsString]) -> ExitCode {
         [command, flag, pin, out_dir] if command == version::COMMAND && flag == "--pin" => {
             report(pin_text(pin).and_then(|pin| write_version(pin, Path::new(out_dir))))
         }
+        [command, out_dir] if command == figures::COMMAND => report(write_figures(Path::new(out_dir))),
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
         [command, given @ ..] if command == probe::WORKER => report(probe::work(given)),
         [command] if command == LARGEST_ENUM => print_largest_enum(),
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <replies-file> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <replies-file> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen figures <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum",
             );
             ExitCode::FAILURE
         }
@@ -247,6 +252,12 @@ fn write_corpus_references(surface: &Path, corpus: &Path, out_dir: &Path) -> Exi
 fn write_version(pin: &str, out_dir: &Path) -> Result<String, String> {
     let file = write_into(out_dir, version::FILE, &version::build(pin)?)?;
     Ok(format!("{} holds pin {pin}", file.display()))
+}
+
+/// Write the figures the conformance corpus names into `out_dir`.
+fn write_figures(out_dir: &Path) -> Result<String, String> {
+    let file = write_into(out_dir, figures::FILE, &figures::render()?)?;
+    Ok(format!("{} holds the pin's figures", file.display()))
 }
 
 #[cfg(test)]
