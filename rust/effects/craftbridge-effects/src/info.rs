@@ -46,8 +46,7 @@ pub(crate) fn info(backend: &mut Backend, params: &Value) -> Result<Value> {
         object([
             ("engine", Value::from(ENGINE)),
             // The engine's own constant, read where it is linked: a copy written by a regeneration would name
-            // the previous engine until that regeneration put its files in place, and a run of the corpus
-            // inside the regeneration would read it so.
+            // the previous engine from a change of the pin until the next regeneration.
             ("version", Value::from(effectcraft_engine::project::APP_VERSION)),
             ("pin", Value::from(ENGINE_PIN)),
             ("commands", Value::from(effectcraft_engine::command_specs().len())),
