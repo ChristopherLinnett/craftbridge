@@ -5,7 +5,8 @@
 //! whole. An item may be a description rather than a name, so it is never looked up by name: this module
 //! reads the list as TOML, asks git for the difference between the old and the new revision of every
 //! listed file, and names every adaptation with an item whose lines the difference touches, or whose file
-//! is listed whole and differs, with that difference for a person to recheck. A change above an item's
+//! is listed whole and differs, with that difference for a person to recheck and, for each touched span, the
+//! lines it may lie at now, for them to confirm ([`crate::proposals`]). A change above an item's
 //! lines moves them without altering the item, so the item is listed apart with the lines it moved to,
 //! for the list to be refreshed with the recheck. An adaptation upstream made needless stays in the list,
 //! marked `retired` with the upstream commit whose interface replaced it and with its items removed, so
@@ -14,6 +15,9 @@
 //! What git is asked is behind [`Revisions`], so the tests give it a scratch repository's revisions and
 //! the update gives it the machine's caches of the official repositories.
 
+use crate::proposals::{Proposal, Versions};
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::path::Path;
 
 /// The list of adaptations, from the repository root.
@@ -22,7 +26,7 @@ pub(crate) const LIST: &str = "tools/adaptations.toml";
 /// Which upstream repository a listed file belongs to. The Craft libraries are read at the revision an
 /// app's own crates build them at: EffectCraft and FilmCraft each lock a revision of their own, so a file
 /// of the libraries has no one revision until the app that relies on it is named.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Repository {
     Effectcraft,
     Filmcraft,
@@ -94,14 +98,17 @@ pub(crate) struct Span {
 }
 
 impl Span {
+    /// The one line `line`.
+    pub(crate) fn line(line: u64) -> Self {
+        Self { text: line.to_string(), first: line, last: line }
+    }
+
     /// The span written back as the list writes one: a single line, or `first-last`.
-    fn written(first: u64, last: u64) -> String {
+    pub(crate) fn written(first: u64, last: u64) -> String {
         if first == last { first.to_string() } else { format!("{first}-{last}") }
     }
 
-    /// The first and last lines, as the reader read them, for a test that plants a change at a span's
-    /// edges and beside them without reading the list's text a second way.
-    #[cfg(test)]
+    /// The first and last lines, as the reader read them.
     pub(crate) fn ends(&self) -> (u64, u64) {
         (self.first, self.last)
     }
@@ -153,6 +160,11 @@ pub(crate) trait Revisions {
     fn holds(&self, repository: Repository, file: &str) -> Result<bool, String>;
     /// `git diff -U0` of `file` from the old to the new revision; empty when it did not change.
     fn diff(&self, repository: Repository, file: &str) -> Result<String, String>;
+    /// The whole of `file` at the old and at the new revision, none where the revision does not hold it.
+    fn texts(&self, repository: Repository, file: &str) -> Result<(Option<String>, Option<String>), String>;
+    /// Every file, with its repository and its whole text, that any of the changes compared added and that holds one
+    /// of the words `names`: an item may leave one repository for another in one update.
+    fn added(&self, names: &[&str]) -> Result<Vec<(Repository, String, String)>, String>;
 }
 
 fn span(text: &str) -> Result<Span, String> {
@@ -345,22 +357,28 @@ pub(crate) fn read(root: &Path) -> Result<Vec<Adaptation>, String> {
 /// One hunk of `git diff -U0`: where it starts and how many lines it replaces in the old revision, and
 /// how many it puts in their place.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Hunk {
+pub(crate) struct Hunk {
     old_start: u64,
     old_count: u64,
+    new_start: u64,
     new_count: u64,
-    text: String,
+    pub(crate) text: String,
 }
 
 impl Hunk {
     /// Does this hunk change a line of `span`? An insertion lies after line `old_start`, so it touches
     /// the span only when it lands between two of the span's lines.
-    fn touches(&self, span: &Span) -> bool {
+    pub(crate) fn touches(&self, span: &Span) -> bool {
         if self.old_count == 0 {
             span.first <= self.old_start && self.old_start < span.last
         } else {
             self.old_start <= span.last && self.old_start.saturating_add(self.old_count) > span.first
         }
+    }
+
+    /// The first and last line this hunk wrote at the new revision, none where it only removed.
+    pub(crate) fn wrote(&self) -> Option<(u64, u64)> {
+        self.new_count.checked_sub(1).map(|rest| (self.new_start, self.new_start.saturating_add(rest)))
     }
 
     /// Does this hunk lie wholly above `span`, moving its lines without touching them?
@@ -383,10 +401,10 @@ fn hunks(diff: &str) -> Result<Vec<Hunk>, String> {
             let mut sides = header.split_whitespace();
             let old = sides.next().and_then(hunk_side);
             let new = sides.next().and_then(|side| side.strip_prefix('+')).and_then(hunk_side);
-            let (Some((old_start, old_count)), Some((_, new_count))) = (old, new) else {
+            let (Some((old_start, old_count)), Some((new_start, new_count))) = (old, new) else {
                 return Err(format!("git wrote a hunk header this cannot read: {line}"));
             };
-            found.push(Hunk { old_start, old_count, new_count, text: String::new() });
+            found.push(Hunk { old_start, old_count, new_start, new_count, text: String::new() });
         }
         if let Some(hunk) = found.last_mut() {
             hunk.text.push_str(line);
@@ -405,6 +423,10 @@ pub(crate) struct Touched {
     pub(crate) place: String,
     /// The hunks that touch it, as git wrote them.
     pub(crate) diff: String,
+    /// Where each of its spans the change touched may lie now; none for the whole file.
+    pub(crate) proposed: Vec<Proposal>,
+    /// What to say of each of its items the file no longer holds: where it may live now.
+    pub(crate) elsewhere: Vec<String>,
 }
 
 /// An adaptation to recheck, with what touched it.
@@ -438,7 +460,7 @@ pub(crate) struct Comparison {
 
 /// Where `span` lies at the new revision, given every hunk of its file that does not touch it: each
 /// hunk above it moves it by the lines it adds less the lines it removes.
-fn moved_span(span: &Span, changes: &[Hunk]) -> Result<(u64, u64), String> {
+pub(crate) fn moved_span(span: &Span, changes: &[Hunk]) -> Result<(u64, u64), String> {
     let shift: i128 = changes.iter().filter(|hunk| hunk.precedes(span)).map(|hunk| i128::from(hunk.new_count) - i128::from(hunk.old_count)).sum();
     let at = |line: u64| u64::try_from(i128::from(line) + shift).ok().filter(|line| *line > 0);
     match (at(span.first), at(span.last)) {
@@ -462,10 +484,23 @@ pub(crate) fn missing(list: &[Adaptation], revisions: &dyn Revisions) -> Result<
     Ok(absent)
 }
 
-/// Compare the two revisions against every live adaptation of the list. A retired entry lists no items
-/// for a revision to touch, so it is named apart, as retired, instead of compared.
+/// The file of `location` at both revisions, read once into `read`, since one file is a place of many items.
+fn versions_of<'a>(read: &'a mut BTreeMap<(Repository, String), Versions>, location: &Location, revisions: &dyn Revisions) -> Result<&'a Versions, String> {
+    match read.entry((location.repository, location.file.clone())) {
+        Entry::Occupied(known) => Ok(known.into_mut()),
+        Entry::Vacant(unread) => {
+            let (old, new) = revisions.texts(location.repository, &location.file)?;
+            Ok(unread.insert(Versions::of(&location.file, &old.unwrap_or_default(), new.as_deref())))
+        }
+    }
+}
+
+/// Compare the two revisions against every live adaptation of the list, with where each touched span may lie now
+/// ([`crate::proposals`]). A retired entry lists no items for a revision to touch, so it is named apart, as
+/// retired, instead of compared.
 pub(crate) fn compare(list: &[Adaptation], revisions: &dyn Revisions) -> Result<Comparison, String> {
     let mut comparison = Comparison::default();
+    let mut read = BTreeMap::new();
     for adaptation in list {
         if let Some(replaced_by) = &adaptation.retired {
             comparison.retired.push(Retired { id: adaptation.id.clone(), replaced_by: replaced_by.clone() });
@@ -486,14 +521,22 @@ pub(crate) fn compare(list: &[Adaptation], revisions: &dyn Revisions) -> Result<
                 let selected = changes.iter().filter(|hunk| location.lines.iter().any(|span| hunk.touches(span))).collect();
                 (format!("lines {}", location.lines.iter().map(|span| span.text.as_str()).collect::<Vec<_>>().join(", ")), selected)
             };
+            let (reached, alone): (Vec<&Span>, Vec<&Span>) = location.lines.iter().partition(|span| changes.iter().any(|hunk| hunk.touches(span)));
             if !selected.is_empty() {
-                touched.push(Touched { item: relies.item.clone(), file: shown.clone(), place, diff: selected.iter().map(|hunk| hunk.text.as_str()).collect() });
+                let versions = versions_of(&mut read, location, revisions).map_err(what)?;
+                touched.push(Touched {
+                    item: relies.item.clone(),
+                    file: shown.clone(),
+                    place,
+                    diff: selected.iter().map(|hunk| hunk.text.as_str()).collect(),
+                    proposed: reached.iter().map(|span| versions.propose(span, &changes)).collect(),
+                    elsewhere: versions.elsewhere(&relies.item, &reached, revisions).map_err(what)?,
+                });
             }
             // A span the change left alone may still have moved, whether or not another span of the
-            // place was touched: the recheck rewrites the touched ones, and nothing else would tell it
-            // where the rest went.
+            // place was touched, and by the hunks alone, which lie wholly above it or below.
             let (mut from, mut now) = (Vec::new(), Vec::new());
-            for span in location.lines.iter().filter(|span| !changes.iter().any(|hunk| hunk.touches(span))) {
+            for span in alone {
                 let (first, last) = moved_span(span, &changes).map_err(what)?;
                 if (first, last) != (span.first, span.last) {
                     from.push(span.text.as_str());
@@ -559,6 +602,12 @@ depends = [
         }
         fn diff(&self, repository: Repository, file: &str) -> Result<String, String> {
             Ok(self.0.iter().find(|(known, name, _)| *known == repository && *name == file).map(|(.., diff)| diff.to_string()).unwrap_or_default())
+        }
+        fn texts(&self, _: Repository, _: &str) -> Result<(Option<String>, Option<String>), String> {
+            Ok((Some(String::new()), Some(String::new())))
+        }
+        fn added(&self, _: &[&str]) -> Result<Vec<(Repository, String, String)>, String> {
+            Ok(Vec::new())
         }
     }
 
@@ -792,7 +841,7 @@ depends = [
     #[test]
     fn the_edges_of_a_hunk_decide_whether_it_touches_the_lines() {
         let item = span("10-20").unwrap();
-        let hunk = |old_start, old_count| Hunk { old_start, old_count, new_count: 1, text: String::new() };
+        let hunk = |old_start, old_count| Hunk { old_start, old_count, new_start: 1, new_count: 1, text: String::new() };
         assert!(hunk(20, 1).touches(&item) && hunk(9, 2).touches(&item), "a changed line at either end of the range");
         assert!(!hunk(21, 1).touches(&item) && !hunk(8, 2).touches(&item), "a changed line just outside it");
         assert!(hunk(12, 0).touches(&item), "an insertion between two lines of the range");
@@ -805,7 +854,7 @@ depends = [
         assert!(hunk(15, u64::MAX).touches(&item) && !hunk(u64::MAX, 2).precedes(&item), "a hostile count or start saturates rather than overflows");
         assert!(
             hunks("@@ -3,2 +3 @@\n-a\n-b\n+c\n")
-                .is_ok_and(|found| found == [Hunk { old_start: 3, old_count: 2, new_count: 1, text: "@@ -3,2 +3 @@\n-a\n-b\n+c\n".to_string() }])
+                .is_ok_and(|found| found == [Hunk { old_start: 3, old_count: 2, new_start: 3, new_count: 1, text: "@@ -3,2 +3 @@\n-a\n-b\n+c\n".to_string() }])
         );
         assert!(hunks("@@ -x +3 @@\n").is_err() && hunks("@@ -3 @@\n").is_err(), "a header this cannot read is an error, not a hunk of nothing");
     }
@@ -891,6 +940,12 @@ depends = [
             }
             fn diff(&self, _: Repository, _: &str) -> Result<String, String> {
                 Ok(String::new())
+            }
+            fn texts(&self, _: Repository, _: &str) -> Result<(Option<String>, Option<String>), String> {
+                Ok((None, None))
+            }
+            fn added(&self, _: &[&str]) -> Result<Vec<(Repository, String, String)>, String> {
+                Ok(Vec::new())
             }
         }
         let list = parse(LIST_TEXT).unwrap();

@@ -46,6 +46,7 @@ mod exporter;
 mod files;
 mod fill;
 mod fonts;
+mod gate;
 mod hardware;
 mod imports;
 /// What the generator writes, one file to a module under `src/generated/`.
@@ -88,4 +89,4 @@ pub use replay::sent_in_script;
 // spelling of it.
 pub use requests::{CompRef, RenderRequest, Resolution};
 pub use session::PROJECT_EPOCH_KEY;
-pub use shape::{Contract, Described, Kind, Param, Takes, methods, tool_changes_document};
+pub use shape::{Contract, Described, Door, Kind, Param, Takes, doors, methods, tool_changes_document};

@@ -136,9 +136,11 @@ public class Engine internal constructor(
      * A cancel that reaches the call while it runs ends it as cancelled even where the work had finished:
      * the engine looks for the cancel once more as the work ends and deletes what it wrote, and a success
      * it answers all the same is thrown away. Only a failure of the engine's own stands, as the cause the
-     * cancel carries. A cancel that comes once the call has returned changes nothing. One that comes in
-     * the instant between, with the engine's answer on its way to the coroutine, still ends the call as
-     * cancelled, and finds what the work wrote already settled: it stays.
+     * cancel carries. One that comes in the instant after, with the engine's answer on its way to the
+     * coroutine, ends the call as cancelled too, and the call deletes the finished file before it ends: its
+     * own alone, never one another export has finished at the same path since, and an earlier file the
+     * work replaced does not come back. A finished content fill's layer and frames stay then. A cancel that
+     * comes once the call has returned changes nothing, and what the work wrote is the caller's.
      *
      * @param method the method to ask for, one the app answers with progress.
      * @param params its parameters as JSON text, `{}` when it takes none.
@@ -151,9 +153,16 @@ public class Engine internal constructor(
         params: String = "{}",
         onProgress: ProgressHandler,
     ): String {
-        val cancel = BoundaryCancelToken()
+        val cancel = BoundaryCancelToken.holdingFiles()
         val progress = ProgressOf(onProgress)
-        return stopWhenCancelled(stop = { cancel.cancel() }) {
+        return stopWhenCancelled(
+            stop = { cancel.cancel() },
+            keep = { mapped { cancel.keepFiles() } },
+            takeBack = {
+                mapped { cancel.takeBackFiles() }
+                failWith(BoundaryException.Cancelled())
+            },
+        ) {
             mapped { boundary.requestWithProgress(method, params, progress, cancel) }
         }
     }
@@ -575,29 +584,45 @@ public class Engine internal constructor(
  * told so as a coroutine is, with a [CancellationException] whose cause is what the engine answered:
  * a coroutine that ends a cancel by throwing anything else fails the scope it runs in, which at the
  * top of an app's scope is an uncaught exception, and on Android that ends the app.
+ *
+ * A [call] that answered with a success has the caller's cancel looked for one last time as its answer
+ * comes back to the caller's own thread. A caller cancelled by then loses the answer, so [takeBack] undoes
+ * what the call left and throws why the call ends; any other is handed the answer once [keep] has made it
+ * the caller's. Neither is cut short by a cancel, and one that comes while [keep] runs is too late.
  */
 internal suspend fun <R> stopWhenCancelled(
     stop: () -> Unit,
+    keep: suspend () -> Unit = {},
+    takeBack: suspend () -> Unit = {},
     call: suspend () -> R,
 ): R =
     try {
-        coroutineScope {
-            val stopWatching =
-                launch(start = CoroutineStart.UNDISPATCHED) {
+        val answer =
+            try {
+                coroutineScope {
+                    val stopWatching =
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            try {
+                                awaitCancellation()
+                            } catch (cancelled: CancellationException) {
+                                stop()
+                            }
+                        }
                     try {
-                        awaitCancellation()
-                    } catch (cancelled: CancellationException) {
-                        stop()
+                        withContext(NonCancellable) { call() }
+                    } finally {
+                        // The scope waits for its children, so a child left watching would hold the call open
+                        // after it had answered.
+                        stopWatching.cancel()
                     }
                 }
-            try {
-                withContext(NonCancellable) { call() }
-            } finally {
-                // The scope waits for its children, so a child left watching would hold the call open
-                // after it had answered.
-                stopWatching.cancel()
+            } catch (undelivered: CancellationException) {
+                // A failure of the call's own would have come out of the scope in this one's place.
+                withContext(NonCancellable) { takeBack() }
+                throw undelivered
             }
-        }
+        withContext(NonCancellable) { keep() }
+        answer
     } catch (answered: CraftException) {
         // Outside the scope above, which would keep the cancel it was ended with and drop this cause.
         if (!currentCoroutineContext().isActive) {

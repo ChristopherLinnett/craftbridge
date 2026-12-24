@@ -5,7 +5,7 @@ use crate::Result;
 use crate::app::CraftApp;
 use crate::cancel::CancelToken;
 use crate::error::CraftError;
-use crate::export::{self, ExportCall, PROGRESS_INTERVAL};
+use crate::export::{self, ExportCall, Finished, PROGRESS_INTERVAL};
 use crate::folders::Folders;
 use crate::frames::{FrameBytes, PixelFormat};
 use crate::gpu::GpuChoice;
@@ -544,6 +544,22 @@ impl Engine {
         F: FnMut(u64, u64, Option<f64>) + Send + 'static,
     {
         self.send(ExportCall::message(method, params, on_progress, cancel))
+    }
+
+    /// [`Engine::send_request_with_progress`] for a caller that can still be cancelled once the engine has
+    /// answered: a success comes with the files the export wrote, which the caller keeps as it takes the
+    /// answer, or takes back when it was cancelled by then ([`FinishedFiles`]).
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses.
+    ///
+    /// [`FinishedFiles`]: crate::FinishedFiles
+    pub fn send_request_with_progress_holding_files<F>(&self, method: &str, params: Value, on_progress: F, cancel: &CancelToken) -> Result<Answer<Finished>>
+    where
+        F: FnMut(u64, u64, Option<f64>) + Send + 'static,
+    {
+        self.send(ExportCall::message_holding_files(method, params, on_progress, cancel))
     }
 
     /// Render one frame as `format` and wait for the engine's answer (plan §14, §16). It is the
