@@ -1185,7 +1185,6 @@ fn a_conversion_that_fails_over_one_layer_copies_and_relinks_nothing_for_another
         for (way, through) in ways() {
             let (scratch, bundle, _) = folders().expect("the folders");
             let [project, own, bundled] = saved_showing_two(&scratch, &bundle).expect("the project is saved");
-            let mode = |path: &Path, mode| std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode)).expect("the mode is set");
             let unread = match why {
                 Unread::Gone => {
                     std::fs::remove_file(&own).expect("the file goes");
@@ -1193,17 +1192,16 @@ fn a_conversion_that_fails_over_one_layer_copies_and_relinks_nothing_for_another
                 }
                 Unread::Outside => named_outside(&scratch, &project, &own).expect("the project names the file outside"),
                 Unread::Kept => {
-                    mode(&own, 0o000);
+                    std::fs::set_permissions(&own, std::os::unix::fs::PermissionsExt::from_mode(0o000)).expect("the mode is set");
                     own
                 }
             };
             let mut app = scratch.app().expect("the app starts");
             run(&mut app, &[open(&project)]).expect("the project opens");
-            for staged in [0o755, 0o555] {
-                let told = format!("{way}, the file {why:?}, the staged folder {staged:o}");
-                mode(&scratch.folders.staged, staged);
-                let failed = through(&mut app, &on_open(way, &[open(&project)], convert_two()));
-                mode(&scratch.folders.staged, 0o755);
+            let steps = on_open(way, &[open(&project)], convert_two());
+            for read_only in [false, true] {
+                let told = format!("{way}, the file {why:?}, a staged folder read-only {read_only}");
+                let failed = with_bundle(&scratch.folders.staged, read_only, || through(&mut app, &steps)).expect("the call is answered");
                 let words = failed.expect_err("the conversion fails");
                 assert!(words.contains(&format!("cannot read {}", unread.display())), "{told}: {words}");
                 handed_nothing(&scratch, &mut app, &[&bundled, &unread]).unwrap_or_else(|e| panic!("{told}: {e}"));
