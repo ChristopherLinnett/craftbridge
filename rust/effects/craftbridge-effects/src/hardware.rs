@@ -33,7 +33,6 @@ use effectcraft_engine::project::render_queue::{
 use effectcraft_engine::project::{ColorSpace, ProjectSettings};
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture};
 use effectcraft_host::FileExporter;
-use effectcraft_render::FootageSource;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::errors::Error as MediaError;
@@ -43,7 +42,7 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
 use crate::exporter::PooledExporter;
-use crate::strict_footage::StrictFootage;
+use crate::strict_footage::{StrictFootage, vectors_apart};
 
 /// Whether the request being answered chose hardware encoding: set for the length of one export, and false
 /// otherwise, so an export that is not a request's (the project's own queue, a command run through `exec`)
@@ -429,8 +428,9 @@ impl HardwareExporter {
     }
 
     /// Renders the movie's frames into `sink`, each as it is ready, until `failure` holds one: `sink` is then
-    /// handed no more, and the job stops. The footage of a strict job is watched as EffectCraft watches it, and
-    /// `failure` holds the first picture it cannot give before the frame that lacks it is ready.
+    /// handed no more, and the job stops. The footage of a strict job is watched as EffectCraft watches it, over the
+    /// project that lets it tell a vector's reads from another layer's ([`vectors_apart`]), and `failure` holds the
+    /// first picture it cannot give before the frame that lacks it is ready.
     fn frames(
         &self,
         plan: &Plan,
@@ -447,8 +447,12 @@ impl HardwareExporter {
         }));
         let item = plan.frames_item(job.item);
         let watched = StrictFootage::new(job.footage, failure);
-        let footage: &dyn FootageSource = if job.strict_footage { &watched } else { job.footage };
-        let frames = ExportJob { footage, ..variant(job, &item, FRAMES) };
+        let apart = job.strict_footage.then(|| vectors_apart(job.project));
+        let frames = variant(job, &item, FRAMES);
+        let frames = match &apart {
+            Some(project) => ExportJob { project, footage: &watched, ..frames },
+            None => frames,
+        };
         self.pooled.run(&sink, &frames, &mut |done, total| progress(done, total) && !failure.is_set())
     }
 
@@ -549,8 +553,8 @@ mod tests {
 
     use craftbridge_media::{Failover, Packet, Software, SoftwareEncoder};
     use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse};
-    use effectcraft_engine::project::{Comp, Footage, FootageKind, FrameBlend, ItemId, ItemKind, LayerId, LayerSource, Project, Proxy};
-    use effectcraft_render::Image;
+    use effectcraft_engine::project::{Comp, Footage, FootageKind, FrameBlend, ItemId, ItemKind, Layer, LayerId, LayerSource, Project, Property, Proxy, Value};
+    use effectcraft_render::{EvalCtx, ExprHost, FootageSource, Image};
     use effectcraft_time::{FrameRate, Tick};
     use image::ImageEncoder;
 
@@ -1067,6 +1071,290 @@ mod tests {
         ] {
             stops_with(words, from, what, &shown);
         }
+    }
+
+    /// Footage, and the engine of its layers' expressions, for a job on one thread. A layer's effect has its
+    /// expression worked out once the layer has its picture, before EffectCraft keeps what it made of the layer. The
+    /// thread then takes up every frame that waits for one, as it may wherever it waits for a loop over pixels.
+    struct TakesUpFrames {
+        footage: Fails,
+        /// How often a vector is drawn before the layer with the expression has its picture. A draw that fails is
+        /// made twice.
+        draws: usize,
+        drawn: AtomicUsize,
+        read: AtomicUsize,
+        /// The reads of the frames taken up.
+        meanwhile: AtomicUsize,
+    }
+
+    impl FootageSource for TakesUpFrames {
+        fn frame(&self, item: ItemId, footage: &Footage, t: Tick) -> Option<Arc<Image>> {
+            self.read.fetch_add(1, Ordering::Relaxed);
+            self.footage.frame(item, footage, t)
+        }
+        fn vector_frame(&self, _: ItemId, _: &Footage, _: f64) -> Option<Arc<Image>> {
+            self.drawn.fetch_add(1, Ordering::Relaxed);
+            None
+        }
+        fn problem(&self, footage: &Footage) -> Option<String> {
+            self.footage.problem(footage)
+        }
+    }
+
+    impl ExprHost for TakesUpFrames {
+        fn eval(&self, _: &EvalCtx, _: &Layer, _: &Property, value: &Value) -> Result<Value, String> {
+            if self.drawn.load(Ordering::Relaxed) == self.draws {
+                let before = self.read.load(Ordering::Relaxed);
+                while rayon::yield_now() == Some(rayon::Yield::Executed) {}
+                self.meanwhile.fetch_add(self.read.load(Ordering::Relaxed) - before, Ordering::Relaxed);
+            }
+            Ok(value.clone())
+        }
+    }
+
+    /// `project` once each of `commands` has run in it, about the layer it names of the composition it names.
+    fn after(project: Project, commands: &[(&str, ItemId, LayerId, serde_json::Value)]) -> Project {
+        let mut backend = effectcraft_automation::Backend::headless(effectcraft_engine::Session::default());
+        backend.session().unwrap().project = Arc::new(project);
+        for (command, comp, layer, about) in commands {
+            let mut params = serde_json::json!({"comp": comp.0, "layer": layer.0});
+            params.as_object_mut().unwrap().extend(about.as_object().unwrap().clone());
+            backend.exec(command, params).unwrap();
+        }
+        Project::clone(&backend.session().unwrap().project)
+    }
+
+    /// `project`, whose layer `layer` of `comp` has an effect that changes nothing, as an expression says.
+    fn with_an_expression(project: Project, comp: ItemId, layer: LayerId) -> Project {
+        let expression = serde_json::json!({"path": "effects/#1/blurriness", "expression": "value"});
+        after(project, &[("effect.apply", comp, layer, serde_json::json!({"effect": "ec.blur.gaussian"})), ("prop.setExpression", comp, layer, expression)])
+    }
+
+    /// Holds a strict job for `item` to the refusal `words`, or to a movie, both of EffectCraft's own encoders and of
+    /// the hardware path's frames. Its footage gives no picture at the times of the frames `gone`, and its one thread
+    /// takes up the job's other frames once `draws` draws of a vector have failed ([`TakesUpFrames`]).
+    fn ends_with(words: Option<&str>, what: &str, gone: std::ops::Range<i64>, draws: usize, (project, item): &(Project, RenderQueueItem)) {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+        let encoders: [(&str, fn(&ExportJob) -> Option<String>); 2] =
+            [("EffectCraft's own encoders", effectcrafts_refusal), ("the hardware path", |job| frames_of(job).1)];
+        for (whose, refusal) in encoders {
+            let footage = Fails { gone: gone.clone(), ..Fails::from(NEVER, Some("it is damaged")) };
+            let [drawn, read, meanwhile] = [(); 3].map(|()| AtomicUsize::default());
+            let source = TakesUpFrames { footage, draws, drawn, read, meanwhile };
+            let ended = with_footage(project, item, &source, true, |job| {
+                let job = ExportJob { expr: Some(&source), label: job.label.clone(), ..*job };
+                pool.install(|| refusal(&job))
+            });
+            assert_eq!(ended.as_deref(), words, "{what}: {whose}");
+            assert!(source.meanwhile.load(Ordering::Relaxed) > 0, "{what}: {whose} read no other frame meanwhile");
+        }
+    }
+
+    /// A project whose first frame alone shows the vector, by a blend of its proxy's frames at 0 and 0.125 s, and
+    /// whose next four show the item in a layer of their own, as [`beside`] has it, from the proxy's 0.6 s on.
+    fn before_another(proxy: Footage) -> (Project, RenderQueueItem) {
+        let proxy = Footage { frame_rate: FrameRate { num: 8, den: 1 }, ..proxy };
+        let mut shown = beside(blended(proxy, -0.1), 1);
+        shown.0.comp_mut(shown.1.comp).unwrap().layers[1].out_point = TEN_A_SECOND.tick_of(1);
+        shown
+    }
+
+    #[test]
+    fn a_read_of_a_frame_the_thread_takes_up_is_not_taken_for_the_vectors_own() {
+        let picture = || before_another(file("shot.png", FootageKind::Sequence, "PNG"));
+        let movie = || before_another(file("shot.mov", FootageKind::Video, "ProRes"));
+        // The first frame shows the vector twice: the blend is made for the layer below, and the one above is given
+        // it without a read.
+        let twice = |mut shown: (Project, RenderQueueItem)| {
+            let layers = &mut shown.0.comp_mut(shown.1.comp).unwrap().layers;
+            let mut below = layers[1].clone();
+            below.id = LayerId(below.id.0 + 2);
+            layers.push(below);
+            shown
+        };
+        // The next frames' own layer is continuously rasterised too.
+        let both_drawn = |mut shown: (Project, RenderQueueItem)| {
+            shown.0.comp_mut(shown.1.comp).unwrap().layers[0].switches.collapse = true;
+            shown
+        };
+        // And shows a vector of its own.
+        let another_vector = |shown| {
+            let (mut project, item) = both_drawn(shown);
+            let logo = project.add_item("Logo", Default::default(), None, ItemKind::Footage(file("logo.svg", FootageKind::Still, "SVG")));
+            let footage = file("mark.png", FootageKind::Sequence, "PNG");
+            project.item_mut(logo).unwrap().proxy = Some(Box::new(Proxy { footage, enabled: true }));
+            project.comp_mut(item.comp).unwrap().layers[0].source = LayerSource::Footage { item: logo };
+            (project, item)
+        };
+        for (what, gone, draws, words, shown) in [
+            ("a blend with one of its frames missing", 1..NEVER, 2, None, picture()),
+            ("a blend made before", 5..NEVER, 4, None, twice(picture())),
+            ("a blend made before, then a damaged movie", 5..NEVER, 4, Some("Could not decode shot.mov: it is damaged"), twice(movie())),
+            ("another layer of the vector, with no picture", 1..NEVER, 2, Some("Could not draw art.svg or decode its proxy shot.png"), both_drawn(picture())),
+            ("another vector, with no picture", 1..NEVER, 2, Some("Could not draw logo.svg or decode its proxy mark.png"), another_vector(picture())),
+        ] {
+            let (project, item) = shown;
+            let layer = project.comp(item.comp).unwrap().layers[1].id;
+            ends_with(words, what, gone, draws, &(with_an_expression(project, item.comp, layer), item));
+        }
+    }
+
+    #[test]
+    fn nor_is_it_where_the_vector_replaces_the_media_of_the_composition_shown() {
+        for collapsed in [false, true] {
+            let (mut project, item) = before_another(file("shot.png", FootageKind::Sequence, "PNG"));
+            let mut blend = project.comp(item.comp).unwrap().layers[1].clone();
+            let LayerSource::Footage { item: vector } = blend.source else { panic!("the layer shows the vector") };
+            let own = project.add_item("Own", Default::default(), None, ItemKind::Footage(file("own.svg", FootageKind::Still, "SVG")));
+            blend.source = LayerSource::Footage { item: own };
+            let layer = blend.id;
+            let mut inside = Comp::new(64, 64, TEN_A_SECOND, Tick::from_seconds_f64(1.0));
+            inside.layers.push(blend);
+            let inside = project.add_item("Inside", Default::default(), None, ItemKind::Comp(inside.into()));
+            let shows = &mut project.comp_mut(item.comp).unwrap().layers[1];
+            (shows.source, shows.start_time) = (LayerSource::Comp { item: inside }, Tick::ZERO);
+            shows.switches.collapse = collapsed;
+            let project = with_an_expression(project, inside, layer);
+            let replaced = after(
+                project,
+                &[
+                    ("essential.addMedia", inside, layer, serde_json::json!({"name": "Media"})),
+                    ("essential.set", item.comp, layer, serde_json::json!({"control": "Media", "item": vector.0})),
+                ],
+            );
+            ends_with(None, &format!("a replaced vector, collapsed: {collapsed}"), 1..NEVER, 2, &(replaced, item));
+        }
+    }
+
+    /// Footage that gives every picture: red of a file so named, and blue of any other.
+    struct Coloured;
+
+    impl FootageSource for Coloured {
+        fn frame(&self, _: ItemId, footage: &Footage, _: Tick) -> Option<Arc<Image>> {
+            let red = if footage.path.starts_with("red") { 1.0 } else { 0.0 };
+            Some(Arc::new(Image::filled(footage.width, footage.height, [red, 0.0, 1.0 - red, 1.0])))
+        }
+        fn vector_frame(&self, item: ItemId, footage: &Footage, _: f64) -> Option<Arc<Image>> {
+            self.frame(item, footage, Tick::ZERO)
+        }
+    }
+
+    #[test]
+    fn a_strict_job_leaves_no_picture_of_its_own_for_a_job_after_it() {
+        let still = |path, codec| ItemKind::Footage(file(path, FootageKind::Still, codec));
+        let (mut project, item) = showing(file("red.svg", FootageKind::Still, "SVG"), 0, true, None);
+        let [vector, red] = [("Vector", "blue.svg", "SVG"), ("Red", "red.png", "PNG")]
+            .map(|(name, path, codec)| project.add_item(name, Default::default(), None, still(path, codec)));
+        let samples = LayerId(project.alloc());
+        let layers = &mut project.comp_mut(item.comp).unwrap().layers;
+        let shown = layers[0].id;
+        layers.insert(0, Layer { id: samples, name: "Samples".into(), source: LayerSource::Footage { item: red }, ..layers[0].clone() });
+        let expression = "thisComp.layer(\"Shown\").sampleImage([32, 32], [1, 1])[0] * 100";
+        let first = after(project, &[("prop.setExpression", item.comp, samples, serde_json::json!({"path": "transform/opacity", "expression": expression}))]);
+        let mut imported = first.clone();
+        let picture = imported.add_item("Picture", Default::default(), None, still("blue.png", "PNG"));
+        let given = |project, source: ItemId| after(project, &[("layer.replaceSource", item.comp, shown, serde_json::json!({"item": source.0}))]);
+        // One thread, as the samples are kept by the thread that took them.
+        let frames = |jobs: &[(&Project, bool)]| {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+            let last = jobs.iter().fold(None, |_, (project, strict)| {
+                Some(with_footage(project, &item, &Coloured, *strict, |job| {
+                    let job = ExportJob { expr: Some(&effectcraft_expr::Expressions), label: job.label.clone(), ..*job };
+                    pool.install(|| frames_of(&job))
+                }))
+            });
+            last.unwrap()
+        };
+        for (what, next) in [("another vector shown", given(first.clone(), vector)), ("a picture imported and shown", given(imported, picture))] {
+            for strict in [true, false] {
+                let alone = frames(&[(&next, strict)]);
+                assert_ne!(alone, frames(&[(&first, strict)]), "{what}: it changes no frame");
+                assert!(alone == frames(&[(&first, true), (&next, strict)]), "{what}, strict: {strict}: a frame shows the job before's picture");
+            }
+        }
+    }
+
+    /// A session whose commands fill the composition made last.
+    struct Filled(effectcraft_automation::Backend);
+
+    impl Filled {
+        /// What `command` answers under `key`.
+        fn run(&mut self, command: &str, params: serde_json::Value, key: &str) -> u64 {
+            let answer = self.0.exec(command, params.clone()).unwrap_or_else(|error| panic!("{command} {params}: {error}"));
+            answer.pointer(key).and_then(serde_json::Value::as_u64).unwrap_or_default()
+        }
+        fn comp(&mut self, name: &str) -> u64 {
+            self.run("comp.new", serde_json::json!({"name": name, "width": 96, "height": 96, "duration": 1, "frameRate": 10}), "");
+            self.run("project.summary", serde_json::json!({}), "/activeComp")
+        }
+        /// A layer over the others that shows `item` at `at`, `scale` per cent of its size, with `switches` on.
+        fn layer(&mut self, item: u64, name: &str, at: [i32; 2], scale: i32, switches: &[&str]) -> u64 {
+            let layer = self.run("layer.addItem", serde_json::json!({"item": item}), "/layer");
+            self.run("layer.rename", serde_json::json!({"layer": layer, "name": name}), "");
+            for (path, value) in [("transform/position", at), ("transform/scale", [scale; 2])] {
+                self.run("prop.set", serde_json::json!({"layer": layer, "path": path, "value": value}), "");
+            }
+            for switch in switches {
+                self.run("layer.setSwitch", serde_json::json!({"layers": [layer], "switch": switch, "value": true}), "");
+            }
+            layer
+        }
+    }
+
+    #[test]
+    fn a_strict_job_with_every_picture_renders_the_frames_of_one_that_is_not() {
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = Filled(crate::session::tests::backend_running([]));
+        let [red, green, blue] = [("red", "#c22"), ("green", "#2c4"), ("blue", "#24c")].map(|(name, colour)| {
+            let path = dir.path().join(format!("{name}.svg"));
+            let drawing =
+                format!("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><path d='M2 22L22 15L12 3Z' fill='{colour}' stroke='#fff'/></svg>");
+            std::fs::write(&path, drawing).unwrap();
+            session.run("file.import", json!({"paths": [path]}), "/items/0")
+        });
+        let photo = dir.path().join("photo.png");
+        image::RgbImage::from_pixel(24, 24, image::Rgb([200, 90, 20])).save(&photo).unwrap();
+        session.run("file.setProxy", json!({"path": photo, "item": blue}), "");
+        let inside = session.comp("Inside");
+        let replaced = session.layer(red, "Replaced", [48, 48], 220, &["collapse"]);
+        session.run("essential.addMedia", json!({"layer": replaced, "name": "Media"}), "");
+        let between = session.comp("Between");
+        let deep = session.layer(inside, "Deep", [30, 60], 60, &["collapse"]);
+        session.run("essential.set", json!({"layer": deep, "control": "Media", "item": blue}), "");
+        let comp = session.comp("Main");
+        for (name, at, media, switches) in [("Collapsed", [20, 20], green, &["collapse"][..]), ("Not", [76, 20], blue, &[])] {
+            let layer = session.layer(inside, name, at, 40, switches);
+            session.run("essential.set", json!({"layer": layer, "control": "Media", "item": media}), "");
+        }
+        session.layer(inside, "Not replaced", [20, 76], 40, &[]);
+        session.layer(between, "Two deep", [60, 40], 70, &[]);
+        let child = session.layer(red, "Child", [48, 80], 90, &[]);
+        let parent = session.layer(red, "Parent", [70, 70], 130, &["collapse"]);
+        session.run("layer.setParent", json!({"layers": [child], "parent": parent}), "");
+        let filled = session.layer(green, "Filled", [48, 48], 300, &["collapse"]);
+        let matte = session.layer(blue, "Matte", [48, 48], 250, &["collapse"]);
+        session.run("layer.setTrackMatte", json!({"layer": filled, "matte": matte, "kind": "luma"}), "");
+        let adjusts = session.layer(green, "Adjusts", [40, 60], 150, &["collapse", "adjustment"]);
+        session.run("effect.apply", json!({"layers": [adjusts], "effect": "ec.blur.gaussian"}), "");
+        session.run("prop.set", json!({"layer": adjusts, "path": "effects/#1/blurriness", "value": 6}), "");
+        let asks = session.layer(red, "Asks", [80, 50], 100, &["collapse"]);
+        for (path, expression) in [
+            ("transform/opacity", "20 + thisComp.layer(\"Parent\").sampleImage([12, 10], [2, 2])[0] * 60"),
+            ("transform/rotation", "footage(\"blue.svg\").height + thisComp.layer(\"Matte\").source.name.length * 9 + source.width + time * 40"),
+        ] {
+            session.run("prop.setExpression", json!({"layer": asks, "path": path, "expression": expression}), "");
+        }
+        let session = session.0.session().unwrap();
+        let mut item = RenderQueueItem::new(1, ItemId(comp));
+        item.settings.proxy_use = ProxyUse::UseAll;
+        let [own, apart] = [false, true].map(|strict| {
+            with_footage(&session.project, &item, &*session.footage, strict, |job| {
+                frames_of(&ExportJob { expr: session.expr.as_deref(), label: job.label.clone(), ..*job })
+            })
+        });
+        assert_eq!((own.0.len(), &own.1), (10, &None));
+        assert!(own == apart, "the strict job's frames are not the project's");
     }
 
     fn targa(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
