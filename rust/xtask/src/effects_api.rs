@@ -1,15 +1,16 @@
 //! The generators behind `generated/api-surface.json` and the facade model planned from it, the Swift and
-//! Kotlin facades, the plugin's pin constant, the conformance corpus's item references and the
-//! descriptions of the read tools' replies the surface carries, and the comparison of two surfaces the
-//! upstream update makes: the codegen binary, and the conformance runner, built and run by cargo.
+//! Kotlin facades, the conformance corpus's item references and the descriptions of the read tools' replies
+//! the surface carries, and the comparison of two surfaces the upstream update makes: the codegen binary, and
+//! the conformance runner, built and run by cargo; and the generator of the plugin's pin constant, which
+//! builds nothing.
 //!
 //! The codegen links the pinned EffectCraft and reads its command registry at run time, and xtask may not
 //! depend on a host tool, so xtask asks cargo for the binary and runs it. The pin the surface records is
 //! the commit Cargo builds for the pin `rust/Cargo.toml` writes, in full as `rust/Cargo.lock` records it,
 //! read by the upstream rule's own readers: the rule takes the pin in full or abbreviated, and the
-//! surface's schema wants at least eight digits, so the spelling never reaches the surface. The version
-//! constants take the same full commit, and the codegen gives them the version of the engine it links, as
-//! it gives the surface, so neither is read from text.
+//! surface's schema wants at least eight digits, so the spelling never reaches the surface. The pin constant
+//! takes the same full commit. Its file is a module of the plugin, which both binaries link, so neither can be
+//! built in a checkout that lacks it: xtask writes it itself, before them (`crate::generate`).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -27,6 +28,12 @@ pub(crate) const KOTLIN_OUTPUT_DIR: &str = "android/sdk/effects/src/generated/ko
 
 /// Where the plugin's pin constant lives: the generated folder of the plugin's own source.
 pub(crate) const VERSION_OUTPUT_DIR: &str = "rust/effects/craftbridge-effects/src/generated";
+
+/// The pin constant's generator, as the registry and the file's own header name it.
+pub(crate) const VERSION_GENERATOR: &str = "effects-version";
+
+/// The pin constant's file inside [`VERSION_OUTPUT_DIR`], a module of the plugin.
+const VERSION_FILE_NAME: &str = "version.rs";
 
 /// Where the command reference lives: the generated folder of the docs tree.
 pub(crate) const DOCS_OUTPUT_DIR: &str = "docs/generated";
@@ -69,7 +76,27 @@ pub(crate) fn generate(out_dir: &Path, written: &crate::generate::Written) -> Re
 
 /// Write the pin constant into `out_dir`.
 pub(crate) fn generate_version(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
-    run_codegen(&["version", "--pin", &pinned_commit(&crate::repository_root()?)?], out_dir)
+    write_version(&crate::repository_root()?, out_dir)
+}
+
+/// Write the constant of the pin the tree at `root` holds into `out_dir`, from its manifest and lock alone.
+fn write_version(root: &Path, out_dir: &Path) -> Result<(), String> {
+    let file = out_dir.join(VERSION_FILE_NAME);
+    std::fs::write(&file, version_module(&pinned_commit(root)?)?).map_err(|error| format!("could not write {}: {error}", file.display()))
+}
+
+/// The text of the plugin's module that holds `pin`, the full commit, refused unless it is a commit id, which a
+/// string literal holds as it is.
+fn version_module(pin: &str) -> Result<String, String> {
+    crate::upstream::commit_id(pin)?;
+    Ok(format!(
+        "{}\
+         // Change the generator, which takes the commit rust/Cargo.toml pins.\n\
+         \n\
+         /// The commit of EffectCraft this plugin is built from, in full, so the same pin reads the same however `rust/Cargo.toml` spells it.\n\
+         pub(crate) const ENGINE_PIN: &str = \"{pin}\";\n",
+        crate::generated::notice(VERSION_GENERATOR)
+    ))
 }
 
 /// The commit Cargo builds for the pin `rust/Cargo.toml` writes, in full.
@@ -318,8 +345,34 @@ mod tests {
     }
 
     #[test]
-    fn the_version_constants_live_in_the_plugins_own_generated_folder() {
+    fn the_pin_constant_lives_in_the_plugins_own_generated_folder() {
         assert_eq!(VERSION_OUTPUT_DIR, "rust/effects/craftbridge-effects/src/generated");
+    }
+
+    /// The pin constant is written in a tree that holds the manifest and the lock and nothing to build, as a
+    /// checkout that lacks the module is to every crate that links the plugin; the file it writes is the
+    /// committed one, byte for byte, holding the full commit under the generated marker and no copy of the
+    /// engine's version.
+    #[test]
+    fn the_pin_constant_is_written_with_no_crate_to_build_and_is_the_committed_file() {
+        let (root, scratch) = (crate::repo_root(), crate::scratch::Scratch::new("version-alone"));
+        for file in crate::upstream::PIN_FILES {
+            scratch.write(file, std::fs::read(root.join(file)).unwrap());
+        }
+        scratch.mkdir("out");
+        write_version(&scratch.0, &scratch.0.join("out")).unwrap();
+        let text = std::fs::read_to_string(scratch.0.join("out").join(VERSION_FILE_NAME)).unwrap();
+        assert_eq!(text, std::fs::read_to_string(root.join(VERSION_OUTPUT_DIR).join(VERSION_FILE_NAME)).unwrap());
+        assert!(text.starts_with("// @generated by `cargo xtask generate` (effects-version): do not edit by hand.\n"), "{text}");
+        assert!(text.ends_with(&format!("\npub(crate) const ENGINE_PIN: &str = \"{}\";\n", pinned_commit(&root).unwrap())), "{text}");
+        assert!(!text.contains("VERSION"), "the file holds a copy of the engine's version: {text}");
+    }
+
+    #[test]
+    fn a_pin_that_would_not_be_a_plain_literal_writes_no_module() {
+        for pin in ["", "main", "0123ABCD", "0123abcd\"", &"a".repeat(41)] {
+            assert!(version_module(pin).is_err(), "{pin:?}");
+        }
     }
 
     #[test]
