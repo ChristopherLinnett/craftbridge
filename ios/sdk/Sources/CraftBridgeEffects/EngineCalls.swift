@@ -339,7 +339,7 @@ extension EffectsEngine {
             "height": .number(Double(height)),
         ])
         let answer = try await requestJSONWithTurn("previewRequest", params: params.jsonText(), turn: turn)
-        return try PreviewRequest(answer: JSONValue(jsonText: answer))
+        return try PreviewRequest(answer: JSONValue(reply: answer))
     }
 
     /// The request `preview` makes of the engine's `present`: the fields of a `frame` request, which are
