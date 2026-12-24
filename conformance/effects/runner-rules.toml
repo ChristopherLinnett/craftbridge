@@ -28,9 +28,10 @@
 # same     corpus (a corpus of one scenario up to the comparison that ends it) and cases of rule (what the comparison
 #          sets aside, as corpus.toml writes it) and refused (the corpus's first refusal). A comparison holds pointers
 #          in five places, read in the order of the first five cases. The places after the one a case refuses are
-#          malformed as well, so a reader that passes one over names the next. The cases after them also hold
-#          expectations that are refused, which are read before a comparison: every figure first, then each
-#          expectation in its order.
+#          malformed as well, so a reader that passes one over names the next. The cases after them hold faults of
+#          another kind in the one scenario, which every runner reads in one order before a comparison: every figure
+#          first, then a call it refuses, then each expectation in its order, its own pointer before the empty text
+#          it looks for.
 # failure  a failure a step can answer inside its output: reports (what an answer that reports it holds, by pointer:
 #          `string`, any text; `any`, any value at all; anything else, the value of that canonical text) and fields
 #          (the failure's own fields, `*` standing for any index of a list). An answer is a document a step prints or,
@@ -212,6 +213,42 @@ pointer = ""
 equals_figure = "effects"
 '''
 refused = 'X: the expectation of step 0: no figure of the pin is named "effects"'
+[[same.cases]]
+rule = '''
+[[scenario.step]]
+args = ["info"]
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+from_answer = { "/ok" = "who" }
+[[scenario.expect]]
+step = 0
+pointer = ""
+equals_figure = "effects"
+'''
+refused = 'X: the expectation of step 0: no figure of the pin is named "effects"'
+[[same.cases]]
+rule = '''
+[[scenario.step]]
+args = ["info"]
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+from_answer = { "/ok" = "who" }
+[[scenario.expect]]
+step = 0
+pointer = "nope"
+length = 1
+'''
+refused = 'X: step 1, call 0: `info`: a call takes from an answer only straight after a request'
+[[same.cases]]
+rule = '''
+[[scenario.expect]]
+step = 0
+pointer = "nope"
+contains = ""
+'''
+refused = 'X: the expectation of step 0: "nope" is no RFC 6901 pointer: it neither is empty nor starts with a slash'
 
 [[answer]]
 prints = [['{"kind":"InvalidParams","error":"no such command"}']]

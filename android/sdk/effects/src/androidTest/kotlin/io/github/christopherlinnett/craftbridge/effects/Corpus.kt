@@ -472,11 +472,11 @@ private fun decodeFixture(value: JSONValue): Fixture {
 }
 
 /**
- * The scenario [value] holds, refused for its first call that [refusal] refuses, then for its first expectation that
- * does not resolve with [figures] ([Expect.resolved]), then for its first whose pointer RFC 6901 does not allow
- * ([pointerTokens]) or that looks for an empty text, then for the first such pointer of a comparison, each refusal
- * naming the scenario and where in it the refused text stands. So no scenario meets a malformed pointer, or a figure's
- * name for its value, when it runs, and none states an expectation that checks nothing.
+ * The scenario [value] holds, refused for its first expectation that does not resolve with [figures]
+ * ([Expect.resolved]), then for its first call that [refusal] refuses, then for its first whose pointer RFC 6901 does
+ * not allow ([pointerTokens]) or that looks for an empty text, then for the first such pointer of a comparison, each
+ * refusal naming the scenario and where in it the refused text stands. So no scenario meets a malformed pointer, or a
+ * figure's name for its value, when it runs, and none states an expectation that checks nothing.
  */
 private fun decodeScenario(
     value: JSONValue,
@@ -501,6 +501,8 @@ private fun decodeScenario(
             compares = table.tables("compare", ::decodeCompare),
             folders = table.tables("folder", ::decodeFolder),
         )
+    val placeOf = { expect: Expect -> "${scenario.id}: the expectation of step ${expect.step}" }
+    val expects = scenario.expects.map { expect -> placed(placeOf(expect)) { expect.resolved(figures) } }
     scenario.steps.forEachIndexed { index, step ->
         step.calls.forEachIndexed { place, call ->
             refusal(call, afterRequest = step.calls.getOrNull(place - 1) is Call.Request)?.let {
@@ -508,8 +510,6 @@ private fun decodeScenario(
             }
         }
     }
-    val placeOf = { expect: Expect -> "${scenario.id}: the expectation of step ${expect.step}" }
-    val expects = scenario.expects.map { expect -> placed(placeOf(expect)) { expect.resolved(figures) } }
     for (expect in expects) {
         placed(placeOf(expect)) {
             pointerTokens(expect.pointer)

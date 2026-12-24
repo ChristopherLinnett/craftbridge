@@ -103,14 +103,16 @@ public struct Corpus: Decodable, Sendable {
         scenarios = try table.decode([Scenario].self, forKey: .scenario)
     }
 
-    /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
-    /// `refusal(ofCall:afterRequest:)`), then for its first expectation that does not resolve with `figures`
-    /// (``Expect/resolved(_:)``), then scenario by scenario for the first expectation whose pointer RFC 6901 does not
-    /// allow (``JSONValue/pointerTokens(_:)``) or that looks for an empty text, and for the first such pointer of a
+    /// The corpus `text` holds, parsed as TOML, refused for its first expectation that does not resolve with `figures`
+    /// (``Expect/resolved(_:)``), then for its first call that the reader refuses (see
+    /// `refusal(ofCall:afterRequest:)`), then scenario by scenario for the first expectation whose pointer RFC 6901 does
+    /// not allow (``JSONValue/pointerTokens(_:)``) or that looks for an empty text, and for the first such pointer of a
     /// comparison, each refusal naming its scenario and where in it the refused text stands. So no scenario meets a
     /// malformed pointer, or a figure's name for its value, when it runs, and none states an expectation that checks
     /// nothing.
     public init(toml text: String, figures: JSONValue = [:]) throws {
+        self = try decoded(Corpus.self, toml: text, of: "the corpus")
+        scenarios = try scenarios.map { try $0.resolved(figures) }
         for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
             let id = (try? scenario.string(forKey: "id")) ?? ""
             for (index, step) in ((try? scenario.array(forKey: "step"))?.tables ?? []).enumerated() {
@@ -123,8 +125,6 @@ public struct Corpus: Decodable, Sendable {
                 }
             }
         }
-        self = try decoded(Corpus.self, toml: text, of: "the corpus")
-        scenarios = try scenarios.map { try $0.resolved(figures) }
         for scenario in scenarios {
             let read = try scenario.expects.flatMap { expect in
                 let empty = expect.contains?.isEmpty == true ? "`contains` is empty, which every string holds" : nil
