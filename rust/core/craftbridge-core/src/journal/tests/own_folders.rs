@@ -43,7 +43,7 @@ fn own_in(folder: &Path) -> io::Result<usize> {
 }
 
 /// What the journal on the disk holds.
-fn journal(sand: &Sandbox) -> std::result::Result<Value, Failed> {
+pub(super) fn journal(sand: &Sandbox) -> std::result::Result<Value, Failed> {
     Ok(serde_json::from_slice(&fs::read(sand.file())?)?)
 }
 
@@ -252,8 +252,8 @@ fn an_own_folder_waits_for_a_writer_that_outlives_its_call() -> Test {
     Ok(())
 }
 
-/// An earlier build reads `outputs`, `folders` and `taken`, and past every other key: what it finds there is
-/// what an export with no folder of its own lists, so it deals with the files and leaves the folder.
+/// An earlier build reads `outputs`, `folders` and `taken`, and past every other key, in an entry too: what it
+/// finds there is what an export with no folder of its own lists, so it deals with the files and leaves the folder.
 #[test]
 fn an_earlier_build_reads_past_an_own_folder() -> Test {
     let sand = Sandbox::new()?;
@@ -261,7 +261,7 @@ fn an_earlier_build_reads_past_an_own_folder() -> Test {
     let (mut now, by) = (journal(&sand)?, export.export);
     let listed = format!("exports/{}", own.file_name().ok_or("no name")?.to_string_lossy());
     assert_eq!(now.as_object_mut().and_then(|now| now.remove(OWN_FOLDERS)), Some(json!([{ PATH: listed, EXPORT: by }])));
-    assert_eq!(now, json!({ OUTPUTS: [{ PATH: "exports/new/card.mp4", EXPORT: by }], FOLDERS: [{ PATH: "exports/new", EXPORT: by }] }));
+    assert_eq!(now, json!({ OUTPUTS: [{ PATH: "exports/new/card.mp4", EXPORT: by, WHOLE: true }], FOLDERS: [{ PATH: "exports/new", EXPORT: by }] }));
     Ok(export.clear()?)
 }
 

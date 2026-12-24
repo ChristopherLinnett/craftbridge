@@ -62,14 +62,15 @@ pub trait CraftApp: Send {
     ///   [`crate::export::work_outlives_the_call`] before the call ends.
     ///
     /// The list is the engine's pending-export journal: when the app is killed mid-export, the next
-    /// start deletes each listed file the export wrote, leaving any it never reached as they were,
-    /// then removes each folder of those files' paths that was not there when they were listed, once
-    /// it holds nothing; the engine clears the list when this call returns, whatever its outcome, and
-    /// unless the call succeeded it first deletes what it lists in the same way, all but the files
-    /// listed again as finished (none after a panic), so a file at an output path means a finished
-    /// render and an implementation need not remove its own files. A call that says its work outlives
-    /// it is settled as [`crate::export::work_outlives_the_call`] says instead. An engine started
-    /// without folders keeps no journal, and its `list_outputs` lists nothing.
+    /// start deletes each listed file the export wrote, leaving any it never reached as they were and
+    /// any that took an earlier file's place whole ([`crate::export::own_folders`]), then removes each
+    /// folder of those files' paths that was not there when they were listed, once it holds nothing;
+    /// the engine clears the list when this call returns, whatever its outcome, and unless the call
+    /// succeeded it first deletes what it lists in the same way, all but the files listed again as
+    /// finished (none after a panic), so a file at an output path means a finished render and an
+    /// implementation need not remove its own files. A call that says its work outlives it is settled
+    /// as [`crate::export::work_outlives_the_call`] says instead. An engine started without folders
+    /// keeps no journal, and its `list_outputs` lists nothing.
     ///
     /// Once `on_progress` has answered `false`, the call answers [`crate::CraftError::Cancelled`]
     /// whatever the implementation returns, an error included: the caller asked to stop and the

@@ -10,8 +10,10 @@ pub struct Recovery {
     /// Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
     /// held, then the folders made for the files, each removed once it held nothing.
     pub removed: Vec<String>,
-    /// Listed files still as they were when listed: the export never reached them, so they are left;
-    /// and folders an export made that hold something it did not write, which are left too.
+    /// Listed files that stay: one still as it was when listed, since the export never reached it, and
+    /// where an earlier file stood and the export had a folder of its own for it, whatever file is there,
+    /// which may be the finished new one. And folders an export made that hold something it did not write,
+    /// which are left too.
     pub untouched: Vec<String>,
     /// Listed paths the start refused to touch, with why: one outside the container, a folder where a
     /// file was listed, anything but a folder where a folder was, or a link.
