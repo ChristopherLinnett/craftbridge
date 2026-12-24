@@ -390,6 +390,22 @@ struct BoundarySmokeTests {
             try? FileManager.default.removeItem(atPath: "\(folders.cache)/\(name)")
         }
 
+        // A token that holds a finished call's files: kept once, and then taken back.
+        let short = """
+            {"output":"\(output.path(percentEncoded: false))","format":"png","end":0.1}
+            """
+        let filesToken = await calls.made("CancelToken.holding_files") { CancelToken.holdingFiles() }
+        _ = try await engine.requestWithProgress(method: "export", params: short, listener: hearing, cancel: filesToken)
+        try await calls.made("CancelToken.keep_files") { try await filesToken.keepFiles() }
+        #expect(
+            FileManager.default.fileExists(atPath: first.path(percentEncoded: false)),
+            "the files a token kept are gone")
+        _ = try await engine.requestWithProgress(method: "export", params: short, listener: hearing, cancel: filesToken)
+        try await calls.made("CancelToken.take_back_files") { try await filesToken.takeBackFiles() }
+        #expect(
+            !FileManager.default.fileExists(atPath: first.path(percentEncoded: false)),
+            "the files a token took back are still there")
+
         // Ending is not an error twice, every call after it is refused in the core's words, and recovery
         // is what the start already did: it answers the same once the engine is ended, because the ending
         // changes nothing of it.

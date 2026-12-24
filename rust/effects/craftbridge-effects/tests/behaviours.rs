@@ -6,7 +6,6 @@
 //! so the GPU is dropped on its first failure.
 
 mod common;
-mod gone_window;
 mod scratch;
 mod window;
 mod withheld;
@@ -14,7 +13,6 @@ mod withheld;
 use common::{EVERY_FORMAT, Scratch};
 use craftbridge_core::{CraftApp, CraftError, Engine, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Surface};
 use craftbridge_effects::EffectCraftApp;
-use gone_window::GoneWindow;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};

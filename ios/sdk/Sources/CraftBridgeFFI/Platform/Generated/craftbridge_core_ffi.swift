@@ -628,6 +628,12 @@ private struct FfiConverterData: FfiConverterRustBuffer {
 /// A standing request to stop the export a call is running. The app keeps the token it hands to
 /// `request_with_progress` and cancels it when its user does: UniFFI futures cannot be cancelled, so
 /// this flag is the only way to stop one.
+///
+/// A success is on its way to whoever asked once the engine has answered it, and a cancel in that instant
+/// finds the export finished. A caller that then tells its own caller of a cancel makes its token with
+/// [`CancelToken::holding_files`] and ends every call that answered with a success by exactly one of
+/// [`CancelToken::keep_files`] and [`CancelToken::take_back_files`] (`craftbridge_core::FinishedFiles` says
+/// what each does and what may have come between).
 public protocol CancelTokenProtocol: AnyObject, Sendable {
 
     /**
@@ -642,10 +648,36 @@ public protocol CancelTokenProtocol: AnyObject, Sendable {
      */
     func isCancelled() -> Bool
 
+    /**
+     * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
+     * told of the files by only once this has answered. A failure is the call's, in place of that answer,
+     * since the next start may delete the files. With no files held it does nothing. It waits for no call of
+     * the engine. When no thread can be started for it, the `Internal` failure leaves the files with the
+     * token, so it can be asked for again.
+     */
+    func keepFiles() async throws
+
+    /**
+     * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
+     * finished. A file another export finished at the same path since is that export's and stays, as does one
+     * any other writer has put there, but in the two short moments `docs/background-exports.md` names. One a
+     * running export writes is left to that export's end, and an earlier file the work replaced does not come
+     * back. A file the disk will not let go of, or will not tell from another writer's, is an `Io` failure
+     * naming it, and stays for the next start. With no files held it does nothing. It waits for no call of the
+     * engine, and can be asked for again as [`CancelToken::keep_files`] can.
+     */
+    func takeBackFiles() async throws
+
 }
 /// A standing request to stop the export a call is running. The app keeps the token it hands to
 /// `request_with_progress` and cancels it when its user does: UniFFI futures cannot be cancelled, so
 /// this flag is the only way to stop one.
+///
+/// A success is on its way to whoever asked once the engine has answered it, and a cancel in that instant
+/// finds the export finished. A caller that then tells its own caller of a cancel makes its token with
+/// [`CancelToken::holding_files`] and ends every call that answered with a success by exactly one of
+/// [`CancelToken::keep_files`] and [`CancelToken::take_back_files`] (`craftbridge_core::FinishedFiles` says
+/// what each does and what may have come between).
 open class CancelToken: CancelTokenProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -709,6 +741,23 @@ open class CancelToken: CancelTokenProtocol, @unchecked Sendable {
     }
 
     /**
+     * A token nobody has cancelled yet that holds the files of a call it was given to, once that call has
+     * answered with a success, until [`CancelToken::keep_files`] or [`CancelToken::take_back_files`]. While
+     * it holds them they are listed as a running export's are, so the next start deletes them if the
+     * process is killed. The token's end keeps them, and so does the next call given the same token, once it
+     * has answered with a success.
+     */
+    public static func holdingFiles() -> CancelToken {
+        return try! FfiConverterTypeCancelToken_lift(
+            try! rustCall {
+                uniffiCallStatus in
+                uniffi_craftbridge_core_ffi_fn_constructor_canceltoken_holding_files(
+                    uniffiCallStatus
+                )
+            })
+    }
+
+    /**
      * Stop the export this token was given to, at its next progress report, or as it ends when it
      * has made its last: a success it had come to is then answered `Cancelled` as well. Safe from any
      * thread, and a token stays cancelled.
@@ -733,6 +782,54 @@ open class CancelToken: CancelTokenProtocol, @unchecked Sendable {
                     self.uniffiCloneHandle(), uniffiCallStatus
                 )
             })
+    }
+
+    /**
+     * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
+     * told of the files by only once this has answered. A failure is the call's, in place of that answer,
+     * since the next start may delete the files. With no files held it does nothing. It waits for no call of
+     * the engine. When no thread can be started for it, the `Internal` failure leaves the files with the
+     * token, so it can be asked for again.
+     */
+    open func keepFiles() async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_canceltoken_keep_files(
+                        self.uniffiCloneHandle()
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
+     * finished. A file another export finished at the same path since is that export's and stays, as does one
+     * any other writer has put there, but in the two short moments `docs/background-exports.md` names. One a
+     * running export writes is left to that export's end, and an earlier file the work replaced does not come
+     * back. A file the disk will not let go of, or will not tell from another writer's, is an `Io` failure
+     * naming it, and stays for the next start. With no files held it does nothing. It waits for no call of the
+     * engine, and can be asked for again as [`CancelToken::keep_files`] can.
+     */
+    open func takeBackFiles() async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_canceltoken_take_back_files(
+                        self.uniffiCloneHandle()
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
     }
 
 }
@@ -915,6 +1012,8 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
+     * One set once it has answered finds its files kept, unless `cancel` holds them for the caller to
+     * settle ([`CancelToken::holding_files`]).
      */
     func requestWithProgress(method: String, params: String, listener: ProgressListener, cancel: CancelToken)
         async throws -> String
@@ -1441,6 +1540,8 @@ open class Engine: EngineProtocol, @unchecked Sendable {
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
+     * One set once it has answered finds its files kept, unless `cancel` holds them for the caller to
+     * settle ([`CancelToken::holding_files`]).
      */
     open func requestWithProgress(method: String, params: String, listener: ProgressListener, cancel: CancelToken)
         async throws -> String
@@ -2701,7 +2802,9 @@ public struct Recovery: Equatable, Hashable {
     public var untouched: [String]
     /**
      * Listed paths the start refused to touch, with why: one outside the container, a folder where a
-     * file was listed, anything but a folder where a folder was, or a link.
+     * file was listed, anything but a folder where a folder was, a link, or a file that may be another
+     * writer's, since the disk would not say what the export left there as it finished. No later start names
+     * them again.
      */
     public var refused: [RecoveryNote]
     /**
@@ -2729,7 +2832,9 @@ public struct Recovery: Equatable, Hashable {
         untouched: [String],
         /**
          * Listed paths the start refused to touch, with why: one outside the container, a folder where a
-         * file was listed, anything but a folder where a folder was, or a link.
+         * file was listed, anything but a folder where a folder was, a link, or a file that may be another
+         * writer's, since the disk would not say what the export left there as it finished. No later start names
+         * them again.
          */
         refused: [RecoveryNote],
         /**
@@ -3959,6 +4064,12 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() != 19283 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files() != 63620 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() != 52006 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() != 52156 {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4013,7 +4124,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native_with_turn() != 30950 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() != 8687 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() != 28483 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_turn() != 50126 {
@@ -4053,6 +4164,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told() != 53210 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_holding_files() != 6075 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() != 38661 {

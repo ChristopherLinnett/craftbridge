@@ -211,6 +211,15 @@ struct Real {
     blocked: bool,
 }
 
+/// Why an entry has no place it can be dealt with at ([`Confined::entry`]).
+#[derive(Debug)]
+pub(crate) enum NoPlace {
+    /// It names no file the root holds, now or later.
+    Refused(CraftError),
+    /// The disk would not say where its folder lies, which it may another time.
+    Unread(CraftError),
+}
+
 impl Confined {
     /// Where `path`, a file about to be written, lands below `root` (a resolved write root): resolved
     /// as the writer's open will resolve it (links followed, `..` taken; see [`resolved`]), so a
@@ -236,7 +245,7 @@ impl Confined {
     pub(crate) fn landing(&self, root: &Path, path: &Path) -> Result<Option<PathBuf>, CraftError> {
         names_a_path("output file", path)?;
         let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return Ok(None) };
-        let folder = self.folder("output file's folder", parent)?;
+        let folder = self.folder(parent).map_err(|error| unresolved_folder(parent, &error))?;
         if folder.blocked {
             return Ok(None);
         }
@@ -248,33 +257,55 @@ impl Confined {
     /// reaches, and its own name kept as it is, never followed, so a file someone replaced with a
     /// link is looked at as the link and nothing it points at is reached. `relative` is a plain name
     /// below the root, every part a name: an absolute path, `..`, or nothing at all names no file the
-    /// root holds and is refused unread. Each folder is resolved once for the entries beside it.
-    pub(crate) fn entry(&self, root: &Path, relative: &Path) -> Result<PathBuf, CraftError> {
+    /// root holds and is refused unread, and so is one whose folder's path names none now ([`names_nothing`]).
+    /// Each folder is resolved once for the entries beside it.
+    pub(crate) fn entry(&self, root: &Path, relative: &Path) -> Result<PathBuf, NoPlace> {
         let plain = !relative.as_os_str().is_empty() && relative.components().all(|part| matches!(part, Component::Normal(_)));
         let (true, Some(name), Some(parent)) = (plain, relative.file_name(), root.join(relative).parent().map(Path::to_path_buf)) else {
-            return Err(CraftError::io(format!(
+            return Err(NoPlace::Refused(CraftError::io(format!(
                 "the entry {} is not a path inside the container {}: it must be a plain name below it",
                 relative.display(),
                 root.display()
-            )));
+            ))));
         };
-        let folder = self.folder("output file's folder", &parent)?;
+        let folder = self.folder(&parent).map_err(|error| {
+            let why = unresolved_folder(&parent, &error);
+            if names_nothing(&error) { NoPlace::Refused(why) } else { NoPlace::Unread(why) }
+        })?;
         if !folder.at.starts_with(root) {
-            return Err(outside_the_container(relative, root));
+            return Err(NoPlace::Refused(outside_the_container(relative, root)));
         }
         Ok(folder.at.join(name))
     }
 
     /// Where `folder` really is, its links followed, looked at once however many paths ask for it.
-    fn folder(&self, subject: &str, folder: &Path) -> Result<Real, CraftError> {
+    fn folder(&self, folder: &Path) -> io::Result<Real> {
         if let Some(known) = self.folders.borrow().get(folder) {
             return Ok(known.clone());
         }
-        let real = resolved(subject, folder)?;
+        let real = place_of(folder)?;
         let known = Real { blocked: fs::metadata(&real).is_ok_and(|found| !found.is_dir()), at: real };
         self.folders.borrow_mut().insert(folder.to_path_buf(), known.clone());
         Ok(known)
     }
+}
+
+/// Whether `error`, the disk's answer to a path it will not resolve, says that the path as it stands names nothing,
+/// so asking again says no more: part of it is now a file or a link that leads round to itself, or it is no name a
+/// disk takes. Any other failure may pass.
+fn names_nothing(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotADirectory | io::ErrorKind::InvalidFilename | io::ErrorKind::InvalidInput)
+        || error.raw_os_error() == Some(libc::ELOOP)
+}
+
+/// The failure of an output file's folder the disk will not resolve.
+fn unresolved_folder(folder: &Path, error: &io::Error) -> CraftError {
+    unresolved("output file's folder", folder, error)
+}
+
+/// The failure of a path the disk will not resolve; `subject` is what the path names, as in [`resolved`].
+fn unresolved(subject: &str, path: &Path, error: &io::Error) -> CraftError {
+    CraftError::io(format!("cannot resolve the {subject} {}: {error}", path.display()))
 }
 
 /// The refusal of a file the engine would write or delete outside its write root.
@@ -308,7 +339,11 @@ fn names_a_path(subject: &str, path: &Path) -> Result<(), CraftError> {
 /// of, so such a path is refused rather than guessed at. `subject` is what the path names, as the
 /// message says it ("the container folder").
 pub(crate) fn resolved(subject: &str, path: &Path) -> Result<PathBuf, CraftError> {
-    let unresolved = |error: io::Error| CraftError::io(format!("cannot resolve the {subject} {}: {error}", path.display()));
+    place_of(path).map_err(|error| unresolved(subject, path, &error))
+}
+
+/// [`resolved`], with the disk's own error.
+fn place_of(path: &Path) -> io::Result<PathBuf> {
     let mut missing = Vec::new();
     let mut nearest = path;
     loop {
@@ -316,12 +351,12 @@ pub(crate) fn resolved(subject: &str, path: &Path) -> Result<PathBuf, CraftError
             Ok(real) => return Ok(missing.iter().rev().fold(real, |real, name| real.join(name))),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 let (Some(name), Some(parent)) = (nearest.file_name(), nearest.parent()) else {
-                    return Err(unresolved(error));
+                    return Err(error);
                 };
                 missing.push(name);
                 nearest = parent;
             }
-            Err(error) => return Err(unresolved(error)),
+            Err(error) => return Err(error),
         }
     }
 }

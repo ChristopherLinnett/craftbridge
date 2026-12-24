@@ -7,18 +7,17 @@
 //! starts one belongs in this file without it.
 
 mod before_export;
-mod gone_window;
 mod scratch;
+mod window;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use before_export::before_export;
-use craftbridge_core::{CraftApp, GpuChoice, GpuDevice, PixelFormat, Surface};
+use craftbridge_core::{CraftApp, GpuChoice, GpuDevice, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
 use effectcraft_render::memory::{Accountant, Candidate, MemoryHolder};
-use gone_window::GoneWindow;
 use scratch::Scratch;
 use serde_json::{Value, json};
 
@@ -136,7 +135,7 @@ fn every_call_of_an_engine_has_its_own_budget_stand() {
     let folders = Scratch::new().unwrap();
     let (mut app, own) = engine(&folders, 0).unwrap();
     let device = GpuDevice::request(GpuChoice::Preferred);
-    let mut surface = Surface::new(Box::new(GoneWindow(Arc::new(AtomicU32::new(0)))), &device).unwrap();
+    let (mut surface, _) = window::gone(&device).unwrap();
     let movie = folders.path().join("a.png");
     let calls: [(&str, &mut dyn FnMut(&mut EffectCraftApp)); 5] = [
         ("request", &mut |app| drop(app.request("info", json!({})).unwrap())),
