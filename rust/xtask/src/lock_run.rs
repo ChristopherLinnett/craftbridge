@@ -331,7 +331,7 @@ pub(crate) mod tests {
             scratch.write("repository/rust/Cargo.toml", "");
             crate::git::committed(&repository);
             scratch.write("repository/rust/Cargo.toml", "# changed\n");
-            scratch.write_runnable("monitor", format!("#!/bin/sh\necho asked >'{}'\nexit 1\n", asked.display()));
+            scratch.program("monitor", format!("#!/bin/sh\necho asked >'{}'\nexit 1\n", asked.display()));
             let monitor = monitor.to_string_lossy();
             crate::git::output(&repository, &["config", "core.fsmonitor", &monitor]).unwrap();
             let monitored = Self { repository, asked };

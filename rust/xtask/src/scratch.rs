@@ -49,18 +49,24 @@ impl Scratch {
 
     /// Write `text` to `relative`, creating its folders.
     pub(crate) fn write(&self, relative: &str, text: impl AsRef<[u8]>) {
+        std::fs::write(self.placed(relative), text).unwrap();
+    }
+
+    /// Write `text` to `relative` as a program a test runs, creating its folders, and answer its path
+    /// ([`craftbridge_process::write_program`]).
+    pub(crate) fn program(&self, relative: &str, text: impl AsRef<[u8]>) -> PathBuf {
+        let path = self.placed(relative);
+        craftbridge_process::write_program(&path, text).unwrap();
+        path
+    }
+
+    /// The path of `relative`, whose folders are made.
+    fn placed(&self, relative: &str) -> PathBuf {
         let path = self.0.join(relative);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).unwrap();
         }
-        std::fs::write(path, text).unwrap();
-    }
-
-    /// Write `text`, a program, to `relative`, runnable.
-    pub(crate) fn write_runnable(&self, relative: &str, text: impl AsRef<[u8]>) {
-        use std::os::unix::fs::PermissionsExt;
-        self.write(relative, text);
-        std::fs::set_permissions(self.0.join(relative), std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
     }
 
     pub(crate) fn mkdir(&self, relative: &str) {
@@ -108,7 +114,7 @@ pub(crate) fn script_in(scratch: &Scratch, script: &str, plants: &[(&str, &str)]
         assert!(text.contains(from), "the plant's anchor {from:?} is in {script}");
         text = text.replacen(from, to, 1);
     }
-    scratch.write_runnable(script, text);
+    scratch.program(script, text);
 }
 
 /// The tree's own gate in a scratch root of its own, `tools/ci.sh` with `plants` made ([`script_in`]) and

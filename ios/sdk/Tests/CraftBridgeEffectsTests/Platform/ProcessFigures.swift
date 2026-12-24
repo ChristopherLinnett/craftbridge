@@ -25,9 +25,10 @@ private let exportPoolThreadName = "craftbridge-export-"
 
 /// The threads the last export ran on, read while its engine lives: the exporter keeps the pool it sized from the
 /// free memory until the engine ends, and a job the memory held nothing back for runs on the caller's own threads,
-/// one for each processor, which carry no name of the pool's.
-func exportThreads() throws -> Double {
-    let named = try threadNames().filter { $0.hasPrefix(exportPoolThreadName) }.count
+/// one for each processor, which carry no name of the pool's. The threads are the whole process's, so a test with
+/// other tests' exports beside it reads its own alone, by the `mark` its names carry after the pool's.
+func exportThreads(marked mark: String = "") throws -> Double {
+    let named = try threadNames().filter { $0.hasPrefix(exportPoolThreadName + mark) }.count
     return Double(named > 0 ? named : ProcessInfo.processInfo.activeProcessorCount)
 }
 

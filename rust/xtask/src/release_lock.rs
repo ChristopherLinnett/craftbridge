@@ -125,7 +125,7 @@ mod tests {
         let lock = crate::git::output(&monitored.repository, &["hash-object", &scratch.0.join("git-folder").to_string_lossy()]).unwrap();
         // Tools the script looks for first and never comes to run here, for a machine that lacks one.
         for tool in ["jq", "swift", "zip"] {
-            scratch.write_runnable(&format!("tools/{tool}"), "#!/bin/sh\nexit 1\n");
+            scratch.program(&format!("tools/{tool}"), "#!/bin/sh\nexit 1\n");
         }
         let staged = Command::new("bash")
             .arg(crate::repo_root().join("tools/release.sh"))

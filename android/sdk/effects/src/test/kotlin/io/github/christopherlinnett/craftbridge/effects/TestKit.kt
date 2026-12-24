@@ -22,18 +22,22 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngin
 internal fun fakeCore(): Engine = Engine.fromBoundary(BoundaryEngine(NoHandle))
 
 /** A boundary engine that records the frame and preview requests the core's calls hand it, and answers a
- * frame no picture can be made of, so a test reads the request and needs no Android to convert one. Its
- * report of a held preview surface and its count of detachments are what the preview calls of the typed
- * facade answer through, so a test can read the one call each of them is, and the turn each took. */
+ * frame no picture can be made of, so a test reads the request and needs no Android to convert one. A plain
+ * request answers [reply]. Its report of a held preview surface and its count of detachments are what the
+ * preview calls of the typed facade answer through, so a test can read the one call each of them is, and the
+ * turn each took. */
 internal class RecordingBoundary : BoundaryEngine(NoHandle) {
     val frames: MutableList<Pair<String, PixelFormat>> = mutableListOf()
     val presents: MutableList<String> = mutableListOf()
     var detachments = 0
     var holding = false
     val turns: MutableList<PreviewTurn> = mutableListOf()
+    val requests: MutableList<Pair<String, String>> = mutableListOf()
+    var reply = "null"
 
-    /** A long job the stand-in engine runs ahead of every preview call while it is set: a call that waits waits
-     * for it to end, and one that does not is refused busy, as the engine refuses one at the job's beat. */
+    /** A long job the stand-in engine runs ahead of every preview call and request while it is set: a call that
+     * waits waits for it to end, and one that does not is refused busy, as the engine refuses one at the job's
+     * beat. */
     var jobAhead: CompletableDeferred<Unit>? = null
 
     /** What the stand-in does as it refuses a call that does not wait, before the refusal reaches the caller. */
@@ -45,6 +49,16 @@ internal class RecordingBoundary : BoundaryEngine(NoHandle) {
     ): FrameBytes {
         frames.add(params to format)
         return FrameBytes(1u, 1u, format, ByteArray(0))
+    }
+
+    override suspend fun requestWithTurn(
+        method: String,
+        params: String,
+        turn: PreviewTurn,
+    ): String {
+        requests.add(method to params)
+        takes(turn)
+        return reply
     }
 
     override suspend fun presentWithTurn(
@@ -65,7 +79,7 @@ internal class RecordingBoundary : BoundaryEngine(NoHandle) {
         return holding
     }
 
-    /** Records the turn a preview call took, and holds or refuses the call as [jobAhead] says. The refusal is
+    /** Records the turn a call took, and holds or refuses the call as [jobAhead] says. The refusal is
      * the core's exception, as the core makes it of the engine's: making it of the boundary's reads the engine's
      * words through the native library, which a host test has not got. */
     private suspend fun takes(turn: PreviewTurn) {
@@ -79,7 +93,7 @@ internal class RecordingBoundary : BoundaryEngine(NoHandle) {
     }
 }
 
-/** What the stand-in engine refuses a preview call that does not wait with while its job runs. */
+/** What the stand-in engine refuses a call that does not wait with while its job runs. */
 internal const val STAND_IN_BUSY = "the stand-in is running its job, and this call asked not to wait behind it"
 
 /** The engine over a recording boundary: what its typed picture and preview calls ask of the core. */
@@ -102,7 +116,7 @@ internal class Asked(
 }
 
 /** The engine the tests call: a fake core and a recording transport. */
-internal fun fakeEngine(asked: Asked): EffectsEngine = EffectsEngine(fakeCore()) { method, params -> asked.record(method, params) }
+internal fun fakeEngine(asked: Asked): EffectsEngine = EffectsEngine(fakeCore()) { method, params, _ -> asked.record(method, params) }
 
 /** The envelope the transport carries every command in: the command id and its params, in one Object. */
 internal fun exec(

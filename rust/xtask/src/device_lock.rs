@@ -320,7 +320,7 @@ mod tests {
         let monitored = Monitored::new(&scratch);
         scratch.mkdir("tmp");
         scratch.write("profile", "not a profile");
-        scratch.write_runnable(
+        scratch.program(
             "tools/security",
             format!("#!/bin/sh\ngit -C '{}' status --porcelain >'{}'\nexit 1\n", monitored.repository.display(), scratch.0.join("changes").display()),
         );
