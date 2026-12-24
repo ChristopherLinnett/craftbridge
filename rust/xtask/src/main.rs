@@ -34,6 +34,7 @@ mod baseline;
 mod bindings;
 mod boundary_surface;
 mod buildfiles;
+mod clock;
 mod compiled;
 mod device_lock;
 mod direction;

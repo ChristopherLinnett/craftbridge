@@ -16,19 +16,22 @@
 //! beside the lock ([`crate::filelock::work_beside`]), which the run makes and locks once it holds the lock
 //! and hands to its program ([`crate::filelock::hand_to`]), which hands it on to what it starts. The system
 //! keeps it locked until the last process that holds it has closed it or gone, however each ends, with none
-//! of them listed or signalled. Only a run that holds the lock makes, reads or removes the work file, and
-//! beside it a person who deletes the file to end a run's wait.
+//! of them listed or signalled. The work file is the runs' alone: only a run that holds the lock makes, reads
+//! or removes it, and no person has a reason to. It says which run it is by the program's name, the lock
+//! command's process and the time, and never by an argument, which the next run's log would repeat.
 //!
 //! - A run whose program ends by itself, whatever its status, removes its work file, so no run waits for what
 //!   it left running, and the next one starts at once.
 //! - A run cut short — this command killed or failing, its program ended by a signal, or the run asked to end
 //!   since its caller had gone — leaves its work file, and the next run waits, before it starts its program,
-//!   until no process holds the file. It starts then, or beside what is left, saying so, once somebody has
-//!   deleted the file, as the line about the wait tells whoever reads it to, or [`LEFT_RUNNING`] is out. The
-//!   file is gone whichever it was, so what a run left holds up the runs after it only until one of them has
-//!   started. A daemon is why the wait ends in a start and not in a failure: one the run started holds the
-//!   file for as long as it lives, and a failure would stop every run under the lock until somebody found it,
-//!   though it has nothing to do with their work.
+//!   until no process holds the file. It starts then, or beside what is left, saying so, once [`LEFT_RUNNING`]
+//!   is out or somebody has ended the wait by deleting the file the line about it names. That file is the
+//!   wait's own, made for it in the system's temporary folder under a name no other wait has, so deleted late
+//!   it takes nothing from the run that has started since; where none can be made, the line says so and the run
+//!   waits all the same. The work file the last run left is gone by then, whichever it was, so what a run left
+//!   holds up the runs after it only until one of them has started. A daemon is why the wait ends in a start
+//!   and not in a failure: one the run started holds the work file for as long as it lives, and a failure would
+//!   stop every run under the lock until somebody found it, though it has nothing to do with their work.
 //!
 //! So this is what a run may count on, and no more: once its program starts, no process holds the work file
 //! the last run left when it was cut short, unless this run has said that one does. That tells it nothing of:
@@ -51,6 +54,7 @@
 //! which a program checks against its own parent — the one fact no inherited or exported variable can
 //! carry for it, so a shell that exported the variable, or a run started inside a run, holds no lock.
 
+use crate::clock::recorded_second;
 use crate::report;
 use craftbridge_process::Group;
 use std::fs::File;
@@ -58,7 +62,7 @@ use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// How often the wait for the program looks again, at the program and at the caller.
 const POLL: Duration = Duration::from_millis(20);
@@ -178,12 +182,15 @@ fn under_the_lock(lock: &Lock, name: &str, busy: &Busy, program: &str, arguments
 
 /// Wait until no process holds the work file at `work`, which a run cut short left there, then remove it; no
 /// file there is a last run that ended by itself, and nothing to wait for. A run that has to wait says so
-/// first, through `say`, naming what the last run ran and the file, whose deletion ends the wait: whoever
-/// reads the line may know that what is left is no matter, as a daemon is, and needs no process found or
-/// ended to say so. A run that starts with something left, the file deleted or `within` out, says that too. A
-/// run whose `caller` goes while it waits never starts, though what it waited for has gone too by then, and
-/// leaves the file for the next run to wait on in its turn. The command waits [`LEFT_RUNNING`]; `within` is a
-/// parameter so a test can outwait it, as [`stopped`]'s grace is.
+/// first, through `say`, naming the last run and a file made for this wait alone, whose deletion ends it:
+/// whoever reads the line may know that what is left is no matter, as a daemon is, and needs no process found
+/// or ended to say so. That file goes with the wait; a command killed while it waits leaves it to the system's
+/// clearing of its temporary folder. It only ends the wait sooner, so a run that cannot make it waits as long
+/// without it, a look at it that fails is no deletion, and a run that cannot remove it says so and goes on. A
+/// run that starts with something left, that file deleted or `within` out, says that too. A run whose `caller`
+/// goes while it waits never starts, though what it waited for has gone too by then, and leaves the work file
+/// for the next run to wait on in its turn. The command waits [`LEFT_RUNNING`]; `within` is a parameter so a
+/// test can outwait it, as [`stopped`]'s grace is.
 fn wait_out_the_last_run(work: &Path, subject: &str, caller: u32, within: Duration, say: &mut dyn FnMut(String)) -> Result<(), String> {
     let unread = |error: std::io::Error| format!("could not read {}: {error}", work.display());
     let left = match File::open(work) {
@@ -194,19 +201,28 @@ fn wait_out_the_last_run(work: &Path, subject: &str, caller: u32, within: Durati
     if !crate::filelock::try_lock(&left).map_err(unread)? {
         let mut ran = String::new();
         BufReader::new(&left).read_line(&mut ran).map_err(unread)?;
-        let running = format!("something the last run for {subject}, {}, started still runs", ran.trim_end());
+        let running = format!("something the last run for {subject} ({}) started still runs", ran.trim_end());
         let seconds = within.as_secs();
-        let file = work.display();
-        say(format!(
-            "{running}: that run was cut short, so this one waits up to {seconds} seconds for it to end; to start this run now, beside it, delete {file}"
-        ));
+        let waiting = std::env::temp_dir().join(crate::scratch::name("lock-wait"));
+        let file = waiting.display();
+        let made = File::create_new(&waiting).map(drop);
+        let sooner = match &made {
+            Ok(()) => format!("to start this run now, beside it, delete {file}"),
+            Err(error) => format!("the file whose deletion would start this run sooner could not be made: {file}: {error}"),
+        };
+        say(format!("{running}: that run was cut short, so this one waits up to {seconds} seconds for it to end; {sooner}"));
         let mut gone = Ok(false);
         let mut deleted = false;
         craftbridge_process::poll_until(within, || {
             gone = crate::filelock::try_lock(&left);
-            deleted = !work.exists();
+            deleted = made.is_ok() && matches!(waiting.try_exists(), Ok(false));
             deleted || !matches!(gone, Ok(false)) || parent_id() != caller
         });
+        if made.is_ok()
+            && let Err(error) = remove(&waiting)
+        {
+            say(format!("the wait is over, but its file stays: {error}"));
+        }
         if parent_id() != caller {
             return Err(format!("the caller of the run for {subject} went while it waited for what the last run left running, so the run never started"));
         }
@@ -218,11 +234,12 @@ fn wait_out_the_last_run(work: &Path, subject: &str, caller: u32, within: Durati
     remove(work)
 }
 
-/// Make this run's work file at `work`, saying in it what `command` runs, and hand it to the program `command`
+/// Make this run's work file at `work`, saying in it which run this is, and hand it to the program `command`
 /// starts. It is written before the program starts, so whatever is left holding the file, the run that finds
 /// it can say what started it. The answer is this command's own hold of the file.
 fn begin(work: &Path, command: &mut Command) -> Result<File, String> {
-    let runs = format!("{command:?}\n");
+    let program = Path::new(command.get_program()).file_name().unwrap_or_default().to_string_lossy();
+    let runs = format!("{program}, process {}, begun {}\n", std::process::id(), recorded_second(SystemTime::now()));
     let mut working = crate::filelock::hold(work)?;
     working
         .write_all(runs.as_bytes())
@@ -231,11 +248,12 @@ fn begin(work: &Path, command: &mut Command) -> Result<File, String> {
     Ok(working)
 }
 
-/// Remove the work file at `work`: a process that still holds it holds a file no run finds. One already gone,
-/// as when somebody clears the machine's caches while a run is under way, fails no run whose program passed.
-fn remove(work: &Path) -> Result<(), String> {
-    match std::fs::remove_file(work) {
-        Err(error) if error.kind() != ErrorKind::NotFound => Err(format!("could not remove {}: {error}", work.display())),
+/// Remove `file`, a run's work file or a wait's own: a process that still holds a work file holds one no run
+/// finds. One already gone, as when somebody ends a wait, or clears the machine's caches while a run is under
+/// way, fails no run whose program passed.
+fn remove(file: &Path) -> Result<(), String> {
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(format!("could not remove {}: {error}", file.display())),
         _ => Ok(()),
     }
 }
@@ -270,7 +288,7 @@ pub(crate) mod tests {
     use crate::device_lock::LOCK as DEVICE;
     use crate::filelock::{for_device, held, hold, work_beside};
     use crate::release_lock::LOCK as RELEASE;
-    use crate::scratch::{Scratch, xtask_binary};
+    use crate::scratch::{Scratch, Withheld, xtask_binary};
     use craftbridge_process::{Witness, poll_until};
     use std::io::Read;
     use std::process::{Child, ChildStdin, Stdio};
@@ -322,19 +340,22 @@ pub(crate) mod tests {
     pub(crate) struct Monitored {
         pub(crate) repository: PathBuf,
         asked: PathBuf,
+        /// Where the stand-ins of [`Self::read_by`] stand, and what their git answers.
+        tools: PathBuf,
+        changes: PathBuf,
     }
 
     impl Monitored {
         /// The repository, in `scratch`, holding a release's manifest with a change that is not committed.
         pub(crate) fn new(scratch: &Scratch) -> Self {
-            let [repository, asked, monitor] = ["repository", "asked", "monitor"].map(|name| scratch.0.join(name));
+            let [repository, asked, tools, changes, monitor] = ["repository", "asked", "tools", "changes", "monitor"].map(|name| scratch.0.join(name));
             scratch.write("repository/rust/Cargo.toml", "");
             crate::git::committed(&repository);
             scratch.write("repository/rust/Cargo.toml", "# changed\n");
             scratch.program("monitor", format!("#!/bin/sh\necho asked >'{}'\nexit 1\n", asked.display()));
             let monitor = monitor.to_string_lossy();
             crate::git::output(&repository, &["config", "core.fsmonitor", &monitor]).unwrap();
-            let monitored = Self { repository, asked };
+            let monitored = Self { repository, asked, tools, changes };
             crate::git::output(&monitored.repository, &["-c", &format!("core.fsmonitor={monitor}"), "status", "--porcelain"]).unwrap();
             assert!(monitored.was_asked(), "git reads a tree's changes and asks no monitor, so nothing here would show a daemon");
             std::fs::remove_file(&monitored.asked).unwrap();
@@ -343,6 +364,27 @@ pub(crate) mod tests {
 
         pub(crate) fn was_asked(&self) -> bool {
             self.asked.exists()
+        }
+
+        /// Give `run` a stand-in for the program `tool`: a git of its own reads the repository's changes, as
+        /// SwiftPM's and xcodebuild's do, and it fails, so the script that started it ends there.
+        pub(crate) fn read_by(&self, tool: &str, run: &mut Command) {
+            std::fs::create_dir_all(&self.tools).unwrap();
+            let reads = format!("#!/bin/sh\ngit -C '{}' status --porcelain >'{}'\nexit 1\n", self.repository.display(), self.changes.display());
+            craftbridge_process::write_program(&self.tools.join(tool), reads).unwrap();
+            run.env("PATH", format!("{}:{}", self.tools.display(), std::env::var("PATH").unwrap()));
+        }
+
+        /// A stand-in of [`Self::read_by`] was started, its git read the changes, and it asked no monitor; `run`
+        /// is what started it, for a failure to name.
+        pub(crate) fn was_read_and_not_asked(&self, run: &str) {
+            assert_eq!(
+                std::fs::read_to_string(&self.changes).unwrap_or_default(),
+                " M rust/Cargo.toml\n",
+                "{run}: the tool's git did not read the tree's changes"
+            );
+            std::fs::remove_file(&self.changes).unwrap();
+            assert!(!self.was_asked(), "{run}: a git of a tool it starts would start git's daemon");
         }
     }
 
@@ -379,8 +421,10 @@ pub(crate) mod tests {
         subject: String,
         run: Child,
         lines: mpsc::Receiver<String>,
-        /// The run's work file.
+        /// The run's work file, and what the run wrote there of itself: nothing where it has ended by itself
+        /// already and taken the file with it.
         work: PathBuf,
+        ran: String,
         /// The input of the process left.
         input: ChildStdin,
         witness: Witness,
@@ -401,7 +445,8 @@ pub(crate) mod tests {
             let input = run.stdin.take().unwrap();
             assert_eq!(witness.said(PATIENCE), Ok(Some(b'x')), "the run never started the process it leaves");
             let work = work_beside(&(lock.marker)(&locks, name));
-            Self { scratch, locks, subject: format!("{} {name}", lock.called), run, lines, work, input, witness }
+            let ran = std::fs::read_to_string(&work).unwrap_or_default();
+            Self { scratch, locks, subject: format!("{} {name}", lock.called), run, lines, work, ran, input, witness }
         }
 
         /// What a run of the device `name` left, its command killed outright.
@@ -425,19 +470,25 @@ pub(crate) mod tests {
             assert_eq!(ended, mpsc::RecvTimeoutError::Disconnected, "the program of the killed run ran on");
         }
 
-        /// How the next run names what is left, by what the last run ran.
+        /// How the next run names what is left, by what the last run wrote of itself.
         fn named(&self) -> String {
-            let ran: Vec<String> = program_in(&self.scratch).iter().map(|word| format!("\"{word}\"")).collect();
-            format!("something the last run for {}, {}, started still runs", self.subject, ran.join(" "))
+            format!("something the last run for {} ({}) started still runs", self.subject, self.ran.trim_end())
         }
 
-        /// What the next run says before it waits for it.
-        fn waited_for(&self, seconds: u64) -> String {
-            format!(
-                "{}: that run was cut short, so this one waits up to {seconds} seconds for it to end; to start this run now, beside it, delete {}",
-                self.named(),
-                self.work.display()
-            )
+        /// The file whose deletion ends the next run's wait, from the `line` it says before it waits for
+        /// `seconds`, which holds nothing else but the name of the `command` that says it, where one does.
+        fn ended_by(&self, command: &str, line: &str, seconds: u64) -> PathBuf {
+            let waits = format!(
+                "{command}{}: that run was cut short, so this one waits up to {seconds} seconds for it to end; to start this run now, beside it, delete ",
+                self.named()
+            );
+            let file = PathBuf::from(line.strip_prefix(&waits).unwrap_or_else(|| panic!("the run said {line:?}, not {waits:?} and a file")));
+            assert_eq!(
+                file.parent(),
+                Some(std::env::temp_dir().as_path()),
+                "the file stands outside the system's temporary folder, where a killed wait leaves it for good"
+            );
+            file
         }
 
         /// The process left answers, so it runs.
@@ -452,34 +503,47 @@ pub(crate) mod tests {
             assert_eq!(self.witness.ended(PATIENCE), Ok(true), "the process the run left never ended");
         }
 
-        /// The next run of `lock`'s command and the name `name`, once it has said what it waits for, and the
-        /// lines it says after. Its program says whether it started after the process left had gone or beside
-        /// it, from what that process writes as it ends, so a run that did not wait is told apart whatever the
-        /// timing.
-        fn next_run_waits(&mut self, lock: &Lock, name: &str) -> (Child, mpsc::Receiver<String>) {
-            let looks = "if [ -e \"$1\" ]; then echo after it; else echo beside it; fi";
+        /// The next run of `lock`'s command and the name `name`. Its program says whether it started after the
+        /// process left had gone or beside it, from what that process writes as it ends, so a run that did not
+        /// wait is told apart whatever the timing; then it runs until [`Self::leaves_no_work_file`] ends it.
+        fn next_run(&self, lock: &Lock, name: &str) -> Command {
+            let looks = "if [ -e \"$1\" ]; then echo after it; else echo beside it; fi; read -r _";
             let gone = &program_in(&self.scratch)[3];
-            let mut next = on_locks(lock.command, name, "/bin/sh", &["-c", looks, "sh", gone], &self.locks).spawn().unwrap();
-            let lines = lines_as_they_come(&mut next);
-            assert_eq!(next_line(&lines), format!("{}: {}", lock.command, self.waited_for(LEFT_RUNNING.as_secs())));
-            self.still_runs();
-            (next, lines)
+            let mut next = on_locks(lock.command, name, "/bin/sh", &["-c", looks, "sh", gone], &self.locks);
+            next.stdin(Stdio::piped());
+            next
         }
 
-        /// The run `next` of `lock`'s command ends as its program did, and leaves no work file.
+        /// The next run of `lock`'s command and the name `name`, once it has said what it waits for, the lines
+        /// it says after, and the file whose deletion ends its wait.
+        fn next_run_waits(&mut self, lock: &Lock, name: &str) -> (Child, mpsc::Receiver<String>, PathBuf) {
+            let mut next = self.next_run(lock, name).spawn().unwrap();
+            let lines = lines_as_they_come(&mut next);
+            let file = self.ended_by(&format!("{}: ", lock.command), &next_line(&lines), LEFT_RUNNING.as_secs());
+            self.still_runs();
+            (next, lines, file)
+        }
+
+        /// The run `next` of `lock`'s command, told to end, ends as its program did, and leaves no work file.
         fn leaves_no_work_file(&self, lock: &Lock, mut next: Child) {
+            next.stdin.take().unwrap().write_all(b"\n").unwrap();
             assert!(next.wait().unwrap().success(), "{}: the run did not end as its program did", lock.command);
             let kept = files(&self.locks);
             assert!(kept.len() == 1 && kept[0].ends_with(".lock"), "{}: the runs left more than the lock's own file: {kept:?}", lock.command);
         }
 
         /// The next run of `lock`'s command and the name `name` starts its program only once the process left
-        /// has gone.
-        fn holds_up_the_next_run(&mut self, lock: &Lock, name: &str) {
-            let (next, lines) = self.next_run_waits(lock, name);
+        /// has gone. The file its wait named is gone too, so whoever deletes it now deletes nothing, and the
+        /// run that has started keeps its own work file. The answer is that file.
+        fn holds_up_the_next_run(&mut self, lock: &Lock, name: &str) -> PathBuf {
+            let (next, lines, file) = self.next_run_waits(lock, name);
             self.ends();
             assert_eq!(next_line(&lines), "after it", "{}: the run started its program while a process of the last run lived", lock.command);
+            let deleted = std::fs::remove_file(&file).map_err(|error| error.kind());
+            assert_eq!(deleted, Err(ErrorKind::NotFound), "{}: the wait is over, and the file it named is still there to delete", lock.command);
+            assert!(held(&self.work).unwrap(), "{}: the deletion took the work file of the run that has since started", lock.command);
             self.leaves_no_work_file(lock, next);
+            file
         }
 
         /// The next run of the device `name` starts at once and says nothing, while the process left still runs.
@@ -517,13 +581,110 @@ pub(crate) mod tests {
     #[test]
     fn a_waiting_run_starts_at_once_when_the_file_it_names_is_deleted() {
         let mut left = Left::by_a_killed_run("CB-DELETED-1", "");
-        let (next, lines) = left.next_run_waits(&DEVICE, "CB-DELETED-1");
-        std::fs::remove_file(&left.work).unwrap();
-        assert_eq!(next_line(&lines), format!("device-lock: {} and {} was deleted: this run starts beside it", left.named(), left.work.display()));
+        let (next, lines, file) = left.next_run_waits(&DEVICE, "CB-DELETED-1");
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(next_line(&lines), format!("device-lock: {} and {} was deleted: this run starts beside it", left.named(), file.display()));
         assert_eq!(next_line(&lines), "beside it");
         left.leaves_no_work_file(&DEVICE, next);
         left.still_runs();
         left.ends();
+    }
+
+    /// The file a waiting run names ends that wait and nothing else, however late somebody deletes it: it is
+    /// gone with the wait, and the next wait names another.
+    #[test]
+    fn the_file_a_waiting_run_names_is_that_waits_alone() {
+        let named = ["CB-LATE-1", "CB-LATE-1"].map(|device| Left::by_a_killed_run(device, "").holds_up_the_next_run(&DEVICE, device));
+        assert_ne!(named[0], named[1], "two waits for one device named one file");
+    }
+
+    /// A run that can make no file for its wait, its temporary folder missing or no folder at all, waits all the
+    /// same and says why nothing ends the wait sooner, since the wait is what keeps the two runs' work apart.
+    #[test]
+    fn a_waiting_run_that_can_make_no_file_waits_all_the_same() {
+        for folder in ["missing", "no-folder"] {
+            let mut left = Left::by_a_killed_run("CB-NO-FILE-1", "");
+            left.scratch.write("no-folder", "");
+            let folder = left.scratch.0.join(folder);
+            let mut next = left.next_run(&DEVICE, "CB-NO-FILE-1").env("TMPDIR", &folder).spawn().unwrap();
+            let lines = lines_as_they_come(&mut next);
+            let waits = format!(
+                "device-lock: {}: that run was cut short, so this one waits up to {} seconds for it to end; the file whose deletion would start this run sooner could not be made: {}/",
+                left.named(),
+                LEFT_RUNNING.as_secs(),
+                folder.display()
+            );
+            let line = next_line(&lines);
+            assert!(line.starts_with(&waits), "the run said {line:?}, not {waits:?} and why");
+            left.still_runs();
+            left.ends();
+            assert_eq!(next_line(&lines), "after it", "the run started its program while a process of the last run lived");
+            left.leaves_no_work_file(&DEVICE, next);
+        }
+    }
+
+    /// A waiting run that can no longer reach its wait's file, here in a folder nobody may search, takes that for
+    /// no deletion: it waits on. It starts once what it waits for has gone, though it cannot remove the file
+    /// then, and says that the file stays.
+    #[test]
+    fn a_waiting_run_that_can_no_longer_reach_its_file_waits_on_and_then_starts() {
+        let mut left = Left::by_a_killed_run("CB-UNSEEN-1", "");
+        left.scratch.mkdir("tmp");
+        let folder = left.scratch.0.join("tmp");
+        let stays = format!("device-lock: the wait is over, but its file stays: could not remove {}/", folder.display());
+        let mut next = left.next_run(&DEVICE, "CB-UNSEEN-1").env("TMPDIR", &folder).spawn().unwrap();
+        let lines = lines_as_they_come(&mut next);
+        assert!(next_line(&lines).contains(&format!(" delete {}/", folder.display())), "the run named no file in its temporary folder");
+        let _unseen = Withheld::new(folder, 0o600);
+        assert_eq!(lines.recv_timeout(Duration::from_secs(1)), Err(mpsc::RecvTimeoutError::Timeout), "the run ended its wait on a look that failed");
+        left.ends();
+        let line = next_line(&lines);
+        assert!(line.starts_with(&stays), "the run said {line:?}, not {stays:?} and why");
+        assert_eq!(next_line(&lines), "after it", "the run did not start once what it waited for had gone");
+        left.leaves_no_work_file(&DEVICE, next);
+    }
+
+    /// A run is known to the next one by its program's name, its command's process and the second it began. No
+    /// argument it was given is in a file of the locks folder, nor in the line the next run says, which
+    /// [`Left::ended_by`] reads whole.
+    #[test]
+    fn no_argument_of_a_run_is_in_the_locks_folder_or_in_the_next_runs_words() {
+        let now = || recorded_second(SystemTime::now());
+        let earliest = now();
+        let mut left = Left::by(&DEVICE, "CB-ARGUMENT-1", &leaving("", "wait"), std::convert::identity);
+        let latest = now();
+        let begun = left.ran.strip_prefix(&format!("bash, process {}, begun ", left.run.id())).and_then(|rest| rest.strip_suffix('\n'));
+        assert!(begun.is_some_and(|begun| (earliest.as_str()..=latest.as_str()).contains(&begun)), "the run is known as {:?}", left.ran);
+        for file in files(&left.locks) {
+            let holds = std::fs::read_to_string(left.locks.join(&file)).unwrap();
+            for argument in &program_in(&left.scratch)[1..] {
+                assert!(!holds.contains(argument), "{file} holds {argument}, an argument of the run: {holds}");
+            }
+        }
+        left.killed();
+        left.holds_up_the_next_run(&DEVICE, "CB-ARGUMENT-1");
+    }
+
+    /// No git below a script that a run under a lock starts would start git's daemon, though each such script
+    /// drops git's variables as it starts. Each of them, the native library's two builders, the host command
+    /// line's and the check of an AAR's libraries that Gradle starts, runs here by its own lines up to the first
+    /// tool it starts, which stands for the tools after it. What starts it here is a shell that has called
+    /// `craftbridge_start_no_git_monitor`, as `tools/ios-device-test.sh` and `tools/release.sh` have by then. A
+    /// script this list does not hold is held to the order that makes this so by `crate::early_pipes`'s tests.
+    #[test]
+    fn no_script_a_run_under_a_lock_starts_would_start_a_daemon_of_gits() {
+        let scratch = Scratch::new("lock-run-monitor");
+        let monitored = Monitored::new(&scratch);
+        scratch.mkdir("tmp");
+        for script in ["build-xcframework.sh --keep-bindings", "build-android.sh --keep-bindings", "answers.sh", "aar-native-libraries.sh effects none.aar"] {
+            let mut run = Command::new("bash");
+            run.args(["-c", &format!("source tools/env.sh && craftbridge_start_no_git_monitor && exec bash tools/{script}")]);
+            run.current_dir(crate::repo_root()).env("TMPDIR", scratch.0.join("tmp"));
+            monitored.read_by("cargo", &mut run);
+            let ended = run.output().unwrap();
+            assert_eq!(ended.status.code(), Some(1), "{script} did not end at its first tool: {ended:?}");
+            monitored.was_read_and_not_asked(script);
+        }
     }
 
     /// A run whose program a signal ended was cut short too, and what it left running is waited for. The
@@ -568,7 +729,8 @@ pub(crate) mod tests {
         // bound the command itself waits.
         let waited = asked.elapsed();
         assert!(waited >= within && waited < within + Duration::from_secs(60), "the run waited {waited:?} for what never ends");
-        assert_eq!(said, [left.waited_for(1), format!("{} after 1 seconds: this run starts beside it", left.named())]);
+        assert!(!left.ended_by("", &said[0], 1).exists(), "the wait is over, and the file it named is still there");
+        assert_eq!(said[1..], [format!("{} after 1 seconds: this run starts beside it", left.named())]);
         left.still_runs();
         left.holds_up_no_run("CB-DAEMON-1");
         left.ends();
@@ -607,13 +769,14 @@ pub(crate) mod tests {
         let ran = left.scratch.0.join("ran");
         let mut caller = through_a_caller(&on_locks("device-lock", "CB-ASKED-1", "/usr/bin/touch", &[&ran.to_string_lossy()], &left.locks)).spawn().unwrap();
         let lines = lines_as_they_come(&mut caller);
-        assert_eq!(next_line(&lines), format!("device-lock: {}", left.waited_for(LEFT_RUNNING.as_secs())));
+        let file = left.ended_by("device-lock: ", &next_line(&lines), LEFT_RUNNING.as_secs());
         caller.kill().unwrap();
         caller.wait().unwrap();
         let gave_up = "the caller of the run for device CB-ASKED-1 went while it waited for what the last run left running, so the run never started";
         assert_eq!(next_line(&lines), format!("cargo xtask device-lock: {gave_up}"));
         assert_eq!(lines.recv_timeout(PATIENCE), Err(mpsc::RecvTimeoutError::Disconnected), "the run went on after it gave up");
         assert!(!ran.exists(), "the run of a caller that had gone was started");
+        assert!(!file.exists(), "the run that never started left the file its wait named");
         assert!(held(&left.work).unwrap(), "the run that never started took the work file with it");
         left.ends();
     }

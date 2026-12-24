@@ -634,10 +634,13 @@ craftbridge_git() {
 # would keep the work file the run was handed (rust/xtask/src/lock_run.rs) for as long as it lives, and were
 # the run cut short, the next one would wait for it. Automatic gc and maintenance stay as they are, since they
 # end by themselves and are worth that wait. git takes these variables over every configuration file
-# (git-config(1), GIT_CONFIG_COUNT), and a script drops them as it starts, so its own caller's never reach it.
+# (git-config(1), GIT_CONFIG_COUNT), and a script here drops them as it starts, so its own caller's never reach
+# it: CRAFTBRIDGE_NO_GIT_MONITOR, which none drops, tells each script the run starts to set them again as it
+# sources this file.
 craftbridge_start_no_git_monitor() {
-  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false
+  export CRAFTBRIDGE_NO_GIT_MONITOR=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false
 }
+if [ -n "${CRAFTBRIDGE_NO_GIT_MONITOR:-}" ]; then craftbridge_start_no_git_monitor; fi
 
 craftbridge_hold_update_lock() {
   local lock

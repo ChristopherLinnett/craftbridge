@@ -309,10 +309,11 @@ mod tests {
         holder.wait().unwrap();
     }
 
-    /// A device run starts no daemon of git's, whatever its repository's configuration says: the first tool the
-    /// runner starts once it holds the lock, which stands here for the SwiftPM and xcodebuild it starts later,
-    /// reads a tree's changes with a git of its own, and git asks no monitor. The run ends there, since that
-    /// tool reads no profile, and no phone is named.
+    /// No tool the device runner itself starts has a git that would start git's daemon, whatever its repository's
+    /// configuration says. The first tool the runner starts once it holds the lock stands here for the SwiftPM
+    /// and xcodebuild it starts later: it reads a tree's changes with a git of its own, and git asks no monitor.
+    /// The run ends there, since that tool reads no profile, and no phone is named. What the scripts a run starts
+    /// do is `crate::lock_run`'s to test.
     #[test]
     #[cfg_attr(not(target_os = "macos"), ignore = "the runner checks for xcrun, codesign and security, which only macOS has, before it reaches the lock")]
     fn a_device_run_starts_no_daemon_of_gits() {
@@ -320,17 +321,12 @@ mod tests {
         let monitored = Monitored::new(&scratch);
         scratch.mkdir("tmp");
         scratch.write("profile", "not a profile");
-        scratch.program(
-            "tools/security",
-            format!("#!/bin/sh\ngit -C '{}' status --porcelain >'{}'\nexit 1\n", monitored.repository.display(), scratch.0.join("changes").display()),
-        );
         let (mut script, log) = runner(&scratch, FAKE_PHONE, &scratch.0.join("locks"));
-        script.env("PATH", format!("{}:{}", scratch.0.join("tools").display(), std::env::var("PATH").unwrap()));
+        monitored.read_by("security", &mut script);
         script.env(HOLDER, format!("{FAKE_PHONE}:{}", std::process::id()));
         assert_eq!(script.status().unwrap().code(), Some(1), "{}", read(&log));
         assert!(read(&log).contains("cannot read the profile"), "the run ended before its first tool: {}", read(&log));
-        assert_eq!(read(&scratch.0.join("changes")), " M rust/Cargo.toml\n", "the tool's git did not read the tree's changes");
-        assert!(!monitored.was_asked(), "a git of a tool the device run starts would start git's daemon");
+        monitored.was_read_and_not_asked("the device run");
     }
 
     /// The phone is named one way only, as CoreDevice names it, since the lock is taken per name: its UDID,

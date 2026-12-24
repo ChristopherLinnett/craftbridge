@@ -112,8 +112,9 @@ mod tests {
         assert!(freed, "the run kept the release lock after its program ended");
     }
 
-    /// A staging run starts no daemon of git's, whatever its repository's configuration says. The script, told
-    /// that it holds the lock, reads the tree's changes, finds one and ends at its own refusal, tagging nothing.
+    /// A git the staging script itself runs starts no daemon of git's, whatever its repository's configuration
+    /// says. The script, told that it holds the lock, reads the tree's changes, finds one and ends at its own
+    /// refusal, tagging nothing. What the scripts it starts after that do is `crate::lock_run`'s to test.
     #[test]
     fn a_staging_run_starts_no_daemon_of_gits() {
         let scratch = Scratch::new("release-lock-monitor");
