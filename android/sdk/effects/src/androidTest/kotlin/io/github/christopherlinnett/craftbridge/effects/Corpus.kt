@@ -106,7 +106,10 @@ internal data class Step(
     val calls: List<Call>,
 )
 
-/** The value at a pointer (RFC 6901) in the JSON document a step printed equals [equals], or holds [length] items. */
+/**
+ * The value at a pointer (RFC 6901) in the JSON document a step printed equals [equals], holds [length] items, or is
+ * a string that holds the text [contains].
+ */
 internal data class Expect(
     val step: Int,
     /** Which document of the step's output, from 0: `mcp` prints one per reply. */
@@ -114,6 +117,7 @@ internal data class Expect(
     val pointer: String,
     val equals: JSONValue?,
     val length: Int?,
+    val contains: String?,
 )
 
 /** The two sides' output of a step compared: the oracle's, so a phone has no side to compare with. */
@@ -361,13 +365,14 @@ private fun decodeStep(value: JSONValue): Step {
 }
 
 private fun decodeExpect(value: JSONValue): Expect {
-    val table = Table(value, setOf("step", "output", "pointer", "equals", "length"))
+    val table = Table(value, setOf("step", "output", "pointer", "equals", "length", "contains"))
     return Expect(
         step = table.int("step") ?: throw RunnerFailure("the corpus lacks the key `step`"),
         output = table.int("output") ?: 0,
         pointer = table.text("pointer"),
         equals = table.value("equals"),
         length = table.int("length"),
+        contains = table.textOrNull("contains"),
     )
 }
 

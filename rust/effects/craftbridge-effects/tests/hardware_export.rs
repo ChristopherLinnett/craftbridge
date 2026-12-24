@@ -298,13 +298,19 @@ fn the_option_lasts_for_the_one_export_that_chose_it() {
 
 /// A stopped hardware export leaves no movie. It writes its movie at the output from the start, so it
 /// takes a file an earlier export finished there with it, where an export through EffectCraft's encoders,
-/// stopped before it writes its output, leaves that file as it was (AD7, AD19).
+/// stopped before it writes its output, leaves that file as it was (AD7, AD19). With `allowMissing` those
+/// encoders write at the output from the start too.
 #[test]
 fn a_stopped_hardware_export_leaves_no_movie() {
     let scratch = Scratch::new().unwrap();
     let mut app = started(&scratch).unwrap();
     let earlier: &[u8] = b"a movie an earlier export finished";
-    for (name, before, hardware) in [("stopped.mp4", None, true), ("over.mp4", Some(earlier), true), ("software.mp4", Some(earlier), false)] {
+    for (name, before, hardware, allowed) in [
+        ("stopped.mp4", None, true, false),
+        ("over.mp4", Some(earlier), true, false),
+        ("software.mp4", Some(earlier), false, false),
+        ("allowed.mp4", Some(earlier), false, true),
+    ] {
         let output = scratch.path().join(name);
         if let Some(bytes) = before {
             std::fs::write(&output, bytes).unwrap();
@@ -312,11 +318,12 @@ fn a_stopped_hardware_export_leaves_no_movie() {
         // The whole demo at full size: the stop lands only on a progress beat, and EffectCraft, optimised in
         // the tests as in its own workspace, renders a short quarter-size export's frames between two beats.
         // The export stops at its first frames, so its length costs nothing.
-        let request = json!({"format": "h264", "output": output.display().to_string(), "hardware": hardware, "end": 10, "resolution": "full"});
+        let request =
+            json!({"format": "h264", "output": output.display().to_string(), "hardware": hardware, "allowMissing": allowed, "end": 10, "resolution": "full"});
         let answer = app.request_with_progress("export", request, &mut |done, _, _| done < 2, &mut |_| Ok(()));
         assert!(matches!(answer, Err(CraftError::Cancelled)), "{name}: {answer:?}");
         // A device with no hardware encoder for H.264 declines the option, and the export is EffectCraft's.
-        let expected = if hardware && has_hardware(VideoCodec::H264) { None } else { before };
+        let expected = if allowed || (hardware && has_hardware(VideoCodec::H264)) { None } else { before };
         assert_eq!(
             std::fs::read(&output).ok().as_deref(),
             expected,
@@ -325,13 +332,13 @@ fn a_stopped_hardware_export_leaves_no_movie() {
     }
 }
 
+/// Puts footage in the container and answers it, with the second of the composition its layer starts at.
+type Made = fn(&Scratch, &mut EffectCraftApp) -> Result<(PathBuf, f64), String>;
+
 /// Two seconds of a composition whose footage gives a picture for the first second and none after it, which
 /// `made` puts in it, in an app of its own: a file the engine once failed to read is refused in that session
 /// before its next export starts.
-fn with_footage_that_fails_half_way(
-    scratch: &Scratch,
-    made: impl Fn(&Scratch, &mut EffectCraftApp) -> Result<(PathBuf, f64), String>,
-) -> Result<(EffectCraftApp, PathBuf), String> {
+fn with_footage_that_fails_half_way(scratch: &Scratch, made: Made) -> Result<(EffectCraftApp, PathBuf), String> {
     let mut app = scratch.app().map_err(|e| e.to_string())?;
     let (file, start) = made(scratch, &mut app)?;
     let imported = exec(&mut app, "file.import", json!({"paths": [file.display().to_string()]}))?;
@@ -371,7 +378,6 @@ fn a_vector_too_large_to_draw(scratch: &Scratch, _: &mut EffectCraftApp) -> Resu
 /// output. An export that ends before then is a movie either way.
 #[test]
 fn a_hardware_export_stops_where_footage_gives_no_picture_as_the_software_export_does() {
-    type Made = fn(&Scratch, &mut EffectCraftApp) -> Result<(PathBuf, f64), String>;
     for made in [a_damaged_movie as Made, a_vector_too_large_to_draw] {
         let [software, hardware] = [false, true].map(|hardware| {
             let scratch = Scratch::new().unwrap();
@@ -391,6 +397,28 @@ fn a_hardware_export_stops_where_footage_gives_no_picture_as_the_software_export
         });
         assert_eq!(hardware.0, software.0, "the hardware export's refusal is not the software export's");
         assert_eq!(hardware.1 != software.1, has_hardware(VideoCodec::H264), "the hardware encoder made its movies exactly when the device has one");
+    }
+}
+
+/// An export the request allows to go on without missing footage makes the whole movie where that footage
+/// gives no picture part way, on the hardware encoder as on EffectCraft's: the pictures there are, and frames
+/// without one after them.
+#[test]
+fn a_hardware_export_allowed_to_go_on_renders_past_the_footage_that_gives_no_picture() {
+    for (made, shows) in [(a_damaged_movie as Made, true), (a_vector_too_large_to_draw, false)] {
+        let scratch = Scratch::new().unwrap();
+        let [software, hardware] = [false, true].map(|hardware| {
+            let output = scratch.path().join(format!("hardware-{hardware}.mp4"));
+            let (mut app, _) = with_footage_that_fails_half_way(&scratch, made).unwrap();
+            let request = json!({"comp": "Shown", "format": "h264", "output": output.display().to_string(), "hardware": hardware, "allowMissing": true});
+            export(&mut app, request).expect("the export goes on without the pictures");
+            output
+        });
+        assert_eq!(std::fs::read(&hardware).unwrap() != std::fs::read(&software).unwrap(), has_hardware(VideoCodec::H264), "the encoders");
+        let (frames, lowest) = lowest_psnr(&software, &hardware).unwrap();
+        assert!(frames == 60 && lowest >= D12_DB, "{frames} frames, the lowest PSNR {lowest:.1} dB");
+        let (.., pictures) = decoded(&hardware).unwrap();
+        assert_eq!(psnr(&pictures[0], &pictures[59]) < D12_DB, shows, "the pictures the footage gave are in the movie, and none stands past them");
     }
 }
 
