@@ -33,7 +33,7 @@ extension EffectsEngine.EssentialCommands {
         comp: ItemReference? = nil,
         text: JSONValue? = nil,
         group: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.addComment",
@@ -60,7 +60,7 @@ extension EffectsEngine.EssentialCommands {
         comp: ItemReference? = nil,
         text: JSONValue? = nil,
         group: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.addComment",
@@ -88,7 +88,7 @@ extension EffectsEngine.EssentialCommands {
         comp: ItemReference? = nil,
         name: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.addGroup",
@@ -115,7 +115,7 @@ extension EffectsEngine.EssentialCommands {
         comp: ItemReference? = nil,
         name: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.addGroup",
@@ -143,7 +143,7 @@ extension EffectsEngine.EssentialCommands {
         layer: ItemReference,
         name: JSONValue? = nil,
         group: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.addMedia",
@@ -170,7 +170,7 @@ extension EffectsEngine.EssentialCommands {
         layer: ItemReference,
         name: JSONValue? = nil,
         group: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.addMedia",
@@ -202,7 +202,7 @@ extension EffectsEngine.EssentialCommands {
         name: JSONValue? = nil,
         group: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.addMirror",
@@ -235,7 +235,7 @@ extension EffectsEngine.EssentialCommands {
         name: JSONValue? = nil,
         group: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.addMirror",
@@ -277,7 +277,7 @@ extension EffectsEngine.EssentialCommands {
         index: JSONValue? = nil,
         `as` asValue: JSONValue? = nil,
         mirror: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.addProperty",
@@ -322,7 +322,7 @@ extension EffectsEngine.EssentialCommands {
         index: JSONValue? = nil,
         `as` asValue: JSONValue? = nil,
         mirror: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.addProperty",
@@ -358,7 +358,7 @@ extension EffectsEngine.EssentialCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         `as` asValue: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.canAdd",
@@ -388,7 +388,7 @@ extension EffectsEngine.EssentialCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         `as` asValue: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.canAdd",
@@ -417,7 +417,7 @@ extension EffectsEngine.EssentialCommands {
         comp: JSONValue? = nil,
         path: JSONValue,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.exportTemplate",
@@ -444,7 +444,7 @@ extension EffectsEngine.EssentialCommands {
         comp: JSONValue? = nil,
         path: JSONValue,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.exportTemplate",
@@ -472,7 +472,7 @@ extension EffectsEngine.EssentialCommands {
         path: JSONValue,
         comp: JSONValue? = nil,
         addToComp: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.importTemplate",
@@ -499,7 +499,7 @@ extension EffectsEngine.EssentialCommands {
         path: JSONValue,
         comp: JSONValue? = nil,
         addToComp: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.importTemplate",
@@ -525,7 +525,7 @@ extension EffectsEngine.EssentialCommands {
     public func instance(
         instance: JSONValue? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.instance",
@@ -549,7 +549,7 @@ extension EffectsEngine.EssentialCommands {
     public static func instanceStep(
         instance: JSONValue? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.instance",
@@ -580,7 +580,7 @@ extension EffectsEngine.EssentialCommands {
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.linkProperty",
@@ -613,7 +613,7 @@ extension EffectsEngine.EssentialCommands {
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.linkProperty",
@@ -641,7 +641,7 @@ extension EffectsEngine.EssentialCommands {
     public func list(
         comp: ItemReference? = nil,
         supported: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.list",
@@ -665,7 +665,7 @@ extension EffectsEngine.EssentialCommands {
     public static func listStep(
         comp: ItemReference? = nil,
         supported: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.list",
@@ -694,7 +694,7 @@ extension EffectsEngine.EssentialCommands {
         control: JSONValue,
         group: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.move",
@@ -724,7 +724,7 @@ extension EffectsEngine.EssentialCommands {
         control: JSONValue,
         group: JSONValue? = nil,
         index: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.move",
@@ -753,7 +753,7 @@ extension EffectsEngine.EssentialCommands {
         instance: JSONValue? = nil,
         layer: JSONValue? = nil,
         control: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.pushToComp",
@@ -780,7 +780,7 @@ extension EffectsEngine.EssentialCommands {
         instance: JSONValue? = nil,
         layer: JSONValue? = nil,
         control: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.pushToComp",
@@ -806,7 +806,7 @@ extension EffectsEngine.EssentialCommands {
     public func remove(
         comp: ItemReference? = nil,
         control: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.remove",
@@ -830,7 +830,7 @@ extension EffectsEngine.EssentialCommands {
     public static func removeStep(
         comp: ItemReference? = nil,
         control: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.remove",
@@ -857,7 +857,7 @@ extension EffectsEngine.EssentialCommands {
         comp: ItemReference? = nil,
         control: JSONValue,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.rename",
@@ -884,7 +884,7 @@ extension EffectsEngine.EssentialCommands {
         comp: ItemReference? = nil,
         control: JSONValue,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.rename",
@@ -912,7 +912,7 @@ extension EffectsEngine.EssentialCommands {
         instance: JSONValue? = nil,
         layer: JSONValue? = nil,
         control: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.revert",
@@ -939,7 +939,7 @@ extension EffectsEngine.EssentialCommands {
         instance: JSONValue? = nil,
         layer: JSONValue? = nil,
         control: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.revert",
@@ -971,7 +971,7 @@ extension EffectsEngine.EssentialCommands {
         control: ItemReference,
         value: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.set",
@@ -1004,7 +1004,7 @@ extension EffectsEngine.EssentialCommands {
         control: ItemReference,
         value: JSONValue? = nil,
         item: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.set",
@@ -1032,7 +1032,7 @@ extension EffectsEngine.EssentialCommands {
     public func setName(
         comp: ItemReference? = nil,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.setName",
@@ -1056,7 +1056,7 @@ extension EffectsEngine.EssentialCommands {
     public static func setNameStep(
         comp: ItemReference? = nil,
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.setName",
@@ -1079,7 +1079,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setPrimary(
         comp: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.setPrimary",
@@ -1100,7 +1100,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setPrimaryStep(
         comp: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.setPrimary",
@@ -1122,7 +1122,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func soloSupported(
         on: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.soloSupported",
@@ -1143,7 +1143,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func soloSupportedStep(
         on: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.soloSupported",
@@ -1165,7 +1165,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func templateInfo(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.templateInfo",
@@ -1186,7 +1186,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func templateInfoStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.templateInfo",
@@ -1216,7 +1216,7 @@ extension EffectsEngine.EssentialCommands {
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.unlinkProperty",
@@ -1249,7 +1249,7 @@ extension EffectsEngine.EssentialCommands {
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "essential.unlinkProperty",

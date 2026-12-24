@@ -60,7 +60,7 @@ extension EffectsEngine.ObjectMatteCommands {
         track: JSONValue? = nil,
         before: JSONValue? = nil,
         after: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "objectMatte.apply",
@@ -102,7 +102,7 @@ extension EffectsEngine.ObjectMatteCommands {
         track: JSONValue? = nil,
         before: JSONValue? = nil,
         after: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "objectMatte.apply",
@@ -135,7 +135,7 @@ extension EffectsEngine.ObjectMatteCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "objectMatte.freeze",
@@ -162,7 +162,7 @@ extension EffectsEngine.ObjectMatteCommands {
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "objectMatte.freeze",
@@ -192,7 +192,7 @@ extension EffectsEngine.ObjectMatteCommands {
         effect: JSONValue? = nil,
         direction: PropagateDirection? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "objectMatte.propagate",
@@ -222,7 +222,7 @@ extension EffectsEngine.ObjectMatteCommands {
         effect: JSONValue? = nil,
         direction: PropagateDirection? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "objectMatte.propagate",
@@ -249,7 +249,7 @@ extension EffectsEngine.ObjectMatteCommands {
     public func status(
         layer: JSONValue? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "objectMatte.status",
@@ -273,7 +273,7 @@ extension EffectsEngine.ObjectMatteCommands {
     public static func statusStep(
         layer: JSONValue? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "objectMatte.status",
@@ -298,7 +298,7 @@ extension EffectsEngine.ObjectMatteCommands {
     public func unfreeze(
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "objectMatte.unfreeze",
@@ -322,7 +322,7 @@ extension EffectsEngine.ObjectMatteCommands {
     public static func unfreezeStep(
         layer: ItemReference? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "objectMatte.unfreeze",

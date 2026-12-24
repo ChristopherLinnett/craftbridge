@@ -50,7 +50,7 @@ extension EffectsEngine.StorageCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func clear(
         what: ClearWhat,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "storage.clear",
@@ -71,7 +71,7 @@ extension EffectsEngine.StorageCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearStep(
         what: ClearWhat,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "storage.clear",
@@ -90,7 +90,7 @@ extension EffectsEngine.StorageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func info(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "storage.info",
@@ -106,7 +106,7 @@ extension EffectsEngine.StorageCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func infoStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "storage.info",
@@ -123,7 +123,7 @@ extension EffectsEngine.StorageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func persist(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "storage.persist",
@@ -139,7 +139,7 @@ extension EffectsEngine.StorageCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func persistStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "storage.persist",

@@ -125,7 +125,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func activateRecent(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.activateRecent",
@@ -146,7 +146,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func activateRecentStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.activateRecent",
@@ -172,7 +172,7 @@ extension EffectsEngine.CompCommands {
         time: JSONValue? = nil,
         comment: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.addMarker",
@@ -199,7 +199,7 @@ extension EffectsEngine.CompCommands {
         time: JSONValue? = nil,
         comment: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.addMarker",
@@ -223,7 +223,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func close(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.close",
@@ -244,7 +244,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func closeStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.close",
@@ -270,7 +270,7 @@ extension EffectsEngine.CompCommands {
         comp: ItemReference? = nil,
         time: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.copyFrame",
@@ -297,7 +297,7 @@ extension EffectsEngine.CompCommands {
         comp: ItemReference? = nil,
         time: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.copyFrame",
@@ -323,7 +323,7 @@ extension EffectsEngine.CompCommands {
     public func cropToLayerBounds(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.cropToLayerBounds",
@@ -347,7 +347,7 @@ extension EffectsEngine.CompCommands {
     public static func cropToLayerBoundsStep(
         layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.cropToLayerBounds",
@@ -370,7 +370,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func cropToRegionOfInterest(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.cropToRegionOfInterest",
@@ -391,7 +391,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cropToRegionOfInterestStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.cropToRegionOfInterest",
@@ -413,7 +413,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func deleteAllMarkers(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.deleteAllMarkers",
@@ -434,7 +434,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deleteAllMarkersStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.deleteAllMarkers",
@@ -456,7 +456,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func deletePreset(
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.deletePreset",
@@ -477,7 +477,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deletePresetStep(
         name: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.deletePreset",
@@ -496,7 +496,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func flowchart(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.flowchart",
@@ -512,7 +512,7 @@ extension EffectsEngine.CompCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func flowchartStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.flowchart",
@@ -532,7 +532,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func info(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.info",
@@ -553,7 +553,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func infoStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.info",
@@ -572,7 +572,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func miniFlowchart(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.miniFlowchart",
@@ -588,7 +588,7 @@ extension EffectsEngine.CompCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func miniFlowchartStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.miniFlowchart",
@@ -642,7 +642,7 @@ extension EffectsEngine.CompCommands {
         renderer: NewRenderer? = nil,
         anchor: JSONValue? = nil,
         open: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.new",
@@ -714,7 +714,7 @@ extension EffectsEngine.CompCommands {
         renderer: NewRenderer? = nil,
         anchor: JSONValue? = nil,
         open: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.new",
@@ -753,7 +753,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func open(
         comp: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.open",
@@ -774,7 +774,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func openStep(
         comp: ItemReference,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.open",
@@ -796,7 +796,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func openInEssentialGraphics(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.openInEssentialGraphics",
@@ -817,7 +817,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func openInEssentialGraphicsStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.openInEssentialGraphics",
@@ -836,7 +836,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func presets(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.presets",
@@ -852,7 +852,7 @@ extension EffectsEngine.CompCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func presetsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.presets",
@@ -874,7 +874,7 @@ extension EffectsEngine.CompCommands {
     public func renderer(
         renderer: RendererRenderer? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.renderer",
@@ -898,7 +898,7 @@ extension EffectsEngine.CompCommands {
     public static func rendererStep(
         renderer: RendererRenderer? = nil,
         value: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.renderer",
@@ -923,7 +923,7 @@ extension EffectsEngine.CompCommands {
     public func responsiveTime(
         op: ResponsiveTimeOp,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.responsiveTime",
@@ -947,7 +947,7 @@ extension EffectsEngine.CompCommands {
     public static func responsiveTimeStep(
         op: ResponsiveTimeOp,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.responsiveTime",
@@ -970,7 +970,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func revealInProject(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.revealInProject",
@@ -991,7 +991,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func revealInProjectStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.revealInProject",
@@ -1021,7 +1021,7 @@ extension EffectsEngine.CompCommands {
         scale: JSONValue? = nil,
         queue: Bool? = nil,
         transparent: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.saveFrameAs",
@@ -1054,7 +1054,7 @@ extension EffectsEngine.CompCommands {
         scale: JSONValue? = nil,
         queue: Bool? = nil,
         transparent: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.saveFrameAs",
@@ -1086,7 +1086,7 @@ extension EffectsEngine.CompCommands {
         comp: JSONValue? = nil,
         time: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.saveFrameAsExr",
@@ -1116,7 +1116,7 @@ extension EffectsEngine.CompCommands {
         comp: JSONValue? = nil,
         time: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.saveFrameAsExr",
@@ -1147,7 +1147,7 @@ extension EffectsEngine.CompCommands {
         comp: JSONValue? = nil,
         time: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.saveFrameAsPsd",
@@ -1177,7 +1177,7 @@ extension EffectsEngine.CompCommands {
         comp: JSONValue? = nil,
         time: JSONValue? = nil,
         scale: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.saveFrameAsPsd",
@@ -1210,7 +1210,7 @@ extension EffectsEngine.CompCommands {
         height: JSONValue,
         pixelAspect: JSONValue,
         frameRate: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.savePreset",
@@ -1243,7 +1243,7 @@ extension EffectsEngine.CompCommands {
         height: JSONValue,
         pixelAspect: JSONValue,
         frameRate: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.savePreset",
@@ -1275,7 +1275,7 @@ extension EffectsEngine.CompCommands {
         factor: JSONValue? = nil,
         width: JSONValue? = nil,
         height: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.scale",
@@ -1305,7 +1305,7 @@ extension EffectsEngine.CompCommands {
         factor: JSONValue? = nil,
         width: JSONValue? = nil,
         height: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.scale",
@@ -1330,7 +1330,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setPosterTime(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.setPosterTime",
@@ -1351,7 +1351,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setPosterTimeStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.setPosterTime",
@@ -1377,7 +1377,7 @@ extension EffectsEngine.CompCommands {
         `switch` switchValue: SetSwitchSwitch,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.setSwitch",
@@ -1404,7 +1404,7 @@ extension EffectsEngine.CompCommands {
         `switch` switchValue: SetSwitchSwitch,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.setSwitch",
@@ -1462,7 +1462,7 @@ extension EffectsEngine.CompCommands {
         preserveResolution: Bool? = nil,
         pixelAspect: JSONValue? = nil,
         renderer: SettingsRenderer? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.settings",
@@ -1534,7 +1534,7 @@ extension EffectsEngine.CompCommands {
         preserveResolution: Bool? = nil,
         pixelAspect: JSONValue? = nil,
         renderer: SettingsRenderer? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.settings",
@@ -1573,7 +1573,7 @@ extension EffectsEngine.CompCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func trimToWorkArea(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.trimToWorkArea",
@@ -1594,7 +1594,7 @@ extension EffectsEngine.CompCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func trimToWorkAreaStep(
         comp: ItemReference? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.trimToWorkArea",
@@ -1620,7 +1620,7 @@ extension EffectsEngine.CompCommands {
         start: JSONValue? = nil,
         end: JSONValue? = nil,
         set: WorkAreaSet? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.workArea",
@@ -1647,7 +1647,7 @@ extension EffectsEngine.CompCommands {
         start: JSONValue? = nil,
         end: JSONValue? = nil,
         set: WorkAreaSet? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.workArea",
@@ -1673,7 +1673,7 @@ extension EffectsEngine.CompCommands {
     public func workAreaToSelection(
         comp: ItemReference? = nil,
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.workAreaToSelection",
@@ -1697,7 +1697,7 @@ extension EffectsEngine.CompCommands {
     public static func workAreaToSelectionStep(
         comp: ItemReference? = nil,
         layers: [ItemReference]? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.workAreaToSelection",

@@ -41,7 +41,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
         point: Vec2? = nil,
         radius: JSONValue? = nil,
         tension: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.featherPoint.add",
@@ -80,7 +80,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
         point: Vec2? = nil,
         radius: JSONValue? = nil,
         tension: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.featherPoint.add",
@@ -110,7 +110,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     public func list(
         layer: ItemReference? = nil,
         mask: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.featherPoint.list",
@@ -134,7 +134,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     public static func listStep(
         layer: ItemReference? = nil,
         mask: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.featherPoint.list",
@@ -163,7 +163,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
         mask: JSONValue,
         index: JSONValue? = nil,
         all: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.featherPoint.remove",
@@ -193,7 +193,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
         mask: JSONValue,
         index: JSONValue? = nil,
         all: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.featherPoint.remove",
@@ -236,7 +236,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
         toward: Vec2? = nil,
         tension: Double? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mask.featherPoint.set",
@@ -284,7 +284,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
         toward: Vec2? = nil,
         tension: Double? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mask.featherPoint.set",

@@ -187,12 +187,10 @@ mod tests {
     /// before anything else can begin; what a later run is given to write is `crate::swap`'s to keep apart.
     #[test]
     fn a_process_the_step_starts_ends_once_the_xtask_that_started_it_is_killed() {
-        use std::os::unix::fs::PermissionsExt;
         let scratch = crate::scratch::Scratch::new("android-library-standing-child");
-        let (late, readelf) = (scratch.0.join("late"), scratch.0.join("readelf"));
+        let late = scratch.0.join("late");
         let mut witness = craftbridge_process::Witness::at(scratch.0.join("held")).unwrap();
-        scratch.write("readelf", STANDING_READELF);
-        std::fs::set_permissions(&readelf, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let readelf = scratch.program("readelf", STANDING_READELF);
         scratch.write("lib.so", "");
         let mut xtask = Command::new(crate::scratch::xtask_binary())
             .arg("android-library")

@@ -64,7 +64,7 @@ extension EffectsEngine.RenderCommands {
         exrCompression: JSONValue? = nil,
         exrBitDepth: JSONValue? = nil,
         audio: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "render.addOutputModule",
@@ -115,7 +115,7 @@ extension EffectsEngine.RenderCommands {
         exrCompression: JSONValue? = nil,
         exrBitDepth: JSONValue? = nil,
         audio: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "render.addOutputModule",
@@ -147,7 +147,7 @@ extension EffectsEngine.RenderCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func backend(
         backend: BackendBackend? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "render.backend",
@@ -168,7 +168,7 @@ extension EffectsEngine.RenderCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func backendStep(
         backend: BackendBackend? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "render.backend",
@@ -194,7 +194,7 @@ extension EffectsEngine.RenderCommands {
         comp: JSONValue? = nil,
         output: JSONValue? = nil,
         format: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "render.preRender",
@@ -221,7 +221,7 @@ extension EffectsEngine.RenderCommands {
         comp: JSONValue? = nil,
         output: JSONValue? = nil,
         format: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "render.preRender",

@@ -130,7 +130,7 @@ extension EffectsEngine.ShapeCommands {
         stroke: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.fillStroke",
@@ -169,7 +169,7 @@ extension EffectsEngine.ShapeCommands {
         stroke: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
         merge: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.fillStroke",
@@ -227,7 +227,7 @@ extension EffectsEngine.ShapeCommands {
         strokeOpacity: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.newPath",
@@ -293,7 +293,7 @@ extension EffectsEngine.ShapeCommands {
         strokeOpacity: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.newPath",
@@ -358,7 +358,7 @@ extension EffectsEngine.ShapeCommands {
         strokeBlend: JSONValue? = nil,
         strokeOpacity: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.newShape",
@@ -421,7 +421,7 @@ extension EffectsEngine.ShapeCommands {
         strokeBlend: JSONValue? = nil,
         strokeOpacity: JSONValue? = nil,
         strokeWidth: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.newShape",
@@ -477,7 +477,7 @@ extension EffectsEngine.ShapeCommands {
         strokeOpacity: JSONValue? = nil,
         strokeWidth: Double? = nil,
         reset: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.toolOptions",
@@ -528,7 +528,7 @@ extension EffectsEngine.ShapeCommands {
         strokeOpacity: JSONValue? = nil,
         strokeWidth: Double? = nil,
         reset: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.toolOptions",
