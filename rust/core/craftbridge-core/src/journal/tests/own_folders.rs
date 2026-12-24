@@ -1,6 +1,7 @@
 //! The folders an export has for itself ([`crate::export::own_folders`]): listed before they are made, gone
 //! as the export ends, and gone at the next start after a kill.
 
+use super::earlier_files::finish;
 use super::*;
 use crate::export::own_folders;
 use std::os::unix::fs::symlink;
@@ -16,7 +17,7 @@ fn named(letters: &str) -> String {
 
 /// Where the output of [`running`]'s export lies, and what another writer puts there.
 const OUTPUT: &str = "exports/new/card.mp4";
-const THEIRS: &[u8] = b"a movie of another writer";
+pub(super) const THEIRS: &[u8] = b"a movie of another writer";
 
 /// What a writer leaves in an own folder: a half-written file, a folder it made with a file in it, and a link
 /// out of the container, to a photo no removal may reach.
@@ -28,15 +29,16 @@ fn leave_things_in(folder: &Path, outside: &Path) -> io::Result<()> {
     symlink(outside, folder.join("out"))
 }
 
-/// An export that has listed `exports/new/card.mp4`, whose folder `new` its writer has made since, and the
-/// folder of its own beside it, holding what a writer leaves.
+/// An export that has listed `exports/new/card.mp4` and put a finished file there, in the folder `new` that was
+/// made for it, and the folder of its own beside `new`, holding what a writer leaves.
 fn running(sand: &Sandbox) -> std::result::Result<(Pending, PathBuf), Failed> {
     sand.put("exports/earlier.mp4", b"a finished movie");
     let output = sand.folders.container.join(OUTPUT);
     let mut export = sand.journal().pending();
     export.list(from_ref(&output))?;
-    let own = export.own_folders(from_ref(&output))?.of(&output).ok_or("no folder")?.to_path_buf();
-    sand.put(OUTPUT, b"half");
+    let folders = export.own_folders(from_ref(&output))?;
+    let own = folders.of(&output).ok_or("no folder")?.to_path_buf();
+    finish(&folders, &output, b"another finished movie")?;
     leave_things_in(&own, &sand.outside)?;
     Ok((export, own))
 }
@@ -82,10 +84,11 @@ fn every_end_of_an_export_removes_its_own_folder() -> Test {
         let (at, outside, (made, folder)) = (output.clone(), sand.outside.clone(), mpsc::channel());
         let engine = sand.start_running(Box::new(move |_, list_outputs| {
             list_outputs(from_ref(&at))?;
-            let own = own_folders(from_ref(&at))?.of(&at).unwrap().to_path_buf();
+            let folders = own_folders(from_ref(&at))?;
+            let own = folders.of(&at).unwrap().to_path_buf();
             list_outputs(&[own.join("card.mp4")])?;
             leave_things_in(&own, &outside).unwrap();
-            fs::rename(own.join("card.mp4"), &at).unwrap();
+            folders.replaceable(&at)?.put(&own.join("card.mp4"))?;
             made.send(own).unwrap();
             ends_as(how, Value::Null)
         }))?;

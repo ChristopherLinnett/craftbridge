@@ -118,9 +118,13 @@ pub fn work_outlives_the_call() -> Outlived {
 ///    makes no folder, the ask fails.
 /// 2. From then on the export writes no listed file that one of the folders is for anywhere but there, listed
 ///    before the ask or after it. [`OwnFolders::replaceable`] says, as a job begins, whether its output may be
-///    replaced, and [`Place::put`] moves the file there once it is finished. So where an earlier file stood,
-///    it or the whole new one stands at every moment, and stays however the export ends, since nothing keeps
-///    the one that was replaced. Where nothing stood, the new one goes with an export that does not succeed.
+///    replaced, and [`Place::put`] moves the file there once it is finished, which is the one way a file of the
+///    export's gets there. So where an earlier file stood, it or the whole new one stands at every moment, and
+///    stays however the export ends, since nothing keeps the one that was replaced. Where nothing stood, the new
+///    one goes with an export that does not succeed. A file that came there any other way since the listing is
+///    another writer's, and stays however the export ends: a job that begins later replaces it as an earlier
+///    file, and one that has begun leaves it. After a kill it goes where no job of the export had met it yet:
+///    nothing tells the start that the export did not put it there.
 /// 3. While the export runs, no start removes its folders.
 /// 4. As the call ends, whatever its outcome, each goes with all it holds, before the export's caller has the
 ///    answer. One that holds a file another export still has listed stays, for that file. When the call's

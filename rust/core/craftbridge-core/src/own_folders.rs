@@ -11,7 +11,7 @@
 use crate::Result;
 use crate::error::CraftError;
 use crate::folders::Confined;
-use crate::journal::{Refusal, Settled, Stamp};
+use crate::journal::{Listing, Refusal, Settled, Stamp};
 use rustix::fd::{AsFd, OwnedFd};
 use rustix::fs::{Access, AtFlags, CWD, Dir, Mode, OFlags, accessat, mkdirat, openat, unlinkat};
 use rustix::io::Errno;
@@ -40,6 +40,8 @@ pub struct OwnFolders {
     beside: BTreeMap<PathBuf, PathBuf>,
     /// The folders no journal lists, each the folder it lies in and its name: they go with this handle.
     unlisted: Vec<(PathBuf, PathBuf)>,
+    /// The listing of the export they are for, where a journal lists them.
+    listing: Option<Listing>,
 }
 
 impl OwnFolders {
@@ -60,16 +62,21 @@ impl OwnFolders {
     /// `output` is looked at as itself, so a link there is refused: to replace the file it leads to, ask of
     /// that file.
     ///
+    /// A file another writer has put there since the export listed the output is its earlier file from here on,
+    /// for the next start too ([`crate::export::own_folders`]).
+    ///
     /// # Errors
     ///
     /// [`CraftError::Io`], in the words EffectCraft's exporter refuses such an output in, for a folder, a link
     /// or anything else that is no regular file, a file the app may not write, and a path the disk will not
-    /// look at; [`CraftError::InvalidParams`] for an output none of these folders is for.
+    /// look at, for one that lands outside the app's container by now, and where the journal cannot be told of a
+    /// file another writer has put there since; [`CraftError::InvalidParams`] for an output none of these folders is for.
     pub fn replaceable(&self, output: &Path) -> Result<Place> {
         if self.of(output).is_none() {
             return Err(CraftError::invalid_params(format!("the export asked for no folder of its own for the output {}", output.display())));
         }
-        Ok(Place { output: output.to_path_buf(), stood: standing(output)?.as_ref().map(told) })
+        let stood = standing(output, self.listing.as_ref())?.as_ref().map(told);
+        Ok(Place { output: output.to_path_buf(), stood, listing: self.listing.clone() })
     }
 
     /// The paths below `root`, as entries of the journal spell them, whose files these folders are for: each
@@ -80,8 +87,8 @@ impl OwnFolders {
 
     /// Choose a folder for each of `outputs`, one for each folder that is there now and that they land in or
     /// below, and answer them with their paths below `root`, none made yet. An output that lands outside
-    /// `root` is refused.
-    pub(crate) fn chosen(root: &Path, outputs: &[PathBuf]) -> Result<(Self, Vec<PathBuf>)> {
+    /// `root` is refused. `listing` is that of the export they are for, where a journal lists them.
+    pub(crate) fn chosen(root: &Path, outputs: &[PathBuf], listing: Option<Listing>) -> Result<(Self, Vec<PathBuf>)> {
         let confined = Confined::default();
         let (mut beside, mut chosen) = (BTreeMap::new(), BTreeMap::new());
         for output in outputs {
@@ -98,13 +105,13 @@ impl OwnFolders {
             beside.extend(landed.map(|landed| (root.join(landed), folder.clone())));
             beside.insert(asked.to_path_buf(), folder);
         }
-        Ok((Self { beside, unlisted: Vec::new() }, chosen.into_values().collect()))
+        Ok((Self { beside, unlisted: Vec::new(), listing }, chosen.into_values().collect()))
     }
 
     /// The folders of an export no journal lists, which knows no root to keep them in.
     pub(crate) fn unlisted(outputs: &[PathBuf]) -> Result<Self> {
         let root = Path::new("/");
-        let (mut folders, chosen) = Self::chosen(root, outputs)?;
+        let (mut folders, chosen) = Self::chosen(root, outputs, None)?;
         for folder in chosen {
             let (Some(above), Some(name)) = (folder.parent(), folder.file_name()) else { continue };
             // Reached from the folder it lies in, since a phone's app may not open the ones above its own.
@@ -131,8 +138,13 @@ impl Drop for OwnFolders {
 pub struct Place {
     output: PathBuf,
     /// The file that stood there.
-    stood: Option<(u64, Stamp)>,
+    stood: Option<Standing>,
+    /// As [`OwnFolders`] has it.
+    listing: Option<Listing>,
 }
+
+/// What tells one file that stands at an output from another ([`told`]).
+pub(crate) type Standing = (u64, Stamp);
 
 impl Place {
     /// Move `finished`, a whole file in the output's own folder, to the output, making the output's folders
@@ -150,30 +162,38 @@ impl Place {
     /// no longer be replaced, and for a disk that refuses. The output is then what it was, and `finished` where
     /// it was.
     pub fn put(self, finished: &Path) -> Result<()> {
-        let Self { output, stood } = self;
-        let standing = standing(&output)?;
+        let Self { output, stood, listing } = self;
+        let standing = standing(&output, listing.as_ref())?;
         if standing.as_ref().map(told) != stood {
             return Err(CraftError::io(format!("cannot replace {}: it has changed since the export began, so it is left as it is", output.display())));
         }
         let folders = output.parent().map_or(Ok(()), fs::create_dir_all);
         folders
             .and_then(|()| standing.map_or(Ok(()), |earlier| fs::set_permissions(finished, earlier.permissions())))
-            .and_then(|()| fs::rename(finished, &output))
+            .and_then(|()| fs::symlink_metadata(finished))
+            .and_then(|whole| {
+                // Said before the move, so no end of the export meets the file and takes it for another writer's.
+                listing.inspect(|listing| listing.puts(told(&whole)));
+                fs::rename(finished, &output)
+            })
             .map_err(|error| CraftError::io(format!("cannot move the finished file to {}: {error}", output.display())))
     }
 }
 
 /// The file at `output`, or none where nothing is, refused where it may not be replaced
-/// ([`OwnFolders::replaceable`]).
-fn standing(output: &Path) -> Result<Option<fs::Metadata>> {
+/// ([`OwnFolders::replaceable`]). The export's `listing` is told of it first, so one that is refused is known to
+/// it too.
+fn standing(output: &Path, listing: Option<&Listing>) -> Result<Option<fs::Metadata>> {
     let refused = |why: &dyn Display| CraftError::io(format!("{0}: {why}", output.display()));
     let found = match fs::symlink_metadata(output) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        // Nothing is there to be told by, so its folder is asked where it lands: a link may stand there by now.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return listing.map_or(Ok(()), |listing| listing.confines(output)).map(|()| None),
         looked => looked.map_err(|error| refused(&error))?,
     };
     if !found.is_file() {
         return Err(refused(&format_args!("cannot replace a non-regular file: {}", output.display())));
     }
+    listing.map_or(Ok(()), |listing| listing.meets(output, told(&found)))?;
     accessat(CWD, output, Access::WRITE_OK, AtFlags::empty()).map_err(|error| refused(&io::Error::from(error)))?;
     Ok(Some(found))
 }
@@ -181,7 +201,7 @@ fn standing(output: &Path) -> Result<Option<fs::Metadata>> {
 /// What tells a file that stands at an output from another put there since, and from itself once written to:
 /// its number, size and modification time. A change of its attributes alone changes nothing the export would
 /// destroy, and is no reason to lose a render.
-fn told(file: &fs::Metadata) -> (u64, Stamp) {
+pub(crate) fn told(file: &fs::Metadata) -> Standing {
     (file.ino(), Stamp::of(file))
 }
 
