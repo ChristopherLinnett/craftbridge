@@ -189,8 +189,14 @@ class StopWhenCancelledTest {
         val gated = Gated()
         var ended: Result<String>? = null
         val call = launch { ended = runCatching { stopWhenCancelled(stop = {}, left::keep, left::takeBack) { gated.run() } } }
-        gated.arrived.await()
-        gated.meet(call)
+        try {
+            gated.arrived.await()
+            gated.meet(call)
+        } finally {
+            // Nothing cuts the call's wait for its answer short, so a test that failed before it gave one would wait
+            // for the call for good, past its own timeout too.
+            gated.answer.completeExceptionally(IllegalStateException("the test ended with no answer given"))
+        }
         call.join()
         return ended
     }

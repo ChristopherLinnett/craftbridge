@@ -58,18 +58,25 @@ private let jobFolders = "exportjob"
         let rig = try await Rig(seconds: 1, folders: .isolated(jobFolders))
         let arrived = Latch()
         let release = Latch()
+        // The job waits for its answer whatever ends this test, a failure before the cancel among it.
+        defer { release.open() }
         let held = gatedEngine(arrived: arrived, release: release) { "{}" }
         held.behind = rig.engine
         let output = rig.output.path(percentEncoded: false)
         let files = { try FileManager.default.contentsOfDirectory(atPath: output).count }
         let job = try ExportJob(engine: held, method: "export", params: rig.export)
+        // An export that fails has no answer to hold, and fails the test below instead of leaving it waiting.
+        Task {
+            _ = try? await job.result
+            arrived.open()
+        }
         await arrived.wait()
         #expect(try files() == 30, "the export had not finished when its answer was held")
         if later {
             _ = try await ExportJob(engine: rig.engine, method: "export", params: rig.export).result
         }
         job.cancel()
-        await release.open()
+        release.open()
         await #expect(throws: CraftError.Cancelled) { try await job.result }
         #expect(try files() == (later ? 30 : 0))
         try await rig.finish()
@@ -116,7 +123,7 @@ private let jobFolders = "exportjob"
         let job = try ExportJob(engine: engine, method: "export", params: [:])
         await arrived.wait()
         job.cancel()
-        await release.open()
+        release.open()
         await #expect(throws: CraftError.Cancelled) { try await job.result }
         #expect(job.isCancelled)
     }
@@ -127,7 +134,7 @@ private let jobFolders = "exportjob"
         let engine = gatedEngine(arrived: arrived, release: release) { #"{"rendered":[{"comp":"Card"}]}"# }
         let job = try ExportJob(engine: engine, method: "export", params: [:])
         await arrived.wait()
-        await release.open()
+        release.open()
         let answer = try await job.result
         job.cancel()
         #expect(job.isCancelled)
@@ -142,7 +149,7 @@ private let jobFolders = "exportjob"
         let job = try ExportJob(engine: engine, method: "export", params: [:])
         await arrived.wait()
         job.cancel()
-        await release.open()
+        release.open()
         await #expect(throws: refusal) { try await job.result }
     }
 }
@@ -156,7 +163,7 @@ private func gatedEngine(
 ) -> FakeEngine {
     let engine = FakeEngine()
     engine.answer = { _, _ in
-        await arrived.open()
+        arrived.open()
         await release.wait()
         return try await answer()
     }
@@ -165,22 +172,25 @@ private func gatedEngine(
 
 /// A gate for the order a test puts things in: whoever waits passes when the test opens it, and a
 /// test that opens it before anyone waits lets whoever waits after pass at once.
-private actor Latch {
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    private var isOpen = false
+private final class Latch: Sendable {
+    /// Who waits, or nil once it is open.
+    private let waiters = OSAllocatedUnfairLock<[CheckedContinuation<Void, Never>]?>(initialState: [])
 
     func wait() async {
-        if isOpen {
-            return
+        await withCheckedContinuation { waiter in
+            let isOpen = waiters.withLock { waiting in
+                waiting?.append(waiter)
+                return waiting == nil
+            }
+            if isOpen { waiter.resume() }
         }
-        await withCheckedContinuation { waiters.append($0) }
     }
 
     func open() {
-        isOpen = true
-        for waiter in waiters {
-            waiter.resume()
+        let waited = waiters.withLock { waiting in
+            defer { waiting = nil }
+            return waiting ?? []
         }
-        waiters.removeAll()
+        for waiter in waited { waiter.resume() }
     }
 }

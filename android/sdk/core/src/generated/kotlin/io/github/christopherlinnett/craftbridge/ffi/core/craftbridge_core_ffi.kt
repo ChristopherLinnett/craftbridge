@@ -1133,10 +1133,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() and 0xFFFF) != 19283) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files() and 0xFFFF) != 54349) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files() and 0xFFFF) != 63620) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() and 0xFFFF) != 5301) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() and 0xFFFF) != 19276) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() and 0xFFFF) != 52156) {
@@ -1235,7 +1235,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told() and 0xFFFF) != 53210) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_holding_files() and 0xFFFF) != 41476) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_holding_files() and 0xFFFF) != 6075) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() and 0xFFFF) != 38661) {
@@ -1764,16 +1764,18 @@ public interface CancelTokenInterface {
      * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
      * told of the files by only once this has answered. A failure is the call's, in place of that answer,
      * since the next start may delete the files. With no files held it does nothing. It waits for no call of
-     * the engine.
+     * the engine. When no thread can be started for it, the `Internal` failure leaves the files with the
+     * token, so it can be asked for again.
      */
     suspend fun `keepFiles`()
     
     /**
      * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
-     * finished. A file another export finished at the same path since is that export's and stays, one a
-     * running export writes is left to that export's end, and an earlier file the work replaced does not
-     * come back. A file the disk will not let go of is an `Io` failure naming it. With no files held it does
-     * nothing. It waits for no call of the engine.
+     * finished. A file another export finished at the same path since is that export's and stays, as does one
+     * any other writer has put there, one a running export writes is left to that export's end, and an earlier
+     * file the work replaced does not come back. A file the disk will not let go of, or will not tell from
+     * another writer's, is an `Io` failure naming it, and stays for the next start. With no files held it does
+     * nothing. It waits for no call of the engine, and can be asked for again as [`CancelToken::keep_files`] can.
      */
     suspend fun `takeBackFiles`()
     
@@ -1941,7 +1943,8 @@ open class CancelToken: Disposable, AutoCloseable, CancelTokenInterface
      * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
      * told of the files by only once this has answered. A failure is the call's, in place of that answer,
      * since the next start may delete the files. With no files held it does nothing. It waits for no call of
-     * the engine.
+     * the engine. When no thread can be started for it, the `Internal` failure leaves the files with the
+     * token, so it can be asked for again.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -1967,10 +1970,11 @@ open class CancelToken: Disposable, AutoCloseable, CancelTokenInterface
     
     /**
      * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
-     * finished. A file another export finished at the same path since is that export's and stays, one a
-     * running export writes is left to that export's end, and an earlier file the work replaced does not
-     * come back. A file the disk will not let go of is an `Io` failure naming it. With no files held it does
-     * nothing. It waits for no call of the engine.
+     * finished. A file another export finished at the same path since is that export's and stays, as does one
+     * any other writer has put there, one a running export writes is left to that export's end, and an earlier
+     * file the work replaced does not come back. A file the disk will not let go of, or will not tell from
+     * another writer's, is an `Io` failure naming it, and stays for the next start. With no files held it does
+     * nothing. It waits for no call of the engine, and can be asked for again as [`CancelToken::keep_files`] can.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2005,7 +2009,8 @@ open class CancelToken: Disposable, AutoCloseable, CancelTokenInterface
      * A token nobody has cancelled yet that holds the files of a call it was given to, once that call has
      * answered with a success, until [`CancelToken::keep_files`] or [`CancelToken::take_back_files`]. While
      * it holds them they are listed as a running export's are, so the next start deletes them if the
-     * process is killed. The token's end keeps them, and so does another call given the same token.
+     * process is killed. The token's end keeps them, and so does the next call given the same token, once it
+     * has answered with a success.
      */ fun `holdingFiles`(): CancelToken {
             return FfiConverterTypeCancelToken.lift(
     uniffiRustCall() { _status ->

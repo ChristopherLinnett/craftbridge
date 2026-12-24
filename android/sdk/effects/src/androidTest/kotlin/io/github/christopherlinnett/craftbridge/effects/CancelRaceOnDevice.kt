@@ -109,8 +109,14 @@ private suspend fun callWhere(
         val engine = Engine.fromBoundary(boundary)
         var ended: Result<String>? = null
         val call = launch { ended = runCatching { engine.requestWithProgress("export", params) { _, _, _ -> } } }
-        boundary.arrived.await()
-        boundary.meet(call)
+        try {
+            boundary.arrived.await()
+            boundary.meet(call)
+        } finally {
+            // Nothing cuts the call's wait for its answer short, so a check that failed before it gave one would wait
+            // for the call for good, past its own timeout too.
+            boundary.answer.completeExceptionally(IllegalStateException("the check ended with no answer given"))
+        }
         call.join()
         ended
     }

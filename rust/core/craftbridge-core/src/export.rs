@@ -179,13 +179,13 @@ pub struct Finished {
 /// 1. Held, the files stay listed in the pending-export journal, so when the process is killed before its
 ///    caller has the answer the next start deletes them, as it does a killed export's. They keep no later
 ///    export from their paths, and one that finishes there owns what it wrote: neither call below
-///    touches it.
+///    touches it. What the export left at each path is in the journal too, so that start and a take-back
+///    alike delete the export's own file and never one another writer has put in its place since.
 /// 2. [`FinishedFiles::keep`] ends the listing, and only then is the caller told of the files.
 /// 3. [`FinishedFiles::take_back`] deletes them instead, by the rules a cancelled export's go by: a file the
-///    app listed again as finished stays, and so does one another writer has put in a file's place since. One
-///    that is still the export's and that a running export has listed goes over to that export: it stays if
-///    that export finishes it, and goes if it does not. An earlier file the export replaced is gone either
-///    way, since nothing keeps it.
+///    app listed again as finished stays. One that is still the export's and that a running export has listed
+///    goes over to that export: it stays if that export finishes it, and goes if it does not. An earlier file
+///    the export replaced is gone either way, since nothing keeps it.
 ///
 /// Dropped without either, the files are kept, the side that loses no work. Neither call is one of the
 /// engine: each works on the calling thread, after the engine's end too, and waits only for the journal's
@@ -211,8 +211,9 @@ impl FinishedFiles {
     ///
     /// # Errors
     ///
-    /// [`CraftError::Io`], naming it, for a file the disk will not let go of. It stays listed, and the next
-    /// start tries again.
+    /// [`CraftError::Io`], naming it, for a file the disk will not let go of or will not tell from another
+    /// writer's. It stays listed, and the next start tries again. Also for another writer's file that the next
+    /// start may delete, where the journal could not be written since before the export finished.
     pub fn take_back(mut self) -> Result<()> {
         self.listed.take().map_or(Ok(()), Pending::remove)
     }
