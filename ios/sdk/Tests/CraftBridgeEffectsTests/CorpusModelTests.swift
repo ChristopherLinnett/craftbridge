@@ -116,6 +116,11 @@ import Testing
                 corpus() + "[[scenario.same]]\nkind = \"output\"\nstep = 0\nomit = [\"/ok\", \"/~\"]\n",
                 "X: the comparison of step 0: \"/~\" is no RFC 6901 pointer: \(escape)"
             ),
+            // An expectation of an empty text, which would check nothing.
+            (
+                corpus() + "[[scenario.expect]]\nstep = 0\npointer = \"\"\ncontains = \"\"\n",
+                "X: the expectation of step 0: `contains` is empty, which every string holds"
+            ),
         ]
         for (text, why) in refused {
             let said = refusal(of: text)
@@ -130,7 +135,7 @@ import Testing
                 "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
                 // The call that takes from an answer comes straight after a request, as the reader asks.
                 step:
-                    "args = [\"x\"]\nfails = true\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\""
+                    "args = [\"x\"]\nfails = true\nunder_way = 2\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\""
             )
                 + """
                 [[scenario.expect]]

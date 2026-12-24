@@ -94,7 +94,11 @@ internal sealed class Call {
     data object Mcp : Call()
 }
 
-/** One step: what the oracle runs (`args` and `fails`, which a phone does not read) and the calls the plug-in makes to do the same. */
+/**
+ * One step: what the oracle runs (`args` and `fails`, which a phone does not read) and the calls the plug-in makes to
+ * do the same. The background tasks its calls leave under way (`under_way`) are the desktop runner's to hold, so a
+ * phone does not read their count either, and lets them run on.
+ */
 internal data class Step(
     /** Lines `mcp` answers. */
     val stdin: List<String>,
@@ -102,7 +106,10 @@ internal data class Step(
     val calls: List<Call>,
 )
 
-/** The value at a pointer (RFC 6901) in the JSON document a step printed equals [equals], or holds [length] items. */
+/**
+ * The value at a pointer (RFC 6901) in the JSON document a step printed equals [equals], holds [length] items, or is
+ * a string that holds the text [contains].
+ */
 internal data class Expect(
     val step: Int,
     /** Which document of the step's output, from 0: `mcp` prints one per reply. */
@@ -110,6 +117,7 @@ internal data class Expect(
     val pointer: String,
     val equals: JSONValue?,
     val length: Int?,
+    val contains: String?,
 )
 
 /** The two sides' output of a step compared: the oracle's, so a phone has no side to compare with. */
@@ -348,7 +356,7 @@ private fun decodeCall(value: JSONValue): Call {
 }
 
 private fun decodeStep(value: JSONValue): Step {
-    val table = Table(value, setOf("args", "stdin", "fails", "host", "call"))
+    val table = Table(value, setOf("args", "stdin", "fails", "under_way", "host", "call"))
     return Step(
         stdin = table.texts("stdin").orEmpty(),
         host = table.value("host")?.let(::decodeHost),
@@ -357,13 +365,14 @@ private fun decodeStep(value: JSONValue): Step {
 }
 
 private fun decodeExpect(value: JSONValue): Expect {
-    val table = Table(value, setOf("step", "output", "pointer", "equals", "length"))
+    val table = Table(value, setOf("step", "output", "pointer", "equals", "length", "contains"))
     return Expect(
         step = table.int("step") ?: throw RunnerFailure("the corpus lacks the key `step`"),
         output = table.int("output") ?: 0,
         pointer = table.text("pointer"),
         equals = table.value("equals"),
         length = table.int("length"),
+        contains = table.textOrNull("contains"),
     )
 }
 
@@ -410,8 +419,9 @@ private fun decodeFixture(value: JSONValue): Fixture {
 
 /**
  * The scenario [value] holds, refused for its first call that [refusal] refuses and for the first pointer an expectation
- * reads that RFC 6901 does not allow ([pointerTokens]), each refusal naming the scenario and where in it the refused
- * text stands. So no scenario meets a malformed pointer when it runs.
+ * reads that RFC 6901 does not allow ([pointerTokens]) or expectation of an empty text, each refusal naming the scenario
+ * and where in it the refused text stands. So no scenario meets a malformed pointer when it runs, and none states an
+ * expectation that checks nothing.
  */
 private fun decodeScenario(value: JSONValue): Scenario {
     val table = Table(value, setOf("id", "title", "sides", "fixture", "step", "expect", "same", "compare", "folder"))
@@ -441,7 +451,8 @@ private fun decodeScenario(value: JSONValue): Scenario {
         }
     }
     for (expect in scenario.expects) {
-        pointerRefusal(expect.pointer)?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
+        val why = pointerRefusal(expect.pointer) ?: "`contains` is empty, which every string holds".takeIf { expect.contains == "" }
+        why?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
     }
     return scenario
 }

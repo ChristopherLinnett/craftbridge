@@ -10,6 +10,7 @@
 
 use super::{REPLACEMENT, make, make_media, opened, sam, template_params};
 use crate::common::Scratch;
+use crate::corpus;
 use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
 use effectcraft_engine::EngineError;
@@ -175,8 +176,7 @@ impl Unshowable {
         let at = |name: &str| scratch.path().join(name);
         std::fs::write(at("note.txt"), "no picture").map_err(|error| format!("a text file: {error}"))?;
         std::fs::create_dir(at("empty")).map_err(|error| format!("an empty folder: {error}"))?;
-        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures/tone.wav");
-        std::fs::copy(fixture, at("tone.wav")).map_err(|error| format!("a sound with no picture: {error}"))?;
+        std::fs::copy(corpus::fixture("tone.wav"), at("tone.wav")).map_err(|error| format!("a sound with no picture: {error}"))?;
         let mut saver = scratch.app().map_err(|error| format!("the app starts: {error}"))?;
         exec(&mut saver, "comp.new", json!({"name": "Other", "width": 8, "height": 8, "duration": 1, "frameRate": 10}))
             .map_err(|error| format!("a comp: {error}"))?;

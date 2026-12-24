@@ -134,6 +134,92 @@
                 ]
               },
               "comp_selections": {
+                "entries": {
+                  "fields": {
+                    "keys": {
+                      "items": {
+                        "fields": {
+                          "layer": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "prop": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "time": {
+                            "types": [
+                              "number"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      },
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "layers": {
+                      "items": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "props": {
+                      "items": {
+                        "items": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "vertices": {
+                      "items": {
+                        "fields": {
+                          "index": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "layer": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "mask": {
+                            "types": [
+                              "number"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      },
+                      "types": [
+                        "array"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
                 "types": [
                   "object"
                 ]
@@ -624,7 +710,28 @@
                 ]
               },
               "selected_keys": {
-                "items": {},
+                "items": {
+                  "fields": {
+                    "layer": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "prop": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "time": {
+                      "types": [
+                        "number"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
                 "types": [
                   "array"
                 ]
@@ -640,13 +747,43 @@
                 ]
               },
               "selected_props": {
-                "items": {},
+                "items": {
+                  "items": {
+                    "types": [
+                      "number"
+                    ]
+                  },
+                  "types": [
+                    "array"
+                  ]
+                },
                 "types": [
                   "array"
                 ]
               },
               "selected_vertices": {
-                "items": {},
+                "items": {
+                  "fields": {
+                    "index": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "layer": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "mask": {
+                      "types": [
+                        "number"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
                 "types": [
                   "array"
                 ]
@@ -777,6 +914,11 @@
                 ]
               },
               "times": {
+                "entries": {
+                  "types": [
+                    "number"
+                  ]
+                },
                 "types": [
                   "object"
                 ]
@@ -1258,8 +1400,21 @@
                   ]
                 },
                 "trackMatte": {
+                  "fields": {
+                    "kind": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "layer": {
+                      "types": [
+                        "number"
+                      ]
+                    }
+                  },
                   "types": [
-                    "null"
+                    "null",
+                    "object"
                   ]
                 },
                 "type": {
@@ -1462,6 +1617,33 @@
                   "array"
                 ]
               },
+              "mask": {
+                "fields": {
+                  "inverted": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "mode": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Add",
+                      "Darken",
+                      "Difference",
+                      "Intersect",
+                      "Lighten",
+                      "None",
+                      "Subtract"
+                    ]
+                  }
+                },
+                "optional": true,
+                "types": [
+                  "object"
+                ]
+              },
               "match": {
                 "types": [
                   "string"
@@ -1500,6 +1682,12 @@
                   "string"
                 ]
               },
+              "truncated": {
+                "optional": true,
+                "types": [
+                  "boolean"
+                ]
+              },
               "type": {
                 "optional": true,
                 "types": [
@@ -1510,6 +1698,7 @@
                   "color",
                   "enum",
                   "gradient",
+                  "path",
                   "scalar",
                   "string",
                   "text",
@@ -1529,11 +1718,18 @@
                       "string"
                     ],
                     "words": [
-                      "Gradient"
+                      "Gradient",
+                      "Path"
                     ]
                   },
                   "v": {
                     "fields": {
+                      "closed": {
+                        "optional": true,
+                        "types": [
+                          "boolean"
+                        ]
+                      },
                       "colors": {
                         "items": {
                           "items": {
@@ -1551,6 +1747,23 @@
                             "array"
                           ]
                         },
+                        "optional": true,
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "in_tangents": {
+                        "items": {
+                          "items": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "optional": true,
                         "types": [
                           "array"
                         ]
@@ -1566,6 +1779,39 @@
                             "array"
                           ]
                         },
+                        "optional": true,
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "out_tangents": {
+                        "items": {
+                          "items": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "optional": true,
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "vertices": {
+                        "items": {
+                          "items": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "optional": true,
                         "types": [
                           "array"
                         ]
@@ -1697,8 +1943,21 @@
             ]
           },
           "trackMatte": {
+            "fields": {
+              "kind": {
+                "types": [
+                  "string"
+                ]
+              },
+              "layer": {
+                "types": [
+                  "number"
+                ]
+              }
+            },
             "types": [
-              "null"
+              "null",
+              "object"
             ]
           },
           "type": {
@@ -1827,6 +2086,7 @@
                     "color",
                     "enum",
                     "gradient",
+                    "path",
                     "scalar",
                     "string",
                     "text",
@@ -1841,11 +2101,18 @@
                         "string"
                       ],
                       "words": [
-                        "Gradient"
+                        "Gradient",
+                        "Path"
                       ]
                     },
                     "v": {
                       "fields": {
+                        "closed": {
+                          "optional": true,
+                          "types": [
+                            "boolean"
+                          ]
+                        },
                         "colors": {
                           "items": {
                             "items": {
@@ -1863,6 +2130,23 @@
                               "array"
                             ]
                           },
+                          "optional": true,
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "in_tangents": {
+                          "items": {
+                            "items": {
+                              "types": [
+                                "number"
+                              ]
+                            },
+                            "types": [
+                              "array"
+                            ]
+                          },
+                          "optional": true,
                           "types": [
                             "array"
                           ]
@@ -1878,6 +2162,39 @@
                               "array"
                             ]
                           },
+                          "optional": true,
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "out_tangents": {
+                          "items": {
+                            "items": {
+                              "types": [
+                                "number"
+                              ]
+                            },
+                            "types": [
+                              "array"
+                            ]
+                          },
+                          "optional": true,
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "vertices": {
+                          "items": {
+                            "items": {
+                              "types": [
+                                "number"
+                              ]
+                            },
+                            "types": [
+                              "array"
+                            ]
+                          },
+                          "optional": true,
                           "types": [
                             "array"
                           ]
@@ -2012,8 +2329,21 @@
             ]
           },
           "trackMatte": {
+            "fields": {
+              "kind": {
+                "types": [
+                  "string"
+                ]
+              },
+              "layer": {
+                "types": [
+                  "number"
+                ]
+              }
+            },
             "types": [
-              "null"
+              "null",
+              "object"
             ]
           },
           "type": {
@@ -2057,6 +2387,12 @@
           "expression": {
             "types": [
               "null",
+              "string"
+            ]
+          },
+          "expressionError": {
+            "optional": true,
+            "types": [
               "string"
             ]
           },
@@ -2105,6 +2441,12 @@
                   "types": [
                     "array",
                     "number"
+                  ]
+                },
+                "warning": {
+                  "optional": true,
+                  "types": [
+                    "string"
                   ]
                 }
               },
@@ -2168,6 +2510,7 @@
               "color",
               "enum",
               "gradient",
+              "path",
               "scalar",
               "string",
               "text",
@@ -2187,11 +2530,18 @@
                   "string"
                 ],
                 "words": [
-                  "Gradient"
+                  "Gradient",
+                  "Path"
                 ]
               },
               "v": {
                 "fields": {
+                  "closed": {
+                    "optional": true,
+                    "types": [
+                      "boolean"
+                    ]
+                  },
                   "colors": {
                     "items": {
                       "items": {
@@ -2209,6 +2559,23 @@
                         "array"
                       ]
                     },
+                    "optional": true,
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "in_tangents": {
+                    "items": {
+                      "items": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "optional": true,
                     "types": [
                       "array"
                     ]
@@ -2224,6 +2591,39 @@
                         "array"
                       ]
                     },
+                    "optional": true,
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "out_tangents": {
+                    "items": {
+                      "items": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "optional": true,
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "vertices": {
+                    "items": {
+                      "items": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "optional": true,
                     "types": [
                       "array"
                     ]
@@ -2405,7 +2805,59 @@
             ]
           },
           "running": {
-            "items": {},
+            "items": {
+              "fields": {
+                "cancellable": {
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                "done": {
+                  "types": [
+                    "number"
+                  ]
+                },
+                "fraction": {
+                  "types": [
+                    "null",
+                    "number"
+                  ]
+                },
+                "id": {
+                  "types": [
+                    "string"
+                  ]
+                },
+                "kind": {
+                  "types": [
+                    "string"
+                  ]
+                },
+                "label": {
+                  "types": [
+                    "string"
+                  ]
+                },
+                "message": {
+                  "types": [
+                    "string"
+                  ]
+                },
+                "running": {
+                  "types": [
+                    "boolean"
+                  ]
+                },
+                "total": {
+                  "types": [
+                    "number"
+                  ]
+                }
+              },
+              "types": [
+                "object"
+              ]
+            },
             "types": [
               "array"
             ]

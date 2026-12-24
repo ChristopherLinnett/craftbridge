@@ -202,7 +202,7 @@ extension EffectsEngine {
     /// ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` is built on, as ``frame(params:format:)`` is on
     /// ``frameJSON(params:format:)``. An app prefers the typed call. A binding to another language, which
     /// carries the request as JSON text (see ``requestJSON(_:params:)``), hands it the `requestText` that
-    /// ``previewRequest(_:at:width:height:)`` answers, whose time reaches the engine as written, where the
+    /// ``previewRequest(_:at:width:height:turn:)`` answers, whose time reaches the engine as written, where the
     /// typed call rounds its `Duration` to a whole nanosecond. The buffer is attached and the frame drawn as
     /// the typed call does, in the same turn, and every call it makes of the engine takes `turn`, as
     /// ``PreviewTurn`` says.
@@ -317,24 +317,29 @@ extension EffectsEngine {
     /// composition's own pixels, and the composition's pixel size, which sets the size of the texture or
     /// buffer the frame is drawn into. The same composition, time and box give the same answer on Android.
     ///
+    /// The request takes `turn`, as each call of the preview it is for does: a frame shown on
+    /// ``PreviewTurn/unlessBusy`` asks this on it too, since this one asked in order waits out a long job before the
+    /// frame's other calls are made. The answer sizes the buffer only: a present draws the composition as it is when
+    /// the present's own turn comes, fitted into the buffer it has.
+    ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` naming `width` or `height` when it is below 1,
-    ///   ``CraftError/NotFound(detail:)`` when the composition is not there, as `frame` refuses it.
+    ///   ``CraftError/NotFound(detail:)`` when the composition is not there, as `frame` refuses it, and
+    ///   ``CraftError/Busy(detail:)`` as ``PreviewTurn`` says.
     public func previewRequest(
         _ comp: ItemReference? = nil,
         at time: Duration? = nil,
         width: Int,
-        height: Int
+        height: Int,
+        turn: PreviewTurn = .inOrder
     ) async throws -> PreviewRequest {
-        let answer = try await request(
-            "previewRequest",
-            given([
-                "comp": comp?.jsonValue,
-                "time": time.map { .number(engineSeconds($0)) },
-                "width": .number(Double(width)),
-                "height": .number(Double(height)),
-            ])
-        )
-        return try PreviewRequest(answer: answer)
+        let params = given([
+            "comp": comp?.jsonValue,
+            "time": time.map { .number(engineSeconds($0)) },
+            "width": .number(Double(width)),
+            "height": .number(Double(height)),
+        ])
+        let answer = try await requestJSONWithTurn("previewRequest", params: params.jsonText(), turn: turn)
+        return try PreviewRequest(answer: JSONValue(jsonText: answer))
     }
 
     /// The request `preview` makes of the engine's `present`: the fields of a `frame` request, which are
@@ -357,9 +362,11 @@ extension EffectsEngine {
     /// a word the render queue knows a format by, since the export renders through the queue. Leaving
     /// `format` out takes the word of `output`'s extension. `progress` hears what the export reports;
     /// `extra` carries the request's other fields the way `export` takes them — `start`, `end`, `fps`,
-    /// `bitrate`, `hardware`, and the rest — and the engine checks every key. The export runs under the
-    /// engine's ``background`` controller, which keeps it out of suspension and cancels it before the
-    /// system stops the app.
+    /// `bitrate`, `hardware`, and the rest — and the engine checks every key. An export whose footage is
+    /// missing, or that would leave an effect out because nothing provides it, is refused unless `extra`
+    /// says it may go on without, `allowMissing` for the footage and `allowMissingEffects` for the effects.
+    /// The export runs under the engine's ``background`` controller, which keeps it out of suspension and
+    /// cancels it before the system stops the app.
     public func export(
         _ comp: ItemReference? = nil,
         to output: URL,

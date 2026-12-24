@@ -102,8 +102,9 @@ public struct Corpus: Decodable, Sendable {
 
     /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
     /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
-    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``), each refusal naming its scenario and where in
-    /// it the refused text stands. So no scenario meets a malformed pointer when it runs.
+    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``) or expectation of an empty text, each refusal
+    /// naming its scenario and where in it the refused text stands. So no scenario meets a malformed pointer when it
+    /// runs, and none states an expectation that checks nothing.
     public init(toml text: String) throws {
         for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
             let id = (try? scenario.string(forKey: "id")) ?? ""
@@ -127,6 +128,10 @@ public struct Corpus: Decodable, Sendable {
                 if let why = try refusal(ofPointer: pointer) {
                     throw RunnerFailure(description: "\(scenario.id): \(place): \(why)")
                 }
+            }
+            for expect in scenario.expects where expect.contains?.isEmpty == true {
+                let why = "`contains` is empty, which every string holds"
+                throw RunnerFailure(description: "\(scenario.id): the expectation of step \(expect.step): \(why)")
             }
         }
     }
@@ -386,7 +391,8 @@ public struct Host: Decodable, Sendable {
 }
 
 /// One step: what the oracle runs (`args` and `fails`, which a phone does not read) and the calls the
-/// plug-in makes to do the same.
+/// plug-in makes to do the same. The background tasks its calls leave under way (`under_way`) are the desktop
+/// runner's to hold, so a phone does not read their count either, and lets them run on.
 public struct Step: Decodable, Sendable {
     /// Lines `mcp` answers.
     public let stdin: [String]
@@ -395,7 +401,10 @@ public struct Step: Decodable, Sendable {
     /// The calls the plug-in makes, in order.
     public let calls: [Call]
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case args, stdin, fails, host, call }
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case args, stdin, fails, host, call
+        case underWay = "under_way"
+    }
 
     /// Reads one step's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
@@ -486,8 +495,8 @@ public enum Call: Decodable, Sendable {
     }
 }
 
-/// The value at a pointer (RFC 6901) in the JSON document a step printed equals `equals`, or holds `length`
-/// items.
+/// The value at a pointer (RFC 6901) in the JSON document a step printed equals `equals`, holds `length`
+/// items, or is a string that holds the text `contains`.
 public struct Expect: Decodable, Sendable {
     /// The step whose output is read, from 0.
     public let step: Int
@@ -499,8 +508,10 @@ public struct Expect: Decodable, Sendable {
     public let equals: JSONValue?
     /// How many items the value must hold, when the expectation names a count.
     public let length: Int?
+    /// The text the value, a string, must hold, when the expectation names one.
+    public let contains: String?
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case step, output, pointer, equals, length }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case step, output, pointer, equals, length, contains }
 
     /// Reads one expectation's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
@@ -510,6 +521,7 @@ public struct Expect: Decodable, Sendable {
         pointer = try table.decode(String.self, forKey: .pointer)
         equals = try table.decodeIfPresent(JSONValue.self, forKey: .equals)
         length = try table.decodeIfPresent(Int.self, forKey: .length)
+        contains = try table.decodeIfPresent(String.self, forKey: .contains)
     }
 }
 

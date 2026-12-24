@@ -25,7 +25,8 @@ impl Plugin {
     /// backslash into JSON unescaped.
     pub(crate) fn plan(folder: &Path, step: &Step, reads: bool) -> Result<String, String> {
         let reads = reads.then(|| crate::replies::beside(folder));
-        let plan = Plan { host: step.host.in_folder(folder), calls: step.calls.iter().map(|call| call.in_folder(folder)).collect(), reads };
+        let calls = step.calls.iter().map(|call| call.in_folder(folder)).collect();
+        let plan = Plan { host: step.host.in_folder(folder), calls, under_way: step.under_way, reads };
         serde_json::to_string(&plan).map_err(|error| format!("cannot write the step's calls: {error}"))
     }
 }
@@ -66,6 +67,7 @@ mod tests {
             fails: false,
             host: Host { plugins: plugins.map(str::to_string), gpu: true },
             calls: vec![info(serde_json::json!({"path": "<container>/x"}), &[])],
+            under_way: 0,
         }
     }
 
@@ -83,7 +85,8 @@ mod tests {
     fn the_calls_reach_the_runner_as_one_argument_and_the_lines_on_its_input_with_the_folder_written_in() {
         let scratch = tempfile::tempdir().expect("scratch");
         let dir = scratch.path().to_path_buf();
-        let outcome = side(&dir, "echo \"$1\"; echo \"$#\"; echo \"$2\"; cat").run(&dir, &step(Some("plug-ins"))).expect("runs");
+        let leaving = Step { under_way: 2, ..step(Some("plug-ins")) };
+        let outcome = side(&dir, "echo \"$1\"; echo \"$#\"; echo \"$2\"; cat").run(&dir, &leaving).expect("runs");
         let lines: Vec<&str> = outcome.stdout.lines().collect();
         let [flag, count, plan, input] = lines.as_slice() else { panic!("four lines expected: {lines:?}") };
         assert_eq!((*flag, *count), (FLAG, "2"));
@@ -91,6 +94,7 @@ mod tests {
         let plan: Plan = serde_json::from_str(plan).expect("the plan is JSON");
         assert_eq!(plan.host.plugins.as_deref(), Some("plug-ins"));
         assert!(plan.host.gpu);
+        assert_eq!(plan.under_way, 2);
         assert!(
             matches!(plan.calls.as_slice(), [Call::Request { method, params, .. }] if method == "info" && params["path"] == format!("{}/x", dir.display())),
             "{plan:?}"

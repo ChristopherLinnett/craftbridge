@@ -3,15 +3,17 @@
 use std::sync::Arc;
 
 use craftbridge_core::folders::Folders;
+use craftbridge_core::former_roots::FormerRoots;
 use craftbridge_core::{CraftApp, CraftError, FrameBytes, GpuDevice, GpuFailure, PixelFormat, Platform, Result, Surface, TaskEvent};
 // The core and the engine both call their type `Confinement`: the core's carries the roots the app's
 // folders make, the engine's checks every access against those same roots. They meet in this file
 // alone, so the engine's is renamed here to keep the two apart.
 use effectcraft_automation::confine::Confinement as EngineConfinement;
 use effectcraft_automation::{Backend, McpServer};
+use effectcraft_engine::render::ExprHost;
 use effectcraft_engine::render_queue::Exporter;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
@@ -42,10 +44,8 @@ pub struct EffectCraftApp {
     /// display frame on, which the preview surface blits without a copy through the CPU (§17). It is the
     /// same device the session's `accel` renders on, a cheap clone of it, and goes where that goes.
     display: Option<effectcraft_gpu::Gpu>,
-    /// The app's staged folder, inside the container, where a source the session may not write beside
-    /// is copied to be read ([`crate::staging`]). Not the cache: a saved project names these copies,
-    /// and the system may empty the cache while the app is not running.
-    staged: PathBuf,
+    /// What the calls it answers need of the app's folders.
+    kept: Kept,
     /// Whether the export being answered chose hardware encoding, which the session's exporter reads.
     hardware: HardwareChoice,
     /// The app's place in the iOS plug-in gate's folder list, held while the app lives (§19).
@@ -53,6 +53,18 @@ pub struct EffectCraftApp {
     /// The id of the newest record of the session's job log [`CraftApp::tick`] has told of, so each is told
     /// once: a task's id is the session's own count, never given twice.
     last_told: Option<String>,
+}
+
+/// What the app keeps of its folders for the calls it answers, handed to each door as a parameter of the
+/// call ([`Method::Commands`], [`mcp::answer`]).
+pub(crate) struct Kept {
+    /// The app's staged folder, inside the container, where a source the session may not write beside
+    /// is copied to be read ([`crate::staging`]). Not the cache: a saved project names these copies,
+    /// and the system may empty the cache while the app is not running.
+    pub(crate) staged: PathBuf,
+    /// The places the container and the bundle have had, from which an opening follows the media a
+    /// project saved before they moved names ([`crate::open_check`]).
+    pub(crate) former: FormerRoots,
 }
 
 impl EffectCraftApp {
@@ -66,23 +78,35 @@ impl EffectCraftApp {
         Self::for_platform(Platform::current(), folders)
     }
 
-    /// [`Self::new`], with the session's exporter handed to `wrap` and the exporter it answers used in
-    /// its place. A host tool that has to decide when an export may finish (a conformance runner that
-    /// must stop one part-way, whatever the machine's speed) can only do that from inside the exporter,
-    /// the one place a render's progress is answered while the render is running.
-    pub fn with_exporter(folders: &Folders, wrap: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>) -> Result<Self> {
-        Self::assemble(Platform::current(), folders, wrap)
+    /// [`Self::new`], with the session's exporter handed to `exporter` and its expression engine to
+    /// `expressions`, and what each answers used in its place. A host tool that has to decide when an export
+    /// may finish, or how long a background task stays under way (a conformance runner, whatever the machine's
+    /// speed), can only do that from inside them: the exporter is the one place a render's progress is answered
+    /// while the render is running, and the expression engine is what a task asks, on its own threads, for each
+    /// frame it takes.
+    pub fn wrapping(
+        folders: &Folders,
+        exporter: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>,
+        expressions: impl FnOnce(Arc<dyn ExprHost>) -> Arc<dyn ExprHost>,
+    ) -> Result<Self> {
+        Self::assemble(Platform::current(), folders, exporter, expressions)
     }
 
     /// The app as `platform` builds it: [`Self::new`] for this build's own platform, and for the
     /// tests the same construction with another platform's plug-in policy (§19), so the policy of
     /// each platform is pinned on the host through the app's own door and confinement.
     pub(crate) fn for_platform(platform: Platform, folders: &Folders) -> Result<Self> {
-        Self::assemble(platform, folders, |exporter| exporter)
+        Self::assemble(platform, folders, |exporter| exporter, |expressions| expressions)
     }
 
-    /// The construction of [`Self::for_platform`], with the session's exporter passed through `wrap`.
-    fn assemble(platform: Platform, folders: &Folders, wrap: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>) -> Result<Self> {
+    /// The construction of [`Self::for_platform`], with the session's exporter passed through `exporter` and its
+    /// expression engine through `expressions`.
+    fn assemble(
+        platform: Platform,
+        folders: &Folders,
+        exporter: impl FnOnce(Arc<dyn Exporter>) -> Arc<dyn Exporter>,
+        expressions: impl FnOnce(Arc<dyn ExprHost>) -> Arc<dyn ExprHost>,
+    ) -> Result<Self> {
         let roots = folders.prepare()?;
         // A long write the system killed leaves its temporary file beside the file it was writing,
         // and no journal could list that file: its name is drawn as the write starts, later than
@@ -98,7 +122,8 @@ impl EffectCraftApp {
         // it with nothing chosen, and `request_with_progress` sets it for the length of one call.
         let hardware = HardwareChoice::default();
         let mut session = session::build(platform, folders, &hardware);
-        session.exporter = session.exporter.map(wrap);
+        session.exporter = session.exporter.map(exporter);
+        session.expr = session.expr.map(expressions);
         let mut backend = Backend::headless(session);
         let confinement = EngineConfinement::new(roots.read_roots(), &[roots.write_root().to_path_buf()]).map_err(|error| CraftError::io(error.to_string()))?;
         session::confine(&mut backend, confinement);
@@ -106,7 +131,7 @@ impl EffectCraftApp {
             server: McpServer::new(backend),
             gpu_failure: None,
             display: None,
-            staged: folders.staged.clone(),
+            kept: Kept { staged: folders.staged.clone(), former: FormerRoots::remember(folders) },
             hardware,
             _admission: admission,
             last_told: None,
@@ -117,20 +142,22 @@ impl EffectCraftApp {
     /// replaced by a copy inside the container ([`templates::staged`]): the one place every call that
     /// names a template passes through, once it is known to answer the method.
     fn staged(&mut self, method: &str, params: Value) -> Result<Value> {
-        templates::staged(self.server.backend(), &self.staged, method, params)
+        templates::staged(self.server.backend(), &self.kept.staged, method, params)
     }
 }
 
 /// One method's answer, by what it is handed. Every method is handed the backend the session sits
-/// behind and the parameters the call carried; a method that runs the commands the app names is handed
-/// the app's staged folder too, where the door puts the copy a command that writes beside its source
-/// reads ([`crate::imports`]). Each row of [`METHODS`] says which kind its method is, so the folder
-/// reaches a method as a parameter of the call answering it, and by no other way.
+/// behind and the parameters the call carried; a method that runs the commands the app names, or a project
+/// file's, is handed what the app keeps of its folders too: the staged one, where the door puts the copy a
+/// command that writes beside its source reads ([`crate::imports`]), and the former places of its roots,
+/// which an opening follows ([`crate::open_check`]). Each row of [`METHODS`] says which kind its method is,
+/// so both reach a method as a parameter of the call answering it, and by no other way.
 enum Method {
-    /// A method that runs only commands of the plugin's own choosing, none of which the door copies for.
+    /// A method that runs only commands of the plugin's own choosing, none of which the door copies for
+    /// and none of which opens a project file.
     Own(fn(&mut Backend, &Value) -> Result<Value>),
-    /// A method that runs the commands the app names.
-    Commands(fn(&mut Backend, &Path, &Value) -> Result<Value>),
+    /// A method that runs the commands the app names, or a project file's.
+    Commands(fn(&mut Backend, &Kept, &Value) -> Result<Value>),
 }
 
 /// The methods of the plan's §14 table `request` answers, by name. It is the one list of them: the
@@ -144,10 +171,10 @@ const METHODS: [(&str, Method, Shape); 16] = [
     ("props", Method::Own(properties::props), Shape::reads(Takes::Own(&properties::PROPS)).by(Contract::Tool("get_layer"))),
     ("get", Method::Own(properties::get), Shape::reads(Takes::Own(&properties::GET)).by(Contract::Tool("get_property"))),
     ("set", Method::Own(properties::set), Shape::changes(Takes::Own(&properties::SET)).by(Contract::Tool("set_property"))),
-    ("open", Method::Own(files::open), Shape::changes(Takes::Own(&files::OPEN_PARAMS)).by(Contract::Command("file.open"))),
-    ("save", Method::Own(files::save), Shape::changes(Takes::Own(&files::SAVE_PARAMS)).by(Contract::Command("file.save"))),
-    ("saveAs", Method::Own(files::save_as), Shape::changes(Takes::Own(&files::SAVE_AS_PARAMS)).by(Contract::Command("file.saveAs"))),
-    ("new", Method::Own(files::new), Shape::changes(Takes::Own(&methods::NONE)).by(Contract::Command("file.newProject"))),
+    ("open", Method::Commands(files::open), Shape::changes(Takes::Own(&files::OPEN_PARAMS)).by(Contract::Command("file.open"))),
+    ("save", Method::Commands(files::save), Shape::changes(Takes::Own(&files::SAVE_PARAMS)).by(Contract::Command("file.save"))),
+    ("saveAs", Method::Commands(files::save_as), Shape::changes(Takes::Own(&files::SAVE_AS_PARAMS)).by(Contract::Command("file.saveAs"))),
+    ("new", Method::Commands(files::new), Shape::changes(Takes::Own(&methods::NONE)).by(Contract::Command("file.newProject"))),
     (replay::METHOD, Method::Commands(replay::replay), Shape::changes(Takes::Own(&replay::REPLAY))),
     ("timings", Method::Own(timings::timings), Shape::reads(Takes::Own(&timings::TIMINGS))),
     ("template.open", Method::Own(templates::open), Shape::changes(Takes::Own(&templates::OPEN_PARAMS))),
@@ -200,7 +227,7 @@ impl CraftApp for EffectCraftApp {
                 let params = self.staged(method, params)?;
                 match answer {
                     Method::Own(answer) => answer(self.server.backend(), &params),
-                    Method::Commands(answer) => answer(self.server.backend(), &self.staged, &params),
+                    Method::Commands(answer) => answer(self.server.backend(), &self.kept, &params),
                 }
             }
             None => Err(CraftError::unsupported(not_answered(method, "request", METHODS.iter().map(|(name, ..)| *name)))),
@@ -249,7 +276,7 @@ impl CraftApp for EffectCraftApp {
     /// session every method reaches. It is not a row of [`METHODS`]: a line is not a method call, so
     /// `request` keeps refusing the name `mcp`.
     fn mcp(&mut self, line: &str) -> Option<String> {
-        mcp::answer(&mut self.server, &self.staged, line)
+        mcp::answer(&mut self.server, &self.kept, line)
     }
 
     /// Take the device the core built (§17). A device is handed to EffectCraft's own
@@ -365,6 +392,7 @@ mod tests {
     use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
     use std::collections::BTreeMap;
+    use std::path::Path;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
@@ -491,13 +519,41 @@ mod tests {
         }
         let scratch = Scratch::new(false, None);
         let seen = Arc::new(AtomicUsize::new(0));
-        let mut app = EffectCraftApp::with_exporter(&scratch.folders, |inner| Arc::new(Refusing(inner, seen.clone()))).expect("the app starts");
+        let mut app =
+            EffectCraftApp::wrapping(&scratch.folders, |inner| Arc::new(Refusing(inner, seen.clone())), |expressions| expressions).expect("the app starts");
         let comp = json!({"steps": [{"command": "comp.new", "params": {"width": 8, "height": 6, "duration": 0.2, "frameRate": 10}}]});
         app.request("run", comp).expect("the composition is made");
         let out = scratch.folders.container.join("x.png");
         let refused = app.request_with_progress("export", json!({"output": out, "format": "png"}), &mut |_, _, _| true, &mut |_| Ok(())).unwrap_err();
         assert_eq!(seen.load(Ordering::SeqCst), 1, "the export reached the wrapper once");
         assert!(refused.to_string().contains("the wrapper answers"), "{refused}");
+    }
+
+    /// The expression engine a caller wraps is the one the session evaluates by, and the wrapper's answer is used as
+    /// it is: what it refuses is why the property's expression fails.
+    #[test]
+    fn the_expression_engine_a_host_wraps_is_the_one_the_session_evaluates_by() {
+        use effectcraft_engine::keyframe::Value as Evaluated;
+        use effectcraft_engine::project::{Layer, Property};
+        use effectcraft_engine::render::EvalCtx;
+
+        struct Refusing(Arc<dyn ExprHost>);
+        impl ExprHost for Refusing {
+            fn eval(&self, ctx: &EvalCtx, layer: &Layer, prop: &Property, value: &Evaluated) -> std::result::Result<Evaluated, String> {
+                let evaluated = self.0.eval(ctx, layer, prop, value)?;
+                Err(format!("the wrapper answers, not {evaluated:?}"))
+            }
+        }
+        let scratch = Scratch::new(false, None);
+        let mut app = EffectCraftApp::wrapping(&scratch.folders, |exporter| exporter, |inner| Arc::new(Refusing(inner))).expect("the app starts");
+        let steps = json!({"steps": [
+            {"command": "comp.new", "params": {"width": 8, "height": 6}},
+            {"command": "layer.newSolid", "params": {"comp": 1, "name": "Box"}},
+            {"command": "prop.setExpression", "params": {"layer": "Box", "path": "transform/opacity", "expression": "25 * 2"}}
+        ]});
+        app.request("run", steps).expect("the expression is set");
+        let read = app.request("get", json!({"layer": "Box", "path": "transform/opacity"})).expect("the property reads");
+        assert_eq!(read.get("expressionError"), Some(&json!("the wrapper answers, not Scalar(50.0)")), "{read}");
     }
 
     /// An engine over `app`, and the channel its listener hands each event it is told to, with what `stamp`

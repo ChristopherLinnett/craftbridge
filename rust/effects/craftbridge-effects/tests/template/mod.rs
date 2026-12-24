@@ -272,10 +272,8 @@ fn a_bad_value_is_refused_in_the_command_lines_words_before_anything_is_imported
         assert!(theirs.contains(why), "the command line says {why}: {theirs}");
         let plain = theirs.replace("invalid parameters for `essential.set`: ", "");
         assert_eq!(ours, format!("{named}{plain}"), "{values}: not the command line's words");
-        if why != "cannot import" {
-            let after = app.request("info", json!({})).expect("info")["project"].clone();
-            assert_eq!(after, before, "{values}: a refused value leaves the project as it was");
-        }
+        let after = app.request("info", json!({})).expect("info")["project"].clone();
+        assert_eq!(after, before, "{values}: a refused value leaves the project as it was");
     }
     // A control the values name and the template lacks is a thing named that is not there.
     let mut app = scratch.app().expect("the app starts");
@@ -631,6 +629,25 @@ fn a_bundled_template_keeps_one_copy_across_updates_and_a_saved_project_its_medi
     app.request("open", json!({"path": project.display().to_string()})).expect("the saved project opens again");
     assert!(rendered(&mut app) == saved, "the project saved before both updates still renders the media it saved");
     assert_eq!(copies(), 2, "the changed template has a copy of its own");
+}
+
+#[test]
+fn a_refused_export_keeps_the_copy_of_a_bundled_template_for_the_next_call() {
+    // The copy and the media beside it are named by the template alone, so another instance or a saved project
+    // may show them, and the next call reads and writes the same ones: a refusal leaves them, and adds none.
+    let scratch = Scratch::with_bundle().expect("a scratch folder");
+    let (_, _, in_bundle) = bundled_template(&scratch, "assets").expect("the template is bundled");
+    let mut app = scratch.app().expect("the app starts");
+    let mut export = |format: &str| {
+        let output = json!({"output": scratch.path().join("card.mp4").display().to_string(), "format": format});
+        app.request_with_progress(RENDER, call(&in_bundle, None, "output", output), &mut |_, _, _| true, &mut |_| Ok(()))
+    };
+    let staged = || entries_under(&scratch.folders.staged, &[]).expect("the staged folder reads");
+    export("nope").expect_err("no such format");
+    let kept = staged();
+    assert!(kept.iter().any(|path| path.ends_with(FILE)), "the refused export kept no copy: {kept:?}");
+    export("h264").expect("the template exports");
+    assert_eq!(staged(), kept, "the next call read another copy");
 }
 
 #[test]

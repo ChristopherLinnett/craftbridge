@@ -111,6 +111,10 @@ pub(crate) struct Step {
     /// The plug-in's calls, in order, on one app; the step's output is the last call's.
     #[serde(default, rename = "call")]
     pub(crate) calls: Vec<Call>,
+    /// How many background tasks the plug-in's calls leave under way: the runner holds each so until the step's reads
+    /// are recorded ([`crate::under_way`]), so what they answer of a running task is the same on every run.
+    #[serde(default)]
+    pub(crate) under_way: usize,
 }
 
 /// What an app is given besides the container.
@@ -238,7 +242,7 @@ fn no_params() -> Value {
 }
 
 /// The value at `pointer` (RFC 6901) in a JSON document a step printed on standard output equals `equals`,
-/// or holds `length` items.
+/// holds `length` items, or is a string that holds the text `contains`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Expect {
@@ -250,6 +254,7 @@ pub(crate) struct Expect {
     pub(crate) pointer: String,
     pub(crate) equals: Option<toml::Value>,
     pub(crate) length: Option<usize>,
+    pub(crate) contains: Option<String>,
 }
 
 /// The JSON the string at `pointer` holds, with these pointers' values taken out of it.
@@ -409,6 +414,9 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if !scenario.sides.runs_plugin() && (step.host.gpu || step.host.plugins.is_some()) {
             errors.push(format!("{id}: step {index} has a `host`, but the scenario runs on the oracle alone"));
         }
+        if !scenario.sides.runs_plugin() && step.under_way > 0 {
+            errors.push(format!("{id}: step {index} leaves tasks under way, but the scenario runs on the oracle alone"));
+        }
         if step.fails && !scenario.sides.runs_oracle() {
             errors.push(format!("{id}: step {index} says the command line fails, but the scenario does not run on it"));
         }
@@ -436,11 +444,15 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if !reads(expect.step) {
             errors.push(format!("{id}: an expectation reads step {}, but the scenario has {} steps", expect.step, scenario.steps.len()));
         }
-        if expect.equals.is_some() == expect.length.is_some() {
-            errors.push(format!("{id}: the expectation of step {} {} needs exactly one of `equals` and `length`", expect.step, expect.pointer));
+        if [expect.equals.is_some(), expect.length.is_some(), expect.contains.is_some()].into_iter().filter(|given| *given).count() != 1 {
+            errors.push(format!("{id}: the expectation of step {} {} needs exactly one of `equals`, `length` and `contains`", expect.step, expect.pointer));
         }
         if let Err(refused) = pointer::parse(&expect.pointer) {
             errors.push(format!("{id}: the expectation of step {}: {refused}", expect.step));
+        }
+        // It would pass whatever text the value holds, so it checks nothing.
+        if expect.contains.as_deref() == Some("") {
+            errors.push(format!("{id}: the expectation of step {}: `contains` is empty, which every string holds", expect.step));
         }
     }
     for same in &scenario.sames {
@@ -601,10 +613,19 @@ reference_frame = 0
     }
 
     #[test]
-    fn an_expectation_names_a_value_or_a_length_never_neither_or_both() {
-        assert!(errors(&GOOD.replace("equals = 763", "")).contains("exactly one of"));
-        assert!(errors(&GOOD.replace("equals = 763", "equals = 763\nlength = 2")).contains("exactly one of"));
-        assert!(Corpus::parse(&GOOD.replace("equals = 763", "length = 2")).is_ok());
+    fn an_expectation_names_a_value_a_length_or_a_text_never_none_or_two() {
+        for not_one in ["", "equals = 763\nlength = 2", "equals = 763\ncontains = \"7\"", "length = 2\ncontains = \"7\""] {
+            assert!(errors(&GOOD.replace("equals = 763", not_one)).contains("exactly one of"), "{not_one:?}");
+        }
+        for one in ["length = 2", "contains = \"7\""] {
+            assert!(Corpus::parse(&GOOD.replace("equals = 763", one)).is_ok(), "{one:?}");
+        }
+    }
+
+    #[test]
+    fn an_expectation_of_an_empty_text_is_refused_when_the_corpus_is_read() {
+        let refused = errors(&GOOD.replace("equals = 763", "contains = \"\""));
+        assert!(refused.contains("T5: the expectation of step 0: `contains` is empty, which every string holds"), "{refused}");
     }
 
     #[test]
@@ -621,6 +642,8 @@ reference_frame = 0
             let hosted = callless.replace("args = [\"info\", \"--json\"]\n", &format!("args = [\"info\", \"--json\"]\n[scenario.step.host]\n{host}\n"));
             assert!(errors(&hosted).contains("step 0 has a `host`, but the scenario runs on the oracle alone"), "{host}: {}", errors(&hosted));
         }
+        let leaving = callless.replace("args = [\"info\", \"--json\"]\n", "args = [\"info\", \"--json\"]\nunder_way = 1\n");
+        assert!(errors(&leaving).contains("step 0 leaves tasks under way, but the scenario runs on the oracle alone"), "{}", errors(&leaving));
         let plugin_alone = GOOD.replace("title = \"an expression\"", "title = \"x\"\nsides = \"plugin\"");
         let found = errors(&plugin_alone);
         assert!(found.contains("runs on the plug-in alone") && found.contains("needs a scenario that runs on both"), "{found}");

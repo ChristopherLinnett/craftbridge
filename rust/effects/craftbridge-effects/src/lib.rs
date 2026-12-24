@@ -39,6 +39,8 @@
 // none of them; a double that must answer every method takes the lint on itself.
 #![cfg_attr(not(test), deny(clippy::missing_trait_methods))]
 
+#[cfg(test)]
+mod allow_missing_tests;
 mod app;
 mod exporter;
 mod files;
@@ -68,6 +70,7 @@ mod services;
 mod session;
 mod shape;
 mod staging;
+mod strict_footage;
 mod templates;
 #[cfg(test)]
 mod test_plugin;
@@ -81,5 +84,8 @@ pub use methods::withheld_outright;
 // and the replay read them to run them, so neither is read a second way.
 pub use mcp::sent_on_line;
 pub use replay::sent_in_script;
+// The diff of two API surfaces judges what the plugin itself puts in a read's reply by this key, never by a second
+// spelling of it.
 pub use requests::{CompRef, RenderRequest, Resolution};
+pub use session::PROJECT_EPOCH_KEY;
 pub use shape::{Contract, Described, Kind, Param, Takes, methods, tool_changes_document};
