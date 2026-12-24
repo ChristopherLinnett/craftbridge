@@ -88,8 +88,8 @@ pub struct Failover<H, S> {
     returned: u64,
     /// The last packet the hardware returned.
     last: Option<Packet>,
-    /// Whether the stream went on in the software encoder after a first packet of the hardware's.
-    continued: bool,
+    /// The first picture the software encoder made, once it took the movie over.
+    taken_over_at: Option<u64>,
     tally: Arc<Tally>,
     /// Taken when the software encoder is started, which happens once.
     starter: Option<Starter<S>>,
@@ -107,7 +107,16 @@ impl<H: Backend, S: Software> Failover<H, S> {
     }
 
     pub(crate) fn counting(hardware: H, spec: VideoSpec, tally: Arc<Tally>, starter: Starter<S>) -> Self {
-        Self { spec, encoder: Encoder::Hardware(hardware), pending: VecDeque::new(), returned: 0, last: None, continued: false, tally, starter: Some(starter) }
+        Self {
+            spec,
+            encoder: Encoder::Hardware(hardware),
+            pending: VecDeque::new(),
+            returned: 0,
+            last: None,
+            taken_over_at: None,
+            tally,
+            starter: Some(starter),
+        }
     }
 
     /// Counts `packets` as made by whoever is encoding, and as handed on.
@@ -157,7 +166,7 @@ impl<H: Backend, S: Software> Failover<H, S> {
         let frame = self.returned;
         // The hardware session is released here, with the pictures it held.
         self.encoder = Encoder::Software(software);
-        self.continued = stream.is_some();
+        self.taken_over_at = Some(frame);
         self.tally.change(|stats| {
             stats.fallbacks = stats.fallbacks.saturating_add(1);
             stats.last_fallback_frame = Some(frame);
@@ -209,8 +218,8 @@ impl<H: Backend, S: Software> Backend for Failover<H, S> {
         }
     }
 
-    fn continued(&self) -> bool {
-        self.continued
+    fn taken_over_at(&self) -> Option<u64> {
+        self.taken_over_at
     }
 }
 
@@ -353,7 +362,7 @@ mod tests {
         assert_eq!(indices(&packets), [0, 1, 2, 3, 4]);
         assert!(run.software.lock().unwrap().is_empty());
         assert_eq!(run.tally.read(), EncodingStats { hardware_pictures: 5, ..EncodingStats::default() });
-        assert_eq!((run.movie.record(), run.movie.continued()), (Some(b"hardware".to_vec()), false));
+        assert_eq!((run.movie.record(), run.movie.taken_over_at()), (Some(b"hardware".to_vec()), None));
     }
 
     #[test]
@@ -367,7 +376,7 @@ mod tests {
         assert_eq!(*run.software.lock().unwrap(), [3, 4, 5, 6, 7]);
         assert_eq!(run.tally.read(), EncodingStats { hardware_pictures: 3, software_pictures: 5, fallbacks: 1, last_fallback_frame: Some(3) });
         assert_eq!(run.movie.record(), Some(b"hardware+merged".to_vec()), "the record covers both encoders' pictures");
-        assert!(run.movie.continued());
+        assert_eq!(run.movie.taken_over_at(), Some(3));
         assert_eq!(*run.handed_over.lock().unwrap(), Some(2), "the software encoder is told the last picture the hardware returned");
     }
 
@@ -378,7 +387,7 @@ mod tests {
         packets.extend(run.movie.finish().unwrap());
         assert_eq!(indices(&packets), [0, 1, 2, 3]);
         assert_eq!(*run.software.lock().unwrap(), [3]);
-        assert_eq!(run.tally.read().last_fallback_frame, Some(3));
+        assert_eq!((run.tally.read().last_fallback_frame, run.movie.taken_over_at()), (Some(3), Some(3)));
     }
 
     #[test]
@@ -395,7 +404,7 @@ mod tests {
         packets.extend(run.movie.finish().unwrap());
         assert_eq!(indices(&packets), [0, 1, 2]);
         assert!(run.software.lock().unwrap().is_empty());
-        assert_eq!(run.tally.read().fallbacks, 0);
+        assert_eq!((run.tally.read().fallbacks, run.movie.taken_over_at()), (0, None));
     }
 
     #[test]
@@ -405,7 +414,7 @@ mod tests {
         packets.extend(run.movie.finish().unwrap());
         assert_eq!(indices(&packets), [0, 1, 2]);
         assert_eq!(*run.software.lock().unwrap(), [0, 1, 2]);
-        assert_eq!((run.movie.record(), run.movie.continued()), (Some(b"software".to_vec()), false));
+        assert_eq!((run.movie.record(), run.movie.taken_over_at()), (Some(b"software".to_vec()), Some(0)));
     }
 
     #[test]
