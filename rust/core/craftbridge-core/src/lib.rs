@@ -37,7 +37,7 @@ pub use cancel::CancelToken;
 pub use craftbridge_media::{CodecInfo, set_device_codecs};
 pub use engine::{Answer, Engine, PreviewHandle, PreviewTurn, Receipt};
 pub use error::CraftError;
-pub use export::PROGRESS_INTERVAL;
+pub use export::{Finished, FinishedFiles, PROGRESS_INTERVAL};
 pub use frames::{FrameBytes, PixelFormat};
 pub use gpu::{GpuChoice, GpuDevice, GpuFailure, Platform};
 pub use gpu_refusal::GpuRefusal;

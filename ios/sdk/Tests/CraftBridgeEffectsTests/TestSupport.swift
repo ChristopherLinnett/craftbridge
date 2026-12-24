@@ -53,6 +53,9 @@ final class FakeEngine: Engine, @unchecked Sendable {
     let asked: Requests
     /// What a request and a call with progress answer, by method and params; `null` unless the test says.
     var answer: @Sendable (_ method: String, _ params: JSONValue) async throws -> String = { _, _ in "null" }
+    /// A real engine a call with progress is handed to before `answer` is asked, so an answer a test holds back is
+    /// that of a call that has finished: none unless the test says.
+    var behind: Engine?
     /// The report a call with progress makes before it answers.
     var report: (done: UInt64, total: UInt64, secondsLeft: Double?) = (1, 2, 0.5)
     /// The frame bytes a frame call answers.
@@ -112,6 +115,7 @@ final class FakeEngine: Engine, @unchecked Sendable {
         let sent = await asked.read(params)
         await asked.record(method, sent)
         listener.progress(done: report.done, total: report.total, secondsLeft: report.secondsLeft)
+        _ = try await behind?.requestWithProgress(method: method, params: params, listener: listener, cancel: cancel)
         return try await answer(method, sent)
     }
 

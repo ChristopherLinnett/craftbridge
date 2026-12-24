@@ -752,6 +752,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_slot(
@@ -816,6 +820,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_holding_files(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_constructor_nativereply_new(
@@ -848,12 +854,18 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_free_canceltoken(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_craftbridge_core_ffi_fn_constructor_canceltoken_holding_files(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_constructor_canceltoken_new(uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_canceltoken_cancel(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_craftbridge_core_ffi_fn_method_canceltoken_is_cancelled(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    external fun uniffi_craftbridge_core_ffi_fn_method_canceltoken_keep_files(`ptr`: Long,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_canceltoken_take_back_files(`ptr`: Long,
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_clone_engine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_free_engine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1121,6 +1133,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() and 0xFFFF) != 19283) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files() and 0xFFFF) != 54349) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() and 0xFFFF) != 5301) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() and 0xFFFF) != 52156) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1175,7 +1193,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native_with_turn() and 0xFFFF) != 30950) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() and 0xFFFF) != 8687) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() and 0xFFFF) != 28483) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_turn() and 0xFFFF) != 50126) {
@@ -1215,6 +1233,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told() and 0xFFFF) != 53210) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_holding_files() and 0xFFFF) != 41476) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() and 0xFFFF) != 38661) {
@@ -1718,6 +1739,12 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
  * A standing request to stop the export a call is running. The app keeps the token it hands to
  * `request_with_progress` and cancels it when its user does: UniFFI futures cannot be cancelled, so
  * this flag is the only way to stop one.
+ *
+ * A success is on its way to whoever asked once the engine has answered it, and a cancel in that instant
+ * finds the export finished. A caller that then tells its own caller of a cancel makes its token with
+ * [`CancelToken::holding_files`] and ends every call that answered with a success by exactly one of
+ * [`CancelToken::keep_files`] and [`CancelToken::take_back_files`] (`craftbridge_core::FinishedFiles` says
+ * what each does and what may have come between).
  */
 public interface CancelTokenInterface {
     
@@ -1733,6 +1760,23 @@ public interface CancelTokenInterface {
      */
     fun `isCancelled`(): kotlin.Boolean
     
+    /**
+     * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
+     * told of the files by only once this has answered. A failure is the call's, in place of that answer,
+     * since the next start may delete the files. With no files held it does nothing. It waits for no call of
+     * the engine.
+     */
+    suspend fun `keepFiles`()
+    
+    /**
+     * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
+     * finished. A file another export finished at the same path since is that export's and stays, one a
+     * running export writes is left to that export's end, and an earlier file the work replaced does not
+     * come back. A file the disk will not let go of is an `Io` failure naming it. With no files held it does
+     * nothing. It waits for no call of the engine.
+     */
+    suspend fun `takeBackFiles`()
+    
     companion object
 }
 
@@ -1740,6 +1784,12 @@ public interface CancelTokenInterface {
  * A standing request to stop the export a call is running. The app keeps the token it hands to
  * `request_with_progress` and cancels it when its user does: UniFFI futures cannot be cancelled, so
  * this flag is the only way to stop one.
+ *
+ * A success is on its way to whoever asked once the engine has answered it, and a cancel in that instant
+ * finds the export finished. A caller that then tells its own caller of a cancel makes its token with
+ * [`CancelToken::holding_files`] and ends every call that answered with a success by exactly one of
+ * [`CancelToken::keep_files`] and [`CancelToken::take_back_files`] (`craftbridge_core::FinishedFiles` says
+ * what each does and what may have come between).
  */
 open class CancelToken: Disposable, AutoCloseable, CancelTokenInterface
 {
@@ -1887,16 +1937,88 @@ open class CancelToken: Disposable, AutoCloseable, CancelTokenInterface
     
 
     
+    /**
+     * Keep the files this token holds: the call's own caller is about to be handed its answer, which it is
+     * told of the files by only once this has answered. A failure is the call's, in place of that answer,
+     * since the next start may delete the files. With no files held it does nothing. It waits for no call of
+     * the engine.
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `keepFiles`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_canceltoken_keep_files(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
 
-    
-
-
-    
     
     /**
-     * @suppress
+     * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
+     * finished. A file another export finished at the same path since is that export's and stays, one a
+     * running export writes is left to that export's end, and an earlier file the work replaced does not
+     * come back. A file the disk will not let go of is an `Io` failure naming it. With no files held it does
+     * nothing. It waits for no call of the engine.
      */
-    companion object
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `takeBackFiles`() {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_canceltoken_take_back_files(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+
+    
+
+
+    
+    companion object {
+        
+    /**
+     * A token nobody has cancelled yet that holds the files of a call it was given to, once that call has
+     * answered with a success, until [`CancelToken::keep_files`] or [`CancelToken::take_back_files`]. While
+     * it holds them they are listed as a running export's are, so the next start deletes them if the
+     * process is killed. The token's end keeps them, and so does another call given the same token.
+     */ fun `holdingFiles`(): CancelToken {
+            return FfiConverterTypeCancelToken.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_constructor_canceltoken_holding_files(
+    
+        _status)
+}
+    )
+    }
+    
+
+        
+    }
     
 }
 
@@ -2161,6 +2283,8 @@ public interface EngineInterface {
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
+     * One set once it has answered finds its files kept, unless `cancel` holds them for the caller to
+     * settle ([`CancelToken::holding_files`]).
      */
     suspend fun `requestWithProgress`(`method`: kotlin.String, `params`: kotlin.String, `listener`: ProgressListener, `cancel`: CancelToken): kotlin.String
     
@@ -2858,6 +2982,8 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
+     * One set once it has answered finds its files kept, unless `cancel` holds them for the caller to
+     * settle ([`CancelToken::holding_files`]).
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")

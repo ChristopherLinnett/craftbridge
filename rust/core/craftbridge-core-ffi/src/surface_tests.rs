@@ -20,7 +20,7 @@ use std::time::Duration;
 /// with `drop_panicking`, it panics as the engine ends it; `count` answers, from every kind of call,
 /// how many `count` calls it ran before this one, which is the order the engine ran them in; `land`
 /// lands its parameters as a task's record at the tick after it, and `miss` tells at that tick that tasks
-/// may have been missed.
+/// may have been missed. An export given an `output` lists it and writes it.
 struct Probe {
     panics_on_drop: bool,
     landing: Option<craftbridge_core::TaskEvent>,
@@ -79,9 +79,9 @@ impl CraftApp for Probe {
     fn request_with_progress(
         &mut self,
         method: &str,
-        _params: Value,
+        params: Value,
         on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
-        _list_outputs: &mut dyn FnMut(&[PathBuf]) -> craftbridge_core::Result<()>,
+        list_outputs: &mut dyn FnMut(&[PathBuf]) -> craftbridge_core::Result<()>,
     ) -> craftbridge_core::Result<Value> {
         if method == "panic" {
             panic!("export blew up");
@@ -92,6 +92,10 @@ impl CraftApp for Probe {
         if let Some((started, go)) = &self.held {
             let _ = started.send(());
             let _ = go.recv_timeout(HELD_BOUND);
+        }
+        if let Some(output) = params.get("output").and_then(Value::as_str) {
+            list_outputs(&[PathBuf::from(output)])?;
+            std::fs::write(output, b"a movie").map_err(|error| CraftError::io(error.to_string()))?;
         }
         for done in 1..=3_u32 {
             if !on_progress(u64::from(done), 3, Some(f64::from(3 - done))) {
@@ -721,9 +725,8 @@ fn a_shut_down_whose_session_panics_ending_throws_internal() {
     assert_eq!(pollster::block_on(engine.shut_down()), Ok(()), "the second one finds it already stopped");
 }
 
-/// An engine started in a scratch container whose journal lists `card.mp4`, which an export the system
-/// killed was writing, so its start deletes the file and reports it.
-fn engine_after_a_killed_export(container: &std::path::Path) -> Arc<Engine> {
+/// The folders of an app whose container is `container`, prepared.
+fn folders_in(container: &std::path::Path) -> craftbridge_core::folders::Folders {
     let folders = Folders {
         container: container.display().to_string(),
         bundle: None,
@@ -736,10 +739,60 @@ fn engine_after_a_killed_export(container: &std::path::Path) -> Arc<Engine> {
     };
     let core_folders = craftbridge_core::folders::Folders::from(folders);
     core_folders.prepare().expect("the scratch folders prepare");
+    core_folders
+}
+
+/// An engine on the probe, started in `folders`.
+fn engine_in(folders: &craftbridge_core::folders::Folders) -> Arc<Engine> {
+    Engine::from_core(craftbridge_core::Engine::start_in(folders, Probe::new(false), GpuChoice::CpuOnly).expect("the engine starts"))
+}
+
+/// An engine started in a scratch container whose journal lists `card.mp4`, which an export the system
+/// killed was writing, so its start deletes the file and reports it.
+fn engine_after_a_killed_export(container: &std::path::Path) -> Arc<Engine> {
+    let folders = folders_in(container);
     std::fs::write(container.join("card.mp4"), b"half a movie").expect("the half-written output");
-    let journal = core_folders.config.join(craftbridge_core::JOURNAL_FILE);
+    let journal = folders.config.join(craftbridge_core::JOURNAL_FILE);
     std::fs::write(journal, json!({ "outputs": [{ "path": "card.mp4" }] }).to_string()).expect("the journal a kill left");
-    Engine::from_core(craftbridge_core::Engine::start_in(&core_folders, Probe::new(false), GpuChoice::CpuOnly).expect("the engine starts"))
+    engine_in(&folders)
+}
+
+/// A call that finished has its files kept as it answers with a plain token, and with one that holds them
+/// kept or deleted as its caller says; the token's end keeps them, as another call of it keeps an earlier's.
+#[test]
+fn a_finished_calls_files_are_kept_or_taken_back_through_a_token_that_holds_them() {
+    let scratch = tempfile::tempdir().expect("a scratch folder");
+    let folders = folders_in(scratch.path());
+    let engine = engine_in(&folders);
+    let export = |cancel: &Arc<CancelToken>, name: &str| {
+        let output = scratch.path().join(name);
+        let params = json!({ "output": output }).to_string();
+        pollster::block_on(engine.request_with_progress("export".into(), params, Arc::new(Heard::default()), cancel.clone())).expect("the export finishes");
+        output
+    };
+    // What is there of an output, and whether the journal lists anything.
+    let left = |output: &std::path::Path| (output.exists(), folders.config.join(craftbridge_core::JOURNAL_FILE).exists());
+
+    let plain = CancelToken::new();
+    let card = export(&plain, "plain.mp4");
+    assert_eq!(left(&card), (true, false), "a plain call's file is kept as it answers");
+    assert_eq!(pollster::block_on(plain.take_back_files()), Ok(()));
+    assert_eq!(left(&card), (true, false), "a plain token took back a file it never held");
+
+    let holding = CancelToken::holding_files();
+    let card = export(&holding, "kept.mp4");
+    assert_eq!(left(&card), (true, true), "a held file is listed until its caller has the answer");
+    assert_eq!(pollster::block_on(holding.keep_files()), Ok(()));
+    assert_eq!(pollster::block_on(holding.take_back_files()), Ok(()));
+    assert_eq!(left(&card), (true, false), "a kept file is no longer the token's");
+
+    let card = export(&holding, "taken.mp4");
+    assert_eq!(pollster::block_on(holding.take_back_files()), Ok(()));
+    assert_eq!(left(&card), (false, false), "a file taken back is gone");
+
+    let (earlier, card) = (export(&holding, "earlier.mp4"), export(&holding, "dropped.mp4"));
+    drop(holding);
+    assert_eq!((left(&earlier), left(&card)), ((true, false), (true, false)), "a token let go of keeps what it held");
 }
 
 #[test]
