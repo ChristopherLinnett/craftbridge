@@ -6393,6 +6393,20 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    /// The folder waits for a start whichever way the later of the two ends: killed before its caller has the
+    /// answer, the start that takes the killed one's file back removes the folder after it, and leaves nothing.
+    #[test]
+    fn a_folder_a_finished_export_made_goes_when_a_start_finds_a_later_one_killed_at_it() -> Test {
+        let sand = Sandbox::new()?;
+        let (earlier, _) = undelivered(&sand, "new/card.mp4")?;
+        let (later, card) = undelivered(&sand, "new/card.mp4")?;
+        earlier.remove()?;
+        later.killed();
+        assert_eq!(sand.start()?.recovery().removed, [sand.real("new/card.mp4"), sand.real("new")], "the folder was left for good");
+        assert!(!card.exists() && !sand.file().exists(), "a file or an entry outlived the start that cleared them");
+        Ok(())
+    }
+
     /// A finished export that wrote nothing at a path it listed takes nothing back there: an earlier file
     /// stays as it was found, and so does a file that came after it, at the time and after a kill.
     #[test]

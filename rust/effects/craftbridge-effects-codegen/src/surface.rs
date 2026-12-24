@@ -1,8 +1,8 @@
 //! The API surface: every command and tool of the pinned engine, with each command's keys typed by
 //! [`crate::types`], each entry marked refused if the confined engine refuses it ([`crate::refused`]),
 //! each command marked withheld if the plugin's own door refuses it whatever it is given, and each
-//! command marked if the engine's batch refuses a step of it, as the JSON `generated/api-surface.json`
-//! holds.
+//! command marked if the engine's batch refuses a step of it, with the plugin's own methods and doors and
+//! the keys each takes, as the JSON `generated/api-surface.json` holds.
 //!
 //! Everything is read from EffectCraft's own registry through its public functions, never from its
 //! sources: `command_specs` for the commands, `params_schema` for the keys a command takes and which of
@@ -138,7 +138,7 @@ fn surface_of(
     let mut tools = catalogue.iter().map(|tool| tool_of(tool, &mut prober)).collect::<Result<Vec<_>, _>>()?;
     tools.sort_by(|left, right| left.name.cmp(&right.name));
     crate::replies::attach(reads, &mut commands, &mut tools)?;
-    let methods = methods_of(probe)?;
+    let (methods, doors) = (methods_of(probe)?, doors_of()?);
     let surface = Surface {
         app: "effectcraft".to_string(),
         engine_version: engine_version.to_string(),
@@ -147,13 +147,14 @@ fn surface_of(
         commands,
         tools,
         methods,
+        doors,
     };
     surface.ensure_unique()?;
     Ok(surface)
 }
 
 /// The pin as the surface's schema states it: eight to forty lowercase hexadecimal digits.
-pub(crate) fn check_pin(pin: &str) -> Result<(), String> {
+fn check_pin(pin: &str) -> Result<(), String> {
     if (8..=40).contains(&pin.len()) && pin.chars().all(|digit| matches!(digit, '0'..='9' | 'a'..='f')) {
         Ok(())
     } else {
@@ -272,7 +273,20 @@ fn methods_of(probe: &Probe) -> Result<Vec<Method>, String> {
     Ok(methods)
 }
 
-/// One key of a method's own list, typed by the name the list gives, which must be one the schema allows.
+/// The plugin's doors, by name, each with the keys of the list its parser refuses every other key by: read
+/// from the plugin through `craftbridge_effects::doors`, never listed here.
+fn doors_of() -> Result<Vec<crate::model::Door>, String> {
+    let door = |door: &craftbridge_effects::Door| {
+        let keys = door.keys.iter().map(own_key).collect::<Result<Vec<_>, _>>()?;
+        Ok(crate::model::Door { name: door.name.to_string(), call: door.call.to_string(), changes_document: door.changes_document, keys })
+    };
+    let mut doors = craftbridge_effects::doors().iter().map(door).collect::<Result<Vec<_>, String>>()?;
+    doors.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(doors)
+}
+
+/// One key of a method's or a door's own list, typed by the name the list gives, which must be one the schema
+/// allows.
 fn own_key(param: &craftbridge_effects::Param) -> Result<Key, String> {
     let key_type = crate::types::KeyType::named(param.kind.name(), None)?;
     Ok(Key::typed(param.name, param.required, &key_type, param.doc))
@@ -440,6 +454,27 @@ mod tests {
         }
         let progress: Vec<&str> = surface.methods.iter().filter(|method| method.progress).map(|method| method.name.as_str()).collect();
         assert_eq!(progress, ["contentFill.generate", "export", "template.render"]);
+    }
+
+    /// The surface's doors are the plugin's, each with the keys of the very list its parser refuses every other
+    /// key by, as the plugin types and words them, in the surface built here and in the generated file alike:
+    /// a key added to such a list is in the next file with nothing else to edit. None is among the methods,
+    /// where a generator that writes a `request` for each would find it.
+    #[test]
+    fn the_surface_and_its_generated_file_list_each_door_with_the_keys_of_the_plugins_own_list() {
+        let mut rows = craftbridge_effects::doors().to_vec();
+        rows.sort_by_key(|row| row.name);
+        for surface in [surface(), committed_surface()] {
+            let names = |doors: Vec<&str>| assert_eq!(doors, rows.iter().map(|row| row.name).collect::<Vec<_>>());
+            names(surface.doors.iter().map(|door| door.name.as_str()).collect());
+            for (door, row) in surface.doors.iter().zip(&rows) {
+                assert_eq!((door.call.as_str(), door.changes_document), (row.call, row.changes_document), "`{}`", door.name);
+                let written: Vec<_> = door.keys.iter().map(|key| (key.name.as_str(), key.required, key.key_type.as_str(), key.doc.as_str())).collect();
+                let listed: Vec<_> = row.keys.iter().map(|param| (param.name, param.required, param.kind.name(), param.doc)).collect();
+                assert_eq!(written, listed, "`{}`", door.name);
+                assert!(surface.methods.iter().all(|method| method.name != door.name), "`{}` is no method", door.name);
+            }
+        }
     }
 
     /// A name for the comparison above, which holds names of two kinds of owner side by side.
@@ -670,9 +705,16 @@ mod tests {
                 assert!(tool.get(field).is_some(), "{tool} lacks {field}");
             }
         }
-        for method in written.get("methods").and_then(Value::as_array).unwrap() {
-            for field in ["name", "progress", "changesDocument", "keys"] {
-                assert!(method.get(field).is_some(), "{method} lacks {field}");
+        // The schema leaves nothing of a method or a door optional, so it describes exactly what each one writes.
+        let schema = crate::types::plan_schema("api-surface.schema.json");
+        for section in ["methods", "doors"] {
+            let entry = &schema["properties"][section]["items"];
+            let described: Vec<&String> = entry["properties"].as_object().unwrap().keys().collect();
+            let mut required: Vec<&str> = entry["required"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+            required.sort_unstable();
+            assert_eq!(described, required, "`{section}`");
+            for each in written[section].as_array().unwrap() {
+                assert_eq!(each.as_object().unwrap().keys().collect::<Vec<_>>(), described, "`{section}`: {each}");
             }
         }
         assert!(written.get("ticksPerSecond").is_some_and(Value::is_i64), "the surface gives the tick as a whole number");

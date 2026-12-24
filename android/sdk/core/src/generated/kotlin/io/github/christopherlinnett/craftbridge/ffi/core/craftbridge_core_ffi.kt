@@ -1136,7 +1136,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_keep_files() and 0xFFFF) != 63620) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() and 0xFFFF) != 19276) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_take_back_files() and 0xFFFF) != 52006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() and 0xFFFF) != 52156) {
@@ -1772,10 +1772,11 @@ public interface CancelTokenInterface {
     /**
      * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
      * finished. A file another export finished at the same path since is that export's and stays, as does one
-     * any other writer has put there, one a running export writes is left to that export's end, and an earlier
-     * file the work replaced does not come back. A file the disk will not let go of, or will not tell from
-     * another writer's, is an `Io` failure naming it, and stays for the next start. With no files held it does
-     * nothing. It waits for no call of the engine, and can be asked for again as [`CancelToken::keep_files`] can.
+     * any other writer has put there, but in the two short moments `docs/background-exports.md` names. One a
+     * running export writes is left to that export's end, and an earlier file the work replaced does not come
+     * back. A file the disk will not let go of, or will not tell from another writer's, is an `Io` failure
+     * naming it, and stays for the next start. With no files held it does nothing. It waits for no call of the
+     * engine, and can be asked for again as [`CancelToken::keep_files`] can.
      */
     suspend fun `takeBackFiles`()
     
@@ -1971,10 +1972,11 @@ open class CancelToken: Disposable, AutoCloseable, CancelTokenInterface
     /**
      * Delete the files this token holds: the call's own caller is told of a cancel, though the work had
      * finished. A file another export finished at the same path since is that export's and stays, as does one
-     * any other writer has put there, one a running export writes is left to that export's end, and an earlier
-     * file the work replaced does not come back. A file the disk will not let go of, or will not tell from
-     * another writer's, is an `Io` failure naming it, and stays for the next start. With no files held it does
-     * nothing. It waits for no call of the engine, and can be asked for again as [`CancelToken::keep_files`] can.
+     * any other writer has put there, but in the two short moments `docs/background-exports.md` names. One a
+     * running export writes is left to that export's end, and an earlier file the work replaced does not come
+     * back. A file the disk will not let go of, or will not tell from another writer's, is an `Io` failure
+     * naming it, and stays for the next start. With no files held it does nothing. It waits for no call of the
+     * engine, and can be asked for again as [`CancelToken::keep_files`] can.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
