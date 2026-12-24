@@ -19,10 +19,8 @@ pub(crate) fn png_bytes(width: u32, height: u32, shade: impl Fn(u32, u32) -> [u8
 /// side is.
 #[cfg(unix)]
 pub(crate) fn executable(folder: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let binary = folder.join(name);
-    std::fs::write(&binary, format!("#!/bin/sh\n{body}\n")).expect("write the script");
-    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).expect("make it executable");
+    craftbridge_process::write_program(&binary, format!("#!/bin/sh\n{body}\n")).expect("write the script");
     binary
 }
 

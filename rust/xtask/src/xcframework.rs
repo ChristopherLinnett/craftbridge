@@ -345,10 +345,7 @@ mod tests {
 
     /// A stand-in `xcodebuild` at `root`, running `script`, for the joins a test makes there.
     fn stand_in(root: &Scratch, script: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-        root.write("xcodebuild", script);
-        fs::set_permissions(root.0.join("xcodebuild"), fs::Permissions::from_mode(0o755)).unwrap();
-        root.0.join("xcodebuild")
+        root.program("xcodebuild", script)
     }
 
     /// The stand-in `xcodebuild -create-xcframework` that lays a framework out as the real one does, as its
