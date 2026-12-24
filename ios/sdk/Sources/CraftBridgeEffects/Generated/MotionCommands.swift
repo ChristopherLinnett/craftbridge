@@ -37,7 +37,7 @@ extension EffectsEngine.MotionCommands {
         start: JSONValue? = nil,
         captureSpeed: JSONValue? = nil,
         smoothing: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "motion.sketch",
@@ -70,7 +70,7 @@ extension EffectsEngine.MotionCommands {
         start: JSONValue? = nil,
         captureSpeed: JSONValue? = nil,
         smoothing: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "motion.sketch",

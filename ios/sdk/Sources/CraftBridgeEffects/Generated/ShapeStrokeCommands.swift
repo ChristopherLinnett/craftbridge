@@ -75,7 +75,7 @@ extension EffectsEngine.ShapeStrokeCommands {
         endWidth: Double? = nil,
         startEase: Double? = nil,
         endEase: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.stroke.taper",
@@ -120,7 +120,7 @@ extension EffectsEngine.ShapeStrokeCommands {
         endWidth: Double? = nil,
         startEase: Double? = nil,
         endEase: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.stroke.taper",
@@ -162,7 +162,7 @@ extension EffectsEngine.ShapeStrokeCommands {
         wavelength: JSONValue? = nil,
         cycles: JSONValue? = nil,
         phase: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shape.stroke.wave",
@@ -201,7 +201,7 @@ extension EffectsEngine.ShapeStrokeCommands {
         wavelength: JSONValue? = nil,
         cycles: JSONValue? = nil,
         phase: Double? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shape.stroke.wave",

@@ -33,7 +33,7 @@ extension EffectsEngine.FaceModelCommands {
         path: JSONValue,
         id: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "face.model.install",
@@ -60,7 +60,7 @@ extension EffectsEngine.FaceModelCommands {
         path: JSONValue,
         id: JSONValue? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "face.model.install",
@@ -84,7 +84,7 @@ extension EffectsEngine.FaceModelCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "face.model.remove",
@@ -105,7 +105,7 @@ extension EffectsEngine.FaceModelCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStep(
         id: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "face.model.remove",
@@ -129,7 +129,7 @@ extension EffectsEngine.FaceModelCommands {
     public func select(
         id: JSONValue,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "face.model.select",
@@ -153,7 +153,7 @@ extension EffectsEngine.FaceModelCommands {
     public static func selectStep(
         id: JSONValue,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "face.model.select",

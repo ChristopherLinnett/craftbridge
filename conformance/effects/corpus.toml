@@ -38,8 +38,11 @@
 #                            before any scenario runs)
 #                            kind = "frame": params, format = "png" | "rgba8", out
 #                            kind = "mcp": every line of stdin, each reply printed
-#   [[scenario.expect]]      step, output, pointer (RFC 6901), equals or length: a value in a JSON document
-#                            a step printed, on every side that ran; a plug-in call that fails prints
+#   [[scenario.expect]]      step, output, pointer (RFC 6901), and equals, length or contains: a value in a JSON
+#                            document a step printed, on every side that ran, which is that value, holds that
+#                            many items, or is a string that holds that text, which is only for a refusal whose
+#                            words the two sides share in part: contains passes whatever else the string says, so
+#                            words they share whole are held by equals; a plug-in call that fails prints
 #                            {"error", "kind"} where the command line's --json prints {"error"}. A failure a
 #                            document reports is the scenario's to state: only by an expectation of that
 #                            document at one of the failure's own fields, or below one, since a field a
@@ -49,7 +52,12 @@
 #                            fails a side whose step reports a failure nothing states. Each member of a document
 #                            that is a list, as an MCP batch line answers, is an answer of its own, its fields
 #                            under its index, and a plug-in call whose answer reports a failure ends its step
-#                            there, as a refused call does
+#                            there, as a refused call does. equals_figure and length_figure name a figure of the
+#                            pin in place of a number a pin move changes: "version", the engine's, "commands",
+#                            how many it has, or "tools", how many an MCP client is listed. Its value is in
+#                            figures/generated/pin-figures.json, which `cargo xtask generate` writes from the
+#                            pinned revision, and every runner's reader puts it in place of the name.
+#                            runner-rules.toml holds which it reads and how it words the ones it refuses
 #   [[scenario.same]]        kind = "output": the two sides printed the same documents, the scratch folder
 #                            as one marker, apart from omit (pointers), entries (pointers taken out of each
 #                            array entry whose key starts with a prefix) and within (pointers inside a
@@ -77,7 +85,8 @@
 # the GPU, which it holds against the same steps made on the CPU, as the oracle renders them.
 #
 # The values below are the pinned revision's (tools/update-upstream.sh moves it); a pin update that
-# changes one is rechecked against the new revision's command line, never edited to pass.
+# changes one is rechecked against the new revision's command line, never edited to pass. A value given as a figure
+# follows the pin by itself. T1's effect count does not: no file `cargo xtask generate` writes holds it.
 
 [[scenario]]
 id = "T1"
@@ -95,11 +104,11 @@ method = "info"
 [[scenario.expect]]
 step = 0
 pointer = "/version"
-equals = "0.27.1"
+equals_figure = "version"
 [[scenario.expect]]
 step = 0
 pointer = "/commands"
-equals = 771
+equals_figure = "commands"
 [[scenario.expect]]
 step = 0
 pointer = "/effects"
@@ -124,7 +133,7 @@ params = { schemas = true }
 [[scenario.expect]]
 step = 0
 pointer = ""
-length = 771
+length_figure = "commands"
 # A phone starts no helper process, so its session lists the helper commands as it cannot run them
 # (`enabled`, `why`), where the command line lists them as it can; their ids, labels and schemas are compared.
 [[scenario.same]]
@@ -787,7 +796,7 @@ step = 1
 
 [[scenario]]
 id = "T20"
-title = "mcp: initialize, tools/list (28 tools) and tools/call get_project: identical replies"
+title = "mcp: initialize, tools/list and tools/call get_project: identical replies"
 [[scenario.step]]
 args = ["mcp", "--empty", "--automation-read-root", ".", "--automation-write-root", "."]
 stdin = [
@@ -802,7 +811,7 @@ kind = "mcp"
 step = 0
 output = 1
 pointer = "/result/tools"
-length = 28
+length_figure = "tools"
 [[scenario.expect]]
 step = 0
 output = 2
@@ -1610,3 +1619,54 @@ equals = 1
 kind = "output"
 step = 0
 omit = ["/9/result/progress", "/9/result/running"]
+
+[[scenario]]
+id = "T31"
+title = "export a project whose effect nothing provides: refused, naming the effect, and rendered without it once allowed"
+# The two sides' refusals are the same words up to the end of the list of effects, the full stop included. After
+# it the command line names a variable of its environment and a flag, which an app has not got, and the plug-in
+# the field of the request. The refused export made no folder, where the allowed one's holds its four files.
+[[scenario.fixture]]
+from = "fixtures/missing-effect.ecproj"
+to = "card.ecproj"
+[[scenario.step]]
+args = ["render", "--json", "card.ecproj", "--out", "<container>/refused/card.png", "--format", "png"]
+fails = true
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/card.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "export"
+params = { output = "<container>/refused/card.png", format = "png" }
+progress = {}
+[[scenario.step]]
+args = ["render", "--json", "card.ecproj", "--out", "<container>/allowed/card.png", "--format", "png", "--allow-missing-effects"]
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/card.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "export"
+params = { output = "<container>/allowed/card.png", format = "png", allowMissingEffects = true }
+progress = {}
+[[scenario.expect]]
+step = 0
+pointer = "/error"
+contains = "the queued render would run effects that are not installed, so it would leave them out: io.github.christopherlinnett.craftbridge.unavailable. "
+[[scenario.same]]
+kind = "output"
+step = 1
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
+[[scenario.folder]]
+path = "."
+holds = ["allowed", "card.ecproj"]
+[[scenario.folder]]
+path = "allowed"
+holds = ["card_00000.png", "card_00001.png", "card_00002.png", "card_00003.png"]
+[[scenario.compare]]
+kind = "identical"
+actual = "allowed"
+reference = "allowed"

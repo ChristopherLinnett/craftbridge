@@ -119,6 +119,11 @@ private fun refusedCorpora(): List<Pair<String, String>> =
         ) to "X: step 0, call 1: `info`: the parameter \"at\": \"/a~2\" is no RFC 6901 pointer: $ESCAPE",
         corpusOfOneStep() + "[[scenario.expect]]\nstep = 0\npointer = \"a\"\nlength = 1\n" to
             "X: the expectation of step 0: \"a\" is no RFC 6901 pointer: it neither is empty nor starts with a slash",
+        // An expectation of an empty text, which would check nothing.
+        corpusOfOneStep() + "[[scenario.expect]]\nstep = 0\npointer = \"\"\ncontains = \"\"\n" to
+            "X: the expectation of step 0: `contains` is empty, which every string holds",
+        corpusOfOneStep() + "[[scenario.expect]]\nstep = 0\npointer = \"\"\nequals_figure = \"effects\"\n" to
+            "X: the expectation of step 0: no figure of the pin is named \"effects\"",
     )
 
 /** Why RFC 6901 refuses a pointer whose `~` is followed by neither `0` nor `1`. */
@@ -196,6 +201,10 @@ internal val corpusModelChecks: List<Case> =
                 val said = refusal(text)
                 require(said?.contains(why) == true) { "expected a refusal naming $why, got ${said ?: "none"} for:\n$text" }
             }
+        },
+        Case("figures of the pin that are not JSON are refused as a corpus that is not TOML is") {
+            val refused = runCatching { figuresOf("<<<<<<< ours") }.exceptionOrNull()
+            agreed((refused as? RunnerFailure)?.description, "the figures of the pin are not JSON", "why they are refused")
         },
         Case("the keys each kind of check has are read") {
             val scenario = scenarioOf(everyKey)

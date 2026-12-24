@@ -115,9 +115,31 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
             step = 0
             pointer = "/n"
             equals = 90
+            [[scenario.expect]]
+            step = 0
+            pointer = "/version"
+            contains = "24."
+            [[scenario.expect]]
+            step = 0
+            pointer = "/version"
+            contains = "25."
+            [[scenario.expect]]
+            step = 0
+            pointer = "/n"
+            contains = "9"
+            [[scenario.expect]]
+            step = 0
+            pointer = "/zero"
+            equals = 0
+            [[scenario.expect]]
+            step = 0
+            pointer = "/accent"
+            equals = "e\\u0301"
             """
         )
-        let outputs: [[JSONValue]] = [[["version": "0.24.1", "items": [1, 2], "n": 90.0]]]
+        let outputs: [[JSONValue]] = [
+            [["version": "0.24.1", "items": [1, 2], "n": 90.0, "zero": -0.0, "accent": "\u{e9}"]]
+        ]
         let found = rules.expects.compactMap { ScenarioRunner.failure(of: $0, in: outputs) }
         #expect(
             found == [
@@ -127,6 +149,9 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
                 "step 0 /nothing: the output has no such value",
                 "step 1 : the step did not run",
                 "step 0 : the step printed 1 documents, none at 4",
+                #"step 0 /version: found "0.24.1", which does not hold the text "25.""#,
+                #"step 0 /n: found 90, which does not hold the text "9""#,
+                "step 0 /accent: found \"\u{e9}\", expected \"e\u{301}\"",
             ],
             "\(found)"
         )
@@ -154,7 +179,7 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         defer { try? FileManager.default.removeItem(at: held) }
         let found = rules.folders.compactMap { ScenarioRunner.failure(of: $0, in: held) }
         #expect(
-            found == [#". holds ["a.txt", "out"], expected ["a.txt"]"#, "missing: cannot read the folder"],
+            found == [#". holds ["a.txt","out"], expected ["a.txt"]"#, "missing: cannot read the folder"],
             "\(found)"
         )
     }
@@ -340,11 +365,12 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         let unread = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: refused))
         #expect(unread.failures.count == 1, "\(unread.failures)")
         #expect(unread.failures.first?.hasPrefix("step 0: the plug-in failed: ") == true, "\(unread.failures)")
-        let read = await ScenarioRunner(root: scenarioFolders).run(
-            try scenario(
-                calls: refused, "[[scenario.expect]]\nstep = 0\npointer = \"/kind\"\nequals = \"Unsupported\"\n")
-        )
-        #expect(read.failures.isEmpty && read.steps == 1 && read.checks == 1, "\(read.failures)")
+        for stated in ["pointer = \"/kind\"\nequals = \"Unsupported\"", "pointer = \"/error\"\ncontains = \"nothing\""]
+        {
+            let read = await ScenarioRunner(root: scenarioFolders).run(
+                try scenario(calls: refused, "[[scenario.expect]]\nstep = 0\n\(stated)\n"))
+            #expect(read.failures.isEmpty && read.steps == 1 && read.checks == 1, "\(stated): \(read.failures)")
+        }
     }
 
     /// A `run` of two `comp.new` steps answers each step's `{comp}` and leaves the second composition the active
@@ -426,6 +452,13 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
             (
                 "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nparams = [1]\nfiles = { script = \"absent.jsonl\" }",
                 "`replay`: parameters that take a file must be an object"
+            ),
+            // Ten files that do not read: the first in the order of their names is named, and not whichever of them a
+            // dictionary has first.
+            (
+                "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = { "
+                    + (0..<10).map { "f\($0) = \"absent-\($0)\"" }.joined(separator: ", ") + " }",
+                "cannot read absent-0: "
             ),
         ]
         for (call, words) in calls {

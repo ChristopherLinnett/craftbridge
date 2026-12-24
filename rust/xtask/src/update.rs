@@ -341,8 +341,8 @@ const UNFINISHED: &str = "the tree holds the new pin and the surface regenerated
 
 /// Everything steps 1 to 4 may write, as paths from the root: the files steps 1 and 2 write, and the folder of
 /// every generator step 4 runs, which `generate` puts in place one after another once every generator has
-/// succeeded, so a step 4 whose publishing stops midway, at a swap or a line it cannot say, can leave some of
-/// them written for the new pin.
+/// succeeded, so a step 4 stopped among those moves can leave some of them written for the new pin, and one that
+/// ends at a line it cannot say leaves all of them so.
 fn written_before_the_gate() -> Vec<&'static str> {
     let registry = crate::generate::generators();
     crate::upstream::PIN_FILES.into_iter().chain(registry.iter().map(|generator| generator.output_dir)).collect()
@@ -2789,8 +2789,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
             .map(|folder| folder.join("git"))
             .find(|git| git.metadata().is_ok_and(|found| found.permissions().mode() & 0o111 != 0))
             .expect("a real git to stand behind the stand-in");
-        shims.write("git", format!("#!/bin/sh\n{before}exec '{}' {} \"$@\"\n", real.display(), crate::git::NO_BACKGROUND.join(" ")));
-        std::fs::set_permissions(shims.0.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        shims.program("git", format!("#!/bin/sh\n{before}exec '{}' {} \"$@\"\n", real.display(), crate::git::NO_BACKGROUND.join(" ")));
         let path = format!("{}:{path}", shims.0.display());
         (shims, path)
     }

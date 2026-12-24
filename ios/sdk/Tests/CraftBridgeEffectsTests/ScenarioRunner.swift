@@ -50,8 +50,8 @@ private func document(of error: CraftError) -> JSONValue {
 }
 
 extension JSONValue {
-    /// The value as JSON text, which is how a failure names it.
-    var shown: String { (try? jsonText()) ?? "a value JSON cannot hold" }
+    /// The value's canonical text, which is how a failure names it.
+    var shown: String { (try? canonicalText()) ?? "a value JSON cannot hold" }
 
     /// How many items an array or an object holds, or nil for any other value.
     fileprivate var itemCount: Int? {
@@ -109,10 +109,14 @@ struct ScenarioRunner: Sendable {
         scenario.steps.contains { $0.host?.gpu == true } && scenario.compares.contains { $0.pixels != nil }
     }
 
+    /// The fields a refused call prints of its failure, either of which an expectation states it by, as the
+    /// desktop runner's table of failures has them.
+    private static let refusal = ["/kind", "/error"]
+
     /// Every step of `scenario` made in `folder`, which starts with the scenario's fixtures, each step on the
     /// GPU its host asks for unless `gpu` is false: what each step printed, the failures of the plug-in, and
     /// where each step that asked for the GPU rendered. Without the oracle to say a call should fail, only the
-    /// scenario's own reading of its failure (`/kind`) makes one an answer; any other is the plug-in failing.
+    /// scenario's own reading of its failure (``refusal``) makes one an answer; any other is the plug-in failing.
     private func steps(of scenario: Scenario, in folder: URL, gpu: Bool = true) async throws
         -> (outputs: [[JSONValue]], failures: [String], rendersOn: [JSONValue])
     {
@@ -125,7 +129,7 @@ struct ScenarioRunner: Sendable {
                 outputs.append(printed.documents)
                 rendersOn += printed.rendersOn.map { [$0] } ?? []
                 if let error = printed.failed,
-                    !scenario.expects.contains(where: { $0.step == index && $0.pointer == "/kind" })
+                    !scenario.expects.contains(where: { $0.step == index && Self.refusal.contains($0.pointer) })
                 {
                     failures.append("step \(index): the plug-in failed: \(error.errorDescription ?? "")")
                 }
@@ -241,7 +245,14 @@ struct ScenarioRunner: Sendable {
             guard let held = found.itemCount else { return "\(at): found \(found.shown), which holds no items" }
             return held == length ? nil : "\(at): holds \(held) items, expected \(length)"
         }
-        return found == expect.equals ? nil : "\(at): found \(found.shown), expected \(expect.equals?.shown ?? "none")"
+        if let text = expect.contains {
+            // By Unicode scalars, as the other runners look, not by whole characters.
+            if case .string(let value) = found, value.range(of: text, options: .literal) != nil { return nil }
+            return "\(at): found \(found.shown), which does not hold the text \(JSONValue.string(text).shown)"
+        }
+        // As they are written, scalar for scalar, where `String`'s own equality takes two spellings of an accent as one.
+        let (held, wanted) = (found.shown, expect.equals?.shown ?? "none")
+        return JSONKey(held) == JSONKey(wanted) ? nil : "\(at): found \(held), expected \(wanted)"
     }
 
     /// The failure of one folder rule, if the folder does not hold exactly the names it says: the entries
@@ -251,8 +262,16 @@ struct ScenarioRunner: Sendable {
         guard let held = try? FileManager.default.contentsOfDirectory(atPath: at.path) else {
             return "\(rule.path): cannot read the folder"
         }
-        let names = held.filter { !$0.hasPrefix(".") }.sorted()
-        return names == rule.holds.sorted() ? nil : "\(rule.path) holds \(names), expected \(rule.holds.sorted())"
+        return failure(of: rule, holding: held)
+    }
+
+    /// The failure of one folder rule, given every name its folder holds, each name read as `JSONKey` reads a text:
+    /// held to another, and put in order, by its Unicode scalars.
+    static func failure(of rule: Folder, holding names: [String]) -> String? {
+        let held = names.filter { $0.unicodeScalars.first != "." }.map { JSONKey($0) }.sorted()
+        let wanted = rule.holds.map { JSONKey($0) }.sorted()
+        func listed(_ names: [JSONKey]) -> String { JSONValue.array(names.map { .string($0.text) }).shown }
+        return held == wanted ? nil : "\(rule.path) holds \(listed(held)), expected \(listed(wanted))"
     }
 
     /// The failures of one comparison of files, as far as a phone makes it: the plug-in's file is there and

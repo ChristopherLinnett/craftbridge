@@ -29,7 +29,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func action(
         action: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mediaBrowser.action",
@@ -50,7 +50,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func actionStep(
         action: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mediaBrowser.action",
@@ -72,7 +72,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func addFavorite(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mediaBrowser.addFavorite",
@@ -93,7 +93,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addFavoriteStep(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mediaBrowser.addFavorite",
@@ -115,7 +115,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func fileInfo(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mediaBrowser.fileInfo",
@@ -136,7 +136,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fileInfoStep(
         path: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mediaBrowser.fileInfo",
@@ -160,7 +160,7 @@ extension EffectsEngine.MediaBrowserCommands {
     public func go(
         path: JSONValue? = nil,
         importableOnly: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mediaBrowser.go",
@@ -184,7 +184,7 @@ extension EffectsEngine.MediaBrowserCommands {
     public static func goStep(
         path: JSONValue? = nil,
         importableOnly: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mediaBrowser.go",
@@ -217,7 +217,7 @@ extension EffectsEngine.MediaBrowserCommands {
         time: JSONValue? = nil,
         index: JSONValue? = nil,
         position: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mediaBrowser.import",
@@ -253,7 +253,7 @@ extension EffectsEngine.MediaBrowserCommands {
         time: JSONValue? = nil,
         index: JSONValue? = nil,
         position: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mediaBrowser.import",
@@ -284,7 +284,7 @@ extension EffectsEngine.MediaBrowserCommands {
         path: JSONValue? = nil,
         importableOnly: JSONValue? = nil,
         collapseSequences: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mediaBrowser.list",
@@ -311,7 +311,7 @@ extension EffectsEngine.MediaBrowserCommands {
         path: JSONValue? = nil,
         importableOnly: JSONValue? = nil,
         collapseSequences: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mediaBrowser.list",
@@ -335,7 +335,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func removeFavorite(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "mediaBrowser.removeFavorite",
@@ -356,7 +356,7 @@ extension EffectsEngine.MediaBrowserCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeFavoriteStep(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "mediaBrowser.removeFavorite",

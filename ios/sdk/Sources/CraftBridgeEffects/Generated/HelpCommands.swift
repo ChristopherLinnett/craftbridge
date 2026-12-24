@@ -85,7 +85,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func appPage(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.appPage",
@@ -101,7 +101,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func appPageStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.appPage",
@@ -118,7 +118,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func discord(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.discord",
@@ -134,7 +134,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func discordStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.discord",
@@ -154,7 +154,7 @@ extension EffectsEngine.HelpCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func docs(
         page: DocsPage? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.docs",
@@ -175,7 +175,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func docsStep(
         page: DocsPage? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.docs",
@@ -197,7 +197,7 @@ extension EffectsEngine.HelpCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func enableLogging(
         on: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.enableLogging",
@@ -218,7 +218,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func enableLoggingStep(
         on: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.enableLogging",
@@ -240,7 +240,7 @@ extension EffectsEngine.HelpCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func exportRepro(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.exportRepro",
@@ -261,7 +261,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func exportReproStep(
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.exportRepro",
@@ -280,7 +280,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func github(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.github",
@@ -296,7 +296,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func githubStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.github",
@@ -313,7 +313,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func inAppTutorials(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.inAppTutorials",
@@ -329,7 +329,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func inAppTutorialsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.inAppTutorials",
@@ -346,7 +346,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func onlineTutorials(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.onlineTutorials",
@@ -362,7 +362,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func onlineTutorialsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.onlineTutorials",
@@ -379,7 +379,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func reportIssue(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.reportIssue",
@@ -395,7 +395,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func reportIssueStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.reportIssue",
@@ -417,7 +417,7 @@ extension EffectsEngine.HelpCommands {
     public func sibling(
         app: SiblingApp,
         kind: SiblingKind? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.sibling",
@@ -441,7 +441,7 @@ extension EffectsEngine.HelpCommands {
     public static func siblingStep(
         app: SiblingApp,
         kind: SiblingKind? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.sibling",
@@ -461,7 +461,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func systemInfo(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.systemInfo",
@@ -477,7 +477,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func systemInfoStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.systemInfo",
@@ -497,7 +497,7 @@ extension EffectsEngine.HelpCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func systemReport(
         quiet: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.systemReport",
@@ -518,7 +518,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func systemReportStep(
         quiet: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.systemReport",
@@ -537,7 +537,7 @@ extension EffectsEngine.HelpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func website(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "help.website",
@@ -553,7 +553,7 @@ extension EffectsEngine.HelpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func websiteStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "help.website",

@@ -339,7 +339,7 @@ extension EffectsEngine {
             "height": .number(Double(height)),
         ])
         let answer = try await requestJSONWithTurn("previewRequest", params: params.jsonText(), turn: turn)
-        return try PreviewRequest(answer: JSONValue(jsonText: answer))
+        return try PreviewRequest(answer: JSONValue(reply: answer))
     }
 
     /// The request `preview` makes of the engine's `present`: the fields of a `frame` request, which are
@@ -362,15 +362,17 @@ extension EffectsEngine {
     /// a word the render queue knows a format by, since the export renders through the queue. Leaving
     /// `format` out takes the word of `output`'s extension. `progress` hears what the export reports;
     /// `extra` carries the request's other fields the way `export` takes them — `start`, `end`, `fps`,
-    /// `bitrate`, `hardware`, and the rest — and the engine checks every key. The export runs under the
-    /// engine's ``background`` controller, which keeps it out of suspension and cancels it before the
-    /// system stops the app.
+    /// `bitrate`, `hardware`, and the rest — and the engine checks every key. An export whose footage is
+    /// missing, or that would leave an effect out because nothing provides it, is refused unless `extra`
+    /// says it may go on without, `allowMissing` for the footage and `allowMissingEffects` for the effects.
+    /// The export runs under the engine's ``background`` controller, which keeps it out of suspension and
+    /// cancels it before the system stops the app.
     public func export(
         _ comp: ItemReference? = nil,
         to output: URL,
         format: RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await job(
             "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
@@ -388,7 +390,7 @@ extension EffectsEngine {
         to output: URL,
         format: RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await jobHeld(
             "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
@@ -405,10 +407,10 @@ extension EffectsEngine {
     /// starts the method at ``jobJSON(_:params:progress:)``, the same door in JSON text. The conformance
     /// tests start the corpus's jobs here too.
     ///
-    /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that hold NaN or an infinity, which JSON
-    ///   has no number for, and then nothing is started. What the engine refuses the method with is thrown
-    ///   by the job's ``ExportJob/result``: for a method that reports no progress, which ``request(_:_:)``
-    ///   answers and this door does not, that is ``CraftError/Unsupported(detail:)``.
+    /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters ``JSONValue/jsonText()`` cannot write, and
+    ///   then nothing is started. What the engine refuses the method with is thrown by the job's
+    ///   ``ExportJob/result``: for a method that reports no progress, which ``request(_:_:)`` answers and this
+    ///   door does not, that is ``CraftError/Unsupported(detail:)``.
     public func job(
         _ method: String,
         _ params: JSONValue,
@@ -493,7 +495,7 @@ extension EffectsEngine {
         comp: ItemReference?,
         to output: URL,
         format: RenderQueueCommands.AddFormat?,
-        extra: [String: JSONValue]
+        extra: [JSONKey: JSONValue]
     ) -> JSONValue {
         given(
             [

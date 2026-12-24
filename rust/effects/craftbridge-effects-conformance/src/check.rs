@@ -1,7 +1,7 @@
 //! Running one scenario on each side it names and checking what they produced.
 
 use crate::corpus::{Compare, Expect, Fixture, Folder, Same, Scenario, in_folder};
-use crate::documents::{difference, same, set_aside, stream, without_folder};
+use crate::documents::{canonical, difference, same, set_aside, stream, without_folder};
 use crate::frames::{Clip, Closeness, NAMED, conform, pixels};
 use crate::oracle::{Outcome, Side};
 use crate::timings;
@@ -97,7 +97,10 @@ pub(crate) fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario
 pub(crate) fn unheld(scenario: &Scenario, side: &Ran) -> Vec<String> {
     let expects = scenario.expects.iter().filter_map(|expect| expected(expect, &side.outputs));
     let unstated = unstated(scenario, side);
-    let folders = scenario.folders.iter().filter_map(|folder| held(folder, &side.folder));
+    let folders = scenario.folders.iter().filter_map(|rule| match names_in(&side.folder.join(&rule.path)) {
+        Ok(names) => held(rule, names),
+        Err(error) => Some(format!("{}: {error}", rule.path)),
+    });
     expects.chain(unstated).chain(folders).collect()
 }
 
@@ -186,7 +189,7 @@ fn unstated(scenario: &Scenario, side: &Ran) -> Vec<String> {
                 held.iter().any(|expect| failure.fields.iter().any(|field| stated_by(&expect.pointer, &format!("{at}{field}"))))
             };
             if !reported(&document).iter().all(stated) {
-                failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {document}"));
+                failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {}", canonical(&document)));
             }
         }
     }
@@ -207,31 +210,31 @@ pub(crate) fn place(fixture: &Fixture, corpus: &Path, folder: &Path) -> Result<(
     std::fs::copy(&from, &to).map(drop).map_err(copied)
 }
 
-/// The failure of one folder rule, if the side's folder does not hold exactly the names it says: the
-/// entries not starting with a dot, which are the side's own working files.
-fn held(rule: &Folder, scratch: &Path) -> Option<String> {
-    let at = scratch.join(&rule.path);
-    let mut names = match names_in(&at) {
-        Ok(names) => names,
-        Err(error) => return Some(format!("{}: {error}", rule.path)),
-    };
+/// The failure of one folder rule, if `names`, what the side's folder holds, in order, are not exactly the names it
+/// says.
+fn held(rule: &Folder, names: Vec<String>) -> Option<String> {
     let mut wanted = rule.holds.clone();
-    names.sort();
     wanted.sort();
-    (names != wanted).then(|| format!("{} holds {names:?}, expected {wanted:?}", rule.path))
+    (names != wanted).then(|| format!("{} holds {}, expected {}", rule.path, listed(&names), listed(&wanted)))
 }
 
-/// The names of what a folder holds, bar the entries whose name starts with a dot.
+/// A list of names as a failure writes it.
+fn listed<'a>(names: impl IntoIterator<Item = &'a String>) -> String {
+    canonical(&names.into_iter().map(String::as_str).collect())
+}
+
+/// The names of what a folder holds that count ([`counted`]).
 fn names_in(folder: &Path) -> Result<Vec<String>, String> {
-    let entries = std::fs::read_dir(folder).map_err(|error| format!("cannot read {}: {error}", folder.display()))?;
-    let mut names = Vec::new();
-    for entry in entries {
-        let name = entry.map_err(|error| format!("cannot read {}: {error}", folder.display()))?.file_name().to_string_lossy().into_owned();
-        if !name.starts_with('.') {
-            names.push(name);
-        }
-    }
-    Ok(names)
+    let named = |entry: std::io::Result<std::fs::DirEntry>| Ok(entry?.file_name().to_string_lossy().into_owned());
+    let names = std::fs::read_dir(folder).and_then(|entries| entries.map(named).collect::<std::io::Result<Vec<_>>>());
+    names.map(counted).map_err(|error| format!("cannot read {}: {error}", folder.display()))
+}
+
+/// `names` in order, without those that start with a dot, which are the side's own working files.
+fn counted(mut names: Vec<String>) -> Vec<String> {
+    names.retain(|name| !name.starts_with('.'));
+    names.sort();
+    names
 }
 
 /// The files of a folder by name with their bytes: what two folders are compared by. A name that is no
@@ -253,7 +256,7 @@ fn identical_folders(actual: &str, reference: &str, ours: &Path, theirs: &Path) 
         (Err(error), _) | (_, Err(error)) => return vec![error],
     };
     if ours.keys().ne(theirs.keys()) {
-        return vec![format!("{actual} holds {:?}, where {reference} holds {:?}", ours.keys().collect::<Vec<_>>(), theirs.keys().collect::<Vec<_>>())];
+        return vec![format!("{actual} holds {}, where {reference} holds {}", listed(ours.keys()), listed(theirs.keys()))];
     }
     let differing: Vec<&String> = ours.iter().filter(|(name, bytes)| theirs.get(*name) != Some(*bytes)).map(|(name, _)| name).collect();
     let mut failures: Vec<String> = differing.iter().take(NAMED).map(|name| format!("{actual}/{name} is not byte-identical to {reference}/{name}")).collect();
@@ -290,14 +293,18 @@ fn expected(expect: &Expect, outputs: &[Outcome]) -> Option<String> {
         return match held {
             Some(held) if held == length => None,
             Some(held) => Some(format!("{at}: holds {held} items, expected {length}")),
-            None => Some(format!("{at}: found {found}, which holds no items")),
+            None => Some(format!("{at}: found {}, which holds no items", canonical(found))),
         };
+    }
+    if let Some(text) = &expect.contains {
+        let holds = found.as_str().is_some_and(|found| found.contains(text.as_str()));
+        return (!holds).then(|| format!("{at}: found {}, which does not hold the text {}", canonical(found), Value::from(text.as_str())));
     }
     let wanted = match serde_json::to_value(&expect.equals) {
         Ok(wanted) => wanted,
         Err(error) => return Some(format!("{at}: the expected value is not JSON: {error}")),
     };
-    if same(found, &wanted) { None } else { Some(format!("{at}: found {found}, expected {wanted}")) }
+    if same(found, &wanted) { None } else { Some(format!("{at}: found {}, expected {}", canonical(found), canonical(&wanted))) }
 }
 
 /// The failures of one comparison of the sides' output of a step.
@@ -383,8 +390,8 @@ fn compared(compare: &Compare, under_test: &Ran, oracle: &Ran) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::{Corpus, Step};
-    use crate::testing::png_bytes;
+    use crate::corpus::Step;
+    use crate::testing::{corpus_of, png_bytes};
     use std::cell::RefCell;
 
     /// A side that prints canned output and writes canned files: the comparison is tested on its own.
@@ -439,7 +446,7 @@ mod tests {
 
     /// The scenario `body` finishes: one step that runs on `sides`, with a call for the plug-in.
     fn scenario(sides: &str, body: &str) -> Scenario {
-        Corpus::parse(&scenario_text(sides, body)).expect("parses").scenarios.remove(0)
+        corpus_of(&scenario_text(sides, body)).expect("parses").scenarios.remove(0)
     }
 
     fn scenario_text(sides: &str, body: &str) -> String {
@@ -473,7 +480,7 @@ mod tests {
     #[test]
     fn a_wrong_expected_value_fails_and_says_what_was_found() {
         let failures = alone(&Fake::new("{\"evaluated\":91.0}"), &scenario("oracle", EXPECT_90));
-        assert_eq!(failures, ["oracle: step 0 /evaluated: found 91.0, expected 90"]);
+        assert_eq!(failures, ["oracle: step 0 /evaluated: found 91, expected 90"]);
         assert!(alone(&Fake::new("{}"), &scenario("oracle", EXPECT_90)).iter().any(|f| f.contains("no such value")));
         assert!(alone(&Fake::new("not json"), &scenario("oracle", EXPECT_90)).iter().any(|f| f.contains("not JSON")));
     }
@@ -491,6 +498,18 @@ mod tests {
     }
 
     #[test]
+    fn a_text_is_looked_for_in_a_string_and_in_no_other_value() {
+        let printed = Fake::new("{\"error\":\"left out: a, b. More\",\"n\":[\"left out\"]}");
+        let held = |pointer: &str, text: &str| {
+            alone(&printed, &scenario("oracle", &format!("[[scenario.expect]]\nstep = 0\npointer = \"{pointer}\"\ncontains = \"{text}\"\n")))
+        };
+        assert_eq!(held("/error", "left out: a, b. "), Vec::<String>::new());
+        let missed = "oracle: step 0 /error: found \"left out: a, b. More\", which does not hold the text \"left out: a. \"";
+        assert_eq!(held("/error", "left out: a. "), [missed]);
+        assert_eq!(held("/n", "left out"), ["oracle: step 0 /n: found [\"left out\"], which does not hold the text \"left out\""]);
+    }
+
+    #[test]
     fn a_failing_step_ends_its_side_with_the_sides_own_message_and_the_other_still_runs() {
         let mut oracle = Fake::new("");
         oracle.fail = true;
@@ -504,7 +523,7 @@ mod tests {
     #[test]
     fn a_step_the_corpus_says_fails_must_fail_on_the_command_line_and_still_has_its_output_read() {
         let with_fails = scenario_text("both", EXPECT_90).replace("args = [\"get\", \"--json\"]\n", "args = [\"get\", \"--json\"]\nfails = true\n");
-        let failing = Corpus::parse(&with_fails).expect("parses").scenarios.remove(0);
+        let failing = corpus_of(&with_fails).expect("parses").scenarios.remove(0);
         let mut oracle = Fake::new("{\"evaluated\":90}");
         oracle.fail = true;
         // The command line ends with a failure and prints its answer; the plug-in has no status to fail with.
@@ -587,7 +606,7 @@ mod tests {
         // A refusal the scenario states at another step says nothing of this one.
         let second =
             "[[scenario.step]]\n[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.expect]]\nstep = 1\npointer = \"/kind\"\nequals = \"InvalidParams\"\n";
-        let two_steps = Corpus::parse(&format!("{}{second}", scenario_text("plugin", ""))).expect("parses").scenarios.remove(0);
+        let two_steps = corpus_of(&format!("{}{second}", scenario_text("plugin", ""))).expect("parses").scenarios.remove(0);
         let apart = both(&Fake::new(""), &Fake::new(refusal), &two_steps);
         assert_eq!(
             apart,
@@ -649,7 +668,7 @@ mod tests {
         let found = both(&oracle, &plugin, &scenario("both", "[[scenario.same]]\nkind = \"output\"\nstep = 0\n"));
         assert_eq!(found, ["step 0 document 0, the document: only the actual has `engine`"]);
         let other = Fake::new("{\"a\":2,\"engine\":\"effectcraft\",\"dir\":\"<HERE>/x\"}\n{\"b\":[2]}");
-        assert_eq!(both(&oracle, &other, &scenario("both", aside)), ["step 0 document 0, /a: 2 against 1.0"]);
+        assert_eq!(both(&oracle, &other, &scenario("both", aside)), ["step 0 document 0, /a: 2 against 1"]);
         let fewer = Fake::new("{\"a\":1}");
         assert!(both(&oracle, &fewer, &scenario("both", aside)).iter().any(|f| f.contains("printed 1 documents, the command line 2")));
         assert!(both(&oracle, &Fake::new("nope"), &scenario("both", aside)).iter().any(|f| f.contains("the plug-in's the output is not JSON")));
@@ -823,6 +842,21 @@ mod tests {
         assert!(place(&fixture(true, "x"), &corpus.path().join("absent"), side.path()).is_err_and(|error| error.contains("cannot copy the fixture")));
     }
 
+    /// Every folder rule of the table `folder` of `runner-rules.toml` holds or fails as it says.
+    #[test]
+    fn every_folder_rule_is_held_as_the_table_says() {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            names: Vec<String>,
+            rule: Folder,
+            fails: Option<String>,
+        }
+        for case in crate::testing::runner_rules::<Case>("folder") {
+            assert_eq!(held(&case.rule, counted(case.names)), case.fails);
+        }
+    }
+
     const FOLDER: &str = "[[scenario.folder]]\npath = \".\"\nholds = [\"b\", \"a\"]\n";
 
     #[test]
@@ -831,9 +865,9 @@ mod tests {
         oracle.files = vec![("a", vec![1]), ("b", vec![2]), (".config/x", vec![3])];
         assert!(alone(&oracle, &scenario("oracle", FOLDER)).is_empty(), "the order of the names is no matter, and a dot name is not counted");
         oracle.files = vec![("a", vec![1])];
-        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\"], expected [\"a\", \"b\"]"]);
+        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\"], expected [\"a\",\"b\"]"]);
         oracle.files = vec![("a", vec![1]), ("b", vec![2]), ("c", vec![3])];
-        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\", \"b\", \"c\"], expected [\"a\", \"b\"]"]);
+        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\",\"b\",\"c\"], expected [\"a\",\"b\"]"]);
         // A rule that holds nothing is a folder with no output in it, the cancelled export's.
         let nothing = "[[scenario.folder]]\npath = \".\"\nholds = []\n";
         oracle.files = vec![("a", vec![1])];
@@ -868,9 +902,9 @@ mod tests {
         a.files = vec![("seq/f0", vec![1]), ("seq/f1", vec![9])];
         assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq/f1 is not byte-identical to seq/f1"]);
         a.files = vec![("seq/f0", vec![1])];
-        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\"], where seq holds [\"f0\", \"f1\"]"]);
+        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\"], where seq holds [\"f0\",\"f1\"]"]);
         a.files = vec![("seq/f0", vec![1]), ("seq/f1", vec![2]), ("seq/f2", vec![3])];
-        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\", \"f1\", \"f2\"], where seq holds [\"f0\", \"f1\"]"]);
+        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\",\"f1\",\"f2\"], where seq holds [\"f0\",\"f1\"]"]);
         // The first few differing files are named and the rest counted, as a movie's frames are.
         const NAMES: [&str; 6] = ["seq/f0", "seq/f1", "seq/f2", "seq/f3", "seq/f4", "seq/f5"];
         a.files = NAMES.iter().map(|name| (*name, vec![1])).collect();

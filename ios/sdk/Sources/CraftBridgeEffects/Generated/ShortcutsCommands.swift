@@ -47,7 +47,7 @@ extension EffectsEngine.ShortcutsCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func conflicts(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shortcuts.conflicts",
@@ -63,7 +63,7 @@ extension EffectsEngine.ShortcutsCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func conflictsStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shortcuts.conflicts",
@@ -85,7 +85,7 @@ extension EffectsEngine.ShortcutsCommands {
     public func export(
         preset: JSONValue? = nil,
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shortcuts.export",
@@ -109,7 +109,7 @@ extension EffectsEngine.ShortcutsCommands {
     public static func exportStep(
         preset: JSONValue? = nil,
         path: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shortcuts.export",
@@ -136,7 +136,7 @@ extension EffectsEngine.ShortcutsCommands {
         path: JSONValue? = nil,
         preset: JSONValue? = nil,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shortcuts.import",
@@ -163,7 +163,7 @@ extension EffectsEngine.ShortcutsCommands {
         path: JSONValue? = nil,
         preset: JSONValue? = nil,
         name: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shortcuts.import",
@@ -191,7 +191,7 @@ extension EffectsEngine.ShortcutsCommands {
         query: JSONValue? = nil,
         keys: JSONValue? = nil,
         assigned: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shortcuts.list",
@@ -218,7 +218,7 @@ extension EffectsEngine.ShortcutsCommands {
         query: JSONValue? = nil,
         keys: JSONValue? = nil,
         assigned: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shortcuts.list",
@@ -248,7 +248,7 @@ extension EffectsEngine.ShortcutsCommands {
         name: JSONValue? = nil,
         from: JSONValue? = nil,
         newName: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shortcuts.preset",
@@ -278,7 +278,7 @@ extension EffectsEngine.ShortcutsCommands {
         name: JSONValue? = nil,
         from: JSONValue? = nil,
         newName: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shortcuts.preset",
@@ -305,7 +305,7 @@ extension EffectsEngine.ShortcutsCommands {
     public func reset(
         command: JSONValue? = nil,
         params: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shortcuts.reset",
@@ -329,7 +329,7 @@ extension EffectsEngine.ShortcutsCommands {
     public static func resetStep(
         command: JSONValue? = nil,
         params: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shortcuts.reset",
@@ -356,7 +356,7 @@ extension EffectsEngine.ShortcutsCommands {
         command: JSONValue,
         params: JSONValue? = nil,
         keys: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "shortcuts.set",
@@ -383,7 +383,7 @@ extension EffectsEngine.ShortcutsCommands {
         command: JSONValue,
         params: JSONValue? = nil,
         keys: JSONValue,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "shortcuts.set",

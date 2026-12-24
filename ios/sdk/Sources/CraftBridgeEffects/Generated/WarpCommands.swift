@@ -33,7 +33,7 @@ extension EffectsEngine.WarpCommands {
         layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "warp.analyze",
@@ -60,7 +60,7 @@ extension EffectsEngine.WarpCommands {
         layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "warp.analyze",
@@ -81,7 +81,7 @@ extension EffectsEngine.WarpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func cancel(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "warp.cancel",
@@ -97,7 +97,7 @@ extension EffectsEngine.WarpCommands {
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cancelStep(
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "warp.cancel",
@@ -119,7 +119,7 @@ extension EffectsEngine.WarpCommands {
     public func status(
         layer: JSONValue? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "warp.status",
@@ -143,7 +143,7 @@ extension EffectsEngine.WarpCommands {
     public static func statusStep(
         layer: JSONValue? = nil,
         effect: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "warp.status",

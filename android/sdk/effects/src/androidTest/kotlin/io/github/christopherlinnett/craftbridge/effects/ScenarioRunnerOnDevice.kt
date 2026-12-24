@@ -37,7 +37,7 @@ private suspend fun <T> holding(
 }
 
 /** What the runner makes of [scenario], made in a folder of the app's cache that is removed afterwards. */
-private suspend fun outcomeOf(
+internal suspend fun outcomeOf(
     context: Context,
     scenario: Scenario,
 ): Outcome = holding(context, emptyMap()) { root -> ScenarioRunner(context, root).run(scenario) }
@@ -73,10 +73,15 @@ private val expectationChecks =
                     "step = 0\npointer = \"/version\"\nequals = \"0.24.1\"",
                     "step = 0\npointer = \"/items\"\nlength = 2",
                     "step = 0\npointer = \"/n\"\nequals = 90",
+                    "step = 0\npointer = \"/version\"\ncontains = \"24.\"",
+                    "step = 0\npointer = \"/version\"\ncontains = \"25.\"",
+                    "step = 0\npointer = \"/n\"\ncontains = \"9\"",
+                    "step = 0\npointer = \"/zero\"\nequals = 0",
+                    "step = 0\npointer = \"/accent\"\nequals = \"e\\u0301\"",
                 ).joinToString("") { "[[scenario.expect]]\n$it\n" },
             )
-        val outputs =
-            listOf(listOf(obj("version" to str("0.24.1"), "items" to JSONValue.Array(listOf(num(1.0), num(2.0))), "n" to num(90.0))))
+        val printed = jsonValueOf("""{"version": "0.24.1", "items": [1, 2], "n": 90.0, "zero": -0.0, "accent": "\u00e9"}""")
+        val outputs = listOf(listOf(printed))
         val found = rules.expects.mapNotNull { ScenarioRunner.failure(it, outputs) }
         agreed(
             found,
@@ -87,6 +92,9 @@ private val expectationChecks =
                 "step 0 /nothing: the output has no such value",
                 "step 1 : the step did not run",
                 "step 0 : the step printed 1 documents, none at 4",
+                "step 0 /version: found \"0.24.1\", which does not hold the text \"25.\"",
+                "step 0 /n: found 90, which does not hold the text \"9\"",
+                "step 0 /accent: found \"\u00e9\", expected \"e\u0301\"",
             ),
             "the failures",
         )
@@ -106,7 +114,7 @@ private val folderRuleCheck =
             )
         holding(context, held("a.txt" to "a", ".config/x" to "x", "out/c.txt" to "c")) { folder ->
             val found = rules.folders.mapNotNull { ScenarioRunner.failure(it, folder) }
-            agreed(found, listOf(". holds [\"a.txt\", \"out\"], expected [\"a.txt\"]", "missing: cannot read the folder"), "the failures")
+            agreed(found, listOf(". holds [\"a.txt\",\"out\"], expected [\"a.txt\"]", "missing: cannot read the folder"), "the failures")
         }
     }
 
@@ -265,9 +273,10 @@ private val failureChecks =
         val refused = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"nothing\"\n"
         val unread = outcomeOf(context, scenarioWith(refused))
         require(unread.failures.size == 1 && unread.failures.single().startsWith("step 0: the plug-in failed: ")) { "${unread.failures}" }
-        val read =
-            outcomeOf(context, scenarioWith(refused, "[[scenario.expect]]\nstep = 0\npointer = \"/kind\"\nequals = \"Unsupported\"\n"))
-        require(read.failures.isEmpty() && read.steps == 1 && read.checks == 1) { "${read.failures}" }
+        for (stated in listOf("pointer = \"/kind\"\nequals = \"Unsupported\"", "pointer = \"/error\"\ncontains = \"nothing\"")) {
+            val read = outcomeOf(context, scenarioWith(refused, "[[scenario.expect]]\nstep = 0\n$stated\n"))
+            require(read.failures.isEmpty() && read.steps == 1 && read.checks == 1) { "$stated: ${read.failures}" }
+        }
     }
 
 /**
@@ -330,6 +339,9 @@ private val fileFailureChecks =
                     "cannot read absent.jsonl: ",
                 "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nparams = [1]\nfiles = { script = \"absent.jsonl\" }" to
                     "`replay`: parameters that take a file must be an object",
+                // The first in the order of the names is read first, wherever the corpus writes it.
+                "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = { b = \"absent-b\", a = \"absent-a\" }" to
+                    "cannot read absent-a: ",
             )
         for ((call, words) in calls) {
             val outcome = outcomeOf(context, scenarioWith(call))

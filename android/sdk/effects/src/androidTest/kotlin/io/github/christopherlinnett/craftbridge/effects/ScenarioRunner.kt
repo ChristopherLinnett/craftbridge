@@ -20,7 +20,13 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import java.io.File
 
 /** Where the scenario's folder goes in a text of the corpus: the engine takes absolute paths, and the folder is not known until the scenario runs. */
-private const val CONTAINER = "<container>"
+internal const val CONTAINER = "<container>"
+
+/**
+ * The fields a refused call prints of its failure, either of which an expectation states it by, as the desktop
+ * runner's table of failures has them.
+ */
+private val refusal = setOf("/kind", "/error")
 
 /** What one scenario came to: the failures it found, every one, and how much it ran and checked. */
 internal class Outcome {
@@ -56,8 +62,8 @@ private fun JSONValue.replacing(
         else -> this
     }
 
-/** Names as a failure lists them, each quoted, as the Swift runner's failures list them. */
-internal fun listed(names: List<String>): String = names.joinToString(", ", "[", "]") { "\"$it\"" }
+/** Names as a failure lists them: the canonical text of an array of them. */
+internal fun listed(names: List<String>): String = JSONValue.Array(names.map(JSONValue::Text)).shown
 
 /** How many items an array or an object holds, or null for any other value. */
 private val JSONValue.itemCount: Int?
@@ -136,7 +142,7 @@ internal class ScenarioRunner(
      * Every step of [scenario] made in [folder], which starts with the scenario's fixtures, each step on the GPU
      * its host asks for unless [gpu] is false: what each step printed, the failures of the plug-in, and where
      * each step that asked for the GPU rendered. Without the oracle to say a call should fail, only the
-     * scenario's own reading of its failure (`/kind`) makes one an answer; any other is the plug-in failing.
+     * scenario's own reading of its failure ([refusal]) makes one an answer; any other is the plug-in failing.
      */
     private suspend fun steps(
         scenario: Scenario,
@@ -159,7 +165,7 @@ internal class ScenarioRunner(
                 }
             outputs.add(printed.documents)
             printed.rendersOn?.let { rendersOn += it }
-            val read = scenario.expects.any { it.step == index && it.pointer == "/kind" }
+            val read = scenario.expects.any { it.step == index && it.pointer in refusal }
             if (printed.failed != null && !read) {
                 failures += "step $index: the plug-in failed: ${printed.failed.message.orEmpty()}"
             }
@@ -236,7 +242,7 @@ internal class ScenarioRunner(
         return when (call) {
             is Call.Request -> {
                 var sent = call.params.replacing(CONTAINER, at)
-                for ((name, path) in call.files) {
+                for ((name, path) in call.files.toSortedMap(scalarOrder)) {
                     val fields =
                         (sent as? JSONValue.Object)?.entries
                             ?: throw InvalidParamsException(
@@ -348,7 +354,13 @@ internal class ScenarioRunner(
                 val held = found.itemCount ?: return "$at: found ${found.shown}, which holds no items"
                 return if (held == expect.length) null else "$at: holds $held items, expected ${expect.length}"
             }
-            return if (found == expect.equals) null else "$at: found ${found.shown}, expected ${expect.equals?.shown ?: "none"}"
+            if (expect.contains != null) {
+                val holds = found is JSONValue.Text && expect.contains in found.value
+                return if (holds) null else "$at: found ${found.shown}, which does not hold the text ${str(expect.contains).shown}"
+            }
+            // As they are written, so a negative zero is the zero it equals.
+            val (held, wanted) = found.shown to (expect.equals?.shown ?: "none")
+            return if (held == wanted) null else "$at: found $held, expected $wanted"
         }
 
         /**
@@ -360,14 +372,17 @@ internal class ScenarioRunner(
             folder: File,
         ): String? {
             val held = File(folder, rule.path).list() ?: return "${rule.path}: cannot read the folder"
-            val names = held.filter { !it.startsWith(".") }.sorted()
-            return if (names ==
-                rule.holds.sorted()
-            ) {
-                null
-            } else {
-                "${rule.path} holds ${listed(names)}, expected ${listed(rule.holds.sorted())}"
-            }
+            return failure(rule, held.toList())
+        }
+
+        /** The failure of one folder rule, given every name its folder holds. */
+        fun failure(
+            rule: Folder,
+            names: List<String>,
+        ): String? {
+            val held = names.filter { !it.startsWith(".") }.sortedWith(scalarOrder)
+            val wanted = rule.holds.sortedWith(scalarOrder)
+            return if (held == wanted) null else "${rule.path} holds ${listed(held)}, expected ${listed(wanted)}"
         }
 
         /**

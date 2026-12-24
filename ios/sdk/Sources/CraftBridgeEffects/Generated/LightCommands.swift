@@ -35,7 +35,7 @@ extension EffectsEngine.LightCommands {
         layers: JSONValue? = nil,
         camera: JSONValue? = nil,
         on: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "light.controlWithCamera",
@@ -65,7 +65,7 @@ extension EffectsEngine.LightCommands {
         layers: JSONValue? = nil,
         camera: JSONValue? = nil,
         on: Bool? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "light.controlWithCamera",
@@ -92,7 +92,7 @@ extension EffectsEngine.LightCommands {
     public func environmentBackground(
         comp: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "light.environmentBackground",
@@ -116,7 +116,7 @@ extension EffectsEngine.LightCommands {
     public static func environmentBackgroundStep(
         comp: ItemReference? = nil,
         layer: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "light.environmentBackground",
@@ -141,7 +141,7 @@ extension EffectsEngine.LightCommands {
     public func fromModel(
         comp: ItemReference? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "light.fromModel",
@@ -165,7 +165,7 @@ extension EffectsEngine.LightCommands {
     public static func fromModelStep(
         comp: ItemReference? = nil,
         layers: JSONValue? = nil,
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "light.fromModel",

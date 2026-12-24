@@ -14,7 +14,7 @@ extension EffectsEngine.TemplatesCommands {
     /// ``TemplateInstance/set(_:media:)`` set them after the open. The answer carries the wrapper
     /// composition the instance plays in, the identity the engine gave the instance, which the settings
     /// after the open name, and the warnings of the fonts the phone lacks.
-    public func open(_ template: URL, values: [String: JSONValue] = [:]) async throws -> TemplateInstance {
+    public func open(_ template: URL, values: [JSONKey: JSONValue] = [:]) async throws -> TemplateInstance {
         let reply = try await engine.request(
             "template.open",
             given(["template": .string(template.path(percentEncoded: false)), "values": valuesKey(values)])
@@ -44,15 +44,19 @@ extension EffectsEngine.TemplatesCommands {
     /// `format`, which is a word the render queue knows a format by, since the render goes through the
     /// queue; leaving `format` out takes the word of `output`'s extension. `values` sets the controls
     /// as the instance is made, `progress` hears what the render reports, and `extra` carries the
-    /// request's other fields the way `export` takes them; the engine checks every key. Unlike
-    /// ``open(_:values:)`` a render names no composition of the session: its instance is fresh.
+    /// request's other fields the way `export` takes them; the engine checks every key. The answer's
+    /// `warnings` name the template's layers whose font the phone lacks and, where `allowMissingEffects`
+    /// let the render leave effects out, those that lost one. Unlike ``open(_:values:)`` a render names
+    /// no composition of the session: its instance is fresh. Once the render has started, the instance stays
+    /// in the project, as the active composition, however the render ends; a render refused before that
+    /// leaves the project and its undo history as they were.
     public func render(
         _ template: URL,
-        values: [String: JSONValue] = [:],
+        values: [JSONKey: JSONValue] = [:],
         to output: URL,
         format: EffectsEngine.RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await engine.job(
             "template.render", renderParams(template, values: values, to: output, format: format, extra: extra),
@@ -65,11 +69,11 @@ extension EffectsEngine.TemplatesCommands {
     /// standing under a task of the system's starts the render already held.
     public func renderHeld(
         _ template: URL,
-        values: [String: JSONValue] = [:],
+        values: [JSONKey: JSONValue] = [:],
         to output: URL,
         format: EffectsEngine.RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        extra: [String: JSONValue] = [:]
+        extra: [JSONKey: JSONValue] = [:]
     ) async throws -> ExportJob {
         return try await engine.jobHeld(
             "template.render", renderParams(template, values: values, to: output, format: format, extra: extra),
@@ -80,10 +84,10 @@ extension EffectsEngine.TemplatesCommands {
     /// composition: the engine refuses one, since the template renders an instance of its own.
     private func renderParams(
         _ template: URL,
-        values: [String: JSONValue],
+        values: [JSONKey: JSONValue],
         to output: URL,
         format: EffectsEngine.RenderQueueCommands.AddFormat?,
-        extra: [String: JSONValue]
+        extra: [JSONKey: JSONValue]
     ) -> JSONValue {
         let request = engine.exportRequest(comp: nil, to: output, format: format, extra: extra)
         return given([
@@ -153,13 +157,13 @@ public final class TemplateInstance: Sendable {
 
 /// The `values` key of an open or a render: left out when no control is given a value, as the engine
 /// reads a missing key.
-private func valuesKey(_ values: [String: JSONValue]) -> JSONValue? {
+private func valuesKey(_ values: [JSONKey: JSONValue]) -> JSONValue? {
     values.isEmpty ? nil : .object(values)
 }
 
 /// The fields an answer carries, or none when it is not an object: what names a reply by key never
 /// refuses the call, and a reply without the name reads as the call not naming it.
-private func fields(of reply: JSONValue) -> [String: JSONValue] {
+private func fields(of reply: JSONValue) -> [JSONKey: JSONValue] {
     if case .object(let fields) = reply {
         return fields
     }

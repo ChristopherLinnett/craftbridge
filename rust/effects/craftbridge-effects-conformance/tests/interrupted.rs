@@ -4,7 +4,6 @@
 //! runner itself has gone.
 
 use craftbridge_process::{Group, Witness, poll_until};
-use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -30,8 +29,7 @@ fn a_runner_that_ends_while_a_step_runs_leaves_nothing_of_the_step_running() {
         let oracle = scratch.path().join("oracle.sh");
         // The step opens the witness beside the script as its descriptor 3, which its `sleep` inherits, and
         // says so once its shell waits on that `sleep`; both outlast every bound here.
-        std::fs::write(&oracle, "#!/bin/sh\nexec 3>\"${0%/*}/witness\"\nsleep 600 & printf x >&3; wait\n").expect("write the oracle");
-        std::fs::set_permissions(&oracle, std::fs::Permissions::from_mode(0o755)).expect("make it executable");
+        craftbridge_process::write_program(&oracle, "#!/bin/sh\nexec 3>\"${0%/*}/witness\"\nsleep 600 & printf x >&3; wait\n").expect("write the oracle");
         // A job of its own, as a terminal starts one, led by a guard of the test's.
         let mut runner = Group::spawn(
             Command::new(env!("CARGO_BIN_EXE_craftbridge-effects-conformance"))
