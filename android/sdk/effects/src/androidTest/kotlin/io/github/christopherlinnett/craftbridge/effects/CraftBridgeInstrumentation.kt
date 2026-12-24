@@ -44,7 +44,7 @@ private fun cases(context: Context): List<Case> {
     val checks =
         folderChecks + engineChecks + wordsChecks + hardwareDecodingChecks + fp16FloorChecks + exportPoolChecks + frameChecks +
             previewChecks + previewTurnChecks + apiChecks + typedCallChecks + boundarySmokeChecks + cancelRaceChecks + selectionChecks +
-            corpusModelChecks + itemReferenceChecks +
+            corpusModelChecks + runnerRulesChecks + itemReferenceChecks +
             scenarioRunnerChecks + conformanceChecks(context) + plugInPolicyChecks + memoryGuardChecks +
             nativeReplyChecks + failedExportChecks + baselineChecks
     return checks + scenarioCountCheck(checks)
@@ -90,6 +90,13 @@ internal fun chosen(
     val pattern = runCatching { Regex(only) }.getOrElse { refused -> return listOf(Case(asked) { throw refused }) }
     return all.filter { case -> pattern.containsMatchIn(case.name) }.ifEmpty { listOf(Case(asked) { error("no check's name matches it") }) }
 }
+
+/**
+ * The checks [make] lists, or where it fails, one check that fails with its reason: what fails while the checks are
+ * listed ends the test process before its first report, and Gradle reads a run with no report as every check passing.
+ */
+internal fun listed(make: () -> List<Case>): List<Case> =
+    runCatching(make).getOrElse { refused -> listOf(Case("the checks of this run are listed") { throw refused }) }
 
 /**
  * The line a run of [made] checks ends with, [refused] of them failing: the shape a JUnit runner ends a run with,
@@ -140,6 +147,12 @@ internal val selectionChecks: List<Case> =
             val refused = runCatching { broken.check(context) }.exceptionOrNull()
             require(refused is PatternSyntaxException) { "a pattern that is no regular expression failed with $refused" }
         },
+        Case("a list of checks that cannot be made fails the run with its reason") { context ->
+            val unlisted = listed { error("no such asset") }.single()
+            agreed(unlisted.name, "the checks of this run are listed", "the one check of a list that cannot be made")
+            val refused = runCatching { unlisted.check(context) }.exceptionOrNull()
+            agreed(refused?.message, "no such asset", "why a list that cannot be made fails")
+        },
     )
 
 /** The key the run's end puts its failures under, for whoever reads the run's last report. */
@@ -183,7 +196,7 @@ public class CraftBridgeInstrumentation : Instrumentation() {
     override fun onStart() {
         super.onStart()
         val failures = mutableListOf<String>()
-        val cases = chosen(cases(targetContext), only)
+        val cases = listed { chosen(cases(targetContext), only) }
         for ((index, case) in cases.withIndex()) {
             Log.i(LOG_TAG, "checking: ${case.name}")
             // An empty line, since `am instrument` prints every key of a report that has no line at all.

@@ -278,13 +278,13 @@ fn encode_png(width: u32, height: u32, pixels: &[u8]) -> Result<Vec<u8>, CraftEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::Corpus;
+    use crate::testing::corpus_of;
     use tempfile::TempDir;
 
     /// The plan of `calls`, written as a corpus's step writes them.
     fn plan(host: &str, calls: &str) -> String {
         let text = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\nsides = \"plugin\"\n[[scenario.step]]\n{host}{calls}");
-        let corpus = Corpus::parse(&text).expect("parses");
+        let corpus = corpus_of(&text).expect("parses");
         let step = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).expect("a step");
         serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), under_way: step.under_way, reads: None }).expect("serialises")
     }
