@@ -1048,7 +1048,7 @@ pub(crate) fn is_commit_id(rev: &str) -> bool {
 }
 
 /// The pin's commit id, refused unless [`is_commit_id`]: the pin must not move.
-fn commit_id(rev: &str) -> Result<(), String> {
+pub(crate) fn commit_id(rev: &str) -> Result<(), String> {
     if is_commit_id(rev) {
         return Ok(());
     }

@@ -7,10 +7,10 @@
 
 mod common;
 mod scratch;
+mod window;
 mod withheld;
 
 use common::{EVERY_FORMAT, Scratch};
-use craftbridge_core::surface::Swapchain;
 use craftbridge_core::{CraftApp, CraftError, Engine, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Surface};
 use craftbridge_effects::EffectCraftApp;
 use serde_json::{Value, json};
@@ -1179,33 +1179,6 @@ fn a_resume_with_no_device_answers_the_cpu_note() {
     render(&engine).expect("the CPU renders");
 }
 
-/// A preview surface whose window is already gone: it takes a configuration like any, and every frame
-/// asked of it is lost, so a `present` that gets as far as drawing fails at the surface and no further.
-/// It counts the frames asked of it, which tells a `present` that rendered from one that was refused first.
-struct GoneWindow(Arc<AtomicU32>);
-
-impl Swapchain for GoneWindow {
-    fn capabilities(&self, _: &wgpu::Adapter) -> wgpu::SurfaceCapabilities {
-        wgpu::SurfaceCapabilities {
-            formats: vec![wgpu::TextureFormat::Bgra8Unorm],
-            present_modes: vec![wgpu::PresentMode::Fifo],
-            alpha_modes: vec![wgpu::CompositeAlphaMode::Opaque],
-            ..Default::default()
-        }
-    }
-
-    fn configure(&self, _: &wgpu::Device, _: &wgpu::SurfaceConfiguration) {}
-
-    fn acquire(&self) -> wgpu::CurrentSurfaceTexture {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        wgpu::CurrentSurfaceTexture::Lost
-    }
-
-    fn current_size(&self) -> (u32, u32) {
-        (64, 48)
-    }
-}
-
 /// The app with a comp to preview, the surface on the device it was handed, and the count of frames that
 /// reached the surface. `gpu` chooses whether the app holds the device (a display frame on the GPU) or
 /// only renders on the CPU, the two ways a `present` draws (plan §17); `width` is the comp's, given the
@@ -1216,8 +1189,7 @@ fn previewing(scratch: &Scratch, gpu: bool, width: impl FnOnce(u32) -> u32) -> R
     if gpu {
         app.attach_gpu(&device).map_err(|e| format!("the desktop device attaches: {e}"))?;
     }
-    let acquired = Arc::new(AtomicU32::new(0));
-    let surface = Surface::new(Box::new(GoneWindow(acquired.clone())), &device).map_err(|e| format!("a surface attaches on the desktop device: {e}"))?;
+    let (surface, acquired) = window::gone(&device)?;
     let width = width(surface.device().limits().max_texture_dimension_2d);
     app.request("run", json!({"steps": [{"command": "comp.new", "params": {"name": "C", "width": width, "height": 6}}]}))
         .map_err(|e| format!("a comp is made: {e}"))?;

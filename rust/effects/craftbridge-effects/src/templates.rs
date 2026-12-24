@@ -86,8 +86,9 @@ const VALUES: &str = "values";
 
 /// The template a call names, which `template.open` and `template.render` cannot do without, and the
 /// values it sets its controls to.
-const TEMPLATE_PARAM: Param = Param::new(TEMPLATE, Kind::Str).required();
-const VALUES_PARAM: Param = Param::new(VALUES, Kind::Json);
+const TEMPLATE_PARAM: Param = Param::new(TEMPLATE, Kind::Str).required().with_doc("The path of the template's file.");
+const VALUES_PARAM: Param = Param::new(VALUES, Kind::Json)
+    .with_doc("An object that gives the template's controls their values, by the control's name; a control left out keeps the template's own.");
 
 /// What `template.open` takes.
 pub(crate) const OPEN_PARAMS: [Param; 2] = [TEMPLATE_PARAM, VALUES_PARAM];
@@ -96,7 +97,13 @@ pub(crate) const OPEN_PARAMS: [Param; 2] = [TEMPLATE_PARAM, VALUES_PARAM];
 pub(crate) const RENDER_PARAMS: [Param; 3] = [TEMPLATE_PARAM, VALUES_PARAM, Param::new(OUTPUT, Kind::Json).required()];
 
 /// What a template's frame call takes: the instance's own parameters and the frame request under `frame`.
-const FRAME_PARAMS: [Param; 3] = [TEMPLATE_PARAM, VALUES_PARAM, Param::new(FRAME, Kind::Json)];
+pub(crate) const FRAME_PARAMS: [Param; 3] = [
+    TEMPLATE_PARAM,
+    VALUES_PARAM,
+    Param::new(FRAME, Kind::Json).with_doc(
+        "What to render of the template, as an object of the keys of a plain `frame` request, bar `comp`; left out, a request that gives none of them.",
+    ),
+];
 
 /// What `template.setMedia` takes: the instance's identity as `template.open` answered it, the control and
 /// the file.

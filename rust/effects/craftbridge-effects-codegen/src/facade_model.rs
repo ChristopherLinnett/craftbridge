@@ -9,8 +9,9 @@
 //! [`crate::facade`] fixes for every facade alike, the type the SDK defines for a key and the member a
 //! namespace's type keeps its engine by, plus what the surface marks each command: `journal`, whether
 //! the engine's batch takes its step (`inBatch`), and whether it acts in the active composition whatever
-//! `comp` names (`ignoresComp`). What the
-//! Swift and Kotlin emitters are given and what this file holds are one decision of
+//! `comp` names (`ignoresComp`). It carries as well the surface's lists of what an app calls beside the
+//! commands: the plugin's methods, the tools an app can call and the doors. What the Swift and Kotlin
+//! emitters are given of the commands and what this file holds of them are one decision of
 //! [`crate::facade::plan`], so they cannot disagree; a test weighs the file against that same plan and
 //! against what the emitters write.
 //!
@@ -28,7 +29,7 @@ use crate::facade::{
     ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, REFERENCE_FORMS, REFERENCE_FORMS_PIN, RETURNS_DOC,
     RUN_ONLY_STEP_RETURNS_DOC, Reading, ReferenceForm, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, Shadow, Shape, THROWS_DOC, WORD_DOC, sdk_type, shadows_of_name,
 };
-use crate::model::{Alias, Key, Surface};
+use crate::model::{Alias, Door, Key, Surface};
 use crate::types::KeyType;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -45,7 +46,7 @@ pub(crate) const FILE: &str = "facade-model.json";
 /// and in the schema, so a reader built for an earlier shape refuses the file by this number. A word added
 /// to a list the schema closes, such as the key types, leaves it as it is: a reader meets a word it does
 /// not know where it reads that list, and can refuse it by name there.
-pub(crate) const SCHEMA_VERSION: u32 = 5;
+pub(crate) const SCHEMA_VERSION: u32 = 6;
 
 /// Whether `surface` is of the pin the reference forms were read at ([`REFERENCE_FORMS_PIN`]), refused naming
 /// both when it is not: the model would otherwise say how an engine reads a reference that the engine it names
@@ -108,6 +109,9 @@ struct FacadeModel {
     /// The methods of the plugin's table, which the generic doors (`request`, `request_with_progress`)
     /// answer, for a caller that writes its calls to them from the model.
     methods: Vec<TableMethod>,
+    /// The requests with keys that a call other than the generic doors takes, as the surface lists them: none
+    /// is a method, so a generator writes no `request` of their names.
+    doors: Vec<Door>,
     /// The MCP tools an app can call, each with whether a call can change the document, so a caller
     /// lists the reads and re-reads the document after any other.
     tools: Vec<ModelTool>,
@@ -266,6 +270,7 @@ impl FacadeModel {
                     keys: method.keys.clone(),
                 })
                 .collect(),
+            doors: surface.doors.clone(),
             tools: surface
                 .tools
                 .iter()
@@ -380,12 +385,13 @@ mod tests {
             ],
             vec![Tool::of("get_state", json!({"type": "object"}))],
         )
-        .with_methods(vec![Method {
-            name: "props".to_string(),
-            progress: false,
-            changes_document: false,
-            keys: vec![Key::typed("layer", false, &KeyType::Ref, ""), Key::typed("mode", false, &KeyType::Enum(vec!["a".to_string()]), "mode?: a (alias b)")],
-        }])
+        .with_methods(vec![Method { name: "props".to_string(), progress: false, changes_document: false, keys: listed_keys() }])
+        .with_doors(vec![Door { name: "frame".to_string(), call: "frame".to_string(), changes_document: false, keys: listed_keys() }])
+    }
+
+    /// Keys that write, between them, every field a key of a method or a door has.
+    fn listed_keys() -> Vec<Key> {
+        vec![Key::typed("layer", false, &KeyType::Ref, ""), Key::typed("mode", false, &KeyType::Enum(vec!["a".to_string()]), "mode?: a (alias b)")]
     }
 
     fn model_of(surface: &Surface) -> FacadeModel {
@@ -400,7 +406,7 @@ mod tests {
     /// where the first object of that level stands in a model's text, the keys the schema requires there and
     /// the ones it lets a file leave out. A change to any of these lists is a change of shape, which raises
     /// the version, in the schema as here.
-    const SHAPE: [(&[&str], &[&str], &[&str]); 13] = [
+    const SHAPE: [(&[&str], &[&str], &[&str]); 15] = [
         (
             &[],
             &[
@@ -423,12 +429,15 @@ mod tests {
                 "referenceForms",
                 "namespaces",
                 "methods",
+                "doors",
                 "tools",
             ],
             &[],
         ),
         (&["methods", "0"], &["name", "progress", "changesDocument", "keys"], &[]),
         (&["methods", "0", "keys", "0"], &["name", "required", "type"], &["values", "doc", "aliases"]),
+        (&["doors", "0"], &["name", "call", "changesDocument", "keys"], &[]),
+        (&["doors", "0", "keys", "0"], &["name", "required", "type"], &["values", "doc", "aliases"]),
         (&["tools", "0"], &["name", "changesDocument"], &[]),
         (&["referenceForms", "0"], &["form", "doc", "writings", "readings"], &[]),
         (&["referenceForms", "0", "writings", "0"], &["shape", "text"], &[]),
@@ -460,7 +469,7 @@ mod tests {
     /// version such a change raises.
     #[test]
     fn the_file_holds_exactly_the_shape_its_schema_version_names() {
-        assert_eq!(SCHEMA_VERSION, 5, "SHAPE is the shape of version 5: a change of shape raises the version, here and in the schema");
+        assert_eq!(SCHEMA_VERSION, 6, "SHAPE is the shape of version 6: a change of shape raises the version, here and in the schema");
         let surface = fixture();
         let value: Value = serde_json::from_str(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap()).unwrap();
         for (path, required, optional) in SHAPE {
@@ -478,10 +487,17 @@ mod tests {
     fn the_schema_the_plan_holds_lists_the_shape_and_the_version_the_code_writes() {
         let schema = crate::types::plan_schema("facade-model.schema.json");
         assert_eq!(schema["properties"]["schemaVersion"]["const"].as_u64(), Some(u64::from(SCHEMA_VERSION)));
+        // A level the schema describes once for several places is read where their `$ref` points.
+        fn resolved<'a>(schema: &'a Value, node: &'a Value) -> &'a Value {
+            node["$ref"].as_str().map_or(node, |at| schema.pointer(at.trim_start_matches('#')).unwrap())
+        }
         for (path, required, optional) in SHAPE {
-            let level = path.iter().fold(&schema, |node, step| match step.parse::<usize>() {
-                Ok(_) => &node["items"],
-                Err(_) => &node["properties"][*step],
+            let level = path.iter().fold(&schema, |node, step| {
+                let next = match step.parse::<usize>() {
+                    Ok(_) => &node["items"],
+                    Err(_) => &node["properties"][*step],
+                };
+                resolved(&schema, next)
             });
             let keys = |names: &Value| -> BTreeSet<String> { names.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
             let described: BTreeSet<String> = level["properties"].as_object().unwrap().keys().cloned().collect();
@@ -510,7 +526,8 @@ mod tests {
         let surface = fixture();
         let namespaces = crate::facade::plan(&surface.commands).unwrap();
         let text = render(&surface, &namespaces).unwrap();
-        assert!(text.starts_with("{\n  \"app\": \"effectcraft\",\n  \"engine\": \"engine\",\n  \"engineVersion\""), "{text}");
+        assert!(text.starts_with("{\n  \"app\": \"effectcraft\",\n  \"doors\": ["), "{text}");
+        assert!(text.contains("\n  \"engine\": \"engine\",\n  \"engineVersion\""), "{text}");
         assert!(text.ends_with("}\n") && !text.ends_with("\n\n"));
         for (before, after) in [("\"detail\"", "\"id\""), ("\"id\"", "\"journal\""), ("\"journal\"", "\"params\""), ("\"params\"", "\"summary\"")] {
             assert!(text.find(before) < text.find(after), "{before} sorts before {after}: {text}");
@@ -652,8 +669,9 @@ mod tests {
     /// without it.
     #[test]
     fn what_the_schema_requires_is_required_and_what_it_leaves_optional_defaults() {
-        let minimal = r#"{"schemaVersion":5,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
-"methods":[{"name":"props","progress":false,"changesDocument":false,"keys":[{"name":"layer","required":false,"type":"ref"}]}],"tools":[{"name":"get_state","changesDocument":false}],
+        let minimal = r#"{"schemaVersion":6,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
+"methods":[{"name":"props","progress":false,"changesDocument":false,"keys":[{"name":"layer","required":false,"type":"ref"}]}],
+"doors":[{"name":"frame","call":"frame","changesDocument":false,"keys":[{"name":"scale","required":false,"type":"number"}]}],"tools":[{"name":"get_state","changesDocument":false}],
 "referenceForms":[{"form":"number","doc":"d","writings":[{"shape":"number","text":"t"}],"readings":[{"item":"layer","reads":"id"}]}],
 "namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","inBatch":true,"summary":"s","detail":"d","journal":true,"ignoresComp":false,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
@@ -892,6 +910,22 @@ mod tests {
         let reads: Vec<&str> = model.tools.iter().filter(|tool| !tool.changes_document).map(|tool| tool.name.as_str()).collect();
         for name in ["get_state", "get_project", "get_comp", "get_layer", "get_property"] {
             assert!(reads.contains(&name), "`{name}` is in the model's reads: {reads:?}");
+        }
+    }
+
+    /// The model carries the doors of the surface it is planned from, whole, in the plan made here and in the
+    /// generated files alike: the frame's with the keys of its request, and a template's frame's with the
+    /// template it cannot do without.
+    #[test]
+    fn both_models_carry_each_door_of_their_surface_with_its_keys() {
+        for (surface, model) in both_models() {
+            assert_eq!(model.doors, surface.doors);
+            let key = |door: &str, key: &str| {
+                let door = model.doors.iter().find(|each| each.name == door).unwrap();
+                door.keys.iter().find(|each| each.name == key).map(|key| (key.key_type.clone(), key.required))
+            };
+            assert_eq!(key("frame", "maxSide"), Some(("number".to_string(), false)));
+            assert_eq!(key("template.frame", "template"), Some(("string".to_string(), true)));
         }
     }
 
