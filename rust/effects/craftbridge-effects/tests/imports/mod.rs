@@ -999,6 +999,18 @@ fn a_command_after_an_import_in_its_list_finds_every_image() {
     }
 }
 
+/// Two steps, each undone. The first is on a branch of the history once the second is made, and the second once
+/// the next edit is.
+fn undone_twice() -> Vec<(String, Value)> {
+    ["First", "Second"].into_iter().flat_map(|name| [("comp.new".to_string(), json!({"name": name})), ("edit.undo".to_string(), json!({}))]).collect()
+}
+
+/// How many branches of undone steps the open project's history keeps.
+fn branches(app: &mut EffectCraftApp) -> Result<Value, String> {
+    let history = app.request("exec", json!({"command": "edit.history.list"})).map_err(|e| e.to_string())?;
+    history.get("branches").cloned().ok_or_else(|| format!("no count of branches: {history}"))
+}
+
 /// The copy a conversion is handed is no edit of the history either: steps undone from the state the
 /// conversion starts on stay on their branches, as they do where the file needs no copy, however the call
 /// runs its commands. A batch, which is one step of the history, has none to keep.
@@ -1009,16 +1021,12 @@ fn a_conversion_handed_its_copy_keeps_the_branches_of_the_history() {
             let (scratch, bundle, _) = folders().expect("the folders");
             let folder = if bundled { bundle } else { scratch.path().join("own") };
             let mut steps = showing(&put(&folder, "art.pdf", vector(true)).expect("the file"));
-            // The first step undone is on a branch once the second is made, the second once the conversion is.
-            for name in ["First", "Second"] {
-                steps.extend([("comp.new".to_string(), json!({"name": name})), ("edit.undo".to_string(), json!({}))]);
-            }
-            steps.push(convert());
+            steps.extend(undone_twice().into_iter().chain([convert()]));
             let mut app = scratch.app().expect("the app starts");
             through(&mut app, &steps).unwrap_or_else(|e| panic!("{way}: {e}"));
             let staged = names(&scratch.folders.staged).expect("the staged folder reads");
             assert_eq!(staged.is_empty(), !bundled, "{way}: the bundle's file alone is copied: {staged:?}");
-            app.request("exec", json!({"command": "edit.history.list"})).expect("the history")["branches"].clone()
+            branches(&mut app).expect("the history")
         });
         assert_eq!(kept, [json!(2), json!(2)], "{way}: the branches kept for a file of the container, then of the bundle");
     }
@@ -1171,7 +1179,7 @@ fn a_conversion_that_fails_over_one_layer_copies_and_relinks_nothing_for_another
             }
             let mut app = scratch.app().expect("the app starts");
             run(&mut app, &[open(&project)]).expect("the project opens");
-            let words = through(&mut app, &on_open(way, &project, convert_two())).expect_err("the conversion fails");
+            let words = through(&mut app, &on_open(way, &[open(&project)], convert_two())).expect_err("the conversion fails");
             let told = format!("{way}, the file gone {gone}");
             assert!(words.contains(&format!("cannot read {}", unread.display())), "{told}: {words}");
             handed_nothing(&scratch, &mut app, &[&bundled, &unread]).unwrap_or_else(|e| panic!("{told}: {e}"));
@@ -1183,7 +1191,8 @@ fn a_conversion_that_fails_over_one_layer_copies_and_relinks_nothing_for_another
 /// What only the session's own run of a conversion can tell comes after its copies are made: that a file it reads
 /// holds no vector document, or that a later step of its batch fails and takes the conversion back. The project
 /// is then put back as it was, on every way a call reaches the conversion: its footage names the bundle's file,
-/// and it holds no change to save and no undo step. The copy stays on the disk, where nothing names it.
+/// it holds no change to save and no undo step, and the steps undone from it stay on their branches once the next
+/// edit is made. The copy stays on the disk, where nothing names it.
 #[test]
 fn a_conversion_that_comes_to_nothing_after_its_copies_are_made_leaves_the_project_as_it_was() {
     for taken_back in [false, true] {
@@ -1194,14 +1203,15 @@ fn a_conversion_that_comes_to_nothing_after_its_copies_are_made_leaves_the_proje
                 std::fs::write(&own, b"no vector document").expect("the file is written over");
             }
             let mut app = scratch.app().expect("the app starts");
-            run(&mut app, &[open(&project)]).expect("the project opens");
+            let begins: Vec<_> = [open(&project)].into_iter().chain(undone_twice()).collect();
+            run(&mut app, &begins).expect("the project opens");
             let failing = [convert_two(), convert_in(json!("no such comp"))];
             // A way that is a batch itself takes no batch as its step.
             let batches = ["engine.batch through exec", "engine.batch as a step of run", "mcp batch, its steps as text"].contains(&way);
             let steps = match (taken_back, batches) {
-                (false, _) => on_open(way, &project, convert_two()),
+                (false, _) => on_open(way, &begins, convert_two()),
                 (true, true) => failing.to_vec(),
-                (true, false) => on_open(way, &project, batch_of(&failing)),
+                (true, false) => on_open(way, &begins, batch_of(&failing)),
             };
             let told = format!("{way}, a later step failed {taken_back}");
             let words = through(&mut app, &steps).expect_err("the call fails");
@@ -1212,6 +1222,8 @@ fn a_conversion_that_comes_to_nothing_after_its_copies_are_made_leaves_the_proje
             files.sort();
             assert_eq!(named, files, "{told}: each file is named where it was");
             assert_eq!((dirty, undo.as_array().map(Vec::len)), (json!(false), Some(0)), "{told}: the project is as it was saved");
+            app.request("exec", json!({"command": "comp.new"})).expect("the next edit");
+            assert_eq!(branches(&mut app).expect("the history"), json!(2), "{told}: the branches kept");
         }
     }
 }
@@ -1291,10 +1303,11 @@ fn showing_own(scratch: &Scratch) -> Result<[(String, Value); 3], String> {
     ])
 }
 
-/// The steps that run `step` by `way` on the saved `project`, which the app has open: a replay begins on a new
-/// project, so it opens this one first.
-fn on_open(way: &str, project: &Path, step: (String, Value)) -> Vec<(String, Value)> {
-    (way == "replay").then(|| open(project)).into_iter().chain([step]).collect()
+/// The steps that run `step` by `way` on the project the steps `begins` opened in the app: a replay begins on a
+/// new project, so it runs those first.
+fn on_open(way: &str, begins: &[(String, Value)], step: (String, Value)) -> Vec<(String, Value)> {
+    let first = if way == "replay" { begins } else { &[] };
+    first.iter().cloned().chain([step]).collect()
 }
 
 /// An app whose saved project shows a vector file of the bundle in its first comp and one of the container
@@ -1305,7 +1318,7 @@ fn showing_both(scratch: &Scratch, bundle: &Path, way: &str, comp: Value) -> Res
     let saved = scratch.path().join("both.ecproj");
     let steps: Vec<_> = showing(&file).into_iter().chain(showing_own(scratch)?).chain([("file.saveAs".to_string(), json!({"path": saved}))]).collect();
     run(&mut app, &steps)?;
-    Ok((app, file.display().to_string(), on_open(way, &saved, convert_in(comp))))
+    Ok((app, file.display().to_string(), on_open(way, &[open(&saved)], convert_in(comp))))
 }
 
 /// A conversion reads the footage of the layers it targets alone, so it is handed the copies of that and of
