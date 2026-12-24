@@ -741,6 +741,19 @@ pub(crate) mod tests {
         }
     }
 
+    /// The session is given its kept-back gigabytes again only where the setting is EffectCraft's own default: a
+    /// reset that failed may have left the value the app set, which then stands.
+    #[test]
+    fn keep_back_again_returns_only_where_a_reset_actually_stands() {
+        let mut session = built_with(None);
+        session.prefs.memory.ram_reserved_gb = default_reserve_gb();
+        keep_back_again(&mut session, 1);
+        assert_eq!(session.prefs.memory.ram_reserved_gb, 1, "what a standing reset leaves gives the session back what it kept");
+        session.prefs.memory.ram_reserved_gb = 2;
+        keep_back_again(&mut session, 1);
+        assert_eq!(session.prefs.memory.ram_reserved_gb, 2, "a value the app itself set stands against giving it back");
+    }
+
     /// The memory `build` states is the platform's own total: the machine's to the byte, and on an iPhone,
     /// whose two figures are read again here, one of the app's limit.
     #[test]
