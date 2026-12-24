@@ -628,7 +628,7 @@ fn schema_changes(worded_old: &Value, worded_new: &Value) -> Vec<(String, bool)>
 fn without_prose(schema: &Value) -> Value {
     let field = |name: &str, value: &Value| match (name, value) {
         ("const" | "default" | "enum", _) => value.clone(),
-        ("properties" | "patternProperties" | "dependentSchemas" | "$defs" | "definitions", Value::Object(named)) => {
+        ("properties" | "patternProperties" | "dependencies" | "dependentSchemas" | "$defs" | "definitions", Value::Object(named)) => {
             Value::Object(named.iter().map(|(name, schema)| (name.clone(), without_prose(schema))).collect())
         }
         _ => without_prose(value),
@@ -1283,9 +1283,10 @@ mod tests {
             let holding = |text: &str| json!({"x": {value: [{"description": text}]}});
             assert_eq!(change(holding("a"), holding("b")), ("input `x` changed".to_string(), true), "{value}");
         }
-        for names in ["patternProperties", "dependentSchemas", "$defs", "definitions"] {
-            let holding = |words: &str| json!({"x": {names: {"default": {"description": words}}}});
-            assert_eq!(change(holding("a"), holding("b")), ("input `x` description".to_string(), false), "{names}");
+        for names in ["patternProperties", "dependencies", "dependentSchemas", "$defs", "definitions"] {
+            let holding = |words: &str, required: &str| json!({"x": {names: {"default": {"description": words, "required": [required]}}}});
+            assert_eq!(change(holding("a", "k"), holding("b", "k")), ("input `x` description".to_string(), false), "{names}");
+            assert_eq!(change(holding("a", "k"), holding("a", "l")), ("input `x` changed".to_string(), true), "{names}");
         }
     }
 
