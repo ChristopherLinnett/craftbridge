@@ -32,9 +32,10 @@
 //! the read tools' replies to it, since a field of more words than that names things rather than choosing
 //! among the engine's words, and it is read before the surface, which carries those descriptions.
 //! `diff` reads two surface files and lists, on standard output, the commands, keys and tools that were
-//! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Its exit code is 0
-//! when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or the report
-//! cannot be written, so that 2 means a breaking change and nothing else; a command line that is no
+//! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Between two surfaces of
+//! one pin, a reply whose new description still allows every reply the old one allowed breaks no reader. Its
+//! exit code is 0 when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or
+//! the report cannot be written, so that 2 means a breaking change and nothing else; a command line that is no
 //! command also exits 1.
 
 mod corpus_references;
@@ -568,8 +569,9 @@ mod tests {
         surface.tools[0].replies[0].shape.fields.get_mut("kind").unwrap()
     }
 
-    /// A reply a reader of the old description would misread, or a tick that moved, exits 2; a reply that
-    /// narrows or gains a field exits 0.
+    /// At another pin, a reply a reader of the old description would misread, or a tick that moved, exits 2, and a
+    /// reply that narrows or gains a field exits 0; at one pin a description that says more of a reply exits 0, and
+    /// one that says something else exits 2.
     #[test]
     fn a_diff_of_a_reply_or_the_tick_exits_2_where_it_breaks_a_reader_and_0_where_it_does_not() {
         type Edit = fn(&mut model::Surface);
@@ -586,9 +588,20 @@ mod tests {
             let after = move |s: &mut model::Surface| {
                 described(s);
                 edit(s);
+                s.pin = "4567cdef".to_string();
             };
             assert!(exit_of_change(name, described, after) == ExitCode::from(code), "{name}");
         }
+        let reached = |s: &mut model::Surface| {
+            described(s);
+            kind(s).words.push("C".to_string());
+        };
+        assert!(exit_of_change("reply-new-word-at-one-pin", described, reached) == ExitCode::SUCCESS, "the corpus reached a word more");
+        let replaced = |s: &mut model::Surface| {
+            described(s);
+            kind(s).types = [model::JsonType::Number].into();
+        };
+        assert!(exit_of_change("reply-another-type-at-one-pin", described, replaced) == ExitCode::from(BREAKING), "a number where every reply held text");
         // A reply that could be an object or null and can now be null alone holds none of its fields to a reader.
         let nullable = |s: &mut model::Surface| {
             described(s);

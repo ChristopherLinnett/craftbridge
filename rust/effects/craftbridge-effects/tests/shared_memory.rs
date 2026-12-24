@@ -201,7 +201,7 @@ fn an_engine_that_starts_and_ends_while_another_exports_leaves_the_export_and_th
             started.fetch_add(1, Ordering::SeqCst);
         }
     };
-    let app = EffectCraftApp::with_exporter(&first_folders.folders, |exporter| Arc::new(Meanwhile(exporter, start_another))).unwrap();
+    let app = EffectCraftApp::wrapping(&first_folders.folders, |exporter| Arc::new(Meanwhile(exporter, start_another)), |expressions| expressions).unwrap();
     let (mut first, first_budget) = composed(app, 0).unwrap();
     let out = first_folders.path().join("a.png");
     let export = json!({"output": out, "format": "png", "start": 0, "end": 0.3});
@@ -220,7 +220,8 @@ fn a_start_that_fails_half_way_leaves_the_engine_that_runs_its_caches_and_its_bu
     let (mut first, first_budget) = engine(&first_folders, 1).unwrap();
     frame(&mut first).unwrap();
     let first_holds = held();
-    let failed = catch_unwind(AssertUnwindSafe(|| EffectCraftApp::with_exporter(&failing_folders.folders, |_| panic!("the start fails"))));
+    let failed =
+        catch_unwind(AssertUnwindSafe(|| EffectCraftApp::wrapping(&failing_folders.folders, |_| panic!("the start fails"), |expressions| expressions)));
     assert!(failed.is_err(), "the start failed once its session was built");
     assert_eq!(held(), first_holds, "nothing of it is left in the accountant, and the first engine's caches keep what they held");
     frame(&mut first).unwrap();
@@ -287,7 +288,7 @@ fn two_engines_rendering_at_once_stand_their_budget_in_turn() {
             *midway.lock().unwrap_or_else(PoisonError::into_inner) = (own, budget());
         }
     };
-    let app = EffectCraftApp::with_exporter(&first_folders.folders, |exporter| Arc::new(Meanwhile(exporter, start_another))).unwrap();
+    let app = EffectCraftApp::wrapping(&first_folders.folders, |exporter| Arc::new(Meanwhile(exporter, start_another)), |expressions| expressions).unwrap();
     let (mut first, first_budget) = composed(app, 0).unwrap();
     frame(&mut first).unwrap();
     let first_holds = held();

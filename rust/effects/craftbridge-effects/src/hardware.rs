@@ -7,6 +7,8 @@
 //! receives the frames from the render threads in any order; they are turned into the planes EffectCraft's
 //! own encoders are fed, put back in order and encoded by the device's hardware encoder, the sound is encoded
 //! as AAC by the platform's encoder, and `craftbridge-media` writes the MP4, tagged as EffectCraft tags its own.
+//! A strict job stops here where EffectCraft's own export of it would, at a movie or a vector that gives no
+//! picture, though the job its frames render in is not strict ([`StrictFootage`]).
 //! A hardware encoder whose session is lost part way (the system takes it from an app that went to the
 //! background) hands the rest of an H.264 movie to the software encoder, from the first frame it made no packet
 //! for; a movie that cannot go on that way ends in an error naming the lost session, and `info.encoding`
@@ -29,6 +31,7 @@ use effectcraft_engine::project::render_queue::{
 use effectcraft_engine::project::{ColorSpace, ProjectSettings};
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture};
 use effectcraft_host::FileExporter;
+use effectcraft_render::FootageSource;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::errors::Error as MediaError;
@@ -38,6 +41,7 @@ use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
 use crate::exporter::PooledExporter;
+use crate::strict_footage::StrictFootage;
 
 /// Whether the request being answered chose hardware encoding: set for the length of one export, and false
 /// otherwise, so an export that is not a request's (the project's own queue, a command run through `exec`)
@@ -188,7 +192,8 @@ impl Plan {
 /// staged timeline. The sub-job is never strict, whatever the job is: EffectCraft's exporter holds every
 /// file a strict job hands a sink until the whole job has succeeded (`crates/export/src/out.rs`,
 /// `Delivery::AfterSuccess`), so a strict frames job would keep every frame of the movie in memory and
-/// hand the encoder none until the last had rendered, where the encoder takes each as it renders.
+/// hand the encoder none until the last had rendered, where the encoder takes each as it renders. What a
+/// strict job would stop at, the frames' sub-job is watched for ([`HardwareExporter::frames`]).
 fn variant<'a>(job: &'a ExportJob, item: &'a RenderQueueItem, path: &'a str) -> ExportJob<'a> {
     ExportJob {
         strict_footage: false,
@@ -275,13 +280,14 @@ fn samples_of(wav: Vec<u8>, audio: &AacSpec) -> Result<Vec<i16>, String> {
     Ok(samples)
 }
 
-/// A failure the sink met on a render thread, where it cannot be returned.
+/// What ends the movie, met on a render thread, where it cannot be returned: by the sink, or by the
+/// footage a frame reads.
 #[derive(Default)]
-struct Failure(Mutex<Option<String>>);
+pub(crate) struct Failure(Mutex<Option<String>>);
 
 impl Failure {
     /// Keeps the first failure.
-    fn set(&self, why: String) {
+    pub(crate) fn set(&self, why: String) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(why);
     }
 
@@ -289,7 +295,7 @@ impl Failure {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).is_some()
     }
 
-    fn take(&self) -> Option<String> {
+    pub(crate) fn take(&self) -> Option<String> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
     }
 }
@@ -300,6 +306,19 @@ fn describe(error: EncodeError) -> String {
 
 /// The movie being written: shared by the sink's render threads, and taken back when the sub-job ends.
 type SharedMovie = Arc<Mutex<Option<Movie<Resilient, BufWriter<File>>>>>;
+
+/// Hands picture `index` of `movie` to its encoder, from the Targa frame EffectCraft wrote. The planes are made
+/// before the movie is held: the conversion is spread over the threads that render the frames, and one of those
+/// that waits for the others takes up more of their work meanwhile. Holding the movie, it could take up another
+/// frame of this export, which would wait for the movie for ever. No encoder waits for those threads either: the
+/// software one, whose work is spread over threads too, sees to that itself.
+fn push<B: craftbridge_media::Backend>(movie: &Mutex<Option<Movie<B, BufWriter<File>>>>, spec: &VideoSpec, index: u64, targa: &[u8]) -> Result<(), String> {
+    let planes = planes_of(targa, spec.width, spec.height)?;
+    match movie.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+        Some(movie) => movie.push_frame(index, planes).map_err(describe),
+        None => Err("the movie was already finished".into()),
+    }
+}
 
 /// The file the movie is written to, its folder made as EffectCraft makes it.
 fn create(path: &str) -> Result<BufWriter<File>, String> {
@@ -370,6 +389,30 @@ impl HardwareExporter {
         Ok(bytes.and_then(|bytes| samples_of(bytes, audio).ok()).and_then(|samples| craftbridge_media::encode_aac(*audio, &samples).ok()))
     }
 
+    /// Renders the movie's frames into `sink`, each as it is ready, until `failure` holds one: `sink` is then
+    /// handed no more, and the job stops. The footage of a strict job is watched as EffectCraft watches it, and
+    /// `failure` holds the first picture it cannot give before the frame that lacks it is ready.
+    fn frames(
+        &self,
+        plan: &Plan,
+        job: &ExportJob,
+        failure: &Arc<Failure>,
+        sink: impl Fn(&str, Vec<u8>) + Send + Sync + 'static,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Result<ExportResult, String> {
+        let ended = failure.clone();
+        let sink = into_memory(Arc::new(move |path: &str, bytes| {
+            if !ended.is_set() {
+                sink(path, bytes);
+            }
+        }));
+        let item = plan.frames_item(job.item);
+        let watched = StrictFootage::new(job.footage, failure);
+        let footage: &dyn FootageSource = if job.strict_footage { &watched } else { job.footage };
+        let frames = ExportJob { footage, ..variant(job, &item, FRAMES) };
+        self.pooled.run(&sink, &frames, &mut |done, total| progress(done, total) && !failure.is_set())
+    }
+
     fn movie(
         &self,
         plan: &Plan,
@@ -388,23 +431,13 @@ impl HardwareExporter {
         let sink = {
             let (movie, failure, spec) = (movie.clone(), failure.clone(), plan.spec);
             move |path: &str, bytes: Vec<u8>| {
-                if failure.is_set() {
-                    return;
-                }
                 let Some(&index) = names.get(path) else { return failure.set(format!("EffectCraft wrote a file the movie did not ask for: {path}")) };
-                let pushed =
-                    planes_of(&bytes, spec.width, spec.height).and_then(|planes| match movie.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
-                        Some(movie) => movie.push_frame(index, planes).map_err(describe),
-                        None => Err("the movie was already finished".into()),
-                    });
-                if let Err(why) = pushed {
+                if let Err(why) = push(&movie, &spec, index, &bytes) {
                     failure.set(why);
                 }
             }
         };
-        let item = plan.frames_item(job.item);
-        let rendered =
-            self.pooled.run(&into_memory(Arc::new(sink)), &variant(job, &item, FRAMES), &mut |done, total| progress(done, total) && !failure.is_set());
+        let rendered = self.frames(plan, job, &failure, sink, progress);
         let finished = match (failure.take(), rendered) {
             (Some(why), _) => Err(why),
             (None, Err(why)) => Err(why),
@@ -467,8 +500,13 @@ impl Exporter for HardwareExporter {
 
 #[cfg(test)]
 mod tests {
-    use effectcraft_engine::project::render_queue::{AudioFormat, OutputModule};
+    use std::sync::atomic::AtomicUsize;
+
+    use effectcraft_engine::project::render_queue::{AudioFormat, OutputModule, ProxyUse};
+    use effectcraft_engine::project::{Comp, Footage, FootageKind, FrameBlend, ItemId, ItemKind, LayerId, LayerSource, Project, Proxy};
+    use effectcraft_render::Image;
     use effectcraft_render::memory::Accountant;
+    use effectcraft_time::{FrameRate, Tick};
     use image::ImageEncoder;
 
     use super::*;
@@ -725,6 +763,262 @@ mod tests {
         });
     }
 
+    /// The rate of the test movies, whose composition lasts a second.
+    const TEN_A_SECOND: FrameRate = FrameRate { num: 10, den: 1 };
+
+    /// A frame no test's movie reaches.
+    const NEVER: i64 = 100;
+
+    /// Footage that gives a white picture but at the times of the frames `gone` of a test's ten, where it gives
+    /// none, `why` being its reason, and that draws no vector at a layer's own scale. With `once`, a read that
+    /// fails gives its picture the second time.
+    struct Fails {
+        gone: std::ops::Range<i64>,
+        why: Option<&'static str>,
+        once: Option<Mutex<std::collections::HashSet<Tick>>>,
+    }
+
+    impl Fails {
+        /// Footage that gives none from the frame `from` on.
+        fn from(from: i64, why: Option<&'static str>) -> Self {
+            Self { gone: from..NEVER, why, once: None }
+        }
+    }
+
+    impl FootageSource for Fails {
+        fn frame(&self, _: ItemId, footage: &Footage, t: Tick) -> Option<Arc<Image>> {
+            let gone = TEN_A_SECOND.tick_of(self.gone.start)..TEN_A_SECOND.tick_of(self.gone.end);
+            let fails = gone.contains(&t) && self.once.as_ref().is_none_or(|read| read.lock().unwrap().insert(t));
+            (!fails).then(|| Arc::new(Image::filled(footage.width, footage.height, [1.0; 4])))
+        }
+        fn problem(&self, _: &Footage) -> Option<String> {
+            self.why.map(str::to_string)
+        }
+    }
+
+    /// Footage that gives nothing, whose reads are called off once two were made: as the first is made again.
+    #[derive(Default)]
+    struct CalledOff(AtomicUsize);
+
+    impl FootageSource for CalledOff {
+        fn frame(&self, _: ItemId, _: &Footage, _: Tick) -> Option<Arc<Image>> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            None
+        }
+        fn called_off(&self) -> bool {
+            self.0.load(Ordering::Relaxed) >= 2
+        }
+    }
+
+    /// A file of one second at the test movies' ten frames each.
+    fn file(path: &str, kind: FootageKind, codec: &str) -> Footage {
+        let duration = Tick::from_seconds_f64(1.0);
+        Footage {
+            path: path.into(),
+            kind,
+            codec: codec.into(),
+            width: 64,
+            height: 64,
+            has_video: true,
+            frame_rate: TEN_A_SECOND,
+            duration,
+            ..Footage::default()
+        }
+    }
+
+    /// A project whose one layer shows `footage` from the frame `enters` on, continuously rasterised where
+    /// `continuous`, with `proxy` in its place where there is one, and the item that renders it. EffectCraft
+    /// keeps a still picture from one frame to the next, so one that must fail part way enters there.
+    fn showing(footage: Footage, enters: i64, continuous: bool, proxy: Option<Footage>) -> (Project, RenderQueueItem) {
+        let mut backend = effectcraft_automation::Backend::headless(effectcraft_engine::Session::default());
+        backend.exec("comp.new", serde_json::json!({"name": "A", "width": 64, "height": 64, "duration": 1, "frameRate": 10})).unwrap();
+        backend.exec("layer.newSolid", serde_json::json!({"name": "Shown"})).unwrap();
+        let mut project = Project::clone(&backend.session().unwrap().project);
+        let comp = project.comps().next().map(|(id, _)| *id).unwrap();
+        let layer = &mut project.comp_mut(comp).unwrap().layers[0];
+        layer.switches.collapse = continuous;
+        layer.in_point = TEN_A_SECOND.tick_of(enters);
+        let LayerSource::Solid { item } = layer.source else { panic!("a solid's layer shows a solid") };
+        layer.source = LayerSource::Footage { item };
+        let shown = project.item_mut(item).unwrap();
+        shown.kind = ItemKind::Footage(footage);
+        shown.proxy = proxy.map(|footage| Box::new(Proxy { footage, enabled: true }));
+        let mut queued = RenderQueueItem::new(1, comp);
+        queued.settings.proxy_use = ProxyUse::UseAll;
+        (project, queued)
+    }
+
+    /// The job for `item` over `project`, its footage read from `footage`, `strict` or not, handed to `body`.
+    fn with_footage<R>(project: &Project, item: &RenderQueueItem, footage: &dyn FootageSource, strict: bool, body: impl FnOnce(&ExportJob) -> R) -> R {
+        with_job(project, item, |job| body(&ExportJob { footage, strict_footage: strict, label: job.label.clone(), ..*job }))
+    }
+
+    /// The number of the frame a test's sink is handed as `path`.
+    fn number_of(path: &str) -> i64 {
+        (0..10).find(|index| sequence_path(FRAMES, *index) == path).unwrap()
+    }
+
+    /// What the hardware path's frames come to: the frames its encoder is handed, by their numbers, and what
+    /// ended the movie.
+    fn frames_of(job: &ExportJob) -> (Vec<(i64, Vec<u8>)>, Option<String>) {
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let (failure, held) = (Arc::new(Failure::default()), taken.clone());
+        let sink = move |path: &str, bytes| {
+            held.lock().unwrap().push((number_of(path), bytes));
+        };
+        let exporter = HardwareExporter::new(HardwareChoice::default());
+        let rendered = exporter.frames(&Plan::of(job).unwrap(), job, &failure, sink, &mut |_, _| true);
+        let why = failure.take();
+        assert_eq!(rendered.err(), why.as_ref().map(|_| CANCELLED.to_string()), "the frames' job stops exactly where one failed");
+        let mut frames = std::mem::take(&mut *taken.lock().unwrap());
+        frames.sort();
+        (frames, why)
+    }
+
+    /// What EffectCraft's own encoders make of `job`: its refusal, or `None` for a movie.
+    fn effectcrafts_refusal(job: &ExportJob) -> Option<String> {
+        into_memory(Arc::new(|_, _| ())).export(job, &mut |_, _| true).err()
+    }
+
+    /// Holds the frames of a strict job for `item`, whose footage gives no picture from the time of the frame
+    /// `from` on, to what EffectCraft's own encoders make of the job: the refusal `words`.
+    fn stops_with(words: &str, from: i64, what: &str, (project, item): &(Project, RenderQueueItem)) {
+        let (whole, none) = with_footage(project, item, &Fails::from(NEVER, None), true, frames_of);
+        assert_eq!((whole.len(), none), (10, None), "{what}: footage that reads is a movie");
+        with_footage(project, item, &Fails::from(from, Some("it is damaged")), true, |job| {
+            assert_eq!(effectcrafts_refusal(job).as_deref(), Some(words), "{what}: EffectCraft's own words");
+            let (frames, why) = frames_of(job);
+            assert_eq!(why.as_deref(), Some(words), "{what}: the hardware path renders on, or stops in words of its own");
+            assert!(frames.iter().all(|frame| whole.contains(frame)), "{what}: the encoder was handed a frame without its picture");
+        });
+    }
+
+    /// Holds the frames of a job for `item` to the whole movie EffectCraft's own encoders make of it, each of
+    /// the two over a source of its own, `theirs` and `ours`. Whether every frame shows the footage.
+    fn renders_on_past(what: &str, [theirs, ours]: [&dyn FootageSource; 2], strict: bool, (project, item): &(Project, RenderQueueItem)) -> bool {
+        with_footage(project, item, theirs, strict, |job| assert_eq!(effectcrafts_refusal(job), None, "{what}"));
+        let (whole, _) = with_footage(project, item, &Fails::from(NEVER, None), strict, frames_of);
+        let (frames, why) = with_footage(project, item, ours, strict, frames_of);
+        assert_eq!((frames.len(), why), (10, None), "{what}: a frame is missing");
+        frames == whole
+    }
+
+    #[test]
+    fn a_strict_jobs_frames_stop_at_the_picture_and_in_the_words_effectcrafts_encoders_stop_with() {
+        let movie = |path| file(path, FootageKind::Video, "ProRes");
+        let still = |path| file(path, FootageKind::Still, "PNG");
+        let vector = || file("art.svg", FootageKind::Still, "SVG");
+        for (what, footage, enters, continuous, proxy, words) in [
+            ("a movie", movie("clip.mov"), 0, false, None, "Could not decode clip.mov: it is damaged"),
+            ("a movie that stands for a picture", still("photo.png"), 0, false, Some(movie("proxy.mov")), "Could not decode proxy.mov: it is damaged"),
+            ("a vector", vector(), 5, false, None, "Could not decode art.svg: it is damaged"),
+            ("a continuously rasterised vector", vector(), 5, true, None, "Could not draw or decode art.svg"),
+            ("one whose proxy is a movie", vector(), 0, true, Some(movie("proxy.mov")), "Could not draw art.svg or decode its proxy proxy.mov"),
+            ("one whose proxy is a picture", vector(), 5, true, Some(still("proxy.png")), "Could not draw art.svg or decode its proxy proxy.png"),
+        ] {
+            stops_with(words, 5, what, &showing(footage, enters, continuous, proxy));
+        }
+    }
+
+    #[test]
+    fn a_blends_neighbour_and_a_compositions_proxy_stop_a_strict_jobs_frames_too() {
+        let clip = || file("clip.mov", FootageKind::Video, "ProRes");
+        let words = "Could not decode clip.mov: it is damaged";
+        // The last frame falls between two of the footage's, at 0.875 and 1 s, and only the later fails.
+        let mut blended = showing(Footage { frame_rate: FrameRate { num: 8, den: 1 }, ..clip() }, 0, false, None);
+        blended.0.comp_mut(blended.1.comp).unwrap().layers[0].switches.frame_blend = FrameBlend::FrameMix;
+        stops_with(words, 9, "a movie whose frames are blended", &blended);
+        let mut nested = showing(clip(), 0, false, Some(clip()));
+        let layer = &mut nested.0.comp_mut(nested.1.comp).unwrap().layers[0];
+        let LayerSource::Footage { item } = layer.source else { panic!("the layer shows footage") };
+        layer.source = LayerSource::Comp { item };
+        nested.0.item_mut(item).unwrap().kind = ItemKind::Comp(Comp::new(64, 64, TEN_A_SECOND, Tick::from_seconds_f64(1.0)).into());
+        stops_with(words, 5, "a movie that stands for a composition", &nested);
+    }
+
+    #[test]
+    fn a_picture_that_fails_without_a_reason_is_refused_without_one() {
+        let (project, item) = showing(file("clip.mov", FootageKind::Video, "ProRes"), 0, false, None);
+        with_footage(&project, &item, &Fails::from(5, None), true, |job| {
+            assert_eq!(effectcrafts_refusal(job).as_deref(), Some("Could not decode clip.mov"));
+            assert_eq!(frames_of(job).1.as_deref(), Some("Could not decode clip.mov"));
+        });
+    }
+
+    #[test]
+    fn what_effectcrafts_encoders_render_on_past_the_hardware_path_renders_on_past() {
+        let clip = || file("clip.mov", FootageKind::Video, "ProRes");
+        let damaged = Fails::from(5, Some("it is damaged"));
+        let [flaky, again] = [(); 2].map(|()| Fails { once: Some(Mutex::default()), ..Fails::from(5, None) });
+        let [stopped, stopped_again] = [(); 2].map(|()| CalledOff::default());
+        let cases: [(&str, Footage, i64, [&dyn FootageSource; 2], bool, bool); 5] = [
+            ("a picture that cannot be read", file("photo.png", FootageKind::Still, "PNG"), 5, [&damaged, &damaged], true, false),
+            ("a sequence's frame that cannot be read", file("shot.png", FootageKind::Sequence, "PNG"), 0, [&damaged, &damaged], true, false),
+            ("a movie's read that fails once", clip(), 0, [&flaky, &again], true, true),
+            ("a movie's read that is called off as it is made again", clip(), 9, [&stopped, &stopped_again], true, false),
+            ("a damaged movie, in a job that is not strict", clip(), 0, [&damaged, &damaged], false, false),
+        ];
+        for (what, footage, enters, sources, strict, whole) in cases {
+            let shown = showing(footage, enters, false, None);
+            assert_eq!(renders_on_past(what, sources, strict, &shown), whole, "{what}: whether every frame shows the footage");
+        }
+    }
+
+    /// A project whose layer, which starts `late` seconds, shows a continuously rasterised vector by the
+    /// blended frames of its proxy, `proxy`.
+    fn blended(proxy: Footage, late: f64) -> (Project, RenderQueueItem) {
+        let mut shown = showing(file("art.svg", FootageKind::Still, "SVG"), 0, true, Some(proxy));
+        let layer = &mut shown.0.comp_mut(shown.1.comp).unwrap().layers[0];
+        layer.switches.frame_blend = FrameBlend::FrameMix;
+        layer.start_time = Tick::from_seconds_f64(late);
+        shown
+    }
+
+    /// `shown`, whose layer leaves at the fifth frame, with a second layer over it that shows the same item five
+    /// frames further on in it, neither continuously rasterised nor blended, from the frame `enters` through the
+    /// fifth, which is its own alone.
+    fn beside(mut shown: (Project, RenderQueueItem), enters: i64) -> (Project, RenderQueueItem) {
+        let layers = &mut shown.0.comp_mut(shown.1.comp).unwrap().layers;
+        layers[0].out_point = TEN_A_SECOND.tick_of(4);
+        let mut plain = layers[0].clone();
+        plain.id = LayerId(plain.id.0 + 1);
+        plain.switches.collapse = false;
+        plain.switches.frame_blend = FrameBlend::Off;
+        plain.start_time = TEN_A_SECOND.tick_of(-5);
+        (plain.in_point, plain.out_point) = (TEN_A_SECOND.tick_of(enters), TEN_A_SECOND.tick_of(5));
+        layers.insert(0, plain);
+        shown
+    }
+
+    #[test]
+    fn a_vector_that_was_not_drawn_counts_only_where_its_own_layer_has_no_picture() {
+        let vector = || file("art.svg", FootageKind::Still, "SVG");
+        let at = |rate, footage| Footage { frame_rate: FrameRate { num: rate, den: 1 }, ..footage };
+        let shot = |rate| at(rate, file("shot.png", FootageKind::Sequence, "PNG"));
+        // What a blend can read of its frames is white, as all of them are.
+        for (what, gone, whole, shown) in [
+            ("a missing frame another layer shows", 7..NEVER, false, beside(showing(vector(), 0, true, Some(shot(10))), 0)),
+            ("the same beside a whole blend", 7..NEVER, false, beside(blended(shot(8), 0.0), 0)),
+            ("a blend with the later of its two frames missing, then the earlier", 8..9, true, blended(shot(8), 0.0)),
+            ("a mix of many frames with some missing", 9..NEVER, true, blended(shot(40), 0.05)),
+        ] {
+            let missing = Fails { gone, ..Fails::from(NEVER, None) };
+            assert_eq!(renders_on_past(what, [&missing, &missing], true, &shown), whole, "{what}: whether every frame shows the footage");
+        }
+        for (what, from, words, shown) in [
+            ("a blend with both its frames missing", 8, "Could not draw art.svg or decode its proxy shot.png", blended(shot(8), 0.0)),
+            (
+                "a blend of a damaged movie's frames",
+                9,
+                "Could not decode proxy.mov: it is damaged",
+                blended(at(8, file("proxy.mov", FootageKind::Video, "ProRes")), 0.0),
+            ),
+            ("another layer's own picture of the vector", 7, "Could not decode art.svg: it is damaged", beside(showing(vector(), 0, true, None), 3)),
+        ] {
+            stops_with(words, from, what, &shown);
+        }
+    }
+
     fn targa(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
         let mut file = Cursor::new(Vec::new());
         image::codecs::tga::TgaEncoder::new(&mut file).disable_rle().write_image(rgba, width, height, image::ExtendedColorType::Rgba8).unwrap();
@@ -770,6 +1064,116 @@ mod tests {
     fn a_frame_that_is_not_a_targa_file_is_refused_in_words() {
         let error = planes_of(b"not a picture", 2, 2).unwrap_err();
         assert!(error.starts_with("a rendered frame could not be read: "), "{error}");
+    }
+
+    /// Movies the software encoder took over at their first picture, on render threads of the tests' own.
+    mod taken_over {
+        use std::path::Path;
+        use std::sync::mpsc;
+        use std::thread;
+        use std::time::Duration;
+
+        use craftbridge_media::{Backend, Failover, Packet, Software, SoftwareEncoder};
+
+        use super::*;
+
+        /// A device's encoder that has lost its session, as its first picture finds.
+        struct Gone;
+
+        impl Backend for Gone {
+            fn record(&self) -> Option<Vec<u8>> {
+                None
+            }
+            fn finish(&mut self) -> Result<Vec<Packet>, EncodeError> {
+                Ok(Vec::new())
+            }
+            fn encode(&mut self, _: u64, _: &Yuv420) -> Result<Vec<Packet>, EncodeError> {
+                Err(EncodeError::Failed("the session is gone".into()))
+            }
+        }
+
+        /// Footage whose every frame is a grey of its own.
+        struct Greys;
+
+        impl FootageSource for Greys {
+            fn frame(&self, _: ItemId, footage: &Footage, t: Tick) -> Option<Arc<Image>> {
+                let level = t.seconds() as f32;
+                Some(Arc::new(Image::filled(footage.width, footage.height, [level, level, level, 1.0])))
+            }
+        }
+
+        /// The movie of `plan`, begun at `path` with `encoder`.
+        fn begun<B: Backend>(encoder: B, plan: &Plan, path: &Path) -> Movie<B, BufWriter<File>> {
+            Movie::new(encoder, create(path.to_str().unwrap()).unwrap(), plan.spec, plan.frames, None).unwrap()
+        }
+
+        /// The bytes of `movie`'s file at `path`, once it is finished.
+        fn finished<B: Backend>(movie: Movie<B, BufWriter<File>>, path: &Path) -> Vec<u8> {
+            assert_eq!(movie.finish().unwrap().frames, 10);
+            std::fs::read(path).unwrap()
+        }
+
+        /// The frames of `job` rendered into the movie at `path`: the bytes of its file, or what ended it, and how
+        /// many frames it was handed. The job is cancelled at the first report of `until` frames or more.
+        fn taken_over(job: &ExportJob, path: &Path, until: u64) -> (Result<Vec<u8>, String>, usize) {
+            let plan = Plan::of(job).unwrap();
+            let encoder = Failover::<_, SoftwareEncoder>::new(Gone, plan.spec);
+            let movie = Arc::new(Mutex::new(Some(begun(encoder, &plan, path))));
+            let handed = Arc::new(AtomicUsize::new(0));
+            let (held, counted, spec) = (movie.clone(), handed.clone(), plan.spec);
+            let sink = move |path: &str, bytes: Vec<u8>| {
+                push(&held, &spec, number_of(path) as u64, &bytes).unwrap();
+                counted.fetch_add(1, Ordering::SeqCst);
+            };
+            let rendered = HardwareExporter::new(HardwareChoice::default()).frames(&plan, job, &Arc::default(), sink, &mut |done, _| done < until);
+            let movie = movie.lock().unwrap().take().unwrap();
+            (rendered.map(|_| finished(movie, path)), handed.load(Ordering::SeqCst))
+        }
+
+        /// What `movie` makes of a job of ten frames of 64 by 64, each a grey of its own, and of a file for its
+        /// movie, on a pool of `threads` render threads. It must be done within a minute, many times what it takes on
+        /// a busy machine: a movie that hangs fails its test, and holds no thread another test renders on.
+        fn on<R: Send + 'static>(threads: usize, movie: impl FnOnce(&ExportJob, &Path) -> R + Send + 'static) -> R {
+            let (answer, answered) = mpsc::channel();
+            thread::spawn(move || {
+                let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+                answer.send(pool.install(|| {
+                    let folder = tempfile::tempdir().unwrap();
+                    let (project, item) = showing(file("clip.mov", FootageKind::Video, "ProRes"), 0, false, None);
+                    with_footage(&project, &item, &Greys, false, |job| movie(job, &folder.path().join("movie.mp4")))
+                }))
+            });
+            answered.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|why| panic!("a movie on {threads} render threads: {why}"))
+        }
+
+        #[test]
+        fn it_ends_on_any_number_of_render_threads_with_every_frame_in_its_place() {
+            // The software encoder's own movie of the frames, handed to it in order by one thread.
+            let in_order = on(1, |job, path| {
+                let frames = frames_of(job).0;
+                let plan = Plan::of(job).unwrap();
+                let mut movie = begun(SoftwareEncoder::start(plan.spec, None).unwrap(), &plan, path);
+                for (index, targa) in frames {
+                    movie.push_frame(index as u64, planes_of(&targa, 64, 64).unwrap()).unwrap();
+                }
+                finished(movie, path)
+            });
+            // A render thread that took up another of the movie's frames while it holds the movie would hang here:
+            // the fewer threads there are, the sooner, since each has more frames of its own waiting.
+            for threads in [1, 2, 4, rayon::current_num_threads()] {
+                for repeat in 0..10 {
+                    let made = on(threads, |job, path| taken_over(job, path, u64::MAX));
+                    assert!(made == (Ok(in_order.clone()), 10), "movie {repeat} on {threads} render threads is another movie, of {} frames", made.1);
+                }
+            }
+        }
+
+        #[test]
+        fn cancelled_it_ends_with_the_frames_that_were_already_rendering() {
+            // EffectCraft asks whether to go on after every so many frames as it has threads, and two at least.
+            let (ended, handed) = on(2, |job, path| taken_over(job, path, 1));
+            assert_eq!((ended.unwrap_err().as_str(), handed), (CANCELLED, 2));
+        }
     }
 
     /// A WAV of 16-bit samples.

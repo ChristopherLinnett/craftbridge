@@ -678,7 +678,7 @@ mod tests {
             let export = engine.send_request_with_progress("export", json!({}), |_, _, _| {}, &CancelToken::new()).expect("the export is handed over");
             assert!(shared.held.wait(), "{name}: the export reached its first beat");
             let suspend = arrive(&engine, &shared);
-            let render = engine.send_request("render", json!({})).expect("the render is handed over");
+            let render = engine.send_request("render", json!({}), PreviewTurn::InOrder).expect("the render is handed over");
             shared.release.open();
             assert!(shared.drained.wait(), "{name}: the export's next beat took the calls in");
             assert!(!shared.events().contains(&"drop_gpu".to_string()), "{name}: nothing drops the GPU inside the export");

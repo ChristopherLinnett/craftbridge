@@ -2,9 +2,9 @@
 //!
 //! It is a plain library: an app's distribution crate links it into the one native library.
 //!
-//! Every call of an [`Engine`] — `request`, `request_to_native`, `request_with_progress`, `frame`, `mcp`,
-//! `suspend_gpu`, `resume_gpu`, `present`, `present_shown`, `detach_preview`, `has_preview_surface`, the
-//! `_with_turn` form of each of those four, `present_into`, `detach_preview_slot`, `holds_preview_slot`,
+//! Every call of an [`Engine`] — `request`, `request_to_native`, `present`, `present_shown`, `detach_preview`,
+//! `has_preview_surface`, the `_with_turn` form of each of those six, `request_with_progress`, `frame`, `mcp`,
+//! `suspend_gpu`, `resume_gpu`, `present_into`, `detach_preview_slot`, `holds_preview_slot`,
 //! `attach_window`, `attach_window_with_alpha`, `attach_window_with_turn`, `attach_window_slot`,
 //! `listen_for_tasks` and `shut_down` — and `attach_metal_layer`, `attach_pixel_buffer` and the
 //! `_with_turn` and `_slot` form of each, which take the engine, is an `async` function that fails by

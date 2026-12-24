@@ -11,6 +11,12 @@
 #   [[scenario.fixture]]     from (relative to this file), to (in each side's folder): a file it starts with;
 #                            names_container: its text says <container> where the side's folder goes
 #   fails = true             on a step: the command line ends it with a failure status and prints its answer
+#   under_way = n            on a step: how many background tasks the plug-in's calls leave under way, each of which
+#                            evaluates an expression of its own. The desktop runner holds each at that expression
+#                            until the step's reads are recorded, whatever the machine's speed, and fails a step
+#                            that leaves another number, or whose call fails, which would end it before the
+#                            tasks it counts are all started. A runner that reaches the engine only through the
+#                            SDK records no reads and has nothing to hold a task by: there the tasks run on
 #   [scenario.step.host]     plugins (the plug-in folder the app names, relative to the container), gpu
 #                            (the app is handed the machine's GPU)
 #   [[scenario.step.call]]   kind = "request": method, params, files (a parameter read from a file), progress
@@ -1419,3 +1425,188 @@ from_answer = { instance = "/instance" }
 step = 12
 pointer = "/kind"
 equals = "NotFound"
+
+[[scenario]]
+id = "T29"
+title = "a document as an editor leaves it: a matte, masks, a key and an expression the engine warns of, and a selection in each of two compositions"
+# What an app reads of a document being edited and no other scenario leaves behind. The layer Plate has a matte, a
+# mask of each mode, an opacity key past the layer's end, which the engine warns about, and an expression that
+# fails. Its composition is duplicated, and in each of the two the opacity, its key and a vertex of the second mask
+# are selected: the duplicate's selection is the active one, and the first composition keeps its own beside the time
+# its playhead was moved to. The ids are the ones a new project gives, and the last answers are the engine's own
+# reads: the composition, the editor's state, Plate's tree cut at the depth of its masks, and the two properties.
+# The modes are written in another case than the engine answers them in, which it reads alike: a text a call writes
+# is the app's own, so a mode written as it is answered would be no word of the engine's to the reads' descriptions.
+[[scenario.step]]
+args = [
+  "run", "--json", "--empty",
+  "comp.new", '{"name":"First","width":64,"height":48,"duration":2,"frameRate":10}',
+  "layer.newSolid", '{"comp":1,"name":"Matte"}',
+  "layer.newSolid", '{"comp":1,"name":"Plate"}',
+  "layer.setTrackMatte", '{"layer":"Plate","matte":"Matte"}',
+  "layer.addMask", '{"layer":"Plate","mode":"NONE"}',
+  "layer.addMask", '{"layer":"Plate","mode":"ADD"}',
+  "layer.addMask", '{"layer":"Plate","mode":"SUBTRACT"}',
+  "layer.addMask", '{"layer":"Plate","mode":"INTERSECT"}',
+  "layer.addMask", '{"layer":"Plate","mode":"LIGHTEN"}',
+  "layer.addMask", '{"layer":"Plate","mode":"DARKEN"}',
+  "layer.addMask", '{"layer":"Plate","mode":"DIFFERENCE"}',
+  "prop.addKey", '{"layer":"Plate","path":"transform/opacity","time":3,"value":50}',
+  "prop.setExpression", '{"layer":"Plate","path":"transform/rotation","expression":"nope"}',
+  "project.duplicate", '{"items":[1]}',
+  "time.set", '{"time":1}',
+  "prop.select", '{"layer":"Plate","path":"transform/opacity","selectKeys":true}',
+  "mask.selectVertices", '{"vertices":[{"layer":28,"mask":56,"index":2}]}',
+  "comp.open", '{"comp":"First 2"}',
+  "prop.select", '{"layer":"Plate","path":"transform/opacity","selectKeys":true}',
+  "mask.selectVertices", '{"vertices":[{"layer":86,"mask":95,"index":2}]}',
+  "comp.info", '{}',
+  "editor.state", '{}',
+  "layer.tree", '{"layer":"Plate","depth":2}',
+  "prop.get", '{"layer":"Plate","path":"transform/opacity"}',
+  "prop.get", '{"layer":"Plate","path":"transform/rotation"}',
+]
+[[scenario.step.call]]
+kind = "request"
+method = "run"
+params = { steps = [
+  { command = "comp.new", params = { name = "First", width = 64, height = 48, duration = 2, frameRate = 10 } },
+  { command = "layer.newSolid", params = { comp = 1, name = "Matte" } },
+  { command = "layer.newSolid", params = { comp = 1, name = "Plate" } },
+  { command = "layer.setTrackMatte", params = { layer = "Plate", matte = "Matte" } },
+  { command = "layer.addMask", params = { layer = "Plate", mode = "NONE" } },
+  { command = "layer.addMask", params = { layer = "Plate", mode = "ADD" } },
+  { command = "layer.addMask", params = { layer = "Plate", mode = "SUBTRACT" } },
+  { command = "layer.addMask", params = { layer = "Plate", mode = "INTERSECT" } },
+  { command = "layer.addMask", params = { layer = "Plate", mode = "LIGHTEN" } },
+  { command = "layer.addMask", params = { layer = "Plate", mode = "DARKEN" } },
+  { command = "layer.addMask", params = { layer = "Plate", mode = "DIFFERENCE" } },
+  { command = "prop.addKey", params = { layer = "Plate", path = "transform/opacity", time = 3, value = 50 } },
+  { command = "prop.setExpression", params = { layer = "Plate", path = "transform/rotation", expression = "nope" } },
+  { command = "project.duplicate", params = { items = [1] } },
+  { command = "time.set", params = { time = 1 } },
+  { command = "prop.select", params = { layer = "Plate", path = "transform/opacity", selectKeys = true } },
+  { command = "mask.selectVertices", params = { vertices = [{ layer = 28, mask = 56, index = 2 }] } },
+  { command = "comp.open", params = { comp = "First 2" } },
+  { command = "prop.select", params = { layer = "Plate", path = "transform/opacity", selectKeys = true } },
+  { command = "mask.selectVertices", params = { vertices = [{ layer = 86, mask = 95, index = 2 }] } },
+  { command = "comp.info" },
+  { command = "editor.state" },
+  { command = "layer.tree", params = { layer = "Plate", depth = 2 } },
+  { command = "prop.get", params = { layer = "Plate", path = "transform/opacity" } },
+  { command = "prop.get", params = { layer = "Plate", path = "transform/rotation" } },
+] }
+[[scenario.expect]]
+step = 0
+pointer = "/20/result/layers/0/trackMatte/layer"
+equals = 145
+[[scenario.expect]]
+step = 0
+pointer = "/20/result/layers/0/trackMatte/kind"
+equals = "Alpha Matte"
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/times/1"
+equals = 254016000000
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/selected_props/0/1"
+equals = 134
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/selected_keys/0/time"
+equals = 762048000000
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/selected_vertices/0/mask"
+equals = 95
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/comp_selections/1/layers/0"
+equals = 28
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/comp_selections/1/props/0/1"
+equals = 39
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/comp_selections/1/keys/0/time"
+equals = 762048000000
+[[scenario.expect]]
+step = 0
+pointer = "/21/result/comp_selections/1/vertices/0/mask"
+equals = 56
+[[scenario.expect]]
+step = 0
+pointer = "/22/result/properties/children/0/children/2/mask/mode"
+equals = "Subtract"
+[[scenario.expect]]
+step = 0
+pointer = "/22/result/properties/children/0/children/2/truncated"
+equals = true
+[[scenario.expect]]
+step = 0
+pointer = "/23/result/keys/0/warning"
+equals = "Keyframe at comp time 3 s is outside the layer's active range [0 s, 2 s)."
+[[scenario.expect]]
+step = 0
+pointer = "/24/result/expressionError"
+equals = "Error: ReferenceError: nope is not defined"
+[[scenario.same]]
+kind = "output"
+step = 0
+
+[[scenario]]
+id = "T30"
+title = "two background tasks under way: a scene detection and a mask track, each named as it starts"
+# What `jobs.list` answers of a running task, which only a read made while one runs can say. Each task takes the
+# frames of a composition of its own whose one layer has an expression, so the desktop runner holds each at that
+# expression until the reads are recorded: the scene detection has not said how many frames it takes, and the mask
+# track has, and has tracked none. A phone lets both run on, so what is checked here is what the calls answer as
+# the tasks start. A mask track answers how far it is as it starts, which its own thread may have moved by then.
+[[scenario.step]]
+under_way = 2
+args = [
+  "run", "--json", "--empty",
+  "comp.new", '{"name":"Inner","width":32,"height":32,"duration":0.2,"frameRate":10}',
+  "layer.newSolid", '{"comp":1,"name":"Plate"}',
+  "prop.setExpression", '{"layer":"Plate","path":"transform/opacity","expression":"value"}',
+  "project.duplicate", '{"items":[1]}',
+  "comp.new", '{"name":"Outer","width":32,"height":32,"duration":0.2,"frameRate":10}',
+  "layer.addItem", '{"item":"Inner"}',
+  "layer.addItem", '{"item":"Inner 2"}',
+  "layer.addMask", '{"layer":"Inner 2"}',
+  "layer.sceneEditDetection", '{"layer":"Inner"}',
+  "track.mask", '{"layer":"Inner 2"}',
+]
+[[scenario.step.call]]
+kind = "request"
+method = "run"
+params = { steps = [
+  { command = "comp.new", params = { name = "Inner", width = 32, height = 32, duration = 0.2, frameRate = 10 } },
+  { command = "layer.newSolid", params = { comp = 1, name = "Plate" } },
+  { command = "prop.setExpression", params = { layer = "Plate", path = "transform/opacity", expression = "value" } },
+  { command = "project.duplicate", params = { items = [1] } },
+  { command = "comp.new", params = { name = "Outer", width = 32, height = 32, duration = 0.2, frameRate = 10 } },
+  { command = "layer.addItem", params = { item = "Inner" } },
+  { command = "layer.addItem", params = { item = "Inner 2" } },
+  { command = "layer.addMask", params = { layer = "Inner 2" } },
+  { command = "layer.sceneEditDetection", params = { layer = "Inner" } },
+  { command = "track.mask", params = { layer = "Inner 2" } },
+] }
+[[scenario.expect]]
+step = 0
+pointer = "/8/result/job"
+equals = "task:1"
+[[scenario.expect]]
+step = 0
+pointer = "/8/result/started"
+equals = true
+[[scenario.expect]]
+step = 0
+pointer = "/9/result/frames"
+equals = 1
+[[scenario.same]]
+kind = "output"
+step = 0
+omit = ["/9/result/progress", "/9/result/running"]
