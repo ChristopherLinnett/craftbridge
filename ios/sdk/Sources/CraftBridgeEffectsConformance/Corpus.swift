@@ -241,9 +241,10 @@ public struct AnswerCase: Decodable, Sendable {
 ///   that leaves a frame or a line of MCP out of a step cannot reach back past it.
 /// - An argument's name is ASCII: a top key of its `params`, of its `from_answer` and of its `files`, whose keys
 ///   name the parameters the files' texts are given as. The first outside ASCII in the order of its Unicode
-///   scalars is named. The names are read as the file writes them, before anything compares them: TOMLDecoder
-///   keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal names for
-///   one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as written.
+///   scalars is named. The names are read from the table the file holds, never from the call decoded out of it:
+///   TOMLDecoder keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal
+///   names for one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as
+///   written.
 /// - A pointer it takes from an answer by is one RFC 6901 allows (``JSONValue/pointerTokens(_:)``): the first that
 ///   is not, in the order of the names, which are ASCII by then, so TOMLDecoder looks each up by its own bytes.
 ///   So no runner meets a malformed pointer when it runs a step, and none reads one as a key that holds its text.

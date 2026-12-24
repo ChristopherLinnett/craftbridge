@@ -473,10 +473,11 @@ private fun decodeFixture(value: JSONValue): Fixture {
 
 /**
  * The scenario [value] holds, refused for its first expectation that does not resolve with [figures]
- * ([Expect.resolved]), then for its first call that [refusal] refuses, then for its first whose pointer RFC 6901 does
- * not allow ([pointerTokens]) or that looks for an empty text, then for the first such pointer of a comparison, each
- * refusal naming the scenario and where in it the refused text stands. So no scenario meets a malformed pointer, or a
- * figure's name for its value, when it runs, and none states an expectation that checks nothing.
+ * ([Expect.resolved]), then for its first call that [refusal] refuses, then for its first expectation whose pointer
+ * RFC 6901 does not allow ([pointerTokens]) or that looks for an empty text, then for the first such pointer of a
+ * comparison, each refusal naming the scenario and where in it the refused text stands. So no scenario meets a
+ * malformed pointer, or a figure's name for its value, when it runs, and none states an expectation that checks
+ * nothing.
  */
 private fun decodeScenario(
     value: JSONValue,
