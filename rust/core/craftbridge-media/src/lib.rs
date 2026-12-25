@@ -45,7 +45,7 @@ pub use codec_list::CodecInfo;
 pub use encode::{ColourCodes, EncodeError, RateControl, Reorder, VideoCodec, VideoSpec, Yuv420};
 pub use failover::{EncodingStats, Failover, Software};
 pub use fallback::{Draining, Fallback};
-pub use hardware::{HardwareEncoder, Resilient, encode_aac};
+pub use hardware::{AacEncoder, HardwareEncoder, Resilient};
 pub use movie::{AAC_FRAME, AudioTrack, Backend, Finished, Movie, Packet};
 pub use panic_words::panic_words;
 pub use software::SoftwareEncoder;

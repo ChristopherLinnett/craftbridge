@@ -48,6 +48,8 @@ pub struct EffectCraftApp {
     display: Option<effectcraft_gpu::Gpu>,
     /// What the calls it answers need of the app's folders.
     kept: Kept,
+    /// The app among those of the process, whose sessions share one memory accountant.
+    sharer: session::Sharer,
     /// Whether the export being answered chose hardware encoding, which the session's exporter reads.
     hardware: HardwareChoice,
     /// The app's place in the iOS plug-in gate's folder list, held while the app lives (§19).
@@ -157,6 +159,7 @@ impl EffectCraftApp {
             gpu_failure: None,
             display: None,
             kept: Kept { staged: folders.staged.clone(), former: FormerRoots::remember(folders), kept_back_gb },
+            sharer: session::Sharer::new(),
             hardware,
             _admission: admission,
             last_told: None,
@@ -259,7 +262,7 @@ impl CraftApp for EffectCraftApp {
     /// through calls of its own for the binary `frame`, the line `mcp` and a call with progress
     /// (plan §16), so a name refused here can be one the app answers through another call.
     fn request(&mut self, method: &str, params: Value) -> Result<Value> {
-        session::call_begins(self.server.backend());
+        let _call = self.sharer.call_begins(self.server.backend());
         match METHODS.iter().find(|(name, ..)| *name == method) {
             Some((_, answer, _)) => {
                 let params = self.staged(method, params)?;
@@ -283,7 +286,7 @@ impl CraftApp for EffectCraftApp {
         on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
         list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
     ) -> Result<Value> {
-        session::call_begins(self.server.backend());
+        let _call = self.sharer.call_begins(self.server.backend());
         match PROGRESS_METHODS.iter().find(|(name, ..)| *name == method) {
             Some((_, answer, request_of, _)) => {
                 let params = self.staged(method, params)?;
@@ -299,7 +302,7 @@ impl CraftApp for EffectCraftApp {
     /// `render-frame --template` renders it. It has no row in [`METHODS`], so `request` keeps refusing
     /// the name.
     fn frame(&mut self, params: Value, format: PixelFormat) -> Result<FrameBytes> {
-        session::call_begins(self.server.backend());
+        let _call = self.sharer.call_begins(self.server.backend());
         let params = self.staged(templates::FRAME, params)?;
         templates::frame(self.server.backend(), &params, format)
     }
@@ -309,7 +312,7 @@ impl CraftApp for EffectCraftApp {
     /// where the app holds one and the project asks for GPU acceleration, and from the CPU's pixels
     /// otherwise, the same picture either way ([`requests::picture`], §17).
     fn present(&mut self, params: Value, surface: &mut Surface) -> Result<()> {
-        session::call_begins(self.server.backend());
+        let _call = self.sharer.call_begins(self.server.backend());
         requests::present(self.server.backend(), self.display.as_ref(), &params, surface)
     }
 
@@ -317,7 +320,7 @@ impl CraftApp for EffectCraftApp {
     /// session every method reaches. It is not a row of [`METHODS`]: a line is not a method call, so
     /// `request` keeps refusing the name `mcp`.
     fn mcp(&mut self, line: &str) -> Option<String> {
-        session::call_begins(self.server.backend());
+        let _call = self.sharer.call_begins(self.server.backend());
         mcp::answer(&mut self.server, &self.kept, line)
     }
 

@@ -254,8 +254,9 @@ impl Room {
 /// its memory, to its end, however it ends.
 struct Place {
     room: Arc<Room>,
-    /// All the memory the export may take: what a frame needs, on each of its threads. Between two frames it holds a
-    /// part of that and the platform reports the rest as available, so no other export may count on any of it.
+    /// All the memory the export may take: what a frame needs, on each of its threads, and what lasts beside them. Between
+    /// two frames it holds a part of that and the platform reports the rest as available, so no other export may count on
+    /// any of it.
     claim: u64,
     /// Whether the export was let in. One that never was has held nothing: what the caches let go of for it is noted as
     /// they do.
@@ -388,6 +389,8 @@ impl Reading {
 struct Admitted {
     /// The pool its frames render on, or `None` where they render on its caller's own threads.
     pool: Option<Arc<rayon::ThreadPool>>,
+    /// The bytes it may hold beside its frames until it ends.
+    lasting: u64,
     place: Place,
 }
 
@@ -436,33 +439,44 @@ impl PooledExporter {
     /// anything of it renders or is written. Nothing of the export is weighed again after this, so nothing that waits
     /// for memory or is refused for want of it comes after a file is opened. `progress` can stop it while it waits.
     /// A job that renders no frame has nothing to hold to the memory.
-    pub(crate) fn admit(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Self, String> {
-        let admitted = frame_of(job).map(|frame| self.let_in(&frame, progress)).transpose()?;
+    ///
+    /// `lasting` bytes are what the export would hold beside its frames, from before the first until its end. One whose
+    /// frame has room only without them is let in without, and must then run in a way that holds none
+    /// ([`Self::may_hold`]), so no export is refused for what another way of making it does not need.
+    pub(crate) fn admit(&self, job: &ExportJob, lasting: u64, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Self, String> {
+        let admitted = frame_of(job).map(|frame| self.let_in(&frame, lasting, progress)).transpose()?;
         Ok(Self { admitted, ..self.clone() })
     }
 
+    /// Whether the export this exporter was let in for may hold `lasting` bytes beside its frames ([`Self::admit`]).
+    pub(crate) fn may_hold(&self, lasting: u64) -> bool {
+        self.admitted.as_ref().is_some_and(|admitted| admitted.lasting >= lasting)
+    }
+
     /// What an export of `frame` runs with, once the memory holds it.
-    fn let_in(&self, frame: &Frame, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Arc<Admitted>, String> {
+    fn let_in(&self, frame: &Frame, lasting: u64, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Arc<Admitted>, String> {
         // The pool's ceiling is the size of the pool a thread outside any pool would run on, which is
         // what EffectCraft's own rule counts threads in: the machine's cores, or the count rayon's
         // environment variables set.
         let cores = rayon::current_num_threads();
-        let (threads, mut place) = self.weigh(frame, cores, progress)?;
+        let (threads, lasting, mut place) = self.weigh(frame, lasting, cores, progress)?;
         // The caller's own pool already has as many threads as cores, so a job the memory does not hold back runs
         // there, as EffectCraft's exporter alone runs it, and keeps what EffectCraft keeps on them.
         let pool = (threads != cores).then(|| self.pool(threads)).transpose()?;
         place.let_in = true;
-        Ok(Arc::new(Admitted { pool, place }))
+        Ok(Arc::new(Admitted { pool, lasting, place }))
     }
 
-    /// The threads, `cores` at most, that `frame` may render on, with the export's place among the others, or why it
+    /// The threads, `cores` at most, that `frame` may render on, how much of `lasting` the export may hold beside its
+    /// frames, all or nothing, and its place among the others; or why it
     /// may not run at all: the frame must fit the memory before a pixel of it is painted, since a floor of one thread
     /// would otherwise render a frame larger than the phone's whole memory, and the system would end the app
     /// mid-render — losing the user's work in the app, not just the export. A figure the platform cannot give fails
     /// the export with the platform's reason. An export that waits is weighed afresh at every look, by this one rule
     /// whether the caches have made it a room or not.
-    fn weigh(&self, frame: &Frame, cores: usize, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(usize, Place), String> {
+    fn weigh(&self, frame: &Frame, lasting: u64, cores: usize, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(usize, u64, Place), String> {
         let need = frame_need(frame);
+        let mut lasting = lasting;
         // Its place once the caches were asked for its memory, whether they have made the whole of its room or a part, and
         // whether they were asked again.
         let mut asked: Option<(Place, bool)> = None;
@@ -470,38 +484,42 @@ impl PooledExporter {
             let mut rooms = rooms();
             // All but its own claim, which its place stands for.
             let claimed = room_beside(&rooms, self.caches).map_or(0, |room| room.sums().claimed);
-            let others = claimed.saturating_sub(asked.as_ref().map_or(0, |_| need));
+            let others = claimed.saturating_sub(asked.as_ref().map_or(0, |(place, _)| place.claim));
             // The platform counts as the app's the freed memory its allocator keeps. It is asked for that after the count,
             // so that no memory is in neither, and once: it has nothing more to give for the second figure.
             let reading = self.read(give_back_freed_memory).map_err(|why| unread(frame, &why))?;
             let (reported, least, most) = (reading.reported(), reading.least(), reading.most());
-            // The figure leaves out what the others hold of their claims already, so this may be less than there is.
-            let available = reported.saturating_sub(others);
-            let threads = pool_size(available.min(for_frames(least.saturating_sub(others), self.caches.budget())), need, asked.as_ref().map_or(cores, |_| 1));
+            // What the frames of this one may not take. The figure leaves out what the others hold of their claims already,
+            // so what is left may be less than there is.
+            let taken = others.saturating_add(lasting);
+            let available = reported.saturating_sub(taken);
+            let threads = pool_size(available.min(for_frames(least.saturating_sub(taken), self.caches.budget())), need, asked.as_ref().map_or(cores, |_| 1));
             if refusal(available, frame, threads).is_none() {
-                let claim = need.saturating_mul(u64::try_from(threads).unwrap_or(u64::MAX));
-                return Ok((threads, self.place(&mut rooms, asked, claim, least, claimed)));
+                let claim = need.saturating_mul(u64::try_from(threads).unwrap_or(u64::MAX)).saturating_add(lasting);
+                return Ok((threads, lasting, self.place(&mut rooms, asked, claim, least, claimed)));
             }
+            // The least the export may take: one frame, and what lasts beside it.
+            let least_claim = need.saturating_add(lasting);
             let on_its_way = self.known_before().is_some();
             // The figure may rise by less than the caches let go of, as something else takes some of it, and a render may
             // hold a part of the room. So they are asked once more where nothing is on its way that might do, and for all
             // they hold: each asking may take the whole time a figure has to show it, so there is no third.
             let all = match &asked {
-                None => (need <= most).then_some(least),
+                None => (least_claim <= most).then_some(least),
                 Some((_, true)) => None,
                 // No figure rises here, so what they let go of at first counts towards the same room.
                 Some((place, _)) if self.shows_within.is_none() => Some(place.room.sums().all),
-                Some(_) => (need <= most && !on_its_way).then_some(0),
+                Some(_) => (least_claim <= most && !on_its_way).then_some(0),
             };
             if others == 0
                 && let Some(all) = all
             {
                 let again = asked.is_some();
-                let place = self.place(&mut rooms, asked, need, all, claimed);
+                let place = self.place(&mut rooms, asked, least_claim, all, claimed);
                 drop(rooms);
                 // Where the figure never shows what the caches let go of, that they have is all there is to go by.
                 if self.made(&place, reading.held.max(reading.holds), progress)? && self.shows_within.is_none() {
-                    return Ok((1, place));
+                    return Ok((1, lasting, place));
                 }
                 // What there is once they have been asked decides, and not what there was before.
                 asked = Some((place, again));
@@ -510,10 +528,15 @@ impl PooledExporter {
             drop(rooms);
             if !on_its_way {
                 // What the frame lacks may be another export's, which gives it as it ends.
-                if (others == 0 || need > most.saturating_add(others))
-                    && let Some(refused) = refusal(reported, frame, 1)
+                if (others == 0 || least_claim > most.saturating_add(others))
+                    && let Some(refused) = refusal(reported.saturating_sub(lasting), frame, 1)
                 {
-                    return Err(refused);
+                    if lasting == 0 {
+                        return Err(refused);
+                    }
+                    // The frame may still have its room without it, and is weighed as if it had never been asked for.
+                    (lasting, asked) = (0, None);
+                    continue;
                 }
                 // Another export is all there is left to wait for. That is done without a place, so none waits for one that
                 // waits, and the caches are asked as at first once it has ended.
@@ -605,7 +628,7 @@ impl PooledExporter {
         // A job of sound alone keeps every core, whatever its export's frames were let in with.
         let Some(frame) = frame_of(job) else { return inner.export(job, progress) };
         // Named, so the export has its place until it has ended.
-        let admitted = self.admitted.clone().map_or_else(|| self.let_in(&frame, progress), Ok)?;
+        let admitted = self.admitted.clone().map_or_else(|| self.let_in(&frame, 0, progress), Ok)?;
         let progress = &mut |done, total| {
             self.look_again(&admitted.place.room);
             progress(done, total)
@@ -1028,9 +1051,25 @@ pub(crate) mod tests {
         items: u32,
         progress: &mut dyn FnMut(u64, u64) -> bool,
     ) -> Result<PooledExporter, String> {
+        let_in_with(caches, memory, items, 0, progress)
+    }
+
+    /// [`let_in`] where the export would hold `lasting` bytes beside its frames.
+    fn let_in_with(
+        caches: &'static Accountant,
+        memory: fn() -> Result<u64, String>,
+        items: u32,
+        lasting: usize,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Result<PooledExporter, String> {
         let exporter = PooledExporter::beside(caches, recording(1), memory, Some(SOON));
         let (project, item) = project_with_comp(16, 4 * items);
-        with_job(&project, &item, |job| exporter.admit(job, &mut ending(progress)))
+        with_job(&project, &item, |job| exporter.admit(job, lasting as u64, &mut ending(progress)))
+    }
+
+    /// What the export `exporter` was let in for has claimed.
+    fn claimed(exporter: &PooledExporter) -> usize {
+        exporter.admitted.as_ref().expect("it was let in").place.claim as usize
     }
 
     /// How long a phone may count freed memory as the app's still, and how long this one does: longer than it takes to ask
@@ -2013,7 +2052,7 @@ pub(crate) mod tests {
                 // A wait without an end is a failure here, and not a test that never ends.
                 looks < 400
             };
-            let refused = with_job(&project, &item, |job| exporter.admit(job, &mut hook)).map(drop).expect_err("it never fits");
+            let refused = with_job(&project, &item, |job| exporter.admit(job, 0, &mut hook)).map(drop).expect_err("it never fits");
             assert!(refused.ends_with(" and the device reports 8192 bytes available"), "{refused}");
             looks
         };
@@ -2337,6 +2376,80 @@ pub(crate) mod tests {
         stopped_at(3);
     }
 
+    /// Frames that need four items, in the memory for twelve: what lasts beside them is taken from it first, for the
+    /// export itself and for the next, and the caches come within what is left.
+    #[test]
+    fn what_lasts_beside_an_exports_frames_is_weighed_with_them() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let figure = || Ok(12 * ITEM as u64);
+        let cores = rayon::current_num_threads();
+        let with = |lasting| let_in_with(&CACHES, figure, 4, lasting, &mut |_, _| true).expect("there is memory for a frame");
+        let alone = with(0);
+        assert_eq!((claimed(&alone), alone.may_hold(0), alone.may_hold(1)), (4 * 2.min(cores) * ITEM, true, false));
+        drop(alone);
+        settle(&CACHES);
+        let export = with(3 * ITEM);
+        assert_eq!(claimed(&export), 7 * ITEM, "a second frame in flight would take of the caches' part of the nine that are left");
+        assert!(export.may_hold(3 * ITEM as u64));
+        let cache = Cache::of(0, &CACHES);
+        cache.fill(&CACHES);
+        CACHES.balance();
+        assert!((1..=5).contains(&cache.items()), "the caches keep {} items beside the seven", cache.items());
+        // The figure is one of an export that has taken none of its claim yet.
+        let next = let_in_with(&CACHES, figure, 8, 0, &mut |_, _| false).map(drop);
+        assert_eq!(next, Err(CANCELLED.to_string()), "of twelve items there are five beside it");
+    }
+
+    /// The caches make room for the whole of what an export may take, and not for its frame alone.
+    #[test]
+    fn the_caches_make_room_for_what_lasts_beside_the_frames_too() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let cache = Cache::of(36, &CACHES);
+        let export = let_in_with(&CACHES, || phone(38, &CACHES), 4, 8 * ITEM, &mut |_, _| true).expect("the caches make its room");
+        assert_eq!((claimed(&export), export.may_hold(8 * ITEM as u64)), (12 * ITEM, true));
+        assert!((1..=26).contains(&cache.fill(&CACHES)), "{} items kept of 38, twelve of which are the export's", cache.items());
+    }
+
+    /// An export whose frame fits is never refused for what would last beside it: at the byte where both fit it has both,
+    /// and below it the frame alone.
+    #[test]
+    fn an_export_whose_frame_alone_fits_runs_without_what_would_last_beside_it() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let figure = || Ok(5 * ITEM as u64);
+        for (lasting, holds) in [(ITEM, true), (ITEM + 1, false), (100 * ITEM, false)] {
+            let export = let_in_with(&CACHES, figure, 4, lasting, &mut |_, _| true).expect("the frame fits");
+            assert_eq!(export.may_hold(lasting as u64), holds, "{lasting} bytes beside the frame");
+            assert_eq!(claimed(&export), if holds { 4 * ITEM + lasting } else { 4 * ITEM }, "{lasting} bytes beside the frame");
+            drop(export);
+            settle(&CACHES);
+        }
+        let refused = |lasting| let_in_with(&CACHES, figure, 6, lasting, &mut |_, _| true).map(drop).expect_err("the frame does not fit");
+        assert_eq!(refused(ITEM), refused(0), "the refusal is the frame's own");
+    }
+
+    /// What lasts beside the frames is given up only where the export would be refused for it: one that finds another under
+    /// way, which has taken all it may, waits for that one's memory.
+    #[test]
+    fn an_export_waits_for_anothers_memory_before_it_runs_without_what_would_last_beside_it() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static TAKEN: AtomicUsize = AtomicUsize::new(0);
+        let figure = || Ok((12 - TAKEN.load(Ordering::SeqCst)) as u64 * ITEM as u64);
+        let mut other = Some(let_in(&CACHES, figure, 8, &mut |_, _| true).expect("there is memory for one"));
+        TAKEN.store(8, Ordering::SeqCst);
+        let mut looks = 0;
+        let mut hook = |_, _| {
+            looks += 1;
+            if looks == 3 {
+                TAKEN.store(0, Ordering::SeqCst);
+                drop(other.take());
+            }
+            true
+        };
+        let export = let_in_with(&CACHES, figure, 4, ITEM, &mut hook).expect("the other has ended");
+        assert!(export.may_hold(ITEM as u64), "it was let in without what lasts beside its frame");
+        assert!(looks >= 3, "it was let in beside the other, on {looks} looks");
+    }
+
     #[test]
     fn the_sound_of_an_export_in_a_room_keeps_every_core() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
@@ -2344,7 +2457,7 @@ pub(crate) mod tests {
         let inner = recording(1);
         let exporter = PooledExporter::beside(&CACHES, inner.clone(), || phone(38, &CACHES), WITHIN);
         let (project, mut item) = project_with_comp(16, 16);
-        let admitted = with_job(&project, &item, |job| exporter.admit(job, &mut |_, _| true)).expect("the caches make the frame its room");
+        let admitted = with_job(&project, &item, |job| exporter.admit(job, 0, &mut |_, _| true)).expect("the caches make the frame its room");
         let mut threads = |format| {
             item.output.format = format;
             with_job(&project, &item, |job| admitted.export(job, &mut |_, _| true)).expect("it was let in");
@@ -2505,12 +2618,17 @@ pub(crate) mod tests {
 
     /// An exporter that records, for each export, the size of the pool it ran on and the thread it ran
     /// on, and reports `frames` frames of progress.
-    struct Recording {
+    pub(crate) struct Recording {
         runs: Mutex<Vec<(usize, ThreadId)>>,
         frames: u64,
     }
 
     impl Recording {
+        /// How many exports it was handed.
+        pub(crate) fn exports(&self) -> usize {
+            self.runs.lock().unwrap().len()
+        }
+
         /// The pool size and thread of the last export.
         fn last(&self) -> (usize, ThreadId) {
             *self.runs.lock().unwrap().last().expect("an export ran")
@@ -2535,7 +2653,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn recording(frames: u64) -> Arc<Recording> {
+    pub(crate) fn recording(frames: u64) -> Arc<Recording> {
         Arc::new(Recording { runs: Mutex::new(Vec::new()), frames })
     }
 

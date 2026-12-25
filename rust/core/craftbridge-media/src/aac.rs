@@ -4,8 +4,9 @@
 //! Safe code, so every target tests it; the platform module runs the converter these settings describe.
 
 use crate::encode::EncodeError;
+use crate::movie::AAC_FRAME;
 #[cfg(any(target_vendor = "apple", target_os = "android", test))]
-use crate::movie::{AAC_FRAME, AudioTrack};
+use crate::movie::AudioTrack;
 
 /// The sample rates an AudioSpecificConfig names by index, in the index order (ISO/IEC 14496-3, table 1.18).
 const RATES: [u32; 13] = [96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350];
@@ -14,8 +15,19 @@ const RATES: [u32; 13] = [96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000
 const OBJECT_LC: u16 = 2;
 
 /// Bits a second the encoder spends on each channel, at a constant rate, as EffectCraft's AAC encoder is set up.
-#[cfg(any(target_vendor = "apple", target_os = "android", test))]
 const BITS_PER_CHANNEL: u32 = 160_000;
+
+/// The most bytes a unit of AAC holds for each channel (6144 bits, ISO/IEC 14496-3, 4.5.1.1), which the encoder's rate
+/// passes at a low sample rate.
+const MOST_PER_CHANNEL: u64 = 768;
+
+/// The units an encoder gives beyond those the sound itself fills: its priming, which is less than three of them on every
+/// platform.
+const UNITS_OF_PRIMING: u64 = 3;
+
+/// What each unit of a track takes in memory beside its bytes: its place in the list of them, which may have twice the
+/// places it needs as it grows, and what the allocator rounds its bytes up by.
+const BESIDE_A_UNIT: u64 = 2 * std::mem::size_of::<Vec<u8>>() as u64 + 16;
 
 /// The samples an Android AAC encoder primes before the sound, by its name: two frames, 2048 samples, for the
 /// Fraunhofer encoder the platform carries (`c2.android.aac.encoder`, and `OMX.google.aac.encoder` before
@@ -56,9 +68,15 @@ impl AacSpec {
     }
 
     /// The encoder's constant rate, bits a second over all channels.
-    #[cfg(any(target_vendor = "apple", target_os = "android", test))]
     pub(crate) fn bit_rate(&self) -> u32 {
         BITS_PER_CHANNEL.saturating_mul(self.channels)
+    }
+
+    /// The bytes the track of `frames` frames of sound takes in memory, which a movie holds until its end.
+    pub fn track_bytes(&self, frames: u64) -> u64 {
+        let of_a_unit = u64::from(self.bit_rate()).saturating_mul(u64::from(AAC_FRAME)).div_ceil(8 * u64::from(self.sample_rate).max(1));
+        let units = frames.div_ceil(u64::from(AAC_FRAME)).saturating_add(UNITS_OF_PRIMING);
+        units.saturating_mul(of_a_unit.min(MOST_PER_CHANNEL.saturating_mul(u64::from(self.channels))).saturating_add(BESIDE_A_UNIT))
     }
 
     /// The track the encoder's access units make of `frames` frames of sound, once it has produced them. The
@@ -118,6 +136,18 @@ mod tests {
     fn the_target_is_a_hundred_and_sixty_kilobits_for_each_channel() {
         assert_eq!(AacSpec { sample_rate: 48_000, channels: 2 }.bit_rate(), 320_000);
         assert_eq!(AacSpec { sample_rate: 48_000, channels: 1 }.bit_rate(), 160_000);
+    }
+
+    /// An hour of stereo at 48 kHz: 168,750 units of 854 bytes and three of priming, each with the 64 bytes beside it.
+    #[test]
+    fn a_track_takes_the_bytes_of_its_units_and_what_keeps_each() {
+        assert_eq!(BESIDE_A_UNIT, 64);
+        let bytes = |sample_rate, channels, frames| AacSpec { sample_rate, channels }.track_bytes(frames);
+        assert_eq!(bytes(48_000, 2, 3600 * 48_000), 168_753 * (854 + 64));
+        assert_eq!(bytes(48_000, 1, 3600 * 48_000), 168_753 * (427 + 64));
+        assert_eq!(bytes(48_000, 2, 1), 4 * (854 + 64), "a unit is whole, however little of it the sound fills");
+        assert_eq!(bytes(8_000, 2, 1024), 4 * (2 * 768 + 64), "no unit is larger than AAC allows");
+        assert_eq!(bytes(8_000, 2, u64::MAX), u64::MAX, "a sound whose bytes no count holds");
     }
 
     #[test]

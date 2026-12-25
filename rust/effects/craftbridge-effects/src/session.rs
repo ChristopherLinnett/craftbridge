@@ -13,7 +13,8 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use craftbridge_core::folders::Folders;
 use craftbridge_core::{Platform, TotalMemory, available_memory, total_memory};
@@ -23,7 +24,6 @@ use effectcraft_engine::prefs::{HEADLESS_MEDIA_CACHE, Prefs};
 use effectcraft_engine::project::{Footage, Project};
 use effectcraft_engine::sysinfo::SysMemory;
 use effectcraft_engine::{Importer, PCRAFT_MAX_INPUT, PictureInput, Services, Session, doc_path};
-use effectcraft_render::memory::Accountant;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -404,7 +404,7 @@ fn stated_memory() -> Option<(TotalMemory, u64)> {
 /// desktop's and more than an iPhone lets an app hold.
 ///
 /// The accountant is one for the process, so the sessions of two engines share one budget rather than take
-/// one each: together their caches are kept within the budget of the one that was called last ([`call_begins`]).
+/// one each: together their caches are kept within the budget of the one that was called last ([`Sharer`]).
 fn share_memory(session: &mut Session, stated: Option<(TotalMemory, u64)>) {
     session.footage_cap = Some(usize::try_from(HEADLESS_MEDIA_CACHE).unwrap_or(usize::MAX));
     let (total, available) = stated.unwrap_or((TotalMemory::Machine(0), 0));
@@ -414,21 +414,75 @@ fn share_memory(session: &mut Session, stated: Option<(TotalMemory, u64)>) {
     // After the reading, which applies a budget only where it changes one: another engine may be rendering
     // within the accountant's budget, and the one for unknown memory must not stand even for that moment.
     session.apply_cache_budgets();
+    standing().of = None;
 }
 
-/// Have the budget of the session `backend` runs stand while it answers a call. The accountant is the
-/// process's, so an engine that started since this one's last call, whether it still runs, has been closed or
-/// failed half way through its start, has left it a budget of its own: one halved, it may be, because this
-/// engine's caches were full as it started, and in any case one that knows nothing of what the app told this
-/// session to keep back.
-///
-/// Of two engines rendering at once, the one whose call began last has its budget stand, until the other's next
-/// call. A budget bounds only what the caches keep, so no render fails for it.
-pub(crate) fn call_begins(backend: &mut Backend) {
-    if let Some(session) = backend.session()
-        && Accountant::global().budget() != session.memory_budget().bytes
-    {
-        session.apply_cache_budgets();
+/// Whose settings of memory stand in the process's accountant.
+struct Standing {
+    /// The engine whose they are, where the calls leave no doubt of it.
+    of: Option<u64>,
+    /// How many calls the engines are answering.
+    calls: usize,
+}
+
+impl Standing {
+    /// Whether the settings of `engine`, a call of which begins, have to be put in the accountant for it. While another
+    /// call is under way they have to be, whoever's stood last, since that call may change its own at any moment.
+    fn begins(&mut self, engine: u64) -> bool {
+        let stand = self.of == Some(engine) && self.calls == 0;
+        self.of = Some(engine);
+        self.calls += 1;
+        !stand
+    }
+
+    /// A call of `engine` ends. If another's began during it, either may have been the last to put its settings there.
+    fn ends(&mut self, engine: u64) {
+        self.calls = self.calls.saturating_sub(1);
+        self.of = self.of.filter(|of| *of == engine);
+    }
+}
+
+static STANDING: Mutex<Standing> = Mutex::new(Standing { of: None, calls: 0 });
+
+fn standing() -> MutexGuard<'static, Standing> {
+    STANDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// An engine, as one of those of the process that share its accountant. Each has settings of its own for that: a budget
+/// for what the caches hold, and limits on the memory of the whole process, past which they give way. An engine that
+/// started since this one's last call, whether it still runs, has been closed or failed half way through its start, has
+/// left its own there: a budget halved, it may be, because this engine's caches were full as it started, and in any case
+/// settings that know nothing of what the app told this one to keep back. The accountant answers its budget and not its
+/// limits, and engines whose budgets are equal may differ in those, so what stands there is told by the engines' calls.
+pub(crate) struct Sharer(u64);
+
+impl Sharer {
+    pub(crate) fn new() -> Self {
+        static ENGINES: AtomicU64 = AtomicU64::new(0);
+        Self(ENGINES.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// Have the settings of this engine's session, which `backend` runs, stand while it answers a call, which lasts as
+    /// long as what this answers.
+    ///
+    /// Of two engines rendering at once, the one whose call began last has its settings stand, until the other's next
+    /// call. They bound only what the caches keep, so no render fails for it.
+    pub(crate) fn call_begins(&self, backend: &mut Backend) -> Option<Call> {
+        let session = backend.session()?;
+        if standing().begins(self.0) {
+            session.apply_cache_budgets();
+        }
+        Some(Call(self.0))
+    }
+}
+
+/// A call of the engine it names, under way until this is dropped.
+#[must_use]
+pub(crate) struct Call(u64);
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        standing().ends(self.0);
     }
 }
 
@@ -688,7 +742,8 @@ pub(crate) mod tests {
         assert_eq!(Prefs::default().memory_budget(None, false).bytes, 5 << 30);
         for stated in [None, Some((TotalMemory::Machine(0), 0)), Some((TotalMemory::AppLimit(0), 0))] {
             let session = built_with(stated);
-            assert_eq!(session.memory_budget().bytes, LEAST, "{stated:?}");
+            let budget = session.memory_budget();
+            assert_eq!((budget.installed, budget.bytes), (Some(1), LEAST), "{stated:?}: the engine is told a total, so it takes the memory for known");
             assert_eq!(session.layer_cache.budget(), LEAST, "{stated:?}");
             assert_eq!(session.footage.cache_budget(), Some(LEAST), "{stated:?}");
             assert_eq!(session.export_cache_budget(), LEAST, "{stated:?}");
@@ -716,12 +771,42 @@ pub(crate) mod tests {
         let session = build(Platform::current(), &folders(None), &HardwareChoice::default());
         let (budget, reserve) = (session.memory_budget(), session.prefs.memory.ram_reserved_gb);
         eprintln!("total_memory() = {:?}, the caches' budget {budget:?} with {reserve} GB kept back", total_memory());
-        match total_memory() {
-            Ok(total) => {
-                assert_eq!(reserve, kept_back_gb(total, default_reserve_gb()));
-                assert!(budget.installed.is_some_and(|stated| matches!(total, TotalMemory::AppLimit(_)) || stated == total.bytes()), "{budget:?}");
+        let total = total_memory().expect("every platform these tests run on states its total");
+        assert_eq!(reserve, kept_back_gb(total, default_reserve_gb()));
+        assert!(budget.installed.is_some_and(|stated| matches!(total, TotalMemory::AppLimit(_)) || stated == total.bytes()), "{budget:?}");
+    }
+
+    /// An engine's settings are taken to stand only where no other engine's can have come after them. Each case is calls
+    /// that begin and end, and the last of them whether its engine's have to be put there.
+    #[test]
+    fn an_engines_settings_stand_only_where_no_others_can_have_come_after_them() {
+        enum Step {
+            Begins(u64),
+            Ends(u64),
+            Starts,
+        }
+        use Step::{Begins, Ends, Starts};
+        for (what, steps, to_put) in [
+            ("the first call", vec![Begins(1)], true),
+            ("a call after its own", vec![Begins(1), Ends(1), Begins(1)], false),
+            ("a call after another's", vec![Begins(1), Ends(1), Begins(2), Ends(2), Begins(1)], true),
+            ("a call after a session started", vec![Begins(1), Ends(1), Starts, Begins(1)], true),
+            ("a call after one a session started in", vec![Begins(1), Starts, Ends(1), Begins(1)], true),
+            ("a call inside another's that has put its own there first", vec![Begins(1), Begins(2), Ends(2), Begins(2)], true),
+            ("a call after another's that went on past its last", vec![Begins(1), Begins(2), Ends(2), Ends(1), Begins(2)], true),
+            ("a call after one that another's began in", vec![Begins(1), Begins(2), Ends(1), Ends(2), Begins(1)], true),
+            ("the same for the other", vec![Begins(1), Begins(2), Ends(1), Ends(2), Begins(2)], true),
+        ] {
+            let mut standing = Standing { of: None, calls: 0 };
+            let mut last = None;
+            for step in steps {
+                match step {
+                    Begins(engine) => last = Some(standing.begins(engine)),
+                    Ends(engine) => standing.ends(engine),
+                    Starts => standing.of = None,
+                }
             }
-            Err(why) => assert_eq!(budget.installed, None, "{why}"),
+            assert_eq!(last, Some(to_put), "{what}");
         }
     }
 

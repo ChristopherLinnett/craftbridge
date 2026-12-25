@@ -25,21 +25,18 @@ const CHANNEL_COUNT: &str = "channel-count";
 const AAC_PROFILE: &str = "aac-profile";
 const AAC_LC: i32 = 2;
 
-/// Encode `samples`, 16-bit interleaved, as AAC-LC for `spec`, or say why there is no AAC encoder.
-pub(crate) fn encode(spec: AacSpec, samples: &[i16]) -> Result<AudioTrack, EncodeError> {
-    spec.check()?;
-    if !samples.len().is_multiple_of(usize::try_from(spec.channels).unwrap_or(1)) {
-        return Err(EncodeError::Invalid("the sound ends between the channels of one frame".into()));
-    }
-    let converter = Converter::start(spec)?;
-    converter.feed(samples)
-}
-
-/// One feeding of sound through the codec: the samples in chunks of one access unit, the end of the sound,
-/// and the units that come out, one per chunk, as the movie writes them.
-struct Converter {
+/// The encoder of one sound, which goes through the codec in chunks of one access unit, however it comes; and the
+/// units that have come out, one per chunk, as the movie writes them.
+pub(crate) struct Converter {
     codec: MediaCodec,
     spec: AacSpec,
+    channels: usize,
+    /// The samples that do not fill a chunk yet.
+    waiting: Vec<i16>,
+    /// The chunks the codec has been given.
+    given: u64,
+    /// The frames of sound so far.
+    frames: usize,
     /// The samples the codec primes before the sound ([`aac::android_priming`]).
     priming: u32,
     /// The encoded units the codec has given, in order.
@@ -54,7 +51,8 @@ struct Converter {
 unsafe impl Send for Converter {}
 
 impl Converter {
-    fn start(spec: AacSpec) -> Result<Self, EncodeError> {
+    /// The device's encoder for `spec`, or why there is none.
+    pub(crate) fn start(spec: AacSpec) -> Result<Self, EncodeError> {
         let codec = MediaCodec::from_encoder_type(AAC_MIME)
             .ok_or_else(|| EncodeError::Unavailable(format!("this device has no AAC encoder: nothing answers {AAC_MIME}")))?;
         let name = step(codec.name(), "naming the AAC encoder").map_err(EncodeError::Unavailable)?;
@@ -74,32 +72,59 @@ impl Converter {
         step(codec.configure(&format, None, MediaCodecDirection::Encoder), "configuring the AAC encoder")
             .and_then(|()| step(codec.start(), "starting the AAC encoder"))
             .map_err(|why| EncodeError::Unavailable(format!("an encoder that cannot be set up as asked is no encoder for this movie: {why}")))?;
-        Ok(Self { codec, spec, priming, units: RefCell::new(Vec::new()), ended: Cell::new(false) })
+        let channels = usize::try_from(spec.channels).unwrap_or(1).max(1);
+        Ok(Self { codec, spec, channels, waiting: Vec::new(), given: 0, frames: 0, priming, units: RefCell::new(Vec::new()), ended: Cell::new(false) })
     }
 
-    /// The whole sound, then its end, then the units: the movie's track of them, with the priming.
-    fn feed(&self, samples: &[i16]) -> Result<AudioTrack, EncodeError> {
-        let channels = usize::try_from(self.spec.channels).unwrap_or(1);
-        let chunk = AAC_FRAME as usize * channels;
-        let frames = samples.len() / channels;
-        let rate = u64::from(self.spec.sample_rate).max(1);
+    /// The samples of one access unit.
+    fn chunk(&self) -> usize {
+        AAC_FRAME as usize * self.channels
+    }
+
+    /// Encodes the next `samples` of the sound, 16-bit interleaved.
+    pub(crate) fn push(&mut self, samples: &[i16]) -> Result<(), EncodeError> {
+        self.frames += samples.len() / self.channels;
+        self.waiting.extend_from_slice(samples);
+        let whole = self.waiting.len() - self.waiting.len() % self.chunk();
+        let rest = self.waiting.split_off(whole);
+        for part in std::mem::replace(&mut self.waiting, rest).chunks(self.chunk()) {
+            self.give(part)?;
+        }
+        Ok(())
+    }
+
+    /// When the next chunk is heard, in microseconds.
+    fn time(&self) -> u64 {
+        self.given.saturating_mul(u64::from(AAC_FRAME)).saturating_mul(1_000_000) / u64::from(self.spec.sample_rate).max(1)
+    }
+
+    /// Hands the codec one chunk: `part`, and silence up to a whole one.
+    fn give(&mut self, part: &[i16]) -> Result<(), EncodeError> {
+        let mut bytes = Vec::with_capacity(self.chunk() * 2);
+        for sample in part {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        bytes.resize(self.chunk() * 2, 0);
+        mediacodec::queue_one(&self.codec, self.time(), 0, |input| mediacodec::fill(input, &bytes).map(|()| bytes.len()), || self.drain())
+            .map_err(EncodeError::Failed)?;
+        self.given += 1;
+        Ok(())
+    }
+
+    /// The end of the sound, then the units: the movie's track of them, with the priming.
+    pub(crate) fn finish(mut self) -> Result<AudioTrack, EncodeError> {
         // The last chunk is padded out to a whole frame — the codec answers in whole frames only — and as many
         // frames of silence as the codec primes are added after the whole sound: the codec answers a frame it
         // was given and nothing more, so without them the priming edit would cut off the sound's end exactly
         // as many samples as it skips at its start.
-        let count = samples.chunks(chunk).count() + self.priming.div_ceil(AAC_FRAME) as usize;
-        let silence: &[i16] = &[];
-        for (index, part) in samples.chunks(chunk).chain(std::iter::repeat(silence)).take(count).enumerate() {
-            let mut bytes = Vec::with_capacity(chunk * 2);
-            for sample in part {
-                bytes.extend_from_slice(&sample.to_le_bytes());
-            }
-            bytes.resize(chunk * 2, 0);
-            let time = u64::try_from(index).unwrap_or(0).saturating_mul(u64::from(AAC_FRAME)).saturating_mul(1_000_000) / rate;
-            mediacodec::queue_one(&self.codec, time, 0, |input| mediacodec::fill(input, &bytes).map(|()| bytes.len()), || self.drain())
-                .map_err(EncodeError::Failed)?;
+        let last = std::mem::take(&mut self.waiting);
+        if !last.is_empty() {
+            self.give(&last)?;
         }
-        let end_time = u64::try_from(count).unwrap_or(0).saturating_mul(u64::from(AAC_FRAME)).saturating_mul(1_000_000) / rate;
+        for _ in 0..self.priming.div_ceil(AAC_FRAME) {
+            self.give(&[])?;
+        }
+        let end_time = self.time();
         mediacodec_input::until_the_end::<()>(
             STALL,
             "encoder",
@@ -115,7 +140,7 @@ impl Converter {
         )
         .map_err(EncodeError::Failed)?;
         let units = self.units.replace(Vec::new());
-        self.spec.track(i64::from(self.priming), units, frames)
+        self.spec.track(i64::from(self.priming), units, self.frames)
     }
 
     /// What the codec has out right now: its configuration buffer is skipped (the movie builds the sound's
@@ -146,7 +171,6 @@ impl Converter {
 mod tests {
     use super::*;
     use crate::encodetests;
-    use crate::hardware::encode_aac;
     use crate::platform::mediacodec::tests::device_codecs;
 
     #[test]
@@ -154,7 +178,7 @@ mod tests {
         // Read before any codec is made, as every device test does: reading it starts the binder thread pool
         // the codec service calls back on, without which the encoder's calls never return.
         device_codecs();
-        let sound = encode_aac(AacSpec { sample_rate: 48_000, channels: 2 }, &encodetests::tone(1)).unwrap();
+        let sound = encodetests::encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &encodetests::tone(1)).unwrap();
         // A MediaCodec asked in bits a second lands nearer its target than a constant-rate converter, so the
         // run gives it ten percent of slack.
         encodetests::check_aac(&sound, 0.1);
@@ -163,9 +187,15 @@ mod tests {
     }
 
     #[test]
+    fn a_sound_in_pieces_makes_the_track_of_the_whole() {
+        device_codecs();
+        encodetests::check_aac_in_pieces();
+    }
+
+    #[test]
     fn sound_that_ends_between_the_channels_of_one_frame_is_refused_by_its_words() {
         // Half a sample is no frame, and no encoder can be handed it: the refusal names why, in its own words.
-        let why = match encode_aac(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]) {
+        let why = match encodetests::encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]) {
             Err(EncodeError::Invalid(why)) => why,
             Ok(_) => panic!("half a frame must be refused, not encoded"),
             Err(_) => panic!("half a frame must be refused as invalid, not as another error"),

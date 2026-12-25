@@ -61,6 +61,11 @@ fn composed(mut app: EffectCraftApp, gigabytes: u32) -> Result<(EffectCraftApp, 
     Ok((app, budget))
 }
 
+/// A call that renders nothing and changes nothing.
+fn info(app: &mut EffectCraftApp) -> Result<(), String> {
+    app.request("info", json!({})).map(drop).map_err(|error| format!("info: {error}"))
+}
+
 fn frame(app: &mut EffectCraftApp) -> Result<(), String> {
     app.frame(json!({"comp": 1, "time": 0}), PixelFormat::Rgba8Straight).map(drop).map_err(|error| format!("a frame: {error}"))
 }
@@ -132,13 +137,14 @@ fn two_engines_are_held_to_the_budget_of_the_one_called_last_and_the_one_left_ke
 #[test]
 fn every_call_of_an_engine_has_its_own_budget_stand() {
     let _alone = alone();
-    let folders = Scratch::new().unwrap();
+    let (folders, other_folders) = (Scratch::new().unwrap(), Scratch::new().unwrap());
     let (mut app, own) = engine(&folders, 0).unwrap();
+    let (mut other, others) = engine(&other_folders, 1).unwrap();
     let device = GpuDevice::request(GpuChoice::Preferred);
     let (mut surface, _) = window::gone(&device).unwrap();
     let movie = folders.path().join("a.png");
     let calls: [(&str, &mut dyn FnMut(&mut EffectCraftApp)); 5] = [
-        ("request", &mut |app| drop(app.request("info", json!({})).unwrap())),
+        ("request", &mut |app| info(app).unwrap()),
         ("request_with_progress", &mut |app| {
             let export = json!({"output": movie, "format": "png", "start": 0, "end": 0.1});
             drop(app.request_with_progress("export", export, &mut |_, _, _| true, &mut |_| Ok(())).unwrap());
@@ -148,10 +154,30 @@ fn every_call_of_an_engine_has_its_own_budget_stand() {
         ("mcp", &mut |app| drop(app.mcp(r#"{"jsonrpc": "2.0", "id": 1, "method": "ping"}"#).unwrap())),
     ];
     for (name, call) in calls {
-        Accountant::global().set_budget(own / 2);
+        info(&mut other).unwrap();
+        assert_eq!(budget(), others, "before `{name}`");
         call(&mut app);
         assert_eq!(budget(), own, "`{name}`");
     }
+}
+
+/// The accountant is given an engine's settings again after another engine's call, though their budgets are the same: the
+/// limits on the memory of the process, which it is given with them and does not tell, may differ all the same. An
+/// engine that calls again and again finds its own standing, and asks nothing of the accountant.
+#[test]
+fn an_engine_has_its_settings_stand_again_after_one_of_the_same_budget() {
+    let _alone = alone();
+    let (first_folders, second_folders) = (Scratch::new().unwrap(), Scratch::new().unwrap());
+    let ((mut first, budget), (mut second, same)) = (engine(&first_folders, 1).unwrap(), engine(&second_folders, 1).unwrap());
+    assert_eq!(budget, same);
+    let budgets = Budgets::noted();
+    let given = |engine: &mut EffectCraftApp| {
+        let before = budgets.seen().len();
+        info(engine).unwrap();
+        budgets.seen().len() > before
+    };
+    let calls = [given(&mut first), given(&mut first), given(&mut second), given(&mut second), given(&mut first)];
+    assert_eq!(calls, [true, false, true, false, true], "the calls that gave the accountant their engine's settings");
 }
 
 /// An engine that starts while another renders moves the accountant from the budget that stood to its own and to
@@ -254,7 +280,7 @@ fn an_exports_room_is_made_by_both_engines_caches_and_the_other_engine_goes_on_r
     assert!(held() > 0, "with the room gone the caches keep what is rendered");
 }
 
-/// Two engines rendering at once keep the rule [`call_begins`] states: every call stands its own engine's
+/// Two engines rendering at once keep the rule every call goes by: it stands its own engine's
 /// budget, so calls take turns with the accountant, and a call that runs while another engine's call
 /// begins runs the rest of its way under the other's number. Nothing is refused for it and nothing fails;
 /// a budget only bounds what the caches hold, and what a turn cut, the engine caches back.
