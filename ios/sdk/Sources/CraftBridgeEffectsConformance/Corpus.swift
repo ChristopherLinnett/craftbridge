@@ -38,7 +38,7 @@ private struct AnyKey: CodingKey {
 
 extension Decoder {
     /// The container of the table being read, once every key it holds is one of `known`.
-    fileprivate func table<Key: CodingKey>(_ keys: Key.Type, allowing known: Set<String>) throws
+    public func table<Key: CodingKey>(_ keys: Key.Type, allowing known: Set<String>) throws
         -> KeyedDecodingContainer<Key>
     {
         let held = try container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
@@ -52,7 +52,7 @@ extension Decoder {
 }
 
 /// The keys a table's own `CodingKeys` name.
-private func names<Key: CaseIterable & CodingKey>(_ keys: Key.Type) -> Set<String> {
+public func names<Key: CaseIterable & CodingKey>(_ keys: Key.Type) -> Set<String> {
     Set(keys.allCases.map(\.stringValue))
 }
 
@@ -103,13 +103,16 @@ public struct Corpus: Decodable, Sendable {
         scenarios = try table.decode([Scenario].self, forKey: .scenario)
     }
 
-    /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
-    /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
-    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``) or expectation of an empty text, each refusal
-    /// naming its scenario and where in it the refused text stands. So no scenario meets a malformed pointer when it
-    /// runs, and none states an expectation that checks nothing. A figure an expectation names has its value in
-    /// `figures` by then, or is refused so too (``Expect/resolved(_:)``).
+    /// The corpus `text` holds, parsed as TOML, refused for its first expectation that does not resolve with `figures`
+    /// (``Expect/resolved(_:)``), then for its first call that the reader refuses (see
+    /// `refusal(ofCall:afterRequest:)`), then scenario by scenario for the first expectation whose pointer RFC 6901 does
+    /// not allow (``JSONValue/pointerTokens(_:)``) or that looks for an empty text, and for the first such pointer of a
+    /// comparison, each refusal naming its scenario and where in it the refused text stands. So no scenario meets a
+    /// malformed pointer, or a figure's name for its value, when it runs, and none states an expectation that checks
+    /// nothing.
     public init(toml text: String, figures: JSONValue = [:]) throws {
+        self = try decoded(Corpus.self, toml: text, of: "the corpus")
+        scenarios = try scenarios.map { try $0.resolved(figures) }
         for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
             let id = (try? scenario.string(forKey: "id")) ?? ""
             for (index, step) in ((try? scenario.array(forKey: "step"))?.tables ?? []).enumerated() {
@@ -122,21 +125,17 @@ public struct Corpus: Decodable, Sendable {
                 }
             }
         }
-        self = try decoded(Corpus.self, toml: text, of: "the corpus")
-        scenarios = try scenarios.map { try $0.resolved(figures) }
         for scenario in scenarios {
-            let read = scenario.expects.map { ("the expectation of step \($0.step)", $0.pointer) }
-            let setAside = scenario.sames.flatMap { same in
-                same.omit.map { ("the comparison of step \(same.step)", $0) }
+            let read = try scenario.expects.flatMap { expect in
+                let empty = expect.contains?.isEmpty == true ? "`contains` is empty, which every string holds" : nil
+                return [try refusal(ofPointer: expect.pointer), empty].compactMap { $0 }
+                    .map { "the expectation of step \(expect.step): \($0)" }
             }
-            for (place, pointer) in read + setAside {
-                if let why = try refusal(ofPointer: pointer) {
-                    throw RunnerFailure(description: "\(scenario.id): \(place): \(why)")
-                }
+            let setAside = try scenario.sames.flatMap { same in
+                try same.pointers.compactMap(refusal(ofPointer:)).map { "the comparison of step \(same.step): \($0)" }
             }
-            for expect in scenario.expects where expect.contains?.isEmpty == true {
-                let why = "`contains` is empty, which every string holds"
-                throw RunnerFailure(description: "\(scenario.id): the expectation of step \(expect.step): \(why)")
+            if let refused = (read + setAside).first {
+                throw RunnerFailure(description: "\(scenario.id): \(refused)")
             }
         }
     }
@@ -242,9 +241,10 @@ public struct AnswerCase: Decodable, Sendable {
 ///   that leaves a frame or a line of MCP out of a step cannot reach back past it.
 /// - An argument's name is ASCII: a top key of its `params`, of its `from_answer` and of its `files`, whose keys
 ///   name the parameters the files' texts are given as. The first outside ASCII in the order of its Unicode
-///   scalars is named. The names are read as the file writes them, before anything compares them: TOMLDecoder
-///   keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal names for
-///   one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as written.
+///   scalars is named. The names are read from the table the file holds, never from the call decoded out of it:
+///   TOMLDecoder keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal
+///   names for one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as
+///   written.
 /// - A pointer it takes from an answer by is one RFC 6901 allows (``JSONValue/pointerTokens(_:)``): the first that
 ///   is not, in the order of the names, which are ASCII by then, so TOMLDecoder looks each up by its own bytes.
 ///   So no runner meets a malformed pointer when it runs a step, and none reads one as a key that holds its text.
@@ -603,8 +603,17 @@ public struct Same: Decodable, Sendable {
     public let step: Int
     /// The pointers (RFC 6901) of the values an `output` rule leaves out of the comparison.
     public let omit: [String]
+    /// Every pointer the rule names: ``omit``, then where it looks for the entries of an array and for the document
+    /// a string holds, each with what it leaves out there.
+    let pointers: [String]
 
     private enum CodingKeys: String, CodingKey, CaseIterable { case kind, step, omit, entries, within }
+
+    /// The keys of a rule for the entries of an array whose `key` starts with `prefix`.
+    private enum EntriesKeys: String, PlaceKeys { case pointer, key, prefix, omit }
+
+    /// The keys of a rule for the document a string holds.
+    private enum WithinKeys: String, PlaceKeys { case pointer, omit }
 
     /// Reads one rule's table, refusing a key its kind does not have.
     public init(from decoder: any Decoder) throws {
@@ -615,6 +624,28 @@ public struct Same: Decodable, Sendable {
         )
         step = try table.decode(Int.self, forKey: .step)
         omit = try table.decodeIfPresent([String].self, forKey: .omit) ?? []
+        let entries = try table.decodeIfPresent([Place<EntriesKeys>].self, forKey: .entries) ?? []
+        let within = try table.decodeIfPresent([Place<WithinKeys>].self, forKey: .within) ?? []
+        pointers = omit + entries.flatMap(\.pointers) + within.flatMap(\.pointers)
+    }
+}
+
+/// The keys of a ``Place``, each but `omit` a text.
+private protocol PlaceKeys: CodingKey, CaseIterable {
+    static var pointer: Self { get }
+    static var omit: Self { get }
+}
+
+/// Where in a document a comparison looks and what it leaves out there, as the pointers it names, in order.
+private struct Place<Keys: PlaceKeys>: Decodable {
+    let pointers: [String]
+
+    init(from decoder: any Decoder) throws {
+        let table = try decoder.table(Keys.self, allowing: names(Keys.self))
+        for key in Keys.allCases where key.stringValue != Keys.omit.stringValue {
+            _ = try table.decode(String.self, forKey: key)
+        }
+        pointers = [try table.decode(String.self, forKey: .pointer)] + (try table.decode([String].self, forKey: .omit))
     }
 }
 

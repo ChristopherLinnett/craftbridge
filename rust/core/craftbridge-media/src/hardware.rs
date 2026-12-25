@@ -49,13 +49,13 @@ impl HardwareEncoder {
 
 /// The encoder an export uses: the hardware's, and the software encoder behind it when the hardware's session
 /// is lost (see [`crate::failover`]).
-pub type Resilient = Failover<HardwareEncoder, SoftwareEncoder>;
+pub type Resilient = Failover<SoftwareEncoder>;
 
 impl Resilient {
     /// Starts the hardware encoder for `spec`, as [`HardwareEncoder::start`] does, with the software encoder
     /// behind it.
     pub fn start(spec: VideoSpec) -> Result<Self, EncodeError> {
-        HardwareEncoder::start(spec).map(|hardware| Self::new(hardware, spec))
+        Self::over(spec, move || HardwareEncoder::start(spec))
     }
 }
 
@@ -126,10 +126,8 @@ mod tests {
     use std::sync::Arc;
 
     use crate::encodetests as device;
-    use crate::failover::Software;
-    use crate::failover::{Failover, Tally};
+    use crate::failover::Tally;
     use crate::movie::Movie;
-    use crate::software::SoftwareEncoder;
     use filmcraft_isobmff::ColorInfo;
 
     /// A Mac has a hardware encoder for each codec; the iOS Simulator has what its host lends it, so a
@@ -187,10 +185,9 @@ mod tests {
     fn an_hevc_movie_whose_hardware_session_is_lost_ends_in_the_error_naming_it() {
         let tally = Arc::new(Tally::default());
         let spec = device::spec(VideoCodec::Hevc);
-        let Ok(encoder) = hardware(spec).map(|encoder| {
-            Failover::<_, SoftwareEncoder>::counting(device::LosesSession::after(12, encoder), spec, tally.clone(), Box::new(SoftwareEncoder::start))
-        }) else {
-            return;
+        let encoder = match device::lost_midway(spec, hardware, &tally) {
+            Err(EncodeError::Unavailable(_)) if cfg!(target_os = "ios") => return,
+            started => started.unwrap(),
         };
         let mut movie = Movie::new(encoder, std::io::Cursor::new(Vec::new()), spec, device::FRAMES, None).unwrap();
         let ended = (0..device::FRAMES).try_for_each(|index| movie.push_frame(index, device::picture_of(spec.width, spec.height, index)));

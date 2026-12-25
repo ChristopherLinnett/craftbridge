@@ -40,7 +40,7 @@ private fun corpusOfOneStep(
     "[[scenario]]\nid = \"X\"\ntitle = \"x\"\n[[scenario.step]]\n$step\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n$rest\n"
 
 /** Why a corpus is refused, or null when it parses. */
-private fun refusal(text: String): String? =
+internal fun refusal(text: String): String? =
     try {
         corpusOf(text)
         null
@@ -73,6 +73,8 @@ private fun refusedCorpora(): List<Pair<String, String>> =
         corpusOfOneStep() + "[[scenario.folder]]\npath = \".\"\nholds = []\nsurplus = 1\n" to "$UNREAD `surplus`",
         corpusOfOneStep() + "[[scenario.fixture]]\nfrom = \"a\"\nto = \"b\"\nsurplus = 1\n" to "$UNREAD `surplus`",
         corpusOfOneStep() + "[[scenario.same]]\nkind = \"timings\"\nstep = 0\nomit = []\n" to "$UNREAD `omit`",
+        corpusOfOneStep() + "[[scenario.same]]\nkind = \"output\"\nstep = 0\nwithin = [{ pointer = \"\", omit = [], key = \"id\" }]\n" to
+            "$UNREAD `key`",
         corpusOfOneStep() + "[[scenario.compare]]\nkind = \"identical\"\nactual = \"a\"\nreference = \"b\"\nexact = true\n" to
             "$UNREAD `exact`",
         corpusOfOneStep().replace("kind = \"request\"", "kind = \"launch\"") to "the runner does not read the kind `launch`",

@@ -38,9 +38,10 @@ const CASES: [&str; 6] = ["single", "sequence", "segmented", "queue", "template"
 
 const FILL: &str = "contentFill.generate";
 
-/// The beginning of the name of the folder EffectCraft's exporter makes for itself beside an output it
-/// makes new, and removes, empty, as the export ends.
-const EXPORTERS_FOLDER: &str = ".effectcraft-cleanup-";
+/// The beginnings of the two names of the folder EffectCraft's exporter makes for itself beside an output it
+/// makes new: the one it is made under, and the one it is given, empty, as the export of that output ends, for
+/// the moment before it is removed.
+const EXPORTERS_FOLDER: [&str; 2] = [".effectcraft-cleanup-", ".effectcraft-retire-"];
 
 /// The beginning of the name of the file EffectCraft's exporter renders into when a file already stands
 /// at the output, in the folder above the output's, and removes as the export ends.
@@ -276,10 +277,12 @@ fn a_killed_render_leaves_no_partial_file_after_a_restart() {
         let case = case_in(&scratch, name).expect("a case of that name");
         let kept = scratch.path().join("kept.txt");
         std::fs::write(&kept, b"not an output").expect("a file the export has no part in");
-        // A folder of the exporter's name that no export made: nothing tells it from one a killed export
-        // made, so the restart leaves it as it leaves the exporter's own.
-        let unmade = scratch.path().join(format!("{EXPORTERS_FOLDER}unmade"));
-        std::fs::create_dir(&unmade).expect("an empty folder no export made");
+        // A folder of each of the exporter's names that no export made: nothing tells it from one a killed
+        // export made, so the restart leaves it as it leaves the exporter's own.
+        let unmade = EXPORTERS_FOLDER.map(|start| scratch.path().join(format!("{start}unmade")));
+        for folder in &unmade {
+            std::fs::create_dir(folder).expect("an empty folder no export made");
+        }
         let before = outputs_in(&scratch).expect("the container reads");
         let (_, folders_before) = contents_in(&scratch).expect("the container reads");
         let partial = killed_part_way(&scratch, &case, &before).expect("the render is killed part-way");
@@ -306,7 +309,7 @@ fn a_killed_render_leaves_no_partial_file_after_a_restart() {
             "{}: a restart removed a folder that was there before the render: {recovery:?}",
             case.name
         );
-        assert!(kept.is_file() && unmade.is_dir(), "{}: what no export wrote is left alone", case.name);
+        assert!(kept.is_file() && unmade.iter().all(|folder| folder.is_dir()), "{}: what no export wrote is left alone", case.name);
         assert!(recovery.removed.len() >= partial.len(), "{}: the restart reports each file it deleted: {recovery:?}", case.name);
         assert!(recovery.refused.is_empty() && recovery.failed.is_empty(), "{}: nothing was refused or stuck: {recovery:?}", case.name);
     }
@@ -315,8 +318,23 @@ fn a_killed_render_leaves_no_partial_file_after_a_restart() {
 /// Whether `folder` is the folder EffectCraft's exporter makes for itself beside an output, holding
 /// nothing.
 fn exporters_own(folder: &Path) -> bool {
-    folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with(EXPORTERS_FOLDER))
-        && std::fs::read_dir(folder).is_ok_and(|mut held| held.next().is_none())
+    let name = folder.file_name().unwrap_or_default().to_string_lossy();
+    EXPORTERS_FOLDER.iter().any(|start| name.starts_with(start)) && std::fs::read_dir(folder).is_ok_and(|mut held| held.next().is_none())
+}
+
+/// A kill can land as the exporter removes its folder, once it has the name it is removed under, so an empty
+/// folder of either name is the exporter's own, and one that holds a file, or of another name, is not.
+#[test]
+fn the_exporters_folder_is_its_own_under_either_name() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let told = [".effectcraft-cleanup-Ab12Cd", ".effectcraft-retire-Zl621MOqRTkPft3E", "part_001"].map(|name| {
+        let folder = scratch.path().join(name);
+        std::fs::create_dir(&folder).expect("a folder");
+        let empty = exporters_own(&folder);
+        std::fs::write(folder.join("frame.png"), b"a frame").expect("a file in it");
+        (empty, exporters_own(&folder))
+    });
+    assert_eq!(told, [(true, false), (true, false), (false, false)], "each folder empty, then with a file in it");
 }
 
 /// A render killed while it replaces a file an earlier export finished leaves that file as it was: the

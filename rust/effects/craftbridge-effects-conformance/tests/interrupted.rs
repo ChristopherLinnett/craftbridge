@@ -3,8 +3,8 @@
 //! no handler of the runner's would see. Run as a process, because what is held is what happens after the
 //! runner itself has gone.
 
-use craftbridge_process::{Group, Witness, poll_until};
-use std::process::{Command, Stdio};
+use craftbridge_process::{Group, Witness, as_from_a_terminal, poll_until};
+use std::process::Stdio;
 use std::time::Duration;
 
 /// Longest the step may take to start: a freshly written script can wait on the system's first-run scan
@@ -32,7 +32,7 @@ fn a_runner_that_ends_while_a_step_runs_leaves_nothing_of_the_step_running() {
         craftbridge_process::write_program(&oracle, "#!/bin/sh\nexec 3>\"${0%/*}/witness\"\nsleep 600 & printf x >&3; wait\n").expect("write the oracle");
         // A job of its own, as a terminal starts one, led by a guard of the test's.
         let mut runner = Group::spawn(
-            Command::new(env!("CARGO_BIN_EXE_craftbridge-effects-conformance"))
+            as_from_a_terminal(env!("CARGO_BIN_EXE_craftbridge-effects-conformance"))
                 .args(["--scenario", "T1", "--oracle"])
                 .arg(&oracle)
                 // The runner's own scratch folders, which it cannot remove once it has been ended, go here.

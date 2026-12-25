@@ -308,6 +308,7 @@ impl Drop for Group {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command::as_from_a_terminal;
     use crate::poll_until;
     use crate::witness::Witness;
     use crate::witness::tests::witness;
@@ -319,9 +320,10 @@ mod tests {
     const STUCK_AFTER: Duration = Duration::from_secs(60);
 
     /// `sh` running `body` once it has opened `witness` as its descriptor 3, which everything it starts
-    /// inherits: the witness hears what the script says there, and ends once every process of it has gone.
+    /// inherits: the witness hears what the script says there, and ends once every process of it has gone. It
+    /// runs as from a terminal, since a shell sets no trap for a signal it was started ignoring.
     fn watched(body: &str, witness: &Witness) -> Command {
-        let mut command = Command::new("sh");
+        let mut command = as_from_a_terminal("sh");
         command.args(["-c", &format!("exec 3>\"$1\"; {body}"), "sh"]).arg(witness.path());
         command
     }

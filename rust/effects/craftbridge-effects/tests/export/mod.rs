@@ -21,6 +21,7 @@ use effectcraft_automation::confine::{Access, Confinement};
 use effectcraft_engine::project::render_queue::OutputFormat;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -420,41 +421,86 @@ pub(super) fn outputs_in(scratch: &Scratch) -> Result<Vec<PathBuf>, String> {
 /// working folders and what they hold: the files, then the folders.
 pub(super) fn contents_in(scratch: &Scratch) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     let working = scratch.folders.working().map(|(_, folder)| folder.to_path_buf());
-    let (mut files, mut folders) = (Vec::new(), Vec::new());
-    for path in entries_under(scratch.path(), &working.iter().collect::<Vec<_>>())? {
-        if scratch.path().join(&path).is_dir() {
-            folders.push(path);
-        } else {
-            files.push(path);
-        }
-    }
-    Ok((files, folders))
+    let found = walk(scratch.path(), &mut |path| !working.iter().any(|folder| folder == path))?;
+    let (folders, files): (Vec<_>, Vec<_>) = found.into_iter().partition(|(_, is_folder)| *is_folder);
+    let paths = |entries: Vec<(PathBuf, bool)>| entries.into_iter().map(|(path, _)| path).collect();
+    Ok((paths(files), paths(folders)))
 }
 
 /// Every file and folder under `root` but those in `skip` and below them, by its path inside `root`,
-/// sorted. An export still running makes and removes folders of its own meanwhile, so one that is gone by the time
-/// it is read holds nothing; `root` has to be there.
+/// sorted.
 pub(super) fn entries_under(root: &Path, skip: &[&PathBuf]) -> Result<Vec<PathBuf>, String> {
+    Ok(walk(root, &mut |path| !skip.iter().any(|skipped| skipped.as_path() == path))?.into_iter().map(|(path, _)| path).collect())
+}
+
+/// Every file and folder under `root` that `keep` keeps, asked with its whole path as it is listed, and below
+/// none it does not, each by its path inside `root` and whether it is a folder, sorted.
+///
+/// An export another process runs makes and removes its folders and files while this reads them. So an entry is
+/// read as it is listed, and one that is gone by then is not there: it is left out, with its name. A `root`
+/// that is not there is an error.
+fn walk(root: &Path, keep: &mut dyn FnMut(&Path) -> bool) -> Result<Vec<(PathBuf, bool)>, String> {
+    let told = |path: &Path, error: io::Error| format!("{}: {error}", path.display());
     let mut found = Vec::new();
-    let mut folders = vec![root.to_path_buf()];
-    while let Some(folder) = folders.pop() {
-        let entries = match std::fs::read_dir(&folder).and_then(Iterator::collect::<Result<Vec<_>, _>>) {
-            Err(gone) if gone.kind() == std::io::ErrorKind::NotFound && folder != root => continue,
-            read => read.map_err(|e| format!("{}: {e}", folder.display()))?,
+    // The folder read now, last, and those it lies in.
+    let mut folders = vec![(root.to_path_buf(), std::fs::read_dir(root).map_err(|error| told(root, error))?)];
+    while let Some((folder, entries)) = folders.last_mut() {
+        let Some(entry) = entries.next() else {
+            folders.pop();
+            continue;
         };
-        for entry in entries {
-            let path = entry.path();
-            if skip.contains(&&path) {
-                continue;
-            }
-            if path.is_dir() {
-                folders.push(path.clone());
-            }
-            found.push(path.strip_prefix(root).map_err(|e| e.to_string())?.to_path_buf());
+        let path = entry.map_err(|error| told(folder, error))?.path();
+        if !keep(&path) {
+            continue;
         }
+        let entries = match std::fs::read_dir(&path) {
+            Ok(entries) => Some(entries),
+            Err(error) if error.kind() == io::ErrorKind::NotADirectory => None,
+            // A link to nothing is there, though what it names is not.
+            Err(error) if error.kind() == io::ErrorKind::NotFound && path.symlink_metadata().is_ok() => None,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(told(&path, error)),
+        };
+        found.push((path.strip_prefix(root).map_err(|e| e.to_string())?.to_path_buf(), entries.is_some()));
+        folders.extend(entries.map(|entries| (path, entries)));
     }
     found.sort();
     Ok(found)
+}
+
+/// What is removed as the walk lists it is left out, a folder with all it holds and a file alike, while what is
+/// still there is answered, a link to nothing among it; and a root that is not there is an error.
+#[test]
+fn a_walk_leaves_out_what_is_gone_as_it_is_listed() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let root = folder.path().join("root");
+    for made in ["goes/deep", "stays"] {
+        std::fs::create_dir_all(root.join(made)).expect("a folder");
+    }
+    for file in ["goes/deep/1.png", "stays/2.png", "goes.png", "stays.png"] {
+        std::fs::write(root.join(file), b"a frame").expect("a file");
+    }
+    std::os::unix::fs::symlink(root.join("nothing"), root.join("link")).expect("a link to nothing");
+    let listed = |remove: bool| {
+        walk(&root, &mut |path| {
+            if remove && path == root.join("goes") {
+                std::fs::remove_dir_all(path).expect("the folder goes");
+            } else if remove && path == root.join("goes.png") {
+                std::fs::remove_file(path).expect("the file goes");
+            }
+            true
+        })
+        .map(|found| found.into_iter().map(|(path, is_folder)| (path.display().to_string(), is_folder)).collect::<Vec<_>>())
+    };
+    let named = |paths: &[(&str, bool)]| Ok(paths.iter().map(|(path, is_folder)| ((*path).to_string(), *is_folder)).collect::<Vec<_>>());
+    let stays = [("link", false), ("stays", true), ("stays/2.png", false), ("stays.png", false)];
+    let goes = [("goes", true), ("goes.png", false), ("goes/deep", true), ("goes/deep/1.png", false)];
+    let mut all = [goes, stays].concat();
+    all.sort_by_key(|(path, _)| PathBuf::from(path));
+    assert_eq!(listed(false), named(&all), "all of it, while nothing goes");
+    assert_eq!(listed(true), named(&stays), "what goes as it is listed is left out");
+    std::fs::remove_dir_all(&root).expect("the root goes");
+    assert!(listed(false).is_err_and(|error| error.starts_with(&root.display().to_string())), "a root that is not there is an error");
 }
 
 #[test]
@@ -892,7 +938,7 @@ const BLOCKED_FRAME: &str = "seq_00060.png";
 /// The frame `name` in `folder`, made read-only over an earlier frame there, so a render fails as it
 /// reaches it; none when the permissions do not hold (root can write the frame, and no render fails).
 #[cfg(unix)]
-fn blocked_frame(folder: &Path, name: &str) -> std::io::Result<Option<PathBuf>> {
+fn blocked_frame(folder: &Path, name: &str) -> io::Result<Option<PathBuf>> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(folder)?;
     let blocked = folder.join(name);

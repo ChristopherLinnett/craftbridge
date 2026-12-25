@@ -52,12 +52,8 @@ const COLOR_STANDARD: &str = "color-standard";
 const COLOR_TRANSFER: &str = "color-transfer";
 const COLOR_RANGE: &str = "color-range";
 
-/// The device's hardware video encoder for one movie.
-///
-/// The `ndk` bindings hold raw pointers, which are not `Send`. Neither the codec nor its buffers is tied to
-/// the thread that made it: Android sets thread rules only for codec callbacks, which this encoder never
-/// registers, and the platform hands every call to the codec's own looper thread. The encoder makes every
-/// call from one thread at a time, which the movie's own calls already are.
+/// The device's hardware video encoder for one movie, which stays on the thread that made it: an export keeps it
+/// on one of its own ([`crate::own_thread`]).
 pub(crate) struct Encoder {
     codec: MediaCodec,
     spec: VideoSpec,
@@ -73,9 +69,6 @@ pub(crate) struct Encoder {
     record: RefCell<Option<Vec<u8>>>,
     no_record: RefCell<Option<String>>,
 }
-
-// SAFETY: see the type's documentation: synchronous mode, every call from one thread at a time.
-unsafe impl Send for Encoder {}
 
 impl Encoder {
     /// Starts the device's hardware encoder for `spec`, or says why there is none: nothing to ask
