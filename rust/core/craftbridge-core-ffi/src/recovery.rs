@@ -23,7 +23,8 @@ pub struct Recovery {
     /// Listed files and folders that could not be deleted, with why. They stay listed, so the next
     /// start tries again.
     pub failed: Vec<RecoveryNote>,
-    /// What the start found about the journal files themselves.
+    /// What the start found about the journal files themselves, and each own folder it removed of an export
+    /// that had ended. Neither says that an export was stopped.
     pub journal: Vec<String>,
 }
 

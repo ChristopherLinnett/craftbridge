@@ -1,5 +1,5 @@
 // A failed or stopped export leaves no output but the renders that finished: a file at an output path always
-// means a finished render. The export fails part way, as it moves the pictures it rendered to their outputs, over
+// means a finished render. The export fails part way, as it is to move the pictures it rendered to their outputs, over
 // the engine's real exporter, and what is left at the output is only what stood there before, and the
 // movie of an item of its queue that finished before the one that failed or was stopped.
 
@@ -10,7 +10,7 @@ import Testing
 import os
 
 /// The picture of the sequence the export cannot replace: an earlier one stands at its name, which another writer
-/// changes while the export renders, so the export stops there, after the pictures before it were moved.
+/// changes while the export renders. The export looks at every output before it moves a picture, so it moves none.
 private let blockedPicture = "frame_00150.png"
 
 /// What the other writer puts at ``blockedPicture``, which a failed export must leave as it was.

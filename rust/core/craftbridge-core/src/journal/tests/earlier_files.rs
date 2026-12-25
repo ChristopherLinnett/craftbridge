@@ -1,9 +1,11 @@
 //! The place of an earlier file: a finished one takes it whole ([`crate::export::Place`]), and nothing that ends
 //! the export leaves it empty.
 
-use super::own_folders::journal;
+#[cfg(not(target_os = "ios"))]
+use super::own_folders::{MOVES, UNMET, killed_as_its_folder_goes, parts_in};
+use super::own_folders::{THEIRS, journal};
 use super::*;
-use crate::export::{OwnFolders, own_folders, work_outlives_the_call};
+use crate::export::{OwnFolders, Place, own_folders, work_outlives_the_call};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::slice::from_ref;
 use std::sync::atomic::AtomicBool;
@@ -12,11 +14,11 @@ const EARLIER: &[u8] = b"last week's movie";
 const NEW: &[u8] = b"the finished movie";
 
 /// Finish a file of `bytes` in the folder `folders` has for `output`, and move it there.
-fn finish(folders: &OwnFolders, output: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn finish(folders: &OwnFolders, output: &Path, bytes: &[u8]) -> Result<()> {
     let place = folders.replaceable(output)?;
     let finished = folders.of(output).unwrap().join("finished");
     fs::write(&finished, bytes).unwrap();
-    place.put(&finished)
+    Place::put([(place, finished)])
 }
 
 /// The outputs of an export that has folders of its own: one with an earlier file the export replaces, one with
@@ -141,9 +143,9 @@ fn an_output_that_may_not_be_replaced_is_refused_before_the_render() -> Test {
 }
 
 /// An output that is a link is told with the file it leads to, and any other as itself, as is a link that leads to
-/// nothing, in the spelling it was handed over in, which stays refused. A file goes through the link to that one, or takes the link's own place and leaves
-/// what it leads to; where the link leads elsewhere by then, it does neither. What is no link is refused as it is
-/// where none may be replaced.
+/// nothing, in the spelling it was handed over in, which stays refused. A file goes through the link to that one, or
+/// takes the link's own place and leaves what it leads to; where the link leads elsewhere by then, it does neither.
+/// What is no link is refused as it is where none may be replaced.
 #[test]
 fn a_finished_file_goes_through_a_link_or_in_its_place() -> Test {
     let sand = Sandbox::new()?;
@@ -172,7 +174,7 @@ fn a_finished_file_goes_through_a_link_or_in_its_place() -> Test {
     let finished = folders.of(&at("link.mp4")).ok_or("no folder")?.join("log");
     fs::write(&finished, NEW)?;
     set_mode(&finished, 0o640)?;
-    over("link.mp4")?.put(&finished)?;
+    Place::put([(over("link.mp4")?, finished.clone())])?;
     assert_eq!((fs::read(at("link.mp4"))?.as_slice(), is_link("link.mp4")?), (NEW, false));
     assert_eq!(fs::read(at("else/there.mp4"))?, EARLIER, "what the link led to was written");
     assert_eq!(fs::metadata(at("link.mp4"))?.mode() & 0o777, 0o640, "the new file took the link's permissions");
@@ -181,7 +183,7 @@ fn a_finished_file_goes_through_a_link_or_in_its_place() -> Test {
     fs::remove_file(at("turned.mp4"))?;
     symlink(at("folder/kept.mp4"), at("turned.mp4"))?;
     fs::write(&finished, NEW)?;
-    let refused = turned.put(&finished);
+    let refused = Place::put([(turned, finished)]);
     assert!(matches!(&refused, Err(CraftError::Io { message }) if message.contains("changed since")), "{refused:?}");
     assert!(is_link("turned.mp4")?);
     assert_eq!(over("folder").map(drop), folders.replaceable(&at("folder")).map(drop));
@@ -192,7 +194,8 @@ fn a_finished_file_goes_through_a_link_or_in_its_place() -> Test {
 /// The acceptance, after it: an output that is no longer what stood there as the job began is left as it is, and
 /// the finished file where it was. That is one written to since, another of the same size and time, one that has
 /// gone, one that came where nothing stood, one the app may write no more, and a folder. One whose permissions
-/// alone have changed is replaced, by a file that has them.
+/// alone have changed is replaced, by a file that has them. No other file of its job has moved either, though it was
+/// handed over first.
 #[test]
 fn an_output_that_may_not_be_replaced_is_left_as_it_is() -> Test {
     /// What another writer does at an output while the job renders.
@@ -220,13 +223,15 @@ fn an_output_that_may_not_be_replaced_is_left_as_it_is() -> Test {
         if stood {
             sand.put("card.mp4", EARLIER);
         }
-        let folders = own_folders(from_ref(&output))?;
-        let finished = folders.of(&output).ok_or("no folder")?.join("finished");
-        fs::write(&finished, NEW)?;
-        let place = folders.replaceable(&output)?;
+        let (folders, first) = (own_folders(from_ref(&output))?, sand.real("first.mp4"));
+        let own = folders.of(&output).ok_or("no folder")?;
+        let (finished, before) = (own.join("finished"), own.join("first"));
+        [&finished, &before].into_iter().try_for_each(|file| fs::write(file, NEW))?;
+        let job = [(folders.replaceable(&first)?, before.clone()), (folders.replaceable(&output)?, finished.clone())];
         change(&output)?;
         let changed = stands(&output);
-        let put = place.put(&finished);
+        let put = Place::put(job);
+        assert_eq!((first.exists(), before.exists()), (put.is_ok(), put.is_err()), "{since}");
         if since == "of other permissions" {
             assert_eq!((put, fs::read(&output)?.as_slice(), fs::metadata(&output)?.mode() & 0o777), (Ok(()), NEW, 0o600));
             continue;
@@ -263,19 +268,33 @@ fn a_start_never_empties_an_earlier_files_place() -> Test {
     Ok(())
 }
 
-/// So of the file an output that is a link leads to, which is where the export's own file is.
+/// So of the file an output that is a link leads to, which is where the export's own file is, and which alone is
+/// named. A new file in the link's own place, as a render log takes it, stays there too: no listing names that, so
+/// no start looks at it.
 #[test]
-fn a_start_never_empties_the_place_a_link_leads_to() -> Test {
-    let sand = Sandbox::new()?;
-    let (link, card) = (sand.folders.container.join("link.mp4"), sand.real("else/card.mp4"));
-    sand.put("else/card.mp4", EARLIER);
-    symlink(&card, &link)?;
-    let mut export = sand.journal().pending();
-    export.list(from_ref(&link))?;
-    finish(&export.own_folders(from_ref(&link))?, &card, NEW)?;
-    export.killed();
-    assert_eq!(sand.start()?.recovery().untouched, [card]);
-    assert_eq!(fs::read(&link)?, NEW);
+fn a_start_never_empties_the_place_a_link_leads_to_nor_the_links_own() -> Test {
+    for in_the_links_place in [false, true] {
+        let sand = Sandbox::new()?;
+        let (link, card) = (sand.folders.container.join("link.mp4"), sand.real("else/card.mp4"));
+        sand.put("else/card.mp4", EARLIER);
+        symlink(&card, &link)?;
+        let mut export = sand.journal().pending();
+        let folders = export.own_folders(from_ref(&link))?;
+        export.list(from_ref(&link))?;
+        if in_the_links_place {
+            let finished = folders.of(&link).ok_or("no folder")?.join("finished");
+            fs::write(&finished, NEW)?;
+            Place::put([(folders.replaceable_or_link(&link)?, finished)])?;
+        } else {
+            finish(&folders, &card, NEW)?;
+        }
+        export.killed();
+        let left = |at: &Path| Ok::<_, io::Error>((fs::read(at)?, fs::symlink_metadata(at)?.is_symlink()));
+        let now = (left(&link)?, left(&card)?);
+        assert_eq!(sand.start()?.recovery().untouched, from_ref(&card), "in the link's place: {in_the_links_place}");
+        assert_eq!((left(&link)?, left(&card)?), now, "in the link's place: {in_the_links_place}");
+        assert_eq!(now, ((NEW.to_vec(), !in_the_links_place), (if in_the_links_place { EARLIER } else { NEW }.to_vec(), false)));
+    }
     Ok(())
 }
 
@@ -329,16 +348,14 @@ fn a_writer_that_outlives_its_call_empties_no_earlier_files_place() -> Test {
 #[test]
 fn a_start_deals_with_a_file_as_the_table_says() -> Test {
     const PLACE: &str = "out/card.mp4";
-    for (before, whole, left) in [false, true]
-        .into_iter()
-        .flat_map(|before| [false, true].map(|whole| (before, whole)))
-        .flat_map(|(before, whole)| ["", NOTHING, UNREAD, "this file", "another"].map(|left| (before, whole, left)))
-    {
+    for (before, left) in [false, true].into_iter().flat_map(|before| {
+        ["", NOTHING, UNREAD, "this file", "this file, named before its move", "another", "another, named before its move"].map(|left| (before, left))
+    }) {
         for now in ["nothing", "a folder", "no way to it", "the file from before", "any other file", "what the disk will not tell of"] {
             if now == "the file from before" && !before {
                 continue;
             }
-            let case = format!("a file before: {before}, whole: {whole}, left: {left:?}, now: {now}");
+            let case = format!("a file before: {before}, left: {left:?}, now: {now}");
             let sand = Sandbox::new()?;
             if now == "what the disk will not tell of" && !permissions_hold(&sand)? {
                 continue;
@@ -364,11 +381,12 @@ fn a_start_deals_with_a_file_as_the_table_says() -> Test {
             let left_there = match left {
                 "" => None,
                 "this file" => Some(Left::File(there).to_value()),
+                "this file, named before its move" => Some(Left::File(Written { changed: UNMOVED, ..there }).to_value()),
                 "another" => Some(Left::File(Written { changed: there.changed ^ 1, ..there }).to_value()),
+                "another, named before its move" => Some(Left::File(Written { number: there.number ^ 1, changed: UNMOVED, ..there }).to_value()),
                 said => Some(Value::from(said)),
             };
             listed.extend(left_there.map(|left| (LEFT.to_string(), left)));
-            listed.extend(whole.then(|| (WHOLE.to_string(), Value::from(true))));
             sand.write_journal(&[Value::Object(listed)]);
             let shut = now == "what the disk will not tell of";
             if shut {
@@ -379,13 +397,13 @@ fn a_start_deals_with_a_file_as_the_table_says() -> Test {
                 set_mode(&folder, 0o700)?;
             }
             let recovery = started?.recovery().clone();
-            let becomes = match (now, before && whole, left) {
+            let becomes = match (now, before, left) {
                 ("nothing", _, _) => "goes",
                 ("a folder" | "no way to it", _, _) => "refused",
-                ("the file from before", _, _) | ("any other file", true, _) => "untouched",
+                ("the file from before", _, _) | ("any other file", true, NOTHING) => "untouched",
                 (_, _, UNREAD) => "refused",
                 ("what the disk will not tell of", _, _) => "failed",
-                (_, _, "" | "this file") => "removed",
+                (_, _, "" | "this file" | "this file, named before its move") => "removed",
                 _ => "goes",
             };
             // Where no path leads to the file, it is named as its entry has it.
@@ -470,6 +488,468 @@ fn a_whole_file_a_killed_export_left_is_an_earlier_file_to_the_next() -> Test {
     Ok(())
 }
 
+/// The acceptance, for a file of another writer's: one that came where nothing stood when the export listed its
+/// output is never the export's to delete, whether it came before the export asked for its folder or since, also
+/// where the output was listed after the ask, whether a job meets it before its render or as its file is
+/// finished, may not write it, or never comes to it, and however the export ends, by a kill as well. A job that
+/// begins once it is there replaces it, and its place then stays like any earlier file's.
+#[test]
+fn a_file_of_another_writer_is_never_the_exports_to_delete() -> Test {
+    for met in [
+        "never, come before the ask",
+        "never, come before the ask over an older export's half file",
+        "never, listed after the ask",
+        "never, where a link leads",
+        "never",
+        "before the render",
+        "as its file is finished",
+        "read-only",
+        "replaced",
+    ] {
+        for how in ["fails", "is taken back", "outlives its call", "is killed", "is killed once finished"] {
+            let sand = Sandbox::new()?;
+            if met == "read-only" && !permissions_hold(&sand)? {
+                continue;
+            }
+            let card = if met.ends_with("half file") { killed_in_place(&sand, true)? } else { sand.real("card.mp4") };
+            let (mut export, ask_first) = (sand.journal().pending(), met == "never, listed after the ask");
+            let output = if met == "never, where a link leads" { sand.real("links/card.mp4") } else { card.clone() };
+            if output != card {
+                // A link that leads to nothing is no output, so an earlier file stood there and theirs replaces it.
+                sand.put("card.mp4", EARLIER);
+                fs::create_dir(sand.real("links"))?;
+                symlink(&card, &output)?;
+            }
+            if !ask_first {
+                export.list(from_ref(&output))?;
+            }
+            if met.starts_with("never, come before the ask") {
+                fs::write(&card, THEIRS)?;
+            }
+            let folders = export.own_folders(from_ref(&output))?;
+            if ask_first {
+                export.list(from_ref(&output))?;
+            }
+            let begun = folders.replaceable(&card)?;
+            let finished = folders.of(&card).ok_or("no folder")?.join("finished");
+            fs::write(&finished, NEW)?;
+            // One that came before the ask is left alone, since a second write would tell it from any file there then.
+            if !met.starts_with("never, come before the ask") {
+                fs::write(&card, THEIRS)?;
+            }
+            match met {
+                "before the render" => drop(folders.replaceable(&card)?),
+                "as its file is finished" => assert!(Place::put([(begun, finished)]).is_err()),
+                "read-only" => {
+                    set_mode(&card, 0o444)?;
+                    assert!(folders.replaceable(&card).is_err());
+                }
+                "replaced" => Place::put([(folders.replaceable(&card)?, finished)])?,
+                _ => {}
+            }
+            match how {
+                "fails" => export.remove()?,
+                "is taken back" => {
+                    export.await_delivery();
+                    export.remove()?;
+                }
+                "outlives its call" => {
+                    let writer = Claim::default();
+                    export.leave(&writer)?;
+                    drop(writer);
+                }
+                "is killed" => export.killed(),
+                _ => {
+                    export.await_delivery();
+                    export.killed();
+                }
+            }
+            let recovery = sand.start()?.recovery().clone();
+            let stays = if met == "replaced" { NEW } else { THEIRS };
+            assert_eq!(fs::read(&card).ok().as_deref(), Some(stays), "met {met}, the export {how}: {recovery:?}");
+            assert!(!sand.file().exists(), "met {met}, the export {how}");
+        }
+    }
+    Ok(())
+}
+
+/// A kill may land among the moves of a job. Each output where an earlier file stood has then that one or the new
+/// one, each whole, the new files are gone where nothing stood, and so is none of another writer's, at an output the
+/// job never came to. The kill is a real one. (An iPhone starts no process.)
+#[cfg(not(target_os = "ios"))]
+#[test]
+fn a_kill_among_the_moves_of_a_job_costs_nobody_a_file() -> Test {
+    let place = |part: usize| format!("exports/new/part_{part}");
+    let (sand, own, parts) = killed_as_its_folder_goes(MOVES, false, |sand, parts| {
+        sand.put(UNMET, THEIRS);
+        (0..parts).step_by(2).for_each(|part| drop(sand.put(&place(part), EARLIER)));
+    })?;
+    let left = parts_in(&own)?.len();
+    let gone: Vec<PathBuf> = (1..parts).step_by(2).map(|part| sand.real(&place(part))).filter(|part| part.exists()).collect();
+    assert!(!gone.is_empty() && left > 0, "of {parts} files {left} had not moved, and of those where nothing stood {} had", gone.len());
+    let recovery = sand.start()?.recovery().clone();
+    assert!(gone.iter().all(|part| recovery.removed.contains(part)) && !own.exists(), "{recovery:?}");
+    assert_eq!(fs::read(sand.real(UNMET))?, THEIRS);
+    for part in 0..parts {
+        let there = fs::read(sand.real(&place(part))).ok();
+        assert!(if part % 2 == 0 { matches!(there.as_deref(), Some(EARLIER | b"half")) } else { there.is_none() }, "{part}: {there:?}");
+    }
+    Ok(())
+}
+
+/// Nothing moves before the journal says which files are the export's: where it cannot be written, or the export has
+/// ended, both files stay where they were and the caller hears why.
+#[test]
+fn a_file_the_journal_cannot_be_told_of_is_not_moved() -> Test {
+    for ended in [false, true] {
+        let sand = Sandbox::new()?;
+        if !permissions_hold(&sand)? {
+            return Ok(());
+        }
+        let outputs = [sand.put("over.mp4", EARLIER), sand.real("card.mp4")];
+        let (mut export, mut other) = (sand.journal().pending(), sand.journal().pending());
+        export.list(&outputs)?;
+        // One that runs still, so the process knows the journal when the first has ended.
+        other.list(&[sand.real("other.mp4")])?;
+        let folders = export.own_folders(&outputs)?;
+        let finished = folders.of(&outputs[0]).ok_or("no folder")?.to_path_buf();
+        let job = [("first", &outputs[0]), ("second", &outputs[1])];
+        let places = job.map(|(name, output)| (folders.replaceable(output).unwrap(), finished.join(name)));
+        for (_, file) in &places {
+            fs::write(file, NEW)?;
+        }
+        let why = if ended {
+            let writer = Claim::default();
+            export.leave(&writer)?;
+            drop(writer);
+            "the export has ended"
+        } else {
+            set_mode(&sand.folders.config, 0o500)?;
+            "pending-export journal"
+        };
+        let put = Place::put(places);
+        set_mode(&sand.folders.config, 0o700)?;
+        assert!(matches!(&put, Err(CraftError::Io { message }) if message.contains(why)), "{put:?}");
+        assert_eq!((fs::read(&outputs[0])?.as_slice(), outputs[1].exists(), fs::read_dir(&finished)?.count()), (EARLIER, false, 2));
+    }
+    Ok(())
+}
+
+/// Only a whole file of the job's own export is moved. A folder and a link are refused where the finished file should
+/// be, and what a link leads to keeps its permissions; so are the files of two exports together, since the journal
+/// would name those of one. Each stays where it was, and so does what stands at the output. A file a job moves to an
+/// output of another export's is not that one's to delete.
+#[test]
+fn only_a_file_of_the_jobs_own_export_is_moved() -> Test {
+    for (what, stood) in ["a folder", "a link", "another export's"].into_iter().flat_map(|what| [false, true].map(|stood| (what, stood))) {
+        let sand = Sandbox::new()?;
+        let (card, first, theirs) = (sand.real("card.mp4"), sand.real("first.mp4"), sand.put("theirs.mp4", THEIRS));
+        if stood {
+            sand.put("card.mp4", EARLIER);
+        }
+        set_mode(&theirs, 0o600)?;
+        let (mut export, mut other) = (sand.journal().pending(), sand.journal().pending());
+        export.list(from_ref(&first))?;
+        let whose = if what == "another export's" { &mut other } else { &mut export };
+        whose.list(from_ref(&card))?;
+        let (folders, for_first) = (whose.own_folders(from_ref(&card))?, export.own_folders(from_ref(&first))?);
+        let (finished, before) = (folders.of(&card).ok_or("no folder")?.join("finished"), for_first.of(&first).ok_or("no folder")?.join("first"));
+        fs::write(&before, NEW)?;
+        match what {
+            "a folder" => fs::create_dir(&finished)?,
+            "a link" => symlink(&theirs, &finished)?,
+            _ => fs::write(&finished, NEW)?,
+        }
+        let there = || [&card, &first, &finished, &before, &theirs].map(|path| stands(path));
+        let was = there();
+        let put = Place::put([(for_first.replaceable(&first)?, before.clone()), (folders.replaceable(&card)?, finished.clone())]);
+        assert!(put.is_err(), "{what}, an earlier file: {stood}");
+        assert_eq!(there(), was, "{what}, an earlier file: {stood}: {put:?}");
+        if what == "another export's" {
+            Place::put([(for_first.replaceable(&card)?, before.clone())])?;
+            other.remove()?;
+            assert_eq!(fs::read(&card)?, NEW, "an earlier file: {stood}");
+        }
+    }
+    Ok(())
+}
+
+/// The journal names a moved file for the outputs that have a folder alone. One that is written in place, whose earlier
+/// file is the very one the move replaced, by a second name, may be half-written and goes.
+#[test]
+fn a_move_says_nothing_of_a_file_written_in_place() -> Test {
+    let sand = Sandbox::new()?;
+    let (card, in_place) = (sand.put("a/card.mp4", EARLIER), sand.real("b/card.mp4"));
+    fs::create_dir(sand.real("b"))?;
+    if skipped_if_refused(fs::hard_link(&card, &in_place))?.is_none() {
+        return Ok(());
+    }
+    let mut export = sand.journal().pending();
+    export.list(&[card.clone(), in_place.clone()])?;
+    finish(&export.own_folders(from_ref(&card))?, &card, NEW)?;
+    fs::remove_file(&in_place)?;
+    fs::write(&in_place, b"half")?;
+    export.remove()?;
+    assert_eq!((fs::read(&card)?.as_slice(), in_place.exists()), (NEW, false));
+    Ok(())
+}
+
+/// The folder of [`long_name`].
+fn long_folder() -> String {
+    ["d".repeat(200), "e".repeat(200), "f".repeat(200)].join("/")
+}
+
+/// A frame of a sequence whose names are so long that few of them fill the journal.
+fn long_name(frame: usize) -> String {
+    format!("{}/{frame:0200}.png", long_folder())
+}
+
+/// Whether `listed` is refused in the words of a list that is too long.
+fn too_long(listed: &Result<()>) -> bool {
+    matches!(listed, Err(CraftError::Io { message }) if message.ends_with("the journal would grow past the 16777216 bytes it holds"))
+}
+
+/// A sequence is listed only where the journal can hold the names its files get later, each as long as one can come to,
+/// so none is refused once it has rendered. One frame more is refused, in the words of a list that is too long, by the
+/// listing or by the ask, whichever comes last. Where every export writes in place there are no names, and no room is
+/// kept for any.
+#[test]
+fn a_sequence_the_journal_could_not_name_is_refused_before_it_renders() -> Test {
+    for (ask_first, more) in [(false, 0), (false, 1000), (true, 1)] {
+        let sand = Sandbox::new()?;
+        fs::create_dir_all(sand.real(&long_folder()))?;
+        let mut export = sand.journal().pending();
+        let length = |frames: usize| {
+            let left = json!({ FILE: u64::MAX, BYTES: u64::MAX, MODIFIED: u64::MAX, CHANGED: UNMOVED });
+            let own = json!({ EXPORT: export.export, PATH: format!("{}/.craftbridge-export-0123456789abcdef", long_folder()) });
+            let frames = vec![json!({ EXPORT: export.export, LEFT: left, PATH: long_name(0) }); frames];
+            json!({ OUTPUTS: frames, OWN_FOLDERS: [own], TAKEN: EVERY }).to_string().len()
+        };
+        let fit = 1 + (usize::try_from(MAX_JOURNAL_BYTES)? - length(1)) / (length(2) - length(1));
+        let frames: Vec<PathBuf> = (0..fit + more).map(|frame| sand.real(&long_name(frame))).collect();
+        let listed = if ask_first {
+            export.own_folders(&frames[..1])?;
+            export.list(&frames)
+        } else {
+            // Until the ask they are files written in place, which take no names, so a thousand more than fit are listed.
+            export.list(&frames)?;
+            export.own_folders(&frames[..1]).map(drop)
+        };
+        let case = format!("{} frames, asked before it listed: {ask_first}", frames.len());
+        if more > 0 {
+            assert!(too_long(&listed), "{case}: {listed:?}");
+            continue;
+        }
+        listed?;
+        let whole = fs::metadata(sand.put("finished.png", NEW))?;
+        let moves: Vec<Move<'_>> = frames.iter().map(|frame| (frame.as_path(), None, whole.clone())).collect();
+        assert_eq!(Listing { journal: export.journal.clone(), export: export.export }.names(&moves), Ok(()), "{case}");
+    }
+    Ok(())
+}
+
+/// What an export that writes in place has yet to say of its files, as it finishes, is kept room for as well while
+/// another has a folder of its own, whichever of the two comes last: its finish takes no room from the names. Listed
+/// beside each other are only as many as the journal can then hold all of.
+#[test]
+fn an_export_in_place_leaves_the_names_of_another_their_room() -> Test {
+    for (in_place, in_place_last) in [(11_000, true), (11_000, false), (9_000, true)] {
+        let sand = Sandbox::new()?;
+        fs::create_dir_all(sand.real(&long_folder()))?;
+        let frames: Vec<PathBuf> = (0..8_000 + in_place).map(|frame| sand.real(&long_name(frame))).collect();
+        let (own, others) = frames.split_at(8_000);
+        let (mut export, mut beside) = (sand.journal().pending(), sand.journal().pending());
+        if !in_place_last {
+            beside.list(others)?;
+        }
+        export.list(own)?;
+        let asked = export.own_folders(&own[..1]).map(drop);
+        let listed = if in_place_last { asked.and_then(|()| beside.list(others)) } else { asked };
+        let case = format!("{in_place} in place, listed last: {in_place_last}");
+        if in_place > 9_000 {
+            assert!(too_long(&listed), "{case}: {listed:?}");
+            continue;
+        }
+        listed?;
+        fs::write(&others[0], NEW)?;
+        let whole = fs::metadata(&others[0])?;
+        beside.await_delivery();
+        let moves: Vec<Move<'_>> = own.iter().map(|frame| (frame.as_path(), None, whole.clone())).collect();
+        assert_eq!(Listing { journal: export.journal.clone(), export: export.export }.names(&moves), Ok(()), "{case}");
+    }
+    Ok(())
+}
+
+/// The journal lists files only where it can hold the longest it may have to say of them later: the names, where the
+/// disk would not say what an older export had left too. The most that fit are listed, and one more is refused. What is
+/// taken meanwhile never has a write refused, however many files it names and whoever's they are, since a start and
+/// the end of any export add to it: where their names have no room the journal says that every set-aside entry yields,
+/// and it names them again once there is room.
+#[test]
+fn a_listing_leaves_room_for_the_longest_the_journal_may_have_to_say() -> Test {
+    let sand = Sandbox::new()?;
+    let journal = sand.journal();
+    let named = Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed: UNMOVED });
+    let entries = |files: usize, left: Left| -> Vec<Entry> {
+        (0..files).map(|file| Entry { path: long_name(file), kind: Kind::File(None), export: Some(1), left: Some(left) }).collect()
+    };
+    let taken = |files: usize| {
+        let mut taken = Taken::default();
+        taken.extend((0..files).map(|file| format!("{}-of-another-export", long_name(file))));
+        taken
+    };
+    let length = |files: usize| {
+        let files: Vec<Value> = entries(files, named).iter().map(Entry::to_value).collect();
+        json!({ OUTPUTS: files, TAKEN: EVERY }).to_string().len()
+    };
+    let most = 1 + (usize::try_from(MAX_JOURNAL_BYTES)? - length(1)) / (length(2) - length(1));
+    for (before, already) in [(Left::Unread, 0), (Left::Nothing, 1), (named, MAX_TAKEN)] {
+        let list = |files: usize| {
+            let entries = entries(files, before);
+            journal.list(&entries, entries.iter(), &taken(already))
+        };
+        assert_eq!(list(most), Ok(()), "{before:?}, {already} taken");
+        assert!(too_long(&list(most + 1)), "{before:?}, {already} taken");
+    }
+    for (files, comes, record) in [(most, 0, Value::Null), (most, 1, json!(EVERY)), (most, MAX_TAKEN, json!(EVERY)), (1, 1, taken(1).to_value().into())] {
+        journal.write(&entries(files, named), &taken(comes))?;
+        assert_eq!(super::own_folders::journal(&sand)?[TAKEN], record, "{files} files named, {comes} taken");
+    }
+    assert!(journal.write(&entries(most + 1, named), &taken(1)).is_err(), "one more was refused for nothing");
+    Ok(())
+}
+
+/// What a listing leaves as room is what the journal takes up once its running files have said the longest they can, to
+/// the byte: the names, the word of one that writes in place with the key it comes under, and that every set-aside
+/// entry yields. Measured against real writes, not counted on paper.
+#[test]
+fn the_room_a_listing_leaves_covers_what_the_journal_must_then_hold() -> Test {
+    let sand = Sandbox::new()?;
+    let journal = sand.journal();
+    let longest = |changed| Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed });
+    let entry = |file: usize, left: Option<Left>| Entry { path: long_name(file), kind: Kind::File(None), export: Some(1), left };
+    let listed = [entry(1, Some(Left::Nothing)), entry(2, None)];
+    journal.write(&listed, &Taken::default())?;
+    let before = fs::metadata(sand.file())?.len();
+    journal.write(&[entry(1, Some(longest(UNMOVED))), entry(2, Some(longest(i64::MAX)))], &Taken::every())?;
+    let growth = usize::try_from(fs::metadata(sand.file())?.len() - before)?;
+    assert_eq!(Journal::yet_to_say(listed.iter(), &Taken::default()), growth);
+    Ok(())
+}
+
+/// A job that is stopped between its moves by a place that has changed or a disk that refuses has moved the files
+/// before that one and none after it. The export's end then deals with each as if the job had been whole: what came
+/// where nothing stood goes, what took an earlier file's place stays, and so does what another writer puts since where
+/// the job never came, though the journal has named the export's own file for it.
+#[test]
+fn a_job_stopped_between_its_moves_leaves_every_place_whole() -> Test {
+    for killed in [false, true] {
+        let sand = Sandbox::new()?;
+        if !permissions_hold(&sand)? {
+            return Ok(());
+        }
+        let (over, shut) = (sand.put("over.mp4", EARLIER), sand.put("shut/over.mp4", EARLIER));
+        let outputs = [sand.real("card.mp4"), over, shut, sand.real("late.mp4")];
+        let mut export = sand.journal().pending();
+        export.list(&outputs)?;
+        let folders = export.own_folders(&outputs)?;
+        let mut job = Vec::new();
+        for output in &outputs {
+            let finished = folders.of(output).ok_or("no folder")?.join(output.file_stem().ok_or("no name")?);
+            fs::write(&finished, NEW)?;
+            job.push((folders.replaceable(output)?, finished));
+        }
+        set_mode(&sand.real("shut"), 0o500)?;
+        let put = Place::put(job);
+        set_mode(&sand.real("shut"), 0o700)?;
+        assert!(matches!(&put, Err(CraftError::Io { message }) if message.contains("shut/over.mp4")), "{put:?}");
+        let there = || outputs.each_ref().map(|output| fs::read(output).unwrap_or_default());
+        assert_eq!(there(), [NEW, NEW, EARLIER, b""]);
+        sand.put("late.mp4", THEIRS);
+        if killed {
+            export.killed();
+            sand.start()?;
+        } else {
+            export.remove()?;
+        }
+        assert_eq!(there(), [b"", NEW, EARLIER, THEIRS], "killed: {killed}");
+    }
+    Ok(())
+}
+
+/// Two jobs of one export may put one output, as the render log of two formats of one name is: the second file has
+/// the place of the first, so it goes with an export that does not succeed where nothing stood before the first, and
+/// stays where an earlier file did. One job that hands an output over twice puts it once.
+#[test]
+fn a_file_that_replaces_the_exports_own_goes_as_that_one_would() -> Test {
+    for (stood, killed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let sand = Sandbox::new()?;
+        let log = sand.real("card.log");
+        if stood {
+            sand.put("card.log", EARLIER);
+        }
+        let mut export = sand.journal().pending();
+        export.list(from_ref(&log))?;
+        let folders = export.own_folders(from_ref(&log))?;
+        finish(&folders, &log, b"the first format's")?;
+        finish(&folders, &log, NEW)?;
+        let own = folders.of(&log).ok_or("no folder")?.to_path_buf();
+        for name in ["one", "two"] {
+            fs::write(own.join(name), name)?;
+        }
+        let twice = ["one", "two"].map(|name| (folders.replaceable(&log).unwrap(), own.join(name)));
+        assert!(Place::put(twice).is_err());
+        assert_eq!((fs::read(&log)?.as_slice(), own.join("two").exists()), (b"one".as_slice(), true));
+        if killed {
+            export.killed();
+            sand.start()?;
+        } else {
+            export.remove()?;
+        }
+        assert_eq!(log.exists(), stood, "killed: {killed}");
+    }
+    Ok(())
+}
+
+/// An output is listed where its folder lands, and one whose folder has become a link out of the container since is
+/// refused, before the render and as its file is finished: the file would land where no end of the export removes it.
+#[test]
+fn a_finished_file_follows_no_link_out_of_the_container() -> Test {
+    let sand = Sandbox::new()?;
+    let (card, folder) = (sand.real("out/card.mp4"), sand.real("out"));
+    fs::create_dir(&folder)?;
+    let mut export = sand.journal().pending();
+    export.list(from_ref(&card))?;
+    let folders = export.own_folders(from_ref(&card))?;
+    let place = folders.replaceable(&card)?;
+    let finished = sand.put("finished.mp4", NEW);
+    fs::rename(&folder, sand.real("moved"))?;
+    symlink(&sand.outside, &folder)?;
+    for refused in [Place::put([(place, finished.clone())]), folders.replaceable(&card).map(drop)] {
+        assert!(matches!(&refused, Err(CraftError::Io { message }) if message.contains("outside the container")), "{refused:?}");
+    }
+    export.remove()?;
+    assert!(finished.is_file() && !sand.outside.join("card.mp4").exists());
+    Ok(())
+}
+
+/// Which file another writer has put at an output is told for each output apart: a copy of the earlier file at one,
+/// of its size and time, put where nothing stood at another, is the only one left once the first is replaced.
+#[test]
+fn a_copy_of_one_outputs_earlier_file_at_another_is_not_the_exports() -> Test {
+    let sand = Sandbox::new()?;
+    let (card, copy) = (sand.put("card.mp4", EARLIER), sand.real("copy.mp4"));
+    let mut export = sand.journal().pending();
+    export.list(&[card.clone(), copy.clone()])?;
+    let folders = export.own_folders(from_ref(&card))?;
+    sand.put("copy.mp4", EARLIER);
+    File::options().write(true).open(&copy)?.set_modified(fs::metadata(&card)?.modified()?)?;
+    finish(&folders, &card, NEW)?;
+    export.remove()?;
+    assert_eq!((fs::read(&card)?.as_slice(), fs::read(&copy).ok().as_deref()), (NEW, Some(EARLIER)));
+    Ok(())
+}
+
 /// A finished export that is taken back while another runs at its path leaves the other its place. Where its own
 /// file stays, having taken an earlier one's place whole, that is the other's earlier file, and stays when the
 /// other fails. Where it goes, being written in place, it goes with the other's end, whose folder saves nothing: no
@@ -504,6 +984,43 @@ fn a_file_taken_back_under_a_running_export_is_its_earlier_file_only_where_it_st
     Ok(())
 }
 
+/// An older export that is taken back once a job has named its file, and before that file is moved, takes nothing from
+/// the name: the file came where nothing stood, so it goes with its export, by its end or by a start after a kill.
+#[test]
+fn a_file_named_for_its_move_stays_its_exports_whoever_is_taken_back_meanwhile() -> Test {
+    for (replaced, killed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let sand = Sandbox::new()?;
+        let card = sand.real("card.mp4");
+        let mut older = sand.journal().pending();
+        if replaced {
+            fs::write(&card, EARLIER)?;
+        }
+        older.list(from_ref(&card))?;
+        let folders = older.own_folders(from_ref(&card))?;
+        if replaced {
+            finish(&folders, &card, b"another movie")?;
+            fs::remove_file(&card)?;
+        }
+        older.await_delivery();
+        let mut export = sand.journal().pending();
+        export.list(from_ref(&card))?;
+        let finished = export.own_folders(from_ref(&card))?.of(&card).ok_or("no folder")?.join("finished");
+        fs::write(&finished, NEW)?;
+        let listing = Listing { journal: export.journal.clone(), export: export.export };
+        listing.names(&[(card.as_path(), None, fs::metadata(&finished)?)])?;
+        older.remove()?;
+        fs::rename(&finished, &card)?;
+        if killed {
+            export.killed();
+            sand.start()?;
+        } else {
+            export.remove()?;
+        }
+        assert!(!card.exists(), "the older one had replaced a file: {replaced}, killed: {killed}");
+    }
+    Ok(())
+}
+
 /// A journal that cannot be cleared puts a finished file at risk only where a start would delete it, so the export's
 /// caller hears of the one where nothing stood, and of none where each took an earlier file's place whole.
 #[test]
@@ -534,9 +1051,39 @@ fn a_journal_that_cannot_be_cleared_puts_no_whole_file_at_risk() -> Test {
     Ok(())
 }
 
-/// Only what a folder of the export's own is for is said to come whole: not a file in a folder the export asked
-/// for none in, and none at all where the ask failed. Such a file may be half-written, so a start deletes it though
-/// an earlier one stood there.
+/// So it is told by what the journal holds: a running export that took over the record of one taken back has a file a
+/// start deletes, whatever folders it has, so a finish the journal never heard of is no success to its caller. Its
+/// folder waits for that start too.
+#[test]
+fn a_finished_file_on_an_older_record_is_at_risk_while_the_journal_cannot_be_written() -> Test {
+    let sand = Sandbox::new()?;
+    if !permissions_hold(&sand)? {
+        return Ok(());
+    }
+    let card = sand.real("card.mp4");
+    let mut earlier = sand.journal().pending();
+    earlier.list(from_ref(&card))?;
+    sand.put("card.mp4", b"half");
+    earlier.await_delivery();
+    let mut running = sand.journal().pending();
+    running.list(from_ref(&card))?;
+    let folders = running.own_folders(from_ref(&card))?;
+    let own = folders.of(&card).ok_or("no folder")?.to_path_buf();
+    earlier.remove()?;
+    finish(&folders, &card, NEW)?;
+    set_mode(&sand.folders.config, 0o500)?;
+    running.await_delivery();
+    let kept = running.clear();
+    set_mode(&sand.folders.config, 0o700)?;
+    let named = format!("may delete {}: copy", card.display());
+    assert!(matches!(&kept, Err(CraftError::Io { message }) if message.contains(&named)), "{kept:?}");
+    assert_eq!(sand.start()?.recovery().removed, [card, own]);
+    Ok(())
+}
+
+/// Only of what a folder of the export's own is for does the ask say that the export has left nothing there: not of
+/// a file in a folder it asked for none in, and of none where the ask failed. Such a file may be half-written, so a
+/// start deletes it though an earlier one stood there.
 #[test]
 fn a_file_with_no_folder_of_its_own_is_dealt_with_as_one_that_may_be_half_written() -> Test {
     let sand = Sandbox::new()?;
@@ -557,8 +1104,8 @@ fn a_file_with_no_folder_of_its_own_is_dealt_with_as_one_that_may_be_half_writte
     for card in [&unasked, &locked] {
         fs::write(card, b"half")?;
     }
-    let whole: Vec<bool> = journal(&sand)?[OUTPUTS].as_array().ok_or("no outputs")?.iter().map(|entry| entry.get(WHOLE).is_some()).collect();
-    assert_eq!(whole, [true, false, false]);
+    let nothing: Vec<bool> = journal(&sand)?[OUTPUTS].as_array().ok_or("no outputs")?.iter().map(|entry| entry.get(LEFT) == Some(&json!(NOTHING))).collect();
+    assert_eq!(nothing, [true, false, false]);
     export.killed();
     let recovery = sand.start()?.recovery().clone();
     assert_eq!(recovery.untouched, [sand.real("a/card.mp4")]);
@@ -569,8 +1116,8 @@ fn a_file_with_no_folder_of_its_own_is_dealt_with_as_one_that_may_be_half_writte
 /// An entry in a journal set aside costs an earlier file's place nothing either. Where the export that made it
 /// never reached the file, the one a later export puts there whole stays, though that export is killed or fails;
 /// where it left half a file and the later one never came, that goes. So does half a file the later one left,
-/// having no folder of its own, though the entry set aside is of an export that had; and one that goes with the
-/// later one's end is in no record, for which nothing would yield.
+/// having no folder of its own, though the entry set aside is of an export that had. Of the two, the record names the
+/// one that goes with the later one's end, whose place is another writer's from then on.
 #[test]
 fn an_entry_set_aside_never_empties_an_earlier_files_place() -> Test {
     for (reached, killed) in [(false, true), (false, false), (true, true), (true, false)] {
@@ -596,15 +1143,16 @@ fn an_entry_set_aside_never_empties_an_earlier_files_place() -> Test {
     let sand = Sandbox::new()?;
     let card = killed_in_place(&sand, false)?;
     let mut listed = journal(&sand)?;
-    listed[OUTPUTS][0][WHOLE] = Value::from(true);
+    listed[OUTPUTS][0][LEFT] = Value::from(NOTHING);
     fs::write(sand.shelf(), listed.to_string())?;
     fs::write(&card, b"half")?;
     let mut later = sand.journal().pending();
     later.list(&[sand.put("other.mp4", EARLIER)])?;
     fs::write(sand.real("other.mp4"), b"half")?;
     later.remove()?;
-    assert!(journal(&sand)?.get(TAKEN).is_none(), "{}", journal(&sand)?);
-    assert_eq!(sand.start()?.recovery().removed, [sand.real("out/card.mp4")]);
+    assert_eq!(journal(&sand)?[TAKEN], json!([{ PATH: "other.mp4" }]));
+    let recovery = sand.start()?.recovery().clone();
+    assert_eq!((recovery.removed, recovery.untouched), (vec![sand.real("out/card.mp4")], Vec::new()));
     assert!(!card.exists());
     Ok(())
 }
@@ -641,36 +1189,142 @@ fn an_entry_set_aside_empties_no_place_the_disk_will_not_tell_of() -> Test {
     Ok(())
 }
 
-/// Which of two entries is the later one is told by the journals and not by when a start reads them: half a file
-/// an export of this process left, which the disk kept, is not taken for whole on the word of an older entry set
-/// aside.
+/// Nor where the entry that says the file stays has gone by the time a start reads the journal set aside: with the
+/// start before, which could not read it; with an export that finished there and is taken back, or yields to the next
+/// that does, whose own end then says nothing of the file; with the next listing, of what a writer that outlived
+/// its call left; and with one whose file another writer has replaced, or came before.
 #[test]
-fn an_entry_set_aside_is_older_than_one_this_process_holds() -> Test {
-    let sand = Sandbox::new()?;
-    if !permissions_hold(&sand)? {
-        return Ok(());
+fn a_file_that_stays_outlives_its_entry_while_a_journal_waits_set_aside() -> Test {
+    let gone = ["a start", "a start, finished", "a take-back, then a failure", "a take-back, then a kill", "a later finish", "a listing"];
+    let theirs = ["taken back, replaced", "killed, replaced", "failed, never met", "killed, met"];
+    for how in gone.into_iter().chain(theirs) {
+        let sand = Sandbox::new()?;
+        if !permissions_hold(&sand)? {
+            return Ok(());
+        }
+        let card = killed_in_place(&sand, false)?;
+        fs::rename(sand.file(), sand.shelf())?;
+        let stays = if theirs.contains(&how) { THEIRS } else { NEW };
+        if stays == THEIRS {
+            fs::remove_file(&card)?;
+        }
+        let (mut export, mut other) = (sand.journal().pending(), sand.journal().pending());
+        export.list(from_ref(&card))?;
+        let folders = export.own_folders(from_ref(&card))?;
+        if stays == NEW || how.ends_with("replaced") {
+            finish(&folders, &card, NEW)?;
+        }
+        match how {
+            "a start" | "a start, finished" => {
+                if how == "a start, finished" {
+                    export.await_delivery();
+                }
+                export.killed();
+                set_mode(&sand.shelf(), 0o000)?;
+                let started = sand.start().map(drop);
+                set_mode(&sand.shelf(), 0o600)?;
+                started?;
+                assert!(!shelved(&sand)?.is_empty(), "{how}: the journal set aside was read");
+            }
+            "a take-back, then a failure" | "a take-back, then a kill" | "a later finish" => {
+                export.await_delivery();
+                other.list(from_ref(&card))?;
+                other.own_folders(from_ref(&card))?;
+                if how == "a later finish" {
+                    other.await_delivery();
+                    other.remove()?;
+                    export.remove()?;
+                } else {
+                    export.remove()?;
+                    if how.ends_with("kill") { other.killed() } else { other.remove()? }
+                }
+            }
+            "a listing" => {
+                other.list(&[sand.real("other.mp4")])?;
+                let writer = Claim::default();
+                export.leave(&writer)?;
+                drop(writer);
+                let mut next = sand.journal().pending();
+                next.list(from_ref(&card))?;
+                next.remove()?;
+                other.remove()?;
+            }
+            "taken back, replaced" | "killed, replaced" => {
+                export.await_delivery();
+                fs::remove_file(&card)?;
+                sand.put("out/card.mp4", THEIRS);
+                if how.starts_with("killed") { export.killed() } else { export.remove()? }
+            }
+            "failed, never met" => {
+                sand.put("out/card.mp4", THEIRS);
+                export.remove()?;
+            }
+            _ => {
+                sand.put("out/card.mp4", THEIRS);
+                drop(folders.replaceable(&card)?);
+                export.killed();
+            }
+        }
+        let recovery = sand.start()?.recovery().clone();
+        assert_eq!(fs::read(&card).ok().as_deref(), Some(stays), "{how}: {recovery:?}");
+        assert!(!sand.file().exists() && shelved(&sand)?.is_empty(), "{how}: {recovery:?}");
     }
-    let (card, folder) = (sand.put("out/card.mp4", EARLIER), sand.real("out"));
+    Ok(())
+}
+
+/// Of two entries of one file each deals with what its own export left, whenever the journal was last written: half a
+/// file a running export left in place goes, though one that had finished before, with a folder of its own, never came
+/// to the file. A start says of the file what became of it, once.
+#[test]
+fn a_finished_exports_entry_is_older_than_a_running_ones() -> Test {
+    let sand = Sandbox::new()?;
+    let card = sand.put("card.mp4", EARLIER);
+    let mut finished = sand.journal().pending();
+    finished.list(from_ref(&card))?;
+    finished.own_folders(from_ref(&card))?;
+    finished.await_delivery();
     let mut running = sand.journal().pending();
-    running.list(&[sand.folders.container.join("other.mp4")])?;
-    let mut failed = sand.journal().pending();
-    failed.list(from_ref(&card))?;
-    let mut older = journal(&sand)?[OUTPUTS][1].clone();
-    older[WHOLE] = Value::from(true);
-    fs::write(sand.shelf(), json!({ OUTPUTS: [older] }).to_string())?;
+    running.list(from_ref(&card))?;
+    let mut other = sand.journal().pending();
+    other.list(&[sand.real("other.mp4")])?;
+    other.remove()?;
     fs::write(&card, b"half")?;
-    set_mode(&folder, 0o500)?;
-    let kept = failed.remove();
-    set_mode(&folder, 0o700)?;
-    assert!(matches!(kept, Err(CraftError::Io { .. })) && card.exists(), "{kept:?}");
-    let recovery = sand.start()?.recovery().clone();
-    assert!(!card.exists() && recovery.removed == [sand.real("out/card.mp4")], "{recovery:?}");
-    Ok(running.clear()?)
+    running.killed();
+    let removed = vec![sand.real("card.mp4")];
+    assert_eq!(sand.start()?.recovery(), &Recovery { removed, ..Recovery::default() });
+    assert!(!card.exists());
+    Ok(())
+}
+
+/// Where two journals wait set aside and each has an entry of the file, each deals with what its own export left: a
+/// file that came whole stays though the older export had no folder of its own, and half a file goes though the older
+/// one had.
+#[test]
+fn of_two_entries_set_aside_each_deals_with_its_own_exports_file() -> Test {
+    for whole in [true, false] {
+        let sand = Sandbox::new()?;
+        let card = sand.put("card.mp4", EARLIER);
+        for (at, own_folder) in [(1, !whole), (2, whole)] {
+            let mut export = sand.journal().pending();
+            export.list(from_ref(&card))?;
+            match (own_folder, at) {
+                (true, 1) => drop(export.own_folders(from_ref(&card))?),
+                (true, _) => finish(&export.own_folders(from_ref(&card))?, &card, NEW)?,
+                (false, 1) => {}
+                (false, _) => fs::write(&card, b"half")?,
+            }
+            export.killed();
+            fs::rename(sand.file(), sand.folders.config.join(format!("{SHELF_PREFIX}{at}.json")))?;
+        }
+        let recovery = sand.start()?.recovery().clone();
+        assert_eq!((fs::read(&card).ok().as_deref(), shelved(&sand)?.len()), (whole.then_some(NEW), 0), "{recovery:?}");
+    }
+    Ok(())
 }
 
 /// A running export lists a file whose entry a journal set aside holds, from an export that had finished there. A
-/// start says of the entry that nobody can tell whose the file is only where it might delete it: one whose file came
-/// whole to an earlier one's place has nothing left to do, and goes.
+/// start says of the entry that nobody can tell whose the file is only where it might delete it: one whose export left
+/// nothing there has nothing left to do, and goes.
 #[test]
 fn an_entry_of_a_whole_file_does_not_wait_for_a_running_export() -> Test {
     for whole in [false, true] {
@@ -679,7 +1333,9 @@ fn an_entry_of_a_whole_file_does_not_wait_for_a_running_export() -> Test {
         let mut running = sand.journal().pending();
         running.list(from_ref(&card))?;
         let mut waiting = json!({ PATH: "card.mp4", BYTES: 1, LEFT: Left::at(&card).to_value() });
-        waiting[WHOLE] = Value::from(whole);
+        if whole {
+            waiting[LEFT] = Value::from(NOTHING);
+        }
         fs::write(sand.shelf(), json!({ OUTPUTS: [waiting] }).to_string())?;
         let recovery = sand.start()?.recovery().clone();
         assert_eq!(recovery.failed.len(), usize::from(!whole), "{recovery:?}");

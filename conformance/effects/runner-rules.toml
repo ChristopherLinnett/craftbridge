@@ -1,16 +1,19 @@
 # What the corpus's three runners hold alike and corpus.toml cannot say, held as data: how a failure writes a value
-# and a list of names, what a folder rule holds, which figure of the pin an expectation may name, and where a path
-# under <container> leads. The tests of the desktop runner (`runner_rules`, in `testing.rs`), the Swift tests
-# (`RunnerRulesTests`) and the Kotlin device checks (`RunnerRulesOnDevice.kt`) each make every case through their
-# runner's own code, and it must come out word for word.
+# and a list of names, what a folder rule holds, which figure of the pin an expectation may name, where a path under
+# <container> leads, which pointers of a comparison are read, and what a failure inside an answer is and where it is
+# stated. The rows of `failure` are the rule itself, which each runner reads as it runs. Every other table is cases,
+# which the tests of the desktop runner, the Swift tests (`RunnerRulesTests`) and the Kotlin device checks
+# (`RunnerRulesOnDevice.kt`) each make through their runner's own code, and which must come out word for word. A runner
+# refuses a row that holds a key not named here, or that lacks one it must hold.
 #
 # value    json (a value as a step prints it), text (its canonical text, how every runner writes a value in a
 #          failure). No space is written. An object's keys are in the order of their Unicode scalars, which is their
 #          UTF-8 bytes', and two keys are one only when they hold the same scalars. A text or a key is a JSON string
 #          literal as serde_json writes one. A number is written as the double nearest it, since Swift's and Kotlin's
 #          JSON read every number as one, in the fewest digits that read back as that double, all of them written
-#          out: with no exponent, no `.0` on a whole number and no sign on a zero. So 2^53 + 1 is written as 2^53,
-#          though the desktop runner, which reads an integer whole, still tells the two apart.
+#          out: with no exponent, no `.0` on a whole number and no sign on a zero. Of two such texts as near to the
+#          double, the one whose last digit is even is written. So 2^53 + 1 is written as 2^53, though the desktop
+#          runner, which reads an integer whole, still tells the two apart.
 # folder   names (what a folder holds), rule (a folder rule, as corpus.toml writes one), fails (the rule's failure;
 #          without it the rule holds). Both lists are the canonical text of an array of names, in the order of their
 #          scalars, and are held to each other scalar for scalar. A name that starts with a dot is not counted.
@@ -22,6 +25,23 @@
 #          does not start where its plug-in folder is not. The scenario loads no plug-in from it, since a process
 #          registers a plug-in's effect once and T24 loads the probe. The desktop runner's own test of those paths is
 #          in `plugin.rs`.
+# same     corpus (a corpus of one scenario up to the comparison that ends it) and cases of rule (what the comparison
+#          sets aside, as corpus.toml writes it) and refused (the corpus's first refusal). A comparison holds pointers
+#          in five places, read in the order of the first five cases. The places after the one a case refuses are
+#          malformed as well, so a reader that passes one over names the next. The cases after them hold faults of
+#          another kind in the one scenario, which every runner reads in one order before a comparison: every figure
+#          first, then a call it refuses, then each expectation in its order, its own pointer before the empty text
+#          it looks for.
+# failure  a failure a step can answer inside its output: reports (what an answer that reports it holds, by pointer:
+#          `string`, any text; `any`, any value at all; anything else, the value of that canonical text) and fields
+#          (the failure's own fields, `*` standing for any index of a list). An answer is a document a step prints or,
+#          where the document is a list, as an MCP batch line answers, each member of it, whose fields then stand
+#          under its index. A failure is stated only by an expectation of the document it is in, at one of its own
+#          fields or below one: a field a success holds as well never states it.
+# answer   prints (the documents each step of a scenario prints), says (the failure of the run where no expectation
+#          states the one an answer reports; none when no answer reports one), own (pointers that state it, each on
+#          its own) and beside (pointers that do not), each an expectation of the document `output` of the step `step`,
+#          both 0 when not given.
 #
 # Text that turns on which scalars it holds is written with TOML's escapes.
 
@@ -40,6 +60,13 @@ value = [
     # nearest to it of their length.
     { json = '2e23', text = '200000000000000000000000' },
     { json = '618970019642690137449562112', text = '618970019642690200000000000' },
+    # Each half way between two texts of the fewest digits. The last two are 2^-25 and 2^-24: below a power of two the
+    # doubles are closer together, so of the two texts of 2^-24 the even one reads back as another double.
+    { json = '633907410165565.25', text = '633907410165565.2' },
+    { json = '-633907410165565.25', text = '-633907410165565.2' },
+    { json = '633907410165565.75', text = '633907410165565.8' },
+    { json = '2.98023223876953125e-8', text = '0.000000029802322387695312' },
+    { json = '5.9604644775390625e-8', text = '0.00000005960464477539063' },
     { json = ' [ null, true, false, [ ], { }, { "b" : 1.0, "a" : [ 2.0 ] } ] ', text = '[null,true,false,[],{},{"a":[2],"b":1}]' },
     { json = '"\u0001\u0008\u0009\u000A\u000C\u000D\u001F\"\\\/"', text = '"\u0001\b\t\n\f\r\u001f\"\\/"' },
     { json = '"\u007F\u2028\u00E9"', text = "\"\u007F\u2028\u00E9\"" },
@@ -73,6 +100,17 @@ figure = [
     { figures = { commands = 5 }, expect = { step = 0, pointer = "", length = 5, length_figure = "commands" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
     { figures = { version = "9.9.9" }, expect = { step = 0, pointer = "", contains = "9.9", equals_figure = "version" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
     { figures = { commands = 5 }, expect = { step = 0, pointer = "" }, fails = "it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`" },
+]
+
+failure = [
+    # A plug-in call's refusal, which is the whole answer.
+    { reports = { "/kind" = "string", "/error" = "string" }, fields = ["/kind", "/error"] },
+    # An MCP reply whose tool refused the call inside its result, saying why in the texts of its content.
+    { reports = { "/jsonrpc" = "string", "/result/isError" = "true" }, fields = ["/result/isError", "/result/content/*/text"] },
+    # An MCP reply that answers a JSON-RPC error in place of a result.
+    { reports = { "/jsonrpc" = "string", "/error" = "any" }, fields = ["/error"] },
+    # A replay's report of a script that failed, naming where.
+    { reports = { "/ok" = "false" }, fields = ["/ok", "/first_failure"] },
 ]
 
 [[container]]
@@ -110,3 +148,171 @@ equals = { width = 8, height = 6 }
 path = "in"
 holds = ["frame.png", "pass.jsonl"]
 '''
+
+[[same]]
+corpus = '''
+[[scenario]]
+id = "X"
+title = "x"
+[[scenario.step]]
+args = ["info"]
+[[scenario.step.call]]
+kind = "mcp"
+[[scenario.same]]
+kind = "output"
+step = 0
+'''
+[[same.cases]]
+rule = '''
+omit = ["/ok", "omit"]
+entries = [{ pointer = "entries", key = "id", prefix = "x", omit = ["entry"] }]
+within = [{ pointer = "within", omit = ["text"] }]
+'''
+refused = 'X: the comparison of step 0: "omit" is no RFC 6901 pointer: it neither is empty nor starts with a slash'
+[[same.cases]]
+rule = '''
+entries = [{ pointer = "entries", key = "id", prefix = "x", omit = ["entry"] }]
+within = [{ pointer = "within", omit = ["text"] }]
+'''
+refused = 'X: the comparison of step 0: "entries" is no RFC 6901 pointer: it neither is empty nor starts with a slash'
+[[same.cases]]
+rule = '''
+entries = [{ pointer = "", key = "id", prefix = "x", omit = ["/on", "/~2"] }]
+within = [{ pointer = "within", omit = ["text"] }]
+'''
+refused = 'X: the comparison of step 0: "/~2" is no RFC 6901 pointer: a ~ in it is followed by neither 0 nor 1'
+[[same.cases]]
+rule = 'within = [{ pointer = "within", omit = ["text"] }]'
+refused = 'X: the comparison of step 0: "within" is no RFC 6901 pointer: it neither is empty nor starts with a slash'
+[[same.cases]]
+rule = 'within = [{ pointer = "/text", omit = ["/on", "/~"] }]'
+refused = 'X: the comparison of step 0: "/~" is no RFC 6901 pointer: a ~ in it is followed by neither 0 nor 1'
+[[same.cases]]
+rule = '''
+omit = ["omit"]
+[[scenario.expect]]
+step = 0
+pointer = ""
+contains = ""
+[[scenario.expect]]
+step = 0
+pointer = "expect"
+length = 1
+'''
+refused = 'X: the expectation of step 0: `contains` is empty, which every string holds'
+[[same.cases]]
+rule = '''
+omit = ["omit"]
+[[scenario.expect]]
+step = 0
+pointer = "expect"
+length = 1
+[[scenario.expect]]
+step = 0
+pointer = ""
+equals_figure = "effects"
+'''
+refused = 'X: the expectation of step 0: no figure of the pin is named "effects"'
+[[same.cases]]
+rule = '''
+[[scenario.step]]
+args = ["info"]
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+from_answer = { "/ok" = "who" }
+[[scenario.expect]]
+step = 0
+pointer = ""
+equals_figure = "effects"
+'''
+refused = 'X: the expectation of step 0: no figure of the pin is named "effects"'
+[[same.cases]]
+rule = '''
+[[scenario.step]]
+args = ["info"]
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+from_answer = { "/ok" = "who" }
+[[scenario.expect]]
+step = 0
+pointer = "nope"
+length = 1
+'''
+refused = 'X: step 1, call 0: `info`: a call takes from an answer only straight after a request'
+[[same.cases]]
+rule = '''
+[[scenario.expect]]
+step = 0
+pointer = "nope"
+contains = ""
+'''
+refused = 'X: the expectation of step 0: "nope" is no RFC 6901 pointer: it neither is empty nor starts with a slash'
+
+[[answer]]
+prints = [['{"kind":"InvalidParams","error":"no such command"}']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: {"error":"no such command","kind":"InvalidParams"}'
+own = ["/kind", "/error"]
+beside = ["", "/kinds"]
+
+# A refusal's texts are at any index: the framing appends a warning of its own to them.
+[[answer]]
+prints = [['{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"no"},{"type":"text","text":"Warning"}],"isError":true}}']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: {"id":1,"jsonrpc":"2.0","result":{"content":[{"text":"no","type":"text"},{"text":"Warning","type":"text"}],"isError":true}}'
+own = ["/result/isError", "/result/content/0/text", "/result/content/1/text"]
+beside = ["", "/id", "/result", "/result/content", "/result/content/0/type"]
+
+# An error of null is an error there: the answer holds a failure no expectation of the scenario states.
+[[answer]]
+prints = [['{"jsonrpc":"2.0","id":2,"error":null}']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: {"error":null,"id":2,"jsonrpc":"2.0"}'
+own = ["/error"]
+beside = ["", "/id", "/jsonrpc"]
+
+[[answer]]
+prints = [['{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"no such method"}}']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: {"error":{"code":-32601,"message":"no such method"},"id":1,"jsonrpc":"2.0"}'
+own = ["/error", "/error/code", "/error/message"]
+beside = ["", "/id", "/jsonrpc"]
+
+[[answer]]
+prints = [['{"ok":false,"skipped":0,"steps":[],"first_failure":{"line":3.0}}']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: {"first_failure":{"line":3},"ok":false,"skipped":0,"steps":[]}'
+own = ["/ok", "/first_failure", "/first_failure/line"]
+beside = ["", "/skipped", "/steps"]
+
+# What is held of one member of a list, of one document or of one step says nothing of another.
+[[answer]]
+prints = [['[{"ok":true},{"ok":false}]']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: [{"ok":true},{"ok":false}]'
+own = ["/1/ok", "/1/first_failure"]
+beside = ["", "/1", "/0/ok", "/ok"]
+
+[[answer]]
+prints = [['{"ok":true}'], ['{"ok":true}', '{"ok":false}']]
+says = 'step 1: the answer reports a failure the scenario states nothing of: {"ok":false}'
+step = 1
+output = 1
+own = ["/ok"]
+
+[[answer]]
+prints = [['{"ok":false}', '{"ok":true}']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: {"ok":false}'
+output = 1
+beside = ["/ok"]
+
+[[answer]]
+prints = [['{"ok":false}'], ['{"ok":true}']]
+says = 'step 0: the answer reports a failure the scenario states nothing of: {"ok":false}'
+step = 1
+beside = ["/ok"]
+
+# A failure spelt as text is no failure, and answers that hold nothing report nothing of one: not a batch
+# with no member, not a member that is null, not a number, a text or a void.
+[[answer]]
+prints = [['{"jsonrpc":"2.0","result":{"isError":"true"}}', '{"ok":"false"}', '[]', '[null]', 'null', '5', '"a text"']]
+
+# Answers that only look like a failure.
+[[answer]]
+prints = [['{"ok":true}', '{"kind":"Solid"}', '{"error":"no"}', '{"kind":1,"error":"no"}', '{"error":{"code":5}}', '{"jsonrpc":"2.0","result":{"isError":false}}']]

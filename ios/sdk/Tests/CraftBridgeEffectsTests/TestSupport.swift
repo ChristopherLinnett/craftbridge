@@ -355,7 +355,7 @@ final class CancelFromReport: Sendable {
     func cancel() -> TimeInterval? { asked.withLock { $0?.at.timeIntervalSince(started) } }
 
     /// How many frames the report that asked the cancel counted the export as having to draw, or nil when
-    /// none asked it: the listing's reports count none, and the render's count its item's once its first
+    /// none asked it: the start's reports count none, and the render's count its item's once its first
     /// frame is drawn.
     func askedFrom() -> UInt64? { asked.withLock { $0?.total } }
 

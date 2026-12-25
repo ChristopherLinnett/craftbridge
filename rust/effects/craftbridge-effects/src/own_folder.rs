@@ -11,16 +11,30 @@
 use std::fmt::Display;
 use std::fs::{self, File};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use craftbridge_core::CraftError;
-use craftbridge_core::export::{OwnFolders, Place};
+use craftbridge_core::export::{OwnFolders, Place, own_folders};
 use effectcraft_engine::project::render_queue::log_path;
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter};
+use rustix::fs::{Access, AtFlags, CWD, accessat};
 
 use crate::hardware::derived;
 use crate::outputs::rendered;
+
+/// The folders of the export that writes `outputs`, or none where the app may not use the folder one of them lands
+/// in: nothing new can be made there, so the exporter can only write over a file that is there. That is looked at
+/// first and not read from a refusal, since every refusal of the core's is the export's own: rendered in place
+/// in spite of one, a half-written file would stand at an output, and nobody would have been told.
+pub(crate) fn folders_for(outputs: &[PathBuf]) -> Result<Option<OwnFolders>, CraftError> {
+    let closed = |output: &PathBuf| {
+        let lands = output.canonicalize().unwrap_or_else(|_| output.clone());
+        let folder = lands.ancestors().skip(1).find(|folder| folder.is_dir());
+        folder.is_some_and(|folder| accessat(CWD, folder, Access::READ_OK | Access::WRITE_OK | Access::EXEC_OK, AtFlags::empty()).is_err())
+    };
+    if outputs.iter().any(closed) { Ok(None) } else { own_folders(outputs).map(Some) }
+}
 
 /// Have `exporter` render `job` in a folder of the call's own, the one numbered `call` in that of `folders`, and
 /// move what it finished to the job's outputs. Every output is looked at before anything renders, so one that
@@ -44,10 +58,10 @@ struct Own<'a> {
     folder: String,
     /// What `folder` stands in place of at the start of the job's paths.
     above: &'a str,
-    /// Each file the call is to write, in the folder, with its output's place.
-    files: Vec<(String, Place)>,
-    /// The render log, likewise; none where it cannot be written, which fails no render.
-    log: Option<(String, Place)>,
+    /// The place of each output the call is to write, with the file for it in the folder.
+    files: Vec<(Place, PathBuf)>,
+    /// The render log's, likewise; none where it cannot be written, which fails no render.
+    log: Option<(Place, PathBuf)>,
 }
 
 impl<'a> Own<'a> {
@@ -64,18 +78,18 @@ impl<'a> Own<'a> {
         fs::create_dir(&folder).map_err(unmade)?;
         let mut own = Self { folder, above, files: Vec::new(), log: None };
         for output in outputs() {
-            let (there, output) = (own.there(&output), Path::new(&output));
+            let (there, output) = (PathBuf::from(own.there(&output)), Path::new(&output));
             if sequence && job.item.settings.skip_existing && output.exists() {
                 // The exporter passes over a frame that is there, and looks for it where it writes.
-                empty_file(Path::new(&there)).map_err(unmade)?;
+                empty_file(&there).map_err(unmade)?;
                 continue;
             }
             // A strict job refuses a link, and any other writes the file it leads to.
             let output = if job.strict_footage { output } else { folders.leads_to(output) };
-            own.files.push((there, folders.replaceable(output).map_err(refused)?));
+            own.files.push((folders.replaceable(output).map_err(refused)?, there));
         }
         let log = log_path(job.path);
-        own.log = folders.replaceable_or_link(Path::new(&log)).ok().map(|place| (own.there(&log), place));
+        own.log = folders.replaceable_or_link(Path::new(&log)).ok().map(|place| (place, own.there(&log).into()));
         Ok(own)
     }
 
@@ -95,23 +109,22 @@ impl<'a> Own<'a> {
         if job.stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
             return Err(CANCELLED.to_string());
         }
-        // The log is put in the outputs' words first, so that all the call moves is handed over at once.
+        // The log is put in the outputs' words first, so that it follows the files at once.
         let written = result.log.as_ref().and_then(|_| self.log.take());
-        let retold = |there: &str| fs::read_to_string(there).and_then(|log| fs::write(there, self.told(&log)));
-        let written = written.filter(|(there, _)| retold(there).is_ok());
+        let retold = |there: &Path| fs::read_to_string(there).and_then(|log| fs::write(there, self.told(&log)));
+        let written = written.filter(|(_, there)| retold(there).is_ok());
         let logged = moved(std::mem::take(&mut self.files), written).map_err(refused)?;
         let log = result.log.as_deref().filter(|_| logged).map(|log| self.told(log));
         Ok(ExportResult { path: self.told(&result.path), log, ..result })
     }
 }
 
-/// Move all that a call finished to its places, each file and then the render log, and answer whether the log
-/// went: one that cannot fails no render. No file of an export goes to an output but from here.
-fn moved(files: Vec<(String, Place)>, log: Option<(String, Place)>) -> Result<bool, CraftError> {
-    for (there, place) in files {
-        place.put(Path::new(&there))?;
-    }
-    Ok(log.is_some_and(|(there, place)| place.put(Path::new(&there)).is_ok()))
+/// Move all that a call finished to its places, and answer whether the render log went. The files go together, since
+/// each [`Place::put`] writes the whole journal, and the log after them by itself: one that cannot go fails no render.
+/// No file of an export goes to an output but from here.
+fn moved(files: Vec<(Place, PathBuf)>, log: Option<(Place, PathBuf)>) -> Result<bool, CraftError> {
+    Place::put(files)?;
+    Ok(log.is_some_and(|log| Place::put([log]).is_ok()))
 }
 
 impl Drop for Own<'_> {
@@ -134,7 +147,7 @@ fn empty_file(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outputs::tests::files_below;
+    use crate::outputs::tests::{files_below, watch};
     use crate::runner::export;
     use crate::session;
     use effectcraft_automation::Backend;
@@ -147,19 +160,21 @@ mod tests {
 
     const EARLIER: &[u8] = b"an earlier file";
 
-    /// A project of one composition of five frames in a scratch folder, exported by EffectCraft's own exporter
-    /// unless the test gives another.
+    /// A project of one composition of five frames in a scratch folder, exported by EffectCraft's own exporter,
+    /// which is held to write nothing at an output, unless the test gives another.
     struct Rig {
         backend: Backend,
         dir: tempfile::TempDir,
     }
 
     fn rig() -> Rig {
-        let backend = session::tests::backend_running([
+        let mut backend = session::tests::backend_running([
             ("comp.new", json!({"name": "A", "width": 16, "height": 16, "duration": 0.5, "frameRate": 10})),
             ("layer.newSolid", json!({"comp": 1, "name": "Bg"})),
         ]);
-        Rig { backend, dir: tempfile::tempdir().expect("a scratch folder") }
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        watch(&mut backend, dir.path());
+        Rig { backend, dir }
     }
 
     impl Rig {
@@ -408,8 +423,19 @@ mod tests {
         assert_eq!(rig.files(), frames.chain(["take_[##]/x_RenderLog.txt".to_string()]).collect::<Vec<_>>());
     }
 
-    /// In a folder the app may not write in, the disk makes no folder of the export's own, and the exporter still
-    /// replaces a file there that the app may write.
+    /// What the core refuses as the export asks for its folders is the export's answer, in the core's words, and the
+    /// exporter is not called to write at the output instead: here a name no system takes.
+    #[test]
+    fn a_refusal_of_the_folders_is_the_exports_answer() {
+        let mut rig = rig();
+        rig.backend.session().expect("a session").exporter = Some(Arc::new(Does(|job| Err(format!("called for {}", job.path)))));
+        let refused = own_folders(&[rig.at("mo\0vie.mp4")]).map(drop).expect_err("the core takes the name");
+        assert_eq!(rig.export(&[json!({"output": "mo\0vie.mp4", "format": "h264"})], false), Err(refused));
+        assert_eq!(rig.files(), Vec::<String>::new());
+    }
+
+    /// In a folder the app may not write in, no folder of the export's own can be made, and the exporter still replaces a
+    /// file there that the app may write. It writes at the output then, which the watch on every other export here sees.
     #[test]
     fn a_file_in_a_folder_that_takes_no_other_is_replaced_by_the_exporter_itself() {
         let mut rig = rig();
@@ -421,8 +447,8 @@ mod tests {
         fs::set_permissions(rig.at("fixed"), fs::Permissions::from_mode(0o755)).expect("the folder goes with the test");
         // A user every permission yields to has no such folder.
         if unwritable {
-            answer.expect("the export renders");
-            assert_ne!(fs::read(movie).expect("the movie"), EARLIER);
+            let seen = answer.expect_err("the watch saw nothing").to_string();
+            assert!(seen.contains("written in place: ") && fs::read(movie).expect("the movie") != EARLIER, "{seen}");
         }
     }
 }

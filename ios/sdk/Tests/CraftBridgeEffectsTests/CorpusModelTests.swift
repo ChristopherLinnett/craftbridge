@@ -117,8 +117,9 @@ import Testing
                 "X: the expectation of step 0: no figure of the pin is named \"effects\""
             ),
             (
-                corpus() + "[[scenario.same]]\nkind = \"output\"\nstep = 0\nomit = [\"/ok\", \"/~\"]\n",
-                "X: the comparison of step 0: \"/~\" is no RFC 6901 pointer: \(escape)"
+                corpus() + "[[scenario.same]]\nkind = \"output\"\nstep = 0\n"
+                    + "within = [{ pointer = \"\", omit = [], key = \"id\" }]\n",
+                "\(unread) `key`"
             ),
             // An expectation of an empty text, which would check nothing.
             (

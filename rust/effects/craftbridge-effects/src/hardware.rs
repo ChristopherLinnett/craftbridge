@@ -552,6 +552,7 @@ impl Exporter for HardwareExporter {
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::AtomicUsize;
+    use std::sync::mpsc::Receiver;
 
     use craftbridge_media::{Failover, Packet, Software, SoftwareEncoder};
     use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse};
@@ -1448,8 +1449,17 @@ mod tests {
         assert!(error.starts_with("a rendered frame could not be read: "), "{error}");
     }
 
-    /// A device's encoder that has lost its session, as its first picture finds.
-    struct Gone;
+    /// A device's encoder that has lost its session, as its first picture finds. Letting go of it takes until the
+    /// other end of its channel goes, where it has one.
+    struct Gone(Option<Receiver<()>>);
+
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            if let Some(never) = &self.0 {
+                let _ = never.recv();
+            }
+        }
+    }
 
     impl Backend for Gone {
         fn record(&self) -> Option<Vec<u8>> {
@@ -1465,8 +1475,13 @@ mod tests {
 
     /// The movie of `job`, which `progress` may cancel, made by an exporter whose device has lost its encoder.
     fn taken_over(job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
+        taken_over_from(Gone(None), job, progress)
+    }
+
+    /// The movie of `job`, as [`taken_over`] makes it, from the lost encoder `gone`.
+    fn taken_over_from(gone: Gone, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
         let plan = Plan::of(job).unwrap();
-        let encoder = Failover::<_, SoftwareEncoder>::new(Gone, plan.spec);
+        let encoder = Failover::<SoftwareEncoder>::over(plan.spec, move || Ok(gone)).unwrap();
         HardwareExporter::new(HardwareChoice::default()).movie(&plan, encoder, None, job, progress, Instant::now())
     }
 
@@ -1521,10 +1536,9 @@ mod tests {
             });
         }
 
-        #[test]
-        fn it_ends_on_any_number_of_render_threads_with_every_frame_in_its_place() {
-            // The software encoder's own movie of the frames, handed to it in order by one thread.
-            let in_order = on(1, |job| {
+        /// The software encoder's own movie of the frames, handed to it in order by one thread, and how many it has.
+        fn in_order() -> (u64, Vec<u8>) {
+            on(1, |job| {
                 let frames = frames_of(job).0;
                 let plan = Plan::of(job).unwrap();
                 let encoder = SoftwareEncoder::start(plan.spec, None).unwrap();
@@ -1533,7 +1547,12 @@ mod tests {
                     movie.push_frame(index as u64, planes_of(&targa, 64, 64).unwrap()).unwrap();
                 }
                 (movie.finish().unwrap().frames, std::fs::read(job.path).unwrap())
-            });
+            })
+        }
+
+        #[test]
+        fn it_ends_on_any_number_of_render_threads_with_every_frame_in_its_place() {
+            let in_order = in_order();
             assert_eq!(in_order.0, 10);
             // A render thread that took up another of the movie's frames while it holds the movie would hang here:
             // the fewer threads there are, the sooner, since each has more frames of its own waiting.
@@ -1543,6 +1562,18 @@ mod tests {
                     assert!(made == in_order, "movie {repeat} on {threads} render threads is another movie, of {} frames", made.0);
                 }
             }
+        }
+
+        #[test]
+        fn it_ends_whole_or_cancelled_though_the_lost_encoder_is_never_let_go_of() {
+            let (open, never) = mpsc::channel();
+            let made = on(2, move |job| (taken_over_from(Gone(Some(never)), job, &mut |_, _| true).unwrap().frames, std::fs::read(job.path).unwrap()));
+            assert!(made == in_order(), "the movie is another one, of {} frames", made.0);
+            drop(open);
+            let (open, never) = mpsc::channel();
+            let ended = on(2, move |job| taken_over_from(Gone(Some(never)), job, &mut |done, _| done == 0));
+            assert_eq!(ended.unwrap_err(), CANCELLED);
+            drop(open);
         }
 
         #[test]

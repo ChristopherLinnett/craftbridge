@@ -4,8 +4,8 @@
 // other for (`same`, and the comparisons of files) is the desktop runner's; here a comparison's file must
 // be there and hold something. The one comparison a phone can make on its own is the compositor's GPU
 // tolerance: the oracle renders on the CPU, so a scenario that asks for the GPU is made a second time on
-// the CPU and its files are held to that. Every other check, the expectations and what the folders hold,
-// is the corpus's own and is made as the desktop makes it.
+// the CPU and its files are held to that. Every other check, the expectations, the failures an answer reports
+// and what the folders hold, is the corpus's own and is made as the desktop makes it.
 
 import CraftBridge
 import CraftBridgeEffects
@@ -81,16 +81,17 @@ struct ScenarioRunner: Sendable {
             for made in [folder, onTheCPU].compactMap({ $0 }) { try? FileManager.default.removeItem(at: made) }
         }
         do {
-            let (outputs, failed, rendersOn) = try await steps(of: scenario, in: folder)
-            outcome.failures += failed
+            let (outputs, rendersOn) = try await steps(of: scenario, in: folder)
             outcome.rendersOn = rendersOn
-            if let onTheCPU {
-                let reference = try await steps(of: scenario, in: onTheCPU, gpu: false)
-                outcome.failures += reference.failures.map { "on the CPU: \($0)" }
-                outcome.rendersOn += reference.rendersOn
-            }
             outcome.steps = outputs.count
             outcome.failures += scenario.expects.compactMap { Self.failure(of: $0, in: outputs) }
+            outcome.failures += try ReportedFailure.unstated(by: scenario.expects, in: outputs)
+            if let onTheCPU {
+                let reference = try await steps(of: scenario, in: onTheCPU, gpu: false)
+                let unstated = try ReportedFailure.unstated(by: scenario.expects, in: reference.outputs)
+                outcome.failures += unstated.map { "on the CPU: \($0)" }
+                outcome.rendersOn += reference.rendersOn
+            }
             outcome.failures += scenario.folders.compactMap { Self.failure(of: $0, in: folder) }
             outcome.failures += scenario.compares.flatMap { Self.failures(of: $0, in: folder, onTheCPU: onTheCPU) }
             let madeHere = onTheCPU == nil ? 0 : scenario.compares.filter { $0.pixels != nil }.count
@@ -109,44 +110,34 @@ struct ScenarioRunner: Sendable {
         scenario.steps.contains { $0.host?.gpu == true } && scenario.compares.contains { $0.pixels != nil }
     }
 
-    /// The fields a refused call prints of its failure, either of which an expectation states it by, as the
-    /// desktop runner's table of failures has them.
-    private static let refusal = ["/kind", "/error"]
-
     /// Every step of `scenario` made in `folder`, which starts with the scenario's fixtures, each step on the
-    /// GPU its host asks for unless `gpu` is false: what each step printed, the failures of the plug-in, and
-    /// where each step that asked for the GPU rendered. Without the oracle to say a call should fail, only the
-    /// scenario's own reading of its failure (``refusal``) makes one an answer; any other is the plug-in failing.
+    /// GPU its host asks for unless `gpu` is false: what each step printed, and where each step that asked for
+    /// the GPU rendered.
     private func steps(of scenario: Scenario, in folder: URL, gpu: Bool = true) async throws
-        -> (outputs: [[JSONValue]], failures: [String], rendersOn: [JSONValue])
+        -> (outputs: [[JSONValue]], rendersOn: [JSONValue])
     {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for fixture in scenario.fixtures { try fixture.place(in: folder) }
-        var (outputs, failures, rendersOn): ([[JSONValue]], [String], [JSONValue]) = ([], [], [])
+        var (outputs, rendersOn): ([[JSONValue]], [JSONValue]) = ([], [])
         for (index, step) in scenario.steps.enumerated() {
             do {
                 let printed = try await run(step, in: folder, gpu: gpu && step.host?.gpu == true)
                 outputs.append(printed.documents)
                 rendersOn += printed.rendersOn.map { [$0] } ?? []
-                if let error = printed.failed,
-                    !scenario.expects.contains(where: { $0.step == index && Self.refusal.contains($0.pointer) })
-                {
-                    failures.append("step \(index): the plug-in failed: \(error.errorDescription ?? "")")
-                }
             } catch {
                 throw RunnerFailure(description: "step \(index): \(error)")
             }
         }
-        return (outputs, failures, rendersOn)
+        return (outputs, rendersOn)
     }
 
     /// One step: an engine started afresh over the scenario's folder, on the GPU when `gpu` says, the step's
-    /// calls made on it in order, and the documents of the last call's answer, or of the first failure, which
-    /// ends the step, with where the engine renders when the step's host asks for the GPU. The bundle is the
-    /// scenario's folder too, since the plug-in folder a scenario names sits in it and iOS loads plug-ins only
-    /// from the bundle.
+    /// calls made on it in order, and the documents of the last call's answer, or of the first that is refused or
+    /// reports a failure, which ends the step, with where the engine renders when the step's host asks for the
+    /// GPU. The bundle is the scenario's folder too, since the plug-in folder a scenario names sits in it and iOS
+    /// loads plug-ins only from the bundle.
     private func run(_ step: Step, in folder: URL, gpu: Bool) async throws
-        -> (documents: [JSONValue], failed: CraftError?, rendersOn: JSONValue?)
+        -> (documents: [JSONValue], rendersOn: JSONValue?)
     {
         let engine: EffectsEngine
         do {
@@ -156,7 +147,7 @@ struct ScenarioRunner: Sendable {
                 gpu: gpu ? .preferred : .cpuOnly
             )
         } catch let error as CraftError {
-            return ([document(of: error)], error, nil)
+            return ([document(of: error)], nil)
         }
         var rendersOn: JSONValue?
         if gpu || step.host?.gpu == true {
@@ -169,10 +160,11 @@ struct ScenarioRunner: Sendable {
             do {
                 printed = try await make(call, on: engine, in: folder, input: step.stdin, after: printed.first)
             } catch let error as CraftError {
-                return ([document(of: error)], error, rendersOn)
+                return ([document(of: error)], rendersOn)
             }
+            if try printed.contains(where: { try !ReportedFailure.reported(by: $0).isEmpty }) { break }
         }
-        return (printed, nil, rendersOn)
+        return (printed, rendersOn)
     }
 
     /// Why a step cannot be judged, given the engine's `info`, when it does not render where `onTheGPU` says:

@@ -32,6 +32,9 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         return try #require(try Corpus(toml: text).scenarios.first)
     }
 
+    /// What a run says of a step that answers a failure nothing states, before the answer itself.
+    private let unstated = "step 0: the answer reports a failure the scenario states nothing of: "
+
     private let info = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n"
 
     /// A folder with `files` in it, each by its path in the folder, made inside the suite's own folder so
@@ -364,13 +367,31 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         let refused = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"nothing\"\n"
         let unread = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: refused))
         #expect(unread.failures.count == 1, "\(unread.failures)")
-        #expect(unread.failures.first?.hasPrefix("step 0: the plug-in failed: ") == true, "\(unread.failures)")
+        #expect(unread.failures.first?.hasPrefix("\(unstated){\"error\":") == true, "\(unread.failures)")
         for stated in ["pointer = \"/kind\"\nequals = \"Unsupported\"", "pointer = \"/error\"\ncontains = \"nothing\""]
         {
             let read = await ScenarioRunner(root: scenarioFolders).run(
                 try scenario(calls: refused, "[[scenario.expect]]\nstep = 0\n\(stated)\n"))
             #expect(read.failures.isEmpty && read.steps == 1 && read.checks == 1, "\(stated): \(read.failures)")
         }
+    }
+
+    /// The replay's report is the step's answer, and not what the call after it answers, so its failure is seen.
+    @Test func aCallWhoseAnswerReportsAFailureEndsItsStep() async throws {
+        let replay = """
+            [[scenario.step.call]]
+            kind = "request"
+            method = "replay"
+            files = { script = "fail.jsonl" }
+
+            """
+        let script = "[[scenario.fixture]]\nfrom = \"fixtures/fail.jsonl\"\nto = \"fail.jsonl\"\n"
+        let unread = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: replay + info, script))
+        #expect(unread.failures.count == 1, "\(unread.failures)")
+        #expect(unread.failures.first?.hasPrefix("\(unstated){\"first_failure\":") == true, "\(unread.failures)")
+        let stated = script + "[[scenario.expect]]\nstep = 0\npointer = \"/ok\"\nequals = false\n"
+        let read = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: replay + info, stated))
+        #expect(read.failures.isEmpty && read.checks == 1, "\(read.failures)")
     }
 
     /// A `run` of two `comp.new` steps answers each step's `{comp}` and leaves the second composition the active
@@ -464,7 +485,7 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         for (call, words) in calls {
             let outcome = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: call))
             let said = outcome.failures.first ?? "none"
-            #expect(outcome.failures.count == 1 && said.hasPrefix("step 0: the plug-in failed: \(words)"), "\(said)")
+            #expect(outcome.failures.count == 1 && said.hasPrefix("\(unstated){\"error\":\"\(words)"), "\(said)")
         }
     }
 

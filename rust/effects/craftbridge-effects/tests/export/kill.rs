@@ -352,6 +352,33 @@ fn a_render_killed_while_it_replaces_a_file_leaves_that_file_alone() {
     }
 }
 
+/// A file another writer puts at the output while the export renders outlives the kill, where nothing stood before and
+/// over an earlier file alike: the restart takes the export's own folder and nothing else.
+#[test]
+fn a_file_put_at_the_output_while_an_export_renders_outlives_its_kill() {
+    for earlier in [None, Some(b"a movie an earlier export finished")] {
+        let theirs: &[u8] = b"what something else put there";
+        let scratch = Scratch::new().expect("a scratch folder");
+        let movie = scratch.path().join("single.mp4");
+        if let Some(earlier) = earlier {
+            std::fs::write(&movie, earlier).expect("the file an earlier export finished");
+        }
+        let case = single(scratch.path(), "single.mp4", false);
+        killed_once(&scratch, &case, || {
+            let begun = outputs_in(&scratch)?.iter().any(|file| file.components().count() > 1 && file.ends_with("single.mp4"));
+            if begun {
+                std::fs::write(&movie, theirs).map_err(|error| error.to_string())?;
+            }
+            Ok(begun)
+        })
+        .expect("the render is killed part-way");
+
+        let recovery = restarted(&scratch).expect("the app starts again");
+        let there = contents_in(&scratch).expect("the container reads");
+        assert_eq!((there, std::fs::read(&movie).ok().as_deref()), ((vec![PathBuf::from("single.mp4")], vec![]), Some(theirs)), "{recovery:?}");
+    }
+}
+
 /// A kill while thousands of frames move over the frames of an earlier export leaves each of them the earlier one or
 /// the new one, whole, and nothing else, inside or outside the storage: the restart takes none of them. The kill
 /// comes as a frame is seen to have moved: the first, and one half-way.

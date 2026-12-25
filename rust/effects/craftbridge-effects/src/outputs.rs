@@ -117,12 +117,57 @@ pub(crate) mod tests {
     use crate::session;
     use craftbridge_core::CraftError;
     use effectcraft_automation::Backend;
+    use effectcraft_engine::project::render_queue::RenderSettings;
+    use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter};
     use serde_json::{Value, json};
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::os::unix::fs::MetadataExt;
     use std::path::Path;
+    use std::sync::Arc;
+
+    /// An exporter that has `inner` render each job, and fails a job that has changed anything in `dir` by its end but
+    /// what lies in the exports' own folders: nothing is written at an output, only moved there whole.
+    struct Watched {
+        inner: Arc<dyn Exporter>,
+        dir: PathBuf,
+    }
+
+    impl Watched {
+        /// The number, size and modification time of each file in `dir`, but those in the exports' own folders.
+        fn outputs(&self) -> BTreeMap<String, Option<(u64, u64, i64, i64)>> {
+            let told = |file: &String| std::fs::symlink_metadata(self.dir.join(file)).ok().map(|now| (now.ino(), now.len(), now.mtime(), now.mtime_nsec()));
+            files_below(&self.dir).into_iter().filter(|file| !file.contains(OWN_FOLDER)).map(|file| (file.clone(), told(&file))).collect()
+        }
+    }
+
+    impl Exporter for Watched {
+        fn formats(&self) -> Vec<OutputFormat> {
+            self.inner.formats()
+        }
+        // As EffectCraft's own does for a session with no storage overflow, which no test here sets.
+        fn supports_skip_existing(&self, _: &RenderSettings) -> bool {
+            true
+        }
+        fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> std::result::Result<ExportResult, String> {
+            let before = self.outputs();
+            let rendered = self.inner.export(job, progress);
+            let after = self.outputs();
+            if after == before { rendered } else { Err(format!("written in place: {before:?} became {after:?}")) }
+        }
+    }
+
+    /// What the name of an export's own folder starts with.
+    const OWN_FOLDER: &str = ".craftbridge-export-";
+
+    /// Fail every job of the exports of `backend` that writes at an output in `dir` ([`Watched`]).
+    pub(crate) fn watch(backend: &mut Backend, dir: &Path) {
+        let session = backend.session().expect("a session");
+        let inner = session.exporter.take().expect("the session exports");
+        session.exporter = Some(Arc::new(Watched { inner, dir: dir.to_path_buf() }));
+    }
 
     /// A project of one solid comp, rendered by EffectCraft's own file exporter, so each rule here is
-    /// held against the files a real render writes.
+    /// held against the files a real render writes, and every render is held to write none of them at its output.
     struct Rig {
         backend: Backend,
         dir: tempfile::TempDir,
@@ -130,10 +175,11 @@ pub(crate) mod tests {
 
     fn rig(width: u32, height: u32, seconds: f64) -> Rig {
         let dir = tempfile::tempdir().expect("a scratch folder");
-        let backend = session::tests::backend_running([
+        let mut backend = session::tests::backend_running([
             ("comp.new", json!({"name": "A", "width": width, "height": height, "duration": seconds, "frameRate": 10})),
             ("layer.newSolid", json!({"comp": 1, "name": "Bg"})),
         ]);
+        watch(&mut backend, dir.path());
         Rig { backend, dir }
     }
 
@@ -165,6 +211,9 @@ pub(crate) mod tests {
                 // A queue lists the files of its finished items again as it ends, which lists nothing new.
                 if !paths.iter().all(|path| listed.contains(path)) {
                     assert_eq!(files_below(&dir), before, "every file is listed before the render writes the first");
+                    let asked =
+                        std::fs::read_dir(&dir).expect("the folder reads").flatten().any(|there| there.file_name().to_string_lossy().starts_with(OWN_FOLDER));
+                    assert!(asked, "a file was listed before the export had its own folder");
                     listed.extend(paths.iter().cloned());
                 }
                 Ok(())
@@ -235,7 +284,8 @@ pub(crate) mod tests {
     }
 
     /// Whatever a format writes, sidecar or temporary name included, is listed before its first write,
-    /// since a failure deletes only what was listed: for every format the exporter offers.
+    /// since a failure deletes only what was listed: for every format the exporter offers, where nothing stands at its
+    /// outputs and over the files of the same export before it.
     #[test]
     fn every_file_of_every_format_the_exporter_offers_is_listed() {
         let offered = rig(16, 16, 0.2).backend.exec("renderQueue.formats", json!({})).expect("the formats");
@@ -246,9 +296,11 @@ pub(crate) mod tests {
         for format in formats {
             let mut rig = rig(64, 48, 1.0);
             let output = rig.path("out");
-            let (listed, written) = rig.export_logged(json!({"comp": 1, "output": output, "format": format, "end": 0.2}));
+            let mut exported = || rig.export_logged(json!({"comp": 1, "output": output, "format": format, "end": 0.2}));
+            let (listed, written) = exported();
             assert!(!written.is_empty(), "{format} wrote nothing");
             assert_eq!(written.difference(&listed).collect::<Vec<_>>(), Vec::<&String>::new(), "{format}: written but not listed");
+            assert_eq!(exported(), (listed, written), "{format}: exported again");
         }
     }
 

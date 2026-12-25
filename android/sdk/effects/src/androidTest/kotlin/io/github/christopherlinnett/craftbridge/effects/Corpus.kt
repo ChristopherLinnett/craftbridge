@@ -150,6 +150,8 @@ internal data class Expect(
 /** The two sides' output of a step compared: the oracle's, so a phone has no side to compare with. */
 internal data class Same(
     val step: Int,
+    /** Every pointer the rule names, in order: what it leaves out, and where it looks for entries and for a document a string holds. */
+    val pointers: List<String>,
 )
 
 /**
@@ -420,7 +422,24 @@ private fun decodeSame(value: JSONValue): Same {
                 "timings" to setOf("kind", "step"),
             ),
         )
-    return Same(table.int("step") ?: throw RunnerFailure("the corpus lacks the key `step`"))
+    val places = table.tables("entries") { pointersAt(it, "key", "prefix") } + table.tables("within") { pointersAt(it) }
+    return Same(
+        step = table.int("step") ?: throw RunnerFailure("the corpus lacks the key `step`"),
+        pointers = table.texts("omit").orEmpty() + places.flatten(),
+    )
+}
+
+/**
+ * The pointers of one place a comparison looks in, where it looks and then what it leaves out there, its table holding
+ * the texts [others] beside them.
+ */
+private fun pointersAt(
+    value: JSONValue,
+    vararg others: String,
+): List<String> {
+    val table = Table(value, setOf("pointer", "omit", *others))
+    others.forEach(table::text)
+    return listOf(table.text("pointer")) + (table.texts("omit") ?: throw RunnerFailure("the corpus lacks the key `omit`"))
 }
 
 private fun decodeCompare(value: JSONValue): Compare {
@@ -453,11 +472,12 @@ private fun decodeFixture(value: JSONValue): Fixture {
 }
 
 /**
- * The scenario [value] holds, refused for its first call that [refusal] refuses and for its first expectation whose
- * pointer RFC 6901 does not allow ([pointerTokens]), that looks for an empty text, or that does not resolve with
- * [figures] ([Expect.resolved]), each refusal naming the scenario and where in it the refused text stands. So no
- * scenario meets a malformed pointer, or a figure's name for its value, when it runs, and none states an expectation
- * that checks nothing.
+ * The scenario [value] holds, refused for its first expectation that does not resolve with [figures]
+ * ([Expect.resolved]), then for its first call that [refusal] refuses, then for its first expectation whose pointer
+ * RFC 6901 does not allow ([pointerTokens]) or that looks for an empty text, then for the first such pointer of a
+ * comparison, each refusal naming the scenario and where in it the refused text stands. So no scenario meets a
+ * malformed pointer, or a figure's name for its value, when it runs, and none states an expectation that checks
+ * nothing.
  */
 private fun decodeScenario(
     value: JSONValue,
@@ -482,6 +502,8 @@ private fun decodeScenario(
             compares = table.tables("compare", ::decodeCompare),
             folders = table.tables("folder", ::decodeFolder),
         )
+    val placeOf = { expect: Expect -> "${scenario.id}: the expectation of step ${expect.step}" }
+    val expects = scenario.expects.map { expect -> placed(placeOf(expect)) { expect.resolved(figures) } }
     scenario.steps.forEachIndexed { index, step ->
         step.calls.forEachIndexed { place, call ->
             refusal(call, afterRequest = step.calls.getOrNull(place - 1) is Call.Request)?.let {
@@ -489,18 +511,28 @@ private fun decodeScenario(
             }
         }
     }
-    val expects =
-        scenario.expects.map { expect ->
-            try {
-                pointerTokens(expect.pointer)
-                if (expect.contains == "") throw RunnerFailure("`contains` is empty, which every string holds")
-                expect.resolved(figures)
-            } catch (refused: RunnerFailure) {
-                throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: ${refused.description}")
-            }
+    for (expect in expects) {
+        placed(placeOf(expect)) {
+            pointerTokens(expect.pointer)
+            if (expect.contains == "") throw RunnerFailure("`contains` is empty, which every string holds")
         }
+    }
+    for (same in scenario.sames) {
+        placed("${scenario.id}: the comparison of step ${same.step}") { same.pointers.forEach(::pointerTokens) }
+    }
     return scenario.copy(expects = expects)
 }
+
+/** What [read] answers, its refusal said to stand at [place]. */
+private fun <T> placed(
+    place: String,
+    read: () -> T,
+): T =
+    try {
+        read()
+    } catch (refused: RunnerFailure) {
+        throw RunnerFailure("$place: ${refused.description}")
+    }
 
 /**
  * The JSON value a TOML value of [file] holds. A date or time, which JSON has no value for, is refused, neither the
@@ -581,8 +613,8 @@ private const val MOST_DIGITS = 17
 
 /**
  * [number] in the fewest digits that read back as it, which `Double.toString` writes only on the later releases of
- * Android. They are its nearest of that length, or, at a power of two, whose neighbours are not equally far, the one
- * past it.
+ * Android. They are its nearest of that length, the even of two as near, or, at a power of two, whose neighbours are not
+ * equally far, the one past it.
  */
 private fun fewestDigits(number: Double): BigDecimal {
     val exact = BigDecimal(number)

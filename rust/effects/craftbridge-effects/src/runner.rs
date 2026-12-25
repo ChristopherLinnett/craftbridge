@@ -12,7 +12,7 @@
 //! lists every file the render may write before it starts, which the door refuses every other call to
 //! do, so a render the system kills leaves files the next start can delete.
 
-use craftbridge_core::export::{Outlived, OwnFolders, own_folders, work_outlives_the_call};
+use craftbridge_core::export::{Outlived, OwnFolders, work_outlives_the_call};
 use craftbridge_core::{CraftError, PROGRESS_INTERVAL, Result};
 use effectcraft_automation::Backend;
 use effectcraft_engine::commands::text_edit::active_editor_snapshot;
@@ -82,8 +82,8 @@ impl WriterEnd {
 /// ([`own_folder::export`]), and the writer's end rides along with it.
 struct Rendering {
     exporter: Arc<dyn Exporter>,
-    /// The export's own folders. None where the disk makes none beside an output, a folder the app may not
-    /// write in: the exporter then writes at the outputs itself, and says what it is refused in its own words.
+    /// The export's own folders, or none where an output's folder takes none ([`own_folder::folders_for`]): the
+    /// exporter then writes at the outputs itself, and says what it is refused in its own words.
     folders: Option<OwnFolders>,
     /// How many calls there have been, which names each one's folder.
     calls: AtomicUsize,
@@ -224,9 +224,9 @@ pub(crate) struct Started {
 }
 
 /// Queue the request (or take the project's own queue), refuse it where the render would leave an effect
-/// out that the request does not allow missing, list every file the render may write with `list_outputs`, and
-/// start it in the background. Any of these may refuse, with the queue already changed: the caller runs this
-/// through [`all_or_nothing`].
+/// out that the request does not allow missing, ask for the export's own folders, list every file the render may
+/// write with `list_outputs`, and start it in the background. Any of these may refuse, with the queue already
+/// changed: the caller runs this through [`all_or_nothing`].
 pub(crate) fn start(backend: &mut Backend, request: &RenderRequest, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Started> {
     // A request is added to the queue first, since only the engine names the files an item writes, and
     // it is then the only item listed and rendered.
@@ -242,27 +242,29 @@ pub(crate) fn start(backend: &mut Backend, request: &RenderRequest, on_progress:
         None => session(backend)?.project.render_queue.iter().filter(|item| item.is_queued()).map(|item| item.id).collect(),
     };
     // The file names are known only now: the render writes `card_00000.png` on for a PNG sequence asked
-    // for at `card.png`. A refusal to list stops the export before any file is written.
+    // for at `card.png`. A refusal of the folders or of the listing stops the export before any file is
+    // written.
     //
-    // The listing of a sequence of thousands of files is the export's longest step before its first
-    // frame, and the render's own watch reports only once it is over, so the listing keeps the beat
-    // itself: each chunk is reported before the journal is handed it, the first before the journal
-    // looks at a single file, and a listener that answers `false` stops the export there, where
-    // nothing is written. Nothing is done yet and no frame has been timed, so each of those reports
-    // says so and carries no estimate.
-    //
-    // The folders are asked for with one output of each folder, and each that is a link, which may lead to
-    // another, so that a sequence is never collected.
-    let (mut folders, mut asked) = (HashSet::new(), Vec::new());
-    outputs::list_queued(session(backend)?, &attempted, &mut |paths| {
-        if !on_progress(0, 0, None) {
-            return Err(CraftError::Cancelled);
-        }
-        list_outputs(paths)?;
-        asked.extend(paths.iter().filter(|path| path.is_symlink() || path.parent().is_some_and(|folder| folders.insert(folder.to_path_buf()))).cloned());
+    // Going through a sequence of thousands of files is the export's longest step before its first
+    // frame, and the render's own watch reports only once it is over, so each time through keeps the
+    // beat itself: each chunk is reported before it is dealt with, the first before anything looks at a
+    // single file, and a listener that answers `false` stops the export there, where nothing is written.
+    // Nothing is done yet and no frame has been timed, so each of those reports says so and carries no
+    // estimate.
+    let mut each_chunk = |deal_with: ListOutputs<'_>| {
+        outputs::list_queued(session(backend)?, &attempted, &mut |paths| if on_progress(0, 0, None) { deal_with(paths) } else { Err(CraftError::Cancelled) })
+    };
+    // The folders come before the listing, so the journal lists each file that has one with the word that
+    // the export writes nothing in its place: what another writer puts there is not the export's then, even
+    // after a kill. They are asked for with one output of each folder, and each that is a link, which may
+    // lead to another, so that a sequence is never collected.
+    let (mut seen, mut asked) = (HashSet::new(), Vec::new());
+    each_chunk(&mut |paths| {
+        asked.extend(paths.iter().filter(|path| path.is_symlink() || path.parent().is_some_and(|folder| seen.insert(folder.to_path_buf()))).cloned());
         Ok(())
     })?;
-    let folders = own_folders(&asked).ok();
+    let folders = own_folder::folders_for(&asked)?;
+    each_chunk(list_outputs)?;
     let end = WriterEnd::default();
     let writing = |own: &Option<Arc<dyn Exporter>>| {
         own.clone().map(|exporter| Arc::new(Rendering { exporter, folders, calls: AtomicUsize::new(0), _end: end.clone() }) as Arc<dyn Exporter>)
@@ -641,8 +643,8 @@ pub(crate) mod tests {
         out(rig, "many.png")
     }
 
-    /// The export's start answers a cancel however many files it writes: the listing reports as it
-    /// goes, and a listener that answers `false` on one of those reports stops the export there —
+    /// The export's start answers a cancel however many files it writes: it reports as it goes through
+    /// them, and a listener that answers `false` on one of those reports stops the export there —
     /// the render never starts, so there is nothing to take back out again. The listing of a
     /// sequence of thousands of files is the longest step between the export's start and its first
     /// frame, and an export deaf through it can be ended by the system, a background task's time
@@ -679,9 +681,34 @@ pub(crate) mod tests {
         assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "an export stopped in its listing leaves no file behind");
     }
 
-    /// The listing keeps the export's beat: the first report comes before the journal is handed a
-    /// single file, and every chunk after it is reported before it is handed over, so a listener has
-    /// a report to answer `false` to before every look the journal takes.
+    /// Stopped as it goes through the files the first time, for the folders to ask for, an export has listed none and
+    /// asked for none.
+    #[test]
+    fn an_export_cancelled_before_its_files_are_listed_asks_for_no_folder() {
+        for stop_at in [1, 2] {
+            let mut rig = rig(1);
+            let output = queue_many(&mut rig);
+            let (mut reports, mut listed) = (0, 0);
+            let answer = export(
+                &mut rig.backend,
+                &serde_json::json!({"comp": "Long", "output": output, "format": "png"}),
+                &mut |_, _, _| {
+                    reports += 1;
+                    reports < stop_at
+                },
+                &mut |paths| {
+                    listed += paths.len();
+                    Ok(())
+                },
+            );
+            assert_eq!((answer, reports, listed), (Err(CraftError::Cancelled), stop_at, 0));
+            assert_eq!(std::fs::read_dir(rig.dir.path()).expect("the folder reads").count(), 0, "a folder was asked for");
+        }
+    }
+
+    /// The export's start keeps its beat, each of the two times it goes through the files: every chunk is
+    /// reported before it is looked at for the folders to ask for, and again before the journal is handed it,
+    /// so a listener has a report to answer `false` to before every look.
     #[test]
     fn the_listing_reports_before_the_journal_is_handed_a_file_and_before_every_chunk() {
         let mut rig = rig(1);
@@ -704,11 +731,11 @@ pub(crate) mod tests {
         let heard = heard.into_inner();
         let chunks: Vec<usize> = heard.iter().flatten().copied().collect();
         assert!(chunks.len() > 1 && chunks.iter().sum::<usize>() > MANY as usize, "every file was listed, in chunks: {chunks:?}");
-        // One report per chunk, not two: a second report with no chunk between says nothing the
-        // listener has not just heard, and a start that reported twice before its first file was such a noise.
+        // One report per chunk each time, not two: a second report with no work between says nothing the
+        // listener has not just heard.
         let last_chunk = heard.iter().rposition(Option::is_some).expect("the export handed over a chunk");
-        let expected: Vec<Option<usize>> = chunks.iter().flat_map(|files| [None, Some(*files)]).collect();
-        assert_eq!(&heard[..=last_chunk], &expected[..], "the listing reported once before every chunk, and only once: {heard:?}");
+        let expected: Vec<Option<usize>> = chunks.iter().map(|_| None).chain(chunks.iter().flat_map(|files| [None, Some(*files)])).collect();
+        assert_eq!(&heard[..=last_chunk], &expected[..], "the start reported once before every chunk, and only once: {heard:?}");
     }
 
     /// Whether the memory of [`too_little_memory`] has been asked for its figure.

@@ -547,7 +547,8 @@ fn a_cancelled_export_answers_cancelled_and_leaves_no_output() {
 
 /// An app with two documents open has two engines, whose exports may run at the same time, into one folder too:
 /// each renders in a folder of its own. Only an export to the very file the other writes is refused, as the
-/// journal words it, naming the file (`docs/background-exports.md`). The first export is hours of frames, so it is
+/// journal words it, naming the file (`docs/background-exports.md`), and one into the other's own folder, which
+/// would go with it. The first export is hours of frames, so it is
 /// still rendering when the second engine's exports have answered, and only its cancel ends it.
 #[test]
 fn two_engines_export_into_one_folder_at_once() {
@@ -580,6 +581,12 @@ fn two_engines_export_into_one_folder_at_once() {
         matches!(&same, Err(CraftError::Io { message }) if message.contains("shared/first.mp4 is listed by an export that has not ended")),
         "an export to the file the other writes is refused, naming the file: {same:?}"
     );
+    let own = std::fs::read_dir(&shared).expect("the folder reads").flatten().map(|entry| entry.path()).next().expect("the first export's own folder");
+    let inside = onto(&own.join("third.mp4"));
+    assert!(
+        matches!(&inside, Err(CraftError::Io { message }) if message.contains("another export's own folder, which goes with all it holds")),
+        "an export into the first one's own folder is refused, in the core's words: {inside:?}"
+    );
     let second = onto(&shared.join("second.mp4"));
     assert!(second.is_ok() && names_in(&shared) == ["second.mp4"], "an export to another file there runs beside the first: {second:?}");
     assert_eq!(rendering_in(&shared), ["first.mp4"], "the second engine's exports took the first's file");
@@ -611,29 +618,102 @@ fn an_export_into_a_folder_the_app_has_locked_is_written_there() {
     engine.close().expect("the engine closes");
 }
 
+/// What the core refuses is the export's answer, in the core's words, and nothing is rendered then, least of all at the
+/// outputs: a sequence whose names the journal could not hold as its files move, though it could list the files, and
+/// an output, or the render log beside one, that is a link out of the container.
+#[test]
+fn what_the_core_refuses_is_the_exports_answer() {
+    // With names this long the journal can list some 26,900 frames, and name some 22,700 of them later.
+    let long = ["d", "e", "f", "g"].map(|letter| letter.repeat(145)).join("/");
+    // EffectCraft refuses a folder that holds a link out as an output is chosen, so each link comes after that.
+    for (output, format, link, words) in [
+        (format!("{long}.png"), "png", None, "the journal would grow past the 16777216 bytes it holds"),
+        ("linked.mp4".to_string(), "h264", Some("linked.mp4"), "is outside the container"),
+        ("logged.mp4".to_string(), "h264", Some("logged_RenderLog.txt"), "is outside the container"),
+    ] {
+        let scratch = Scratch::new().expect("a scratch folder");
+        let engine = start_engine(&scratch).expect("the engine starts");
+        let exec = |command: &str, params: Value| engine.request("exec", json!({"command": command, "params": params})).expect("the command runs");
+        exec("comp.new", json!({"name": "Many", "width": 16, "height": 16, "frameRate": 10, "duration": 2450}));
+        let output = scratch.path().join(output);
+        std::fs::create_dir_all(output.parent().expect("a folder")).expect("the output's folder");
+        exec("renderQueue.add", json!({"comp": "Many", "output": output.display().to_string(), "format": format}));
+        let beyond = scratch.root().join("beyond");
+        std::fs::write(&beyond, b"not the app's").expect("a file outside the container");
+        if let Some(link) = link {
+            std::os::unix::fs::symlink(&beyond, scratch.path().join(link)).expect("a link out of the container");
+        }
+        let before = contents_in(&scratch).expect("the container reads");
+        let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+        assert!(matches!(&answer, Err(CraftError::Io { message }) if message.contains(words)), "{format} {link:?}: {answer:?}");
+        assert_eq!(contents_in(&scratch).expect("the container reads"), before, "{format} {link:?}: the refused export left something");
+        assert_eq!(std::fs::read(&beyond).expect("the file outside"), b"not the app's", "{format} {link:?}: a refused export wrote outside the container");
+        engine.close().expect("the engine closes");
+    }
+}
+
+/// An export asks for its own folders before it lists a file, so the journal says of each from the first that the
+/// export has left nothing there: what another writer puts at it is never taken for the export's, though a kill comes
+/// before the render. Looked at in the journal itself between two chunks of a listing, where a cancel then leaves
+/// nothing, the folders asked for among it.
+#[test]
+fn the_journal_never_lists_a_file_as_one_written_in_place() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let engine = start_engine(&scratch).expect("the engine starts");
+    let long = json!({"command": "comp.new", "params": {"name": "Many", "width": 16, "height": 16, "frameRate": 10, "duration": 1000}});
+    engine.request("exec", long).expect("the long comp builds");
+    let before = contents_in(&scratch).expect("the container reads");
+    let (journal, cancel) = (scratch.folders.config.join(craftbridge_core::JOURNAL_FILE), CancelToken::new());
+    let (stop, (keep, kept)) = (cancel.clone(), std::sync::mpsc::channel());
+    let request = json!({"comp": "Many", "output": scratch.path().join("frame.png").display().to_string(), "format": "png"});
+    let answer = engine.request_with_progress(
+        "export",
+        request,
+        move |_, _, _| {
+            let journal = std::fs::read_to_string(&journal).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+            if let Some(files) = journal.as_ref().and_then(|journal| journal["outputs"].as_array()).filter(|files| !files.is_empty()) {
+                let _ = keep.send(files.clone());
+                stop.cancel();
+            }
+        },
+        &cancel,
+    );
+    assert_eq!((answer, contents_in(&scratch).expect("the container reads")), (Err(CraftError::Cancelled), before));
+    let files = kept.recv().expect("no report came with files listed");
+    let unsaid: Vec<&Value> = files.iter().filter(|file| file["left"] != "nothing").collect();
+    assert!(
+        files.len() < 10_000 && unsaid.is_empty(),
+        "{} of {} files are listed as written in place, such as {:?}",
+        unsaid.len(),
+        files.len(),
+        unsaid.first()
+    );
+    engine.close().expect("the engine closes");
+}
+
 /// The files of the acceptance's export: a sequence long enough that an app could not wait out its
 /// start, which is what makes the cancel during it worth testing.
 const MANY_FILES: u32 = 18_000;
 
 /// How long after its start an export of [`MANY_FILES`] files is cancelled: the wait an app that has
 /// just asked for an export gives it before taking it back. It is the acceptance's own behaviour, not
-/// a bound the code is held to: [`REPORT_PAUSE`] holds the listing's beats open past it however quick
+/// a bound the code is held to: [`REPORT_PAUSE`] holds the start's beats open past it however quick
 /// the host is, so the cancel falls in the export's start on any machine.
 const CANCEL_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The pause every report of this export stands still for, through the seam this test owns: the export
-/// is mid-report until its listener has returned — the engine reads the cancel, and the listing moves
+/// is mid-report until its listener has returned — the engine reads the cancel, and the start moves
 /// on to the next chunk, only after that — so the pause slows the export's own steps the way a loaded
 /// runner slows them, this export alone and without loading the machine. It is the app's own wait,
-/// [`CANCEL_AFTER`], so the listing's second beat comes at least that long after its first, however
-/// quick the host: the cancel is asked on the first beat or the second, never a later one. The
-/// acceptance's files make three of the journal's chunks, a beat before each, so a chunk is still to
-/// be listed when the cancel lands, on any machine, and a listing that went on past the cancel would
-/// report again. What the test reads is what the export did, which no such slowness moves.
+/// [`CANCEL_AFTER`], so the start's second beat comes at least that long after its first, however
+/// quick the host: the cancel is asked on the first beat or the second, never a later one. The export
+/// goes through its files for its folders before it lists them, and the acceptance's make three chunks,
+/// a beat before each, so a chunk is still to come when the cancel lands, on any machine, and a start
+/// that went on past the cancel would report again. What the test reads is what the export did, which no such slowness moves.
 const REPORT_PAUSE: std::time::Duration = CANCEL_AFTER;
 
 /// The one bound that stays: how long the wait for the export's answer may take, from its start, before
-/// the wait itself is failed by name. An export stopped in its listing answers within seconds on any
+/// the wait itself is failed by name. An export stopped in its start answers within seconds on any
 /// runner, and so does every fault this test exists for — one that reports on despite a cancel, or
 /// finishes despite it; none of them takes the ten minutes this allows, even slowed many times over
 /// through [`REPORT_PAUSE`]. What passes this is an export that would sit the whole suite out in
@@ -653,7 +733,7 @@ struct StartOfMany {
 }
 
 /// The report that asked the cancel: how many frames it counted the export as having to draw — the
-/// listing's reports count none, and the render's count its item's frames once its first is drawn —
+/// start's reports count none, and the render's count its item's frames once its first is drawn —
 /// and how many reports the export could have made by the one that reads the cancel.
 struct Asked {
     total: u64,
@@ -666,10 +746,10 @@ struct Asked {
 /// was: a loaded runner spends wall-clock seconds however it likes, and a test bound on them fails on
 /// the runner, not on the code. What is held is what the export did — that it spoke before its render
 /// counted a frame, that the cancel was asked in a report that counted no frames to draw, as the
-/// listing's do, that no report followed the one that read the cancel, and that the container is
+/// start's do, that no report followed the one that read the cancel, and that the container is
 /// exactly what it was — and what timing the test keeps belongs to [`REPORT_PAUSE`], the seam this test
 /// owns, while [`ANSWER_WITHIN`] bounds only the wait that must end. A render's first reports, before
-/// its first frame is drawn, count none either, so the reports alone cannot tell a listing that kept
+/// its first frame is drawn, count none either, so the reports alone cannot tell a start that kept
 /// its beat from one that was silent and slow: the beat before every chunk, the cancel taken there, and
 /// a listing that costs the folders rather than the files are each held by a test of their own, in the
 /// runner and in the journal, which fail on any machine when their rule is broken.
@@ -906,11 +986,10 @@ fn assert_queue_reports_done_at(engine: &Engine, file: &Path) {
     );
 }
 
-/// An export of the demo project that fails part way, with some of its frames at their outputs, over EffectCraft's
-/// real exporter: another writer changes an earlier frame while the export renders, so the move stops there. The
-/// new frames go, with the export's own folder and those it made; the frame the other writer changed stays as it
-/// left it, and an earlier frame that was replaced stays replaced, since nothing keeps the one that was there. An
-/// item of its queue that finished before the failing one keeps its movie, which the queue reports as done at that
+/// An export of the demo project that fails once it has rendered, over EffectCraft's real exporter: another writer
+/// changes an earlier frame while the export renders, and a job's files go to their outputs together or, where one
+/// cannot, none does. So the new frames go with the export's own folder, the frame the other writer changed stays as
+/// it left it, and an earlier frame before that one is as it was. An item of its queue that finished before the failing one keeps its movie, which the queue reports as done at that
 /// path and a post-render import has made footage of. The caller hears the render's own failure.
 #[test]
 fn an_export_that_fails_part_way_leaves_no_output_but_what_was_already_there() {
@@ -919,8 +998,8 @@ fn an_export_that_fails_part_way_leaves_no_output_but_what_was_already_there() {
         let engine = start_engine(&scratch).expect("the engine starts");
         let folder = scratch.path().join("out");
         std::fs::create_dir(&folder).expect("the output folder");
-        let (replaced, changed) = (folder.join("seq_00010.png"), folder.join("seq_00060.png"));
-        std::fs::write(&replaced, b"an earlier frame").expect("an earlier frame");
+        let (kept, changed) = (folder.join("seq_00010.png"), folder.join("seq_00060.png"));
+        std::fs::write(&kept, b"an earlier frame").expect("an earlier frame");
         std::fs::write(&changed, b"another earlier frame").expect("another earlier frame");
         let first = folder.join("first.mp4");
         let exec = |command: &str, params: Value| engine.request("exec", json!({"command": command, "params": params})).expect("the command runs");
@@ -949,7 +1028,11 @@ fn an_export_that_fails_part_way_leaves_no_output_but_what_was_already_there() {
         let words = format!("cannot replace {}: it has changed since the export began, so it is left as it is", changed.display());
         assert!(matches!(&error, CraftError::CommandFailed { message, .. } if message.ends_with(&words)), "queued {queued}: {error:?}");
         assert_eq!(std::fs::read(&changed).expect("the changed frame"), b"the other writer's", "queued {queued}: the file that was there changed");
-        assert!(image::open(&replaced).is_ok(), "queued {queued}: the frames before the changed one had not been moved, or one went half-way");
+        assert_eq!(
+            std::fs::read(&kept).expect("the earlier frame"),
+            b"an earlier frame",
+            "queued {queued}: a frame was moved before every place was looked at"
+        );
         let finished: &[&str] = if queued { &["first.mp4"] } else { &[] };
         let (mut files, folders) = contents_in(&scratch).expect("the container reads");
         files.retain(|file| !finished.iter().any(|name| file.ends_with(name)));
