@@ -29,16 +29,14 @@ pub(crate) struct Folders {
     beside: OwnFolders,
     /// One in a folder of the app's, and a name in it. A call has its folder there where the app may put nothing new
     /// beside any of its files: it may have every frame kept, and the exporter must look for them somewhere, but never
-    /// where they are, since it draws one that has gone in its place. None where each output has a folder beside it,
-    /// or where the app's folder would take none of its own.
-    aside: Option<(OwnFolders, PathBuf)>,
+    /// where they are, since it draws one that has gone in its place. Or why there is none, which the calls that need it
+    /// fail with, and no other.
+    aside: Result<(OwnFolders, PathBuf), CraftError>,
 }
 
 impl Folders {
-    /// Ask for the folders of `outputs`, and where one has none, for one in `working`, a folder the app may write in.
-    /// The folder in `working` is the last thing asked and the least missed: where that folder will not take one, gone
-    /// or not to be looked at, the export has none, which fails the calls that needed it alone, as a session naming no
-    /// working folder already does.
+    /// Ask for the folders of `outputs`, and where one has none, for one in `working`, a folder the app may write in. The
+    /// engine's start saw that it may, and that may have changed since.
     ///
     /// # Errors
     ///
@@ -46,15 +44,24 @@ impl Folders {
     pub(crate) fn asked(outputs: &[PathBuf], working: Option<&Path>) -> Result<Self, CraftError> {
         let beside = own_folders(outputs)?;
         let name = working.filter(|_| outputs.iter().any(|output| beside.of(output).is_none())).map(|working| working.join("kept"));
-        let aside = name.and_then(|name| own_folders(std::slice::from_ref(&name)).map(|own| (own, name)).ok());
+        let aside = name.ok_or_else(none_asked).and_then(|name| own_folders(std::slice::from_ref(&name)).map(|own| (own, name)));
         Ok(Self { beside, aside })
     }
 
     /// The export's folder for a call that writes `files`. That of any will do, and the first may have none: a frame that
     /// is kept where no new file can be put.
-    fn of_call(&self, mut files: impl Iterator<Item = String>) -> Option<&Path> {
-        files.find_map(|file| self.beside.of(Path::new(&file))).or_else(|| self.aside.as_ref().and_then(|(own, name)| own.of(name)))
+    fn of_call(&self, mut files: impl Iterator<Item = String>) -> Result<&Path, CraftError> {
+        if let Some(own) = files.find_map(|file| self.beside.of(Path::new(&file))) {
+            return Ok(own);
+        }
+        let (own, name) = self.aside.as_ref().map_err(Clone::clone)?;
+        // The system's word for a folder it denied the app is the core's to tell.
+        own.of(name).map_or_else(|| own.replaceable(name).and(Err(none_asked())), Ok)
     }
+}
+
+fn none_asked() -> CraftError {
+    CraftError::io("none was asked for in a folder of the app's")
 }
 
 /// Have `exporter` render `job` in a folder of the call's own, the one numbered `call` in that of `folders`, and
@@ -100,7 +107,7 @@ impl<'a> Own<'a> {
         let log = log_path(job.path);
         let unmade = |error: io::Error| refused(format_args!("{above}: {error}"));
         let folder = folders.of_call(outputs().chain([log.clone()])).map(|folder| folder.join(call.to_string()));
-        let folder = folder.ok_or_else(|| refused(format_args!("{}: the export has no folder to render it in", job.path)))?;
+        let folder = folder.map_err(|why| refused(format_args!("{}: the export has no folder to render it in: {why}", job.path)))?;
         fs::create_dir(&folder).map_err(unmade)?;
         let folder = folder.into_os_string().into_string().map_err(|folder| refused(format_args!("{}: its name is no UTF-8", folder.display())))?;
         let mut own = Self { folder, above, files: Vec::new(), kept: Vec::new(), log: None };
@@ -431,81 +438,72 @@ mod tests {
         }
     }
 
-    /// The app's folder may have gone or turned since the engine began, and it is a folder like any other. One that
-    /// takes no folder of its own fails the calls that needed one alone, as does no folder named at all: the healthy
-    /// items of the export render around them, which is what a folder closed to new files already does.
+    /// The app's folder may have changed since the engine started. Where it takes no folder, the item that needs one fails
+    /// alone and says why. Where it is gone, the nearest one above it that is there has the folder, for as long as the
+    /// export runs.
     #[test]
     fn a_models_folder_that_takes_no_folder_fails_the_closed_item_alone() {
-        for state in ["none", "absent", "file", "unwritable", "unreadable"] {
+        for (state, why) in [
+            ("not named", Some("none was asked for in a folder of the app's")),
+            ("gone", None),
+            ("a file", Some("Not a directory (os error 20)")),
+            ("closed to new files", Some("Permission denied (os error 13)")),
+            ("not to be searched", Some("Permission denied (os error 13)")),
+        ] {
             let mut rig = rig();
             let models = rig.at("models");
+            let set = |mode| fs::set_permissions(&models, fs::Permissions::from_mode(mode)).expect("the models folder's permissions");
             match state {
-                "none" => rig.backend.session().expect("a session").models_dir = None,
-                "absent" => fs::remove_dir_all(&models).expect("no models folder"),
-                "file" => {
-                    fs::remove_dir_all(&models).expect("no models folder");
-                    fs::write(&models, b"no folder").expect("a file where the folder was");
-                }
-                "unwritable" => fs::set_permissions(&models, fs::Permissions::from_mode(0o555)).expect("models that take no file"),
-                // 0o500, not 0o000: a test's own exporter walks every folder of the container to count what renders,
-                // which EffectCraft's own never does; this denies the export a look inside while leaving it listable.
-                _ => fs::set_permissions(&models, fs::Permissions::from_mode(0o500)).expect("models that may not be looked at"),
+                "not named" => rig.backend.session().expect("a session").models_dir = None,
+                "gone" => fs::remove_dir(&models).expect("the models folder goes"),
+                "a file" => fs::remove_dir(&models).and_then(|()| fs::write(&models, EARLIER)).expect("a file in the folder's place"),
+                "closed to new files" => set(0o555),
+                // It can still be listed, which the watch on the exporter does.
+                _ => set(0o600),
             }
             fs::create_dir(rig.at("done")).expect("a folder");
-            let frames = (0..5).map(|frame| rig.at(&format!("done/x_{frame:05}.png"))).collect::<Vec<_>>();
-            frames.iter().for_each(|frame| {
-                fs::write(frame, EARLIER).expect("a frame kept");
-            });
+            let frames = (0..5).map(|frame| rig.earlier(&format!("done/x_{frame:05}.png"))).collect::<Vec<_>>();
             let items = [json!({"output": "movie.mp4", "format": "h264"}), json!({"output": "done/x.png", "format": "png", "skipExisting": true})];
             let Some(answer) = rig.export_with_closed("done", &items, false) else { return };
-            if state == "unwritable" || state == "unreadable" {
-                fs::set_permissions(&models, fs::Permissions::from_mode(0o755)).expect("the models folder opens again");
+            if models.is_dir() {
+                set(0o755);
             }
-            // The export outlives the folder it may not have: the closed item fails alone, and the healthy one renders.
-            assert!(rig.at("movie.mp4").is_file() && frames.iter().all(|frame| fs::read(frame).expect("a frame kept") == EARLIER), "{state}: {answer:?}");
-            assert!(!matches!(&answer, Err(CraftError::Io { .. })), "{state}: the whole export fell: {answer:?}");
-            if state == "absent" {
-                answer.expect("a folder stands where the app's lay, and the export renders");
-            } else {
-                assert!(
-                    matches!(&answer, Err(CraftError::CommandFailed { message, .. }) if message.ends_with("no folder to render it in")),
-                    "{state}: {answer:?}"
-                );
-            }
+            let told = answer.err().map(|error| error.to_string());
+            let said = |told: &String| told.contains("done/x.png: the export has no folder to render it in: ") && why.is_some_and(|why| told.ends_with(why));
+            assert!(told.as_ref().map_or(why.is_none(), said), "{state}: {told:?}");
+            assert!(rig.at("movie.mp4").is_file() && frames.iter().all(|frame| fs::read(frame).expect("the frame") == EARLIER), "{state}");
+            let left = fs::read_dir(rig.dir.path()).expect("the scratch folder").flatten().map(|entry| entry.file_name());
+            assert_eq!(left.filter(|name| name.to_string_lossy().starts_with('.')).count(), 0, "{state}");
         }
     }
 
-    /// A frame kept asks nothing of a folder that takes no file; a frame still to draw there asks everything. The
-    /// folder refuses it in its own words, as ever before anything is drawn, and the exporter never sees the call.
+    /// The folder in the app's own is for frames that are kept. One still to draw where no new file can be put fails the
+    /// item in the system's word for that folder, before the exporter is called.
     #[test]
     fn a_frame_still_to_draw_in_a_folder_that_takes_no_file_fails_the_item_before_anything_renders() {
         let mut rig = rig();
         rig.backend.session().expect("a session").exporter = Some(Arc::new(Does(|job| Err(format!("called for {}", job.path)))));
         fs::create_dir(rig.at("done")).expect("a folder");
-        (0..4).for_each(|frame| {
-            drop(rig.earlier(&format!("done/x_{frame:05}.png")));
-        });
+        let kept = (0..4).map(|frame| format!("done/x_{frame:05}.png")).collect::<Vec<_>>();
+        kept.iter().for_each(|frame| drop(rig.earlier(frame)));
         let sequence = json!({"output": "done/x.png", "format": "png", "skipExisting": true});
         let Some(answer) = rig.export_with_closed("done", &[sequence], false) else { return };
         let words = format!("A: i/o: {}: Permission denied (os error 13)", rig.at("done/x_00004.png").display());
-        assert_eq!(answer, Err(CraftError::command_failed("renderQueue.render", words, None)));
-        assert_eq!(rig.files(), (0..4).map(|frame| format!("done/x_{frame:05}.png")).collect::<Vec<String>>());
+        assert_eq!((answer, rig.files()), (Err(CraftError::command_failed("renderQueue.render", words, None)), kept));
     }
 
-    /// Two calls of one export whose frames are all kept draw side by side in the one folder of the app's, losing
-    /// nothing of one another, and leave nothing of themselves when the export ends.
+    /// Two calls that keep every frame have a folder each in the export's one in the models folder, and nothing is left
+    /// there as the export ends.
     #[test]
     fn two_calls_that_keep_every_frame_share_one_folder_and_leave_nothing_behind() {
         let mut rig = rig();
         fs::create_dir(rig.at("done")).expect("a folder");
-        let frames = ["x", "y"].map(|stem| (0..5).map(move |frame| format!("done/{stem}_{frame:05}.png")).collect::<Vec<_>>());
-        frames.iter().flatten().for_each(|name| {
-            drop(rig.earlier(name));
-        });
-        let items = ["x", "y"].map(|stem| json!({"output": format!("done/{stem}.png"), "format": "png", "skipExisting": true}));
+        let frames = ["x", "y"].map(|name| (0..5).map(move |frame| format!("done/{name}_{frame:05}.png"))).into_iter().flatten().collect::<Vec<_>>();
+        frames.iter().for_each(|frame| drop(rig.earlier(frame)));
+        let items = ["x", "y"].map(|name| json!({"output": format!("done/{name}.png"), "format": "png", "skipExisting": true}));
         let Some(answer) = rig.export_with_closed("done", &items, false) else { return };
-        answer.expect("both items keep their frames and render");
-        assert_eq!(rig.files(), frames[0].iter().chain(frames[1].iter()).cloned().collect::<Vec<String>>());
+        answer.expect("the export renders");
+        assert_eq!((rig.files(), fs::read_dir(rig.at("models")).expect("the models folder").count()), (frames, 0));
     }
 
     /// The answer, the queue's `last_output`, the render log and an exporter's own error name the outputs, never
