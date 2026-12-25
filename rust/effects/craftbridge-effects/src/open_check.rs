@@ -217,18 +217,23 @@ fn places(history: &mut History) -> impl Iterator<Item = &mut Arc<Project>> {
     line.chain(branches)
 }
 
-/// `state` with its media as they were found. A medium no look was asked about is looked for first, and added to
-/// `looked`, on a session of its own ([`beside`]) and not on `session`, whose job log and messages are about the
-/// project open, which has no such medium.
+/// `state` with its media as they were found. A medium no look was asked about is looked for first, once however
+/// many items have it, and added to `looked`, on a session of its own ([`beside`]) and not on `session`, whose job
+/// log and messages are about the project open, which has no such medium.
 fn as_found(session: &Session, former: Option<&FormerRoots>, state: &Arc<Project>, looked: &mut Looked) -> Arc<Project> {
     let known = |place, medium: &Footage| found(looked, place, medium).is_some();
     let unknown = |(_, item): &(&ItemId, &Item)| media(item).into_iter().enumerate().any(|(place, medium)| medium.is_some_and(|medium| !known(place, medium)));
     let mut items: BTreeMap<ItemId, Item> = state.items.iter().filter(unknown).map(|(id, item)| (*id, item.clone())).collect();
     if !items.is_empty() {
-        // The other medium of such an item may be known. The check passes over footage that names no file.
+        // The other medium of such an item may be known, and an item before it may have the same one to look for. The
+        // check asks for each item by itself, and passes over footage that names no file.
+        let mut sent = BTreeMap::<&str, Vec<(usize, &Footage)>>::new();
         for (place, medium) in items.values_mut().flat_map(|item| media_mut(item).into_iter().enumerate()) {
-            if let Some(medium) = medium.filter(|medium| known(place, medium)) {
+            let Some(medium) = medium else { continue };
+            if known(place, medium) || sent.get(medium.path.as_str()).is_some_and(|sent| sent.contains(&(place, medium))) {
                 *medium = Footage::default();
+            } else {
+                sent.entry(&medium.path).or_default().push((place, medium));
             }
         }
         let mut aside = beside(session, Arc::clone(&session.services));
@@ -476,19 +481,20 @@ mod tests {
     }
 
     /// An item's original and its proxy are each a medium of their own, looked for once: also when the call gave the
-    /// item another of the two, once or more, or named the file in another item.
+    /// item another of the two, once or more, or named the file in another item, or deleted two items that had it.
     #[test]
     fn an_original_and_a_proxy_are_each_looked_for_once() {
         let scratch = tempfile::tempdir().expect("a scratch folder");
         let medium = |name: &str| footage(at(scratch.path(), name), Vec::new());
         // The items of each state the call left, the last the project open: an original and its proxy.
-        let (a, b) = (("a.png", "a-small.png"), ("b.png", "b-small.png"));
+        let [a, b, c] = [("a.png", "a-small.png"), ("b.png", "b-small.png"), ("c.png", "c-small.png")];
         for states in [
             vec![[a, b]],
             vec![[a, b], [("a.png", "c-small.png"), b], [("a.png", "d-small.png"), b]],
             vec![[a, b], [("c.png", "a-small.png"), b], [("d.png", "a-small.png"), b]],
             vec![[a, b], [("c.png", "a-small.png"), b], [("c.png", "c-small.png"), b]],
             vec![[a, b], [b, a]],
+            vec![[a, a], [b, c]],
         ] {
             let mut session = Session::new();
             for state in &states {
@@ -582,24 +588,37 @@ mod tests {
     }
 
     /// EffectCraft looks for an original beside the project and for no proxy, so one file that is both is found as
-    /// the one and missing as the other, in the project open and after an undo alike.
+    /// the one and missing as the other, in the project open and after an undo alike. Items that interpret the file
+    /// differently are each told so, and items that name it and its proxy in the same way are each told what the one
+    /// look that was asked about them found, also where the call deleted them.
     #[test]
     fn a_file_found_as_an_original_is_not_found_as_a_proxy() {
         let scratch = tempfile::tempdir().expect("a scratch folder");
         std::fs::write(scratch.path().join("clip.png"), b"a medium").expect("the medium is written");
-        let mut session = Session::new();
-        let gone = footage("/gone/clip.png".into(), Vec::new());
-        let project = Arc::make_mut(&mut session.project);
-        let id = project.add_item("clip", Label::None, None, ItemKind::Footage(gone.clone()));
-        project.items.get_mut(&id).expect("the item").proxy = Some(Box::new(Proxy { footage: gone, enabled: true }));
-        session.execute("file.saveAs", json!({"path": at(scratch.path(), "moved.ecproj")})).expect("the project is saved");
-        session.execute("comp.new", json!({})).expect("the edit is made");
-        let open = look(&mut session, None);
-        keep_in_history(&mut session, None, open);
-        let open = told(&session);
-        assert_eq!(open, [(at(scratch.path(), "clip.png"), false), ("/gone/clip.png".into(), true)]);
-        session.execute("edit.undo", json!({})).expect("the edit is undone");
-        assert_eq!(told(&session), open);
+        let each = [(at(scratch.path(), "clip.png"), false), ("/gone/clip.png".into(), true)];
+        let all = [each.clone(), each.clone(), each].concat();
+        for (deletes, open) in [(false, all.clone()), (true, Vec::new())] {
+            let mut session = Session::new();
+            let project = Arc::make_mut(&mut session.project);
+            for loop_count in [1, 1, 3] {
+                let gone = Footage { loop_count, ..footage("/gone/clip.png".into(), Vec::new()) };
+                let id = project.add_item("clip", Label::None, None, ItemKind::Footage(gone.clone()));
+                project.items.get_mut(&id).expect("the item").proxy = Some(Box::new(Proxy { footage: gone, enabled: true }));
+            }
+            session.execute("file.saveAs", json!({"path": at(scratch.path(), "moved.ecproj")})).expect("the project is saved");
+            session
+                .edit("Edit", None, |project, _| {
+                    project.items.retain(|_, _| !deletes);
+                    project.add_item("folder", Label::None, None, ItemKind::Folder);
+                    Ok(())
+                })
+                .expect("the edit is made");
+            let found = look(&mut session, None);
+            keep_in_history(&mut session, None, found);
+            assert_eq!(told(&session), open);
+            session.execute("edit.undo", json!({})).expect("the edit is undone");
+            assert_eq!(told(&session), all, "undone, the items deleted: {deletes}");
+        }
     }
 
     /// A path the engine does not follow, as one on a share the project is not on, is not asked for
