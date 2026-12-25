@@ -3,7 +3,8 @@
 
 use super::earlier_files::finish;
 use super::*;
-use crate::export::{Place, own_folders};
+use crate::export::{Place, own_folder_in, own_folders};
+use rustix::io::Errno;
 use std::os::unix::fs::symlink;
 use std::slice::from_ref;
 use std::sync::atomic::AtomicBool;
@@ -106,6 +107,37 @@ fn every_end_of_an_export_removes_its_own_folder() -> Test {
         assert!(output.exists() == (how == "finishes") && sand.outside.join("photo.jpg").is_file(), "{how}, its files held: {holds}");
         drop(held.transpose()?);
         assert!(!sand.file().exists(), "{how}, its files held: {holds}: an entry outlived the export");
+    }
+    Ok(())
+}
+
+/// A folder asked for in a folder is told by that folder, and so is why there is none, whether a journal lists it or not.
+#[test]
+fn an_own_folder_in_a_folder_is_told_by_that_folder() -> Test {
+    let sand = Sandbox::new()?;
+    let folders = ["open", "shut"].map(|name| sand.real(name));
+    let [open, shut] = folders.clone();
+    fs::create_dir(&open)?;
+    fs::create_dir(&shut)?;
+    let shuts = permissions_hold(&sand)?;
+    set_mode(&shut, 0o500)?;
+    let told = move || {
+        let [own, denied] = [own_folder_in(&folders[0])?, own_folder_in(&folders[1])?];
+        Ok::<_, CraftError>((own.of(&folders[0]).map(Path::to_path_buf), denied.of(&folders[1]).is_none(), denied.replaceable(&folders[1]).map(drop)))
+    };
+    let (unlisted, (tell, listed)) = (told()?, mpsc::channel());
+    let engine = sand.start_running(Box::new(move |_, _| {
+        tell.send(told()?).unwrap();
+        ends_as("finishes", Value::Null)
+    }))?;
+    engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new())?;
+    set_mode(&shut, 0o700)?;
+    for (own, none, why) in [unlisted, listed.recv()?] {
+        let own = own.ok_or("no folder")?;
+        assert!(own.parent() == Some(open.as_path()) && !own.exists(), "{}", own.display());
+        if shuts {
+            assert_eq!((none, why), (true, Err(CraftError::io(format!("{}: {}", shut.display(), io::Error::from(Errno::ACCESS))))));
+        }
     }
     Ok(())
 }

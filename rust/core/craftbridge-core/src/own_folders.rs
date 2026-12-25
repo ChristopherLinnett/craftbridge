@@ -368,7 +368,7 @@ fn told(file: &fs::Metadata) -> (u64, Stamp) {
 }
 
 /// A name nothing has: std keys each hasher apart from the others, from the system's random numbers.
-fn drawn() -> String {
+pub(crate) fn drawn() -> String {
     format!("{PREFIX}{:0DRAWN$x}", RandomState::new().hash_one(()))
 }
 

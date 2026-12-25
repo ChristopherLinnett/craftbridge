@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use craftbridge_core::CraftError;
-use craftbridge_core::export::{OwnFolders, Place, own_folders};
+use craftbridge_core::export::{OwnFolders, Place, own_folder_in, own_folders};
 use effectcraft_engine::project::render_queue::log_path;
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter};
 
@@ -27,7 +27,7 @@ use crate::outputs::rendered;
 pub(crate) struct Folders {
     /// Those beside the outputs, whose files a rename takes to them.
     beside: OwnFolders,
-    /// One in a folder of the app's, and a name in it. A call has its folder there where the app may put nothing new
+    /// One in a folder of the app's, and that folder. A call has its folder there where the app may put nothing new
     /// beside any of its files: it may have every frame kept, and the exporter must look for them somewhere, but never
     /// where they are, since it draws one that has gone in its place. Or why there is none, which the calls that need it
     /// fail with, and no other.
@@ -43,8 +43,8 @@ impl Folders {
     /// Those of [`own_folders`] for the folders beside the outputs.
     pub(crate) fn asked(outputs: &[PathBuf], working: Option<&Path>) -> Result<Self, CraftError> {
         let beside = own_folders(outputs)?;
-        let name = working.filter(|_| outputs.iter().any(|output| beside.of(output).is_none())).map(|working| working.join("kept"));
-        let aside = name.ok_or_else(none_asked).and_then(|name| own_folders(std::slice::from_ref(&name)).map(|own| (own, name)));
+        let working = working.filter(|_| outputs.iter().any(|output| beside.of(output).is_none()));
+        let aside = working.ok_or_else(none_asked).and_then(|working| own_folder_in(working).map(|own| (own, working.to_path_buf())));
         Ok(Self { beside, aside })
     }
 
@@ -54,9 +54,9 @@ impl Folders {
         if let Some(own) = files.find_map(|file| self.beside.of(Path::new(&file))) {
             return Ok(own);
         }
-        let (own, name) = self.aside.as_ref().map_err(Clone::clone)?;
+        let (own, working) = self.aside.as_ref().map_err(Clone::clone)?;
         // The system's word for a folder it denied the app is the core's to tell.
-        own.of(name).map_or_else(|| own.replaceable(name).and(Err(none_asked())), Ok)
+        own.of(working).map_or_else(|| own.replaceable(working).and(Err(none_asked())), Ok)
     }
 }
 

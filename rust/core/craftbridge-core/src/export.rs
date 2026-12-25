@@ -37,12 +37,13 @@ use crate::cancel::CancelToken;
 use crate::engine::{Answering, Message, PreviewTurn, answer_call, dispose, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
+use crate::own_folders::drawn;
 pub use crate::own_folders::{OwnFolders, Place};
 use crate::preview::Attaching;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -157,6 +158,17 @@ pub fn own_folders(outputs: &[PathBuf]) -> Result<OwnFolders> {
         Some(listed) => listed.own_folders(outputs),
         None => OwnFolders::unlisted(outputs),
     })
+}
+
+/// [`own_folders`] for no output: one folder in `folder`, for what the export's writer needs and no output takes.
+/// [`OwnFolders::of`] answers it for `folder` itself, and [`OwnFolders::replaceable`] says why the app has none there.
+///
+/// # Errors
+///
+/// Those of [`own_folders`].
+pub fn own_folder_in(folder: &Path) -> Result<OwnFolders> {
+    // The core looks at what stands at an output, and nothing stands at a name that is drawn.
+    own_folders(&[folder.join(drawn())])
 }
 
 /// The handle of the word that a call's work may outlive it: it stands for the writer, and its drop is

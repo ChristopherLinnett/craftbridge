@@ -1319,3 +1319,29 @@ fn an_output_below_a_folder_the_app_may_not_read_fails_its_own_item_alone() {
     }
     engine.close().expect("the engine closes");
 }
+
+/// A sequence whose every frame is kept, in a folder that takes no new file, has the exporter look for its frames in a
+/// folder of the export's in the models folder. That folder is asked for by no name an app might have given to something of
+/// its own there.
+#[cfg(unix)]
+#[test]
+fn what_the_app_keeps_in_its_models_folder_does_not_stop_an_export_that_keeps_every_frame() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    for link in [false, true] {
+        let scratch = Scratch::new().expect("a scratch folder");
+        let (done, theirs) = (scratch.path().join("done"), scratch.folders.models.join("kept"));
+        std::fs::create_dir(&done).expect("a folder");
+        let engine = engine_with_queued(&scratch, 1, &[]).expect("the engine starts");
+        let sequence = json!({"comp": "Many", "output": done.join("x.png"), "format": "png", "skipExisting": true});
+        engine.request("exec", json!({"command": "renderQueue.add", "params": sequence})).expect("the sequence is queued");
+        (0..10).for_each(|frame| std::fs::write(done.join(format!("x_{frame:05}.png")), b"an earlier frame").expect("a frame"));
+        if link { symlink("nowhere", &theirs) } else { std::fs::create_dir(&theirs) }.expect("something of the app's");
+        let set = |mode| std::fs::set_permissions(&done, std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+        set(0o555);
+        let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+        set(0o755);
+        answer.unwrap_or_else(|error| panic!("a link: {link}: {error}"));
+        assert!(if link { theirs.is_symlink() } else { theirs.is_dir() }, "a link: {link}");
+        engine.close().expect("the engine closes");
+    }
+}
