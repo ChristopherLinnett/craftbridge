@@ -97,7 +97,7 @@ use serde_json::Value;
 
 use crate::methods::{BATCH, reached, withheld};
 use crate::services::{StandIn, Writes};
-use crate::session::restate;
+use crate::session::{beside, restate};
 use crate::staging;
 use crate::templates;
 
@@ -752,18 +752,13 @@ fn probe(backend: &mut Backend, confinement: &Confinement, params: &Value, runs:
     (noted(&probe.writes.refused), shown)
 }
 
-/// A scratch session that shares the file service of `session`, through `probe`, its project's path,
-/// its settings and its importer, which tells the footage of an import what it is, and, `with_project`,
+/// A scratch session [`beside`] `session`, which shares its file service, through `probe`, and, `with_project`,
 /// its project and editor state, and is confined as `session` is (`confinement`, none for a session
 /// that is not), so the confinement checks every command and every read the scratch makes as it checks
 /// the real session's, and the probe sees what the session may see and no more. Without the project it
 /// starts from an empty one, so what a command reads into it is all it holds.
 fn scratch(session: &Session, probe: Arc<StandIn<Probe>>, confinement: Option<&Confinement>, with_project: bool) -> Backend {
-    let mut scratch = Session::new();
-    scratch.services = probe;
-    scratch.path = session.path.clone();
-    scratch.prefs = session.prefs.clone();
-    scratch.importer = session.importer.clone();
+    let mut scratch = beside(session, probe);
     if with_project {
         scratch.project = session.project.clone();
         scratch.state = session.state.clone();
