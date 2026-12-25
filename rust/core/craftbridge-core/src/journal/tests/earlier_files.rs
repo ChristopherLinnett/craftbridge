@@ -142,52 +142,21 @@ fn an_output_that_may_not_be_replaced_is_refused_before_the_render() -> Test {
     Ok(())
 }
 
-/// An output that is a link is told with the file it leads to, and any other as itself, as is a link that leads to
-/// nothing, in the spelling it was handed over in, which stays refused. A file goes through the link to that one, or
-/// takes the link's own place and leaves what it leads to; where the link leads elsewhere by then, it does neither.
-/// What is no link is refused as it is where none may be replaced.
+/// An output that is a link is told with the file it led to as the folders were asked for, and any other as itself, as
+/// is a link that leads to nothing, in the spelling it was handed over in.
 #[test]
-fn a_finished_file_goes_through_a_link_or_in_its_place() -> Test {
+fn an_output_that_is_a_link_is_told_with_the_file_it_leads_to() -> Test {
     let sand = Sandbox::new()?;
     let at = |name: &str| sand.real(name);
-    for name in ["else/there.mp4", "else/other.mp4", "folder/kept.mp4"] {
-        sand.put(name, EARLIER);
-    }
-    for (link, to) in
-        [("through.mp4", "else/other.mp4"), ("link.mp4", "else/there.mp4"), ("turned.mp4", "else/there.mp4"), ("way", "else"), ("way/dangling.mp4", "nowhere")]
-    {
+    sand.put("else/there.mp4", EARLIER);
+    for (link, to) in [("link.mp4", "else/there.mp4"), ("way", "else"), ("way/dangling.mp4", "nowhere")] {
         symlink(at(to), at(link))?;
     }
-    let folders = own_folders(&["through.mp4", "link.mp4", "turned.mp4", "way/dangling.mp4", "card.mp4"].map(at))?;
+    let folders = own_folders(&["link.mp4", "way/dangling.mp4", "card.mp4"].map(at))?;
+    fs::remove_file(at("link.mp4"))?;
+    symlink(sand.put("else/other.mp4", EARLIER), at("link.mp4"))?;
     let leads = |name: &str| folders.leads_to(&at(name)).to_path_buf();
-    assert_eq!(
-        ["through.mp4", "link.mp4", "way/dangling.mp4", "card.mp4"].map(leads),
-        ["else/other.mp4", "else/there.mp4", "way/dangling.mp4", "card.mp4"].map(at)
-    );
-    assert!(folders.replaceable(&leads("way/dangling.mp4")).is_err());
-
-    let is_link = |name: &str| fs::symlink_metadata(at(name)).map(|found| found.is_symlink());
-    finish(&folders, &leads("through.mp4"), NEW)?;
-    assert_eq!((fs::read(at("else/other.mp4"))?.as_slice(), is_link("through.mp4")?), (NEW, true));
-
-    let over = |name: &str| folders.replaceable_or_link(&at(name));
-    let finished = folders.of(&at("link.mp4")).ok_or("no folder")?.join("log");
-    fs::write(&finished, NEW)?;
-    set_mode(&finished, 0o640)?;
-    Place::put([(over("link.mp4")?, finished.clone())])?;
-    assert_eq!((fs::read(at("link.mp4"))?.as_slice(), is_link("link.mp4")?), (NEW, false));
-    assert_eq!(fs::read(at("else/there.mp4"))?, EARLIER, "what the link led to was written");
-    assert_eq!(fs::metadata(at("link.mp4"))?.mode() & 0o777, 0o640, "the new file took the link's permissions");
-
-    let turned = over("turned.mp4")?;
-    fs::remove_file(at("turned.mp4"))?;
-    symlink(at("folder/kept.mp4"), at("turned.mp4"))?;
-    fs::write(&finished, NEW)?;
-    let refused = Place::put([(turned, finished)]);
-    assert!(matches!(&refused, Err(CraftError::Io { message }) if message.contains("changed since")), "{refused:?}");
-    assert!(is_link("turned.mp4")?);
-    assert_eq!(over("folder").map(drop), folders.replaceable(&at("folder")).map(drop));
-    assert!(over("folder").is_err());
+    assert_eq!(["link.mp4", "way/dangling.mp4", "card.mp4"].map(leads), ["else/there.mp4", "way/dangling.mp4", "card.mp4"].map(at));
     Ok(())
 }
 
@@ -268,33 +237,19 @@ fn a_start_never_empties_an_earlier_files_place() -> Test {
     Ok(())
 }
 
-/// So of the file an output that is a link leads to, which is where the export's own file is, and which alone is
-/// named. A new file in the link's own place, as a render log takes it, stays there too: no listing names that, so
-/// no start looks at it.
+/// So of the file an output that is a link leads to, which is where the export's own file is.
 #[test]
-fn a_start_never_empties_the_place_a_link_leads_to_nor_the_links_own() -> Test {
-    for in_the_links_place in [false, true] {
-        let sand = Sandbox::new()?;
-        let (link, card) = (sand.folders.container.join("link.mp4"), sand.real("else/card.mp4"));
-        sand.put("else/card.mp4", EARLIER);
-        symlink(&card, &link)?;
-        let mut export = sand.journal().pending();
-        let folders = export.own_folders(from_ref(&link))?;
-        export.list(from_ref(&link))?;
-        if in_the_links_place {
-            let finished = folders.of(&link).ok_or("no folder")?.join("finished");
-            fs::write(&finished, NEW)?;
-            Place::put([(folders.replaceable_or_link(&link)?, finished)])?;
-        } else {
-            finish(&folders, &card, NEW)?;
-        }
-        export.killed();
-        let left = |at: &Path| Ok::<_, io::Error>((fs::read(at)?, fs::symlink_metadata(at)?.is_symlink()));
-        let now = (left(&link)?, left(&card)?);
-        assert_eq!(sand.start()?.recovery().untouched, from_ref(&card), "in the link's place: {in_the_links_place}");
-        assert_eq!((left(&link)?, left(&card)?), now, "in the link's place: {in_the_links_place}");
-        assert_eq!(now, ((NEW.to_vec(), !in_the_links_place), (if in_the_links_place { EARLIER } else { NEW }.to_vec(), false)));
-    }
+fn a_start_never_empties_the_place_a_link_leads_to() -> Test {
+    let sand = Sandbox::new()?;
+    let (link, card) = (sand.folders.container.join("link.mp4"), sand.real("else/card.mp4"));
+    sand.put("else/card.mp4", EARLIER);
+    symlink(&card, &link)?;
+    let mut export = sand.journal().pending();
+    export.list(from_ref(&link))?;
+    finish(&export.own_folders(from_ref(&link))?, &card, NEW)?;
+    export.killed();
+    assert_eq!(sand.start()?.recovery().untouched, [card]);
+    assert_eq!(fs::read(&link)?, NEW);
     Ok(())
 }
 

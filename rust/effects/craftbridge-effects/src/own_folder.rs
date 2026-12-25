@@ -30,6 +30,18 @@ pub(crate) fn folders_for(outputs: &[PathBuf]) -> Result<OwnFolders, CraftError>
     own_folders(&outputs.iter().filter(|output| takes_a_file(output).is_ok()).cloned().collect::<Vec<_>>())
 }
 
+/// Those of `outputs` that have one of `folders`: the ones the export writes, and so the ones it lists. The core takes a
+/// listed file that has none for one the exporter writes in place, and an export that does not succeed would delete what
+/// another writer has put there.
+pub(crate) fn written(folders: &OwnFolders, outputs: &[PathBuf]) -> Vec<PathBuf> {
+    let has_own = |output: &&PathBuf| {
+        // A link no folder was asked for is told with itself, though the folder it lies in may have one.
+        let file = folders.leads_to(output);
+        folders.of(file).is_some() && !file.is_symlink()
+    };
+    outputs.iter().filter(has_own).cloned().collect()
+}
+
 /// Whether the app may put a new file where `output` lands, asked of the deepest folder on the way that is there: its
 /// own folder is made there, and a finished file moved.
 fn takes_a_file(output: &Path) -> io::Result<()> {
@@ -78,9 +90,12 @@ impl<'a> Own<'a> {
         let unplaced = |output: &Path, why: &dyn Display| {
             takes_a_file(output).map_or_else(|closed| refused(format_args!("{}: {closed}", output.display())), |()| refused(why))
         };
-        let first = outputs().next().unwrap_or_else(|| job.path.to_string());
-        let folder = folders.of(Path::new(&first)).and_then(|own| Some(own.join(call.to_string()).to_str()?.to_string()));
-        let folder = folder.ok_or_else(|| unplaced(Path::new(&first), &format_args!("{first}: the export has no folder to render it in")))?;
+        // That of any output will do, and the first may have none: a frame that is kept where no new file can be put.
+        let folder = outputs().find_map(|output| Some(folders.of(Path::new(&output))?.join(call.to_string()).to_str()?.to_string()));
+        let folder = folder.ok_or_else(|| {
+            let first = outputs().next().unwrap_or_else(|| job.path.to_string());
+            unplaced(Path::new(&first), &format_args!("{first}: the export has no folder to render it in"))
+        })?;
         let unmade = |error: io::Error| refused(format_args!("{above}: {error}"));
         fs::create_dir(&folder).map_err(unmade)?;
         let mut own = Self { folder, above, files: Vec::new(), log: None };
@@ -96,7 +111,7 @@ impl<'a> Own<'a> {
             own.files.push((folders.replaceable(output).map_err(|why| unplaced(output, &why))?, there));
         }
         let log = log_path(job.path);
-        own.log = folders.replaceable_or_link(Path::new(&log)).ok().map(|place| (place, own.there(&log).into()));
+        own.log = folders.replaceable(Path::new(&log)).ok().map(|place| (place, own.there(&log).into()));
         Ok(own)
     }
 
@@ -206,6 +221,18 @@ mod tests {
             export(&mut self.backend, &json!({"queue": true, "allowMissing": allow_missing}), &mut |_, _, _| true, &mut |_| Ok(()))
         }
 
+        /// [`Rig::export`] while the folder `name` takes no new file, or none for a user every permission yields to, who
+        /// has no such folder.
+        fn export_with_closed(&mut self, name: &str, items: &[Value], allow_missing: bool) -> Option<Result<Value, CraftError>> {
+            let folder = self.at(name);
+            let set = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+            set(0o555);
+            let answer = File::create(folder.join("probe")).is_err().then(|| self.export(items, allow_missing));
+            // The folder goes with the test.
+            set(0o755);
+            answer
+        }
+
         fn files(&self) -> Vec<String> {
             files_below(self.dir.path()).into_iter().collect()
         }
@@ -273,6 +300,20 @@ mod tests {
         }
         let answer = rig.export(&[json!({"output": "seq.png", "format": "png", "skipExisting": true})], false);
         assert_eq!(answer, Err(CraftError::command_failed("renderQueue.render", "A: [1, 3]", None)));
+    }
+
+    /// A frame that is kept asks nothing of its folder, the first of a sequence no more than any other.
+    #[test]
+    fn a_frame_is_kept_in_a_folder_that_takes_no_file() {
+        for folder in ["take_00", "take_02"] {
+            let mut rig = rig();
+            fs::create_dir(rig.at(folder)).expect("a folder");
+            let frame = rig.earlier(&format!("{folder}/x.png"));
+            let sequence = json!({"output": "take_[##]/x.png", "format": "png", "skipExisting": true});
+            let Some(answer) = rig.export_with_closed(folder, &[sequence], false) else { return };
+            answer.expect("the export renders");
+            assert_eq!((rig.files().len(), fs::read(frame).expect("the frame")), (5, EARLIER.to_vec()), "{folder}");
+        }
     }
 
     /// The answer, the queue's `last_output`, the render log and an exporter's own error name the outputs, never
@@ -385,7 +426,7 @@ mod tests {
 
     /// A strict export refuses a link at its output before it renders, and one with `allowMissing` replaces the file
     /// the link leads to, in another folder too, and refuses one that leads to nothing, making no file where it
-    /// leads. A link at the render log is replaced itself.
+    /// leads. A link at the render log keeps the log from being written, and fails no render.
     #[test]
     fn a_link_at_an_output_is_refused_or_written_through_as_the_exporter_does() {
         for (allow_missing, dangling) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -403,7 +444,7 @@ mod tests {
             let renders = allow_missing && !dangling;
             assert_eq!(answer.err(), (!renders).then(|| CraftError::command_failed("renderQueue.render", words, None)));
             assert_eq!(fs::read(&movie).ok().map(|movie| movie != EARLIER), (!dangling).then_some(renders));
-            assert_eq!((link.is_symlink(), rig.at("linked_RenderLog.txt").is_symlink()), (true, !renders));
+            assert!(link.is_symlink() && rig.at("linked_RenderLog.txt").is_symlink());
             assert_eq!(fs::read(log).expect("what the log's link leads to"), EARLIER);
             let there = ["else/log.txt", "else/movie.mp4", "linked.mp4", "linked_RenderLog.txt"];
             assert_eq!(rig.files(), there.into_iter().filter(|file| !dangling || *file != "else/movie.mp4").collect::<Vec<_>>());
@@ -449,6 +490,21 @@ mod tests {
         assert_eq!(rig.files(), frames.chain(["take_[##]/x_RenderLog.txt".to_string()]).collect::<Vec<_>>());
     }
 
+    /// The segments of an item go to their outputs one after another, so one in a folder that takes no file fails the item as
+    /// its turn comes, and the earlier ones are at their outputs, whole.
+    #[test]
+    fn a_later_segment_in_a_folder_that_takes_no_file_leaves_the_earlier_ones() {
+        let mut rig = rig();
+        for (key, value) in [("export.segmentSequences", json!(true)), ("export.segmentSequenceFiles", json!(2))] {
+            rig.backend.exec("prefs.set", json!({"key": key, "value": value})).expect("the preference is set");
+        }
+        fs::create_dir(rig.at("take_02")).expect("a folder");
+        let Some(answer) = rig.export_with_closed("take_02", &[json!({"output": "take_[##]/x.png", "format": "png"})], false) else { return };
+        let refused = format!("A: i/o: {}: Permission denied (os error 13)", rig.at("take_02/x_002/x.png").display());
+        assert_eq!(answer, Err(CraftError::command_failed("renderQueue.render", refused, None)));
+        assert_eq!(rig.files(), ["take_00/x_001/x.png", "take_01/x_001/x.png"]);
+    }
+
     /// What the core refuses as the export asks for its folders is the export's answer, in the core's words, and the
     /// exporter is not called to write at the output instead: here a name no system takes.
     #[test]
@@ -469,19 +525,13 @@ mod tests {
         fs::create_dir(rig.at("take_02")).expect("a folder");
         let (movie, open) = (rig.earlier("take_02/movie.mp4"), rig.earlier("open.mp4"));
         symlink(&movie, rig.at("linked.mp4")).expect("a link into the folder");
-        fs::set_permissions(rig.at("take_02"), fs::Permissions::from_mode(0o555)).expect("the folder takes no file");
-        let unwritable = File::create(rig.at("take_02/probe")).is_err();
         let items = ["take_02/movie.mp4", "take_02/new.mp4", "linked.mp4", "open.mp4"].map(|output| json!({"output": output, "format": "h264"}));
         let frames = json!({"output": "take_[##]/x.png", "format": "png"});
-        let answer = rig.export(&[&items[..], &[frames]].concat(), true);
-        fs::set_permissions(rig.at("take_02"), fs::Permissions::from_mode(0o755)).expect("the folder goes with the test");
-        // A user every permission yields to has no such folder.
-        if unwritable {
-            let refused = ["take_02/movie.mp4", "take_02/new.mp4", "linked.mp4", "take_02/x.png"];
-            let refused = refused.map(|output| format!("A: i/o: {}: Permission denied (os error 13)", rig.at(output).display()));
-            assert_eq!(answer, Err(CraftError::command_failed("renderQueue.render", refused.join("; "), None)));
-            assert_eq!(rig.files(), ["linked.mp4", "open.mp4", "take_02/movie.mp4"]);
-            assert!(fs::read(movie).expect("the movie") == EARLIER && fs::read(open).expect("the open one") != EARLIER);
-        }
+        let Some(answer) = rig.export_with_closed("take_02", &[&items[..], &[frames]].concat(), true) else { return };
+        let refused = ["take_02/movie.mp4", "take_02/new.mp4", "linked.mp4", "take_02/x.png"];
+        let refused = refused.map(|output| format!("A: i/o: {}: Permission denied (os error 13)", rig.at(output).display()));
+        assert_eq!(answer, Err(CraftError::command_failed("renderQueue.render", refused.join("; "), None)));
+        assert_eq!(rig.files(), ["linked.mp4", "open.mp4", "take_02/movie.mp4"]);
+        assert!(fs::read(movie).expect("the movie") == EARLIER && fs::read(open).expect("the open one") != EARLIER);
     }
 }

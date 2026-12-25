@@ -120,6 +120,18 @@ fn start_engine(scratch: &Scratch) -> Result<Engine, String> {
     Ok(engine)
 }
 
+/// [`start_engine`]'s, with a composition of small frames, ten for each of `seconds`, and an item of the queue that
+/// renders it to each of `outputs`, in the format named with it.
+fn engine_with_queued(scratch: &Scratch, seconds: u32, outputs: &[(PathBuf, &str)]) -> Result<Engine, String> {
+    let engine = start_engine(scratch)?;
+    let long = json!({"name": "Many", "width": 16, "height": 16, "frameRate": 10, "duration": seconds});
+    let items = outputs.iter().map(|(output, format)| ("renderQueue.add", json!({"comp": "Many", "output": output.display().to_string(), "format": format})));
+    for (command, params) in std::iter::once(("comp.new", long)).chain(items) {
+        engine.request("exec", json!({"command": command, "params": params})).map_err(|error| format!("{command}: {error}"))?;
+    }
+    Ok(engine)
+}
+
 /// What the plugin's `export` answered and heard as progress, and the files of the watched folder
 /// when it was asked to stop.
 struct Exported {
@@ -638,14 +650,9 @@ fn what_the_core_refuses_is_the_exports_answer() {
         ("logged.mp4".to_string(), "h264", Some(("logged_RenderLog.txt", Some("nowhere"))), no_file),
     ] {
         let scratch = Scratch::new().expect("a scratch folder");
-        let engine = start_engine(&scratch).expect("the engine starts");
-        let exec = |command: &str, params: Value| engine.request("exec", json!({"command": command, "params": params})).expect("the command runs");
-        exec("comp.new", json!({"name": "Many", "width": 16, "height": 16, "frameRate": 10, "duration": 2450}));
         let output = scratch.path().join(output);
         std::fs::create_dir_all(output.parent().expect("a folder")).expect("the output's folder");
-        for (output, format) in [(scratch.path().join("other.mp4"), "h264"), (output, format)] {
-            exec("renderQueue.add", json!({"comp": "Many", "output": output.display().to_string(), "format": format}));
-        }
+        let engine = engine_with_queued(&scratch, 2450, &[(scratch.path().join("other.mp4"), "h264"), (output, format)]).expect("the engine starts");
         let beyond = scratch.root().join("beyond");
         std::fs::write(&beyond, b"not the app's").expect("a file outside the container");
         if let Some((name, leads_to)) = blocked {
@@ -663,21 +670,30 @@ fn what_the_core_refuses_is_the_exports_answer() {
 
 /// An export asks for its own folders before it lists a file, so the journal says of each from the first that the
 /// export has left nothing there: what another writer puts at it is never taken for the export's, though a kill comes
-/// before the render. Looked at in the journal itself between two chunks of a listing, where a cancel then leaves
-/// nothing, the folders asked for among it.
+/// before the render. It lists no output in a folder the app may not write in, nor one that is a link into it, since the
+/// export writes neither, and of any other link it lists the file that leads to. Looked at in the journal itself between
+/// two chunks of a listing, where a cancel then leaves nothing, the folders asked for among it.
 #[test]
 fn the_journal_never_lists_a_file_as_one_written_in_place() {
+    use std::os::unix::fs::PermissionsExt;
     let scratch = Scratch::new().expect("a scratch folder");
-    let engine = start_engine(&scratch).expect("the engine starts");
-    let long = json!({"command": "comp.new", "params": {"name": "Many", "width": 16, "height": 16, "frameRate": 10, "duration": 1000}});
-    engine.request("exec", long).expect("the long comp builds");
+    let at = |name: &str| scratch.path().join(name);
+    std::fs::create_dir(at("closed")).expect("a folder");
+    std::fs::write(at("closed/movie.mp4"), b"an earlier movie").expect("an earlier movie");
+    std::fs::write(at("open.mp4"), b"an earlier movie").expect("an earlier movie");
+    for (link, movie) in [("linked.mp4", "closed/movie.mp4"), ("through.mp4", "open.mp4")] {
+        std::os::unix::fs::symlink(at(movie), at(link)).expect("a link to the earlier movie");
+    }
+    let outputs = [("closed/movie.mp4", "h264"), ("linked.mp4", "h264"), ("through.mp4", "h264"), ("frame.png", "png")];
+    let engine = engine_with_queued(&scratch, 1000, &outputs.map(|(output, format)| (at(output), format))).expect("the engine starts");
+    let set = |mode| std::fs::set_permissions(at("closed"), std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+    set(0o555);
     let before = contents_in(&scratch).expect("the container reads");
     let (journal, cancel) = (scratch.folders.config.join(craftbridge_core::JOURNAL_FILE), CancelToken::new());
     let (stop, (keep, kept)) = (cancel.clone(), std::sync::mpsc::channel());
-    let request = json!({"comp": "Many", "output": scratch.path().join("frame.png").display().to_string(), "format": "png"});
     let answer = engine.request_with_progress(
         "export",
-        request,
+        json!({"queue": true}),
         move |_, _, _| {
             let journal = std::fs::read_to_string(&journal).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
             if let Some(files) = journal.as_ref().and_then(|journal| journal["outputs"].as_array()).filter(|files| !files.is_empty()) {
@@ -688,6 +704,7 @@ fn the_journal_never_lists_a_file_as_one_written_in_place() {
         &cancel,
     );
     assert_eq!((answer, contents_in(&scratch).expect("the container reads")), (Err(CraftError::Cancelled), before));
+    set(0o755);
     let files = kept.recv().expect("no report came with files listed");
     let unsaid: Vec<&Value> = files.iter().filter(|file| file["left"] != "nothing").collect();
     assert!(
@@ -697,6 +714,7 @@ fn the_journal_never_lists_a_file_as_one_written_in_place() {
         files.len(),
         unsaid.first()
     );
+    assert!(files.iter().any(|file| file["path"] == "open.mp4"), "the file a link leads to is not listed");
     engine.close().expect("the engine closes");
 }
 
@@ -1153,33 +1171,25 @@ fn a_finished_items_log_stays_with_its_movie_though_a_failed_item_shares_its_nam
     }
 }
 
-/// A render log that took a link's own place stays when its item then fails, as any finished file that took an
-/// earlier one's place does, and what the link leads to is as it was. The item's movie, where nothing stood, goes: a
-/// link at the output of the item's second module fails it once the first has finished.
+/// A link at the render log is a log that cannot be written: the movie renders without one, and the link and the file it
+/// leads to are as they were.
 #[cfg(unix)]
 #[test]
-fn a_log_that_took_a_links_place_stays_when_its_item_then_fails() {
+fn a_link_at_the_render_log_stays_and_no_log_is_written() {
     let scratch = Scratch::new().expect("a scratch folder");
     let engine = start_engine(&scratch).expect("the engine starts");
     let at = |name: &str| scratch.path().join(name);
-    std::fs::create_dir(at("out")).expect("the output folder");
-    std::fs::write(at("kept.txt"), b"what the links lead to").expect("the file the links lead to");
-    for link in ["out/first_RenderLog.txt", "out/second.mp4"] {
-        std::os::unix::fs::symlink(at("kept.txt"), at(link)).expect("a link at the render log, and one at the second output");
-    }
-    let exec = |command: &str, params: Value| engine.request("exec", json!({"command": command, "params": params})).expect("the command runs");
-    exec("renderQueue.add", json!({"format": "h264", "output": at("out/first.mp4"), "log": "plusSettings", "end": 1, "resolution": "quarter"}));
-    let item = exec("renderQueue.list", json!({}))["items"].as_array().and_then(|items| items.last().cloned()).expect("the queued item");
-    exec("render.addOutputModule", json!({"item": item["id"], "format": "h264", "output": at("out/second.mp4")}));
-    let before = contents_in(&scratch).expect("the container reads");
-
-    let heard = engine.request_with_progress("export", json!({"queue": true}), |_, _, _| {}, &CancelToken::new());
-    assert!(matches!(heard, Err(CraftError::CommandFailed { .. })), "the item did not fail as a command: {heard:?}");
+    let (theirs, link) = (at("kept.txt"), at("first_RenderLog.txt"));
+    std::fs::write(&theirs, b"what the link leads to").expect("the file the link leads to");
+    std::os::unix::fs::symlink(&theirs, &link).expect("a link at the render log");
+    let item = json!({"format": "h264", "output": at("first.mp4").display().to_string(), "log": "plusSettings", "end": 1, "resolution": "quarter"});
+    engine.request("exec", json!({"command": "renderQueue.add", "params": item})).expect("the item is queued");
+    let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+    assert!(answer.is_ok(), "the export did not render: {answer:?}");
+    let due = ["first.mp4", "first_RenderLog.txt", "kept.txt"].map(str::to_string);
+    assert_eq!(names_in(scratch.path()).into_iter().collect::<BTreeSet<_>>(), BTreeSet::from(due));
+    assert_eq!((link.is_symlink(), std::fs::read(&theirs).expect("the file the link leads to")), (true, b"what the link leads to".to_vec()));
     engine.close().expect("the engine closes");
-    assert_eq!(contents_in(&scratch).expect("the container reads"), before, "the failed item left more than its log, or took it");
-    assert_eq!(std::fs::read(at("kept.txt")).expect("the file the links lead to"), b"what the links lead to");
-    let log = at("out/first_RenderLog.txt");
-    assert!(!log.is_symlink() && std::fs::read_to_string(&log).expect("the log").contains("first.mp4"), "the log is not the finished module's");
 }
 
 /// The variable that makes this binary, started by the test below under a limit on the size of a file,

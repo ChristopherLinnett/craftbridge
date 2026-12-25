@@ -70,7 +70,7 @@ impl OwnFolders {
     /// it is then, which [`Place::put`] looks for again.
     ///
     /// `output` is looked at as itself, so a link there is refused: to replace the file it leads to, ask of
-    /// that file ([`OwnFolders::leads_to`]), and to replace the link, [`OwnFolders::replaceable_or_link`].
+    /// that file ([`OwnFolders::leads_to`]).
     ///
     /// # Errors
     ///
@@ -79,26 +79,11 @@ impl OwnFolders {
     /// look at, and for one that lands outside the app's container by now; [`CraftError::InvalidParams`] for an
     /// output none of these folders is for.
     pub fn replaceable(&self, output: &Path) -> Result<Place> {
-        self.place(output, false)
-    }
-
-    /// [`OwnFolders::replaceable`] for a file whose writer puts it in the place of a link rather than of what the
-    /// link leads to, as EffectCraft's exporter puts its render log: a link at `output` may be replaced too, and
-    /// what it leads to stays as it is.
-    ///
-    /// # Errors
-    ///
-    /// Those of [`OwnFolders::replaceable`], for a link only where it leads out of the app's container.
-    pub fn replaceable_or_link(&self, output: &Path) -> Result<Place> {
-        self.place(output, true)
-    }
-
-    fn place(&self, output: &Path, or_link: bool) -> Result<Place> {
         if self.of(output).is_none() {
             return Err(CraftError::invalid_params(format!("the export asked for no folder of its own for the output {}", output.display())));
         }
         self.listing.as_ref().map_or(Ok(()), |listing| listing.confines(output))?;
-        Ok(Place { output: output.to_path_buf(), or_link, stood: standing(output, or_link)?.as_ref().map(told), listing: self.listing.clone() })
+        Ok(Place { output: output.to_path_buf(), stood: standing(output)?.as_ref().map(told), listing: self.listing.clone() })
     }
 
     /// The paths below `root`, as entries of the journal spell them, whose files these folders are for: each
@@ -160,13 +145,11 @@ impl Drop for OwnFolders {
 }
 
 /// The place of an output as a job of the export began ([`OwnFolders::replaceable`]): nothing stood there, or
-/// a file or a link that may be replaced.
+/// a file that may be replaced.
 #[derive(Debug)]
 pub struct Place {
     output: PathBuf,
-    /// Whether a link there may be replaced ([`OwnFolders::replaceable_or_link`]).
-    or_link: bool,
-    /// The file that stood there, or the link, as [`told`].
+    /// The file that stood there, as [`told`].
     stood: Option<(u64, Stamp)>,
     /// As [`OwnFolders`] has it.
     listing: Option<Listing>,
@@ -176,8 +159,7 @@ impl Place {
     /// Move the files a job of the export has finished to their outputs: each a place and the whole file for it, in
     /// the output's own folder. The folders of an output are made where they are missing. Each move is one rename,
     /// so whoever opens the path meanwhile has the earlier file or the new one, each whole, and whoever has the
-    /// earlier one open goes on reading it. The new file has the earlier one's permissions, and nothing else of
-    /// it; from a link it takes nothing.
+    /// earlier one open goes on reading it. The new file has the earlier one's permissions, and nothing else of it.
     ///
     /// The journal is told of all of them in one write before the first moves, so hand over together what a job
     /// finishes together: each call writes the whole journal once.
@@ -224,15 +206,15 @@ impl Place {
         if !whole.is_file() {
             return Err(self.unmoved(&"it is no regular file"));
         }
-        if let Some(earlier) = earlier.as_ref().filter(|earlier| earlier.is_file()) {
+        if let Some(earlier) = &earlier {
             fs::set_permissions(finished, earlier.permissions()).map_err(|error| self.unmoved(&error))?;
         }
         Ok((&self.output, earlier, whole))
     }
 
-    /// The file or the link here, or none, refused where that is no longer what it was as the job began.
+    /// The file here, or none, refused where that is no longer what it was as the job began.
     fn stands(&self) -> Result<Option<fs::Metadata>> {
-        let standing = standing(&self.output, self.or_link)?;
+        let standing = standing(&self.output)?;
         if standing.as_ref().map(told) != self.stood {
             return Err(CraftError::io(format!("cannot replace {}: it has changed since the export began, so it is left as it is", self.output.display())));
         }
@@ -244,18 +226,14 @@ impl Place {
     }
 }
 
-/// The file at `output`, or the link where one may be replaced (`or_link`), or none where nothing is, refused
-/// where it may not be replaced ([`OwnFolders::replaceable`]).
-fn standing(output: &Path, or_link: bool) -> Result<Option<fs::Metadata>> {
+/// The file at `output`, or none where nothing is, refused where it may not be replaced
+/// ([`OwnFolders::replaceable`]).
+fn standing(output: &Path) -> Result<Option<fs::Metadata>> {
     let refused = |why: &dyn Display| CraftError::io(format!("{0}: {why}", output.display()));
     let found = match fs::symlink_metadata(output) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         looked => looked.map_err(|error| refused(&error))?,
     };
-    // A rename asks nothing of the link it replaces, and the look below would ask of the file it leads to.
-    if or_link && found.is_symlink() {
-        return Ok(Some(found));
-    }
     if !found.is_file() {
         return Err(refused(&format_args!("cannot replace a non-regular file: {}", output.display())));
     }

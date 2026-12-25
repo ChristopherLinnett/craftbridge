@@ -260,7 +260,7 @@ pub(crate) fn start(backend: &mut Backend, request: &RenderRequest, on_progress:
         Ok(())
     })?;
     let folders = own_folder::folders_for(&asked)?;
-    each_chunk(list_outputs)?;
+    each_chunk(&mut |paths| list_outputs(&own_folder::written(&folders, paths)))?;
     let end = WriterEnd::default();
     let writing = |own: &Option<Arc<dyn Exporter>>| {
         own.clone().map(|exporter| Arc::new(Rendering { exporter, folders, calls: AtomicUsize::new(0), _end: end.clone() }) as Arc<dyn Exporter>)
