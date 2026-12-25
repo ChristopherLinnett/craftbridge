@@ -1350,6 +1350,9 @@ pub(crate) mod tests {
         let cache = Cache::of(0, &CACHES);
         let beside = let_in(&CACHES, figure, 16, &mut |_, _| true).expect("there is memory for it");
         USED.store(16, Ordering::SeqCst);
+        // The last end has shown by now, and says nothing of what was freed after it.
+        let_go(&CACHES);
+        std::thread::sleep(SOON);
         export_within(Some(SOON), &CACHES, figure, (16, 28), &mut |_, _| true, move |progress| {
             let mut keep = |used, most, what: &str| {
                 USED.store(used, Ordering::SeqCst);
