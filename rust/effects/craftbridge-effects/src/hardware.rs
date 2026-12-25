@@ -912,7 +912,7 @@ mod tests {
         // A frame of 64 by 64 needs 64 items.
         const FRAME: u64 = 64 * ITEM as u64;
         // 47 units of 1,024 samples hold a second at 48 kHz, and the encoder's priming is within three more.
-        const TRACK: u64 = 50 * (854 + 64);
+        const TRACK: u64 = 50 * (854 + 427 + 64);
         let (project, mut item) = project_with_comp(64, 64);
         item.output.audio = AudioOutput::On;
         let plan = with_job(&project, &item, Plan::of).unwrap();

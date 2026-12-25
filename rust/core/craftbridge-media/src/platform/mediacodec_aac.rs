@@ -143,8 +143,8 @@ impl Converter {
         self.spec.track(i64::from(self.priming), units, self.frames)
     }
 
-    /// What the codec has out right now: its configuration buffer is skipped (the movie builds the sound's
-    /// description from [`AacSpec::config`], which is the same description); every other buffer is one unit.
+    /// What the codec has out right now: its configuration buffer, which must be the description the movie gives the
+    /// sound ([`AacSpec::config`]); every other buffer is one unit.
     fn drain(&self) -> Result<(), Failure> {
         loop {
             match step(self.codec.dequeue_output_buffer(POLL), "waiting for the AAC encoder")? {
@@ -155,7 +155,12 @@ impl Converter {
                     let bytes = mediacodec::output_bytes(&output);
                     step(self.codec.release_output_buffer(output, false), "returning the AAC encoder's buffer")?;
                     let bytes = bytes?;
-                    if !bytes.is_empty() && flags & CODEC_CONFIG == 0 {
+                    if flags & CODEC_CONFIG != 0 {
+                        // An encoder asked for a rate it does not have may keep one of its own, and says so here alone.
+                        if !self.spec.config().is_some_and(|asked| bytes.starts_with(&asked)) {
+                            return Err(format!("the AAC encoder makes another sound than the one it was asked for, by its description {bytes:02x?}"));
+                        }
+                    } else if !bytes.is_empty() {
                         self.units.borrow_mut().push(bytes);
                     }
                     if flags & END_OF_STREAM != 0 {
@@ -184,6 +189,27 @@ mod tests {
         encodetests::check_aac(&sound, 0.1);
         // The platform's own encoder, every device's default for the type; the movie check lines its sound up.
         assert_eq!(sound.priming, 2048, "the platform's encoder primes two frames");
+    }
+
+    /// Android's own encoder has no rate above 48 kHz, and takes a sound of one without a word, to make it at another. The
+    /// bytes a unit takes tell the rate it was made at.
+    #[test]
+    fn a_sound_is_made_at_the_rate_it_was_asked_for_or_refused() {
+        device_codecs();
+        for sample_rate in [32_000, 44_100, 48_000, 64_000, 88_200, 96_000] {
+            let spec = AacSpec { sample_rate, channels: 2 };
+            match encodetests::encoded(spec, &encodetests::tone(1)) {
+                Ok(track) => {
+                    let (held, units) = (track.units.iter().map(Vec::len).sum::<usize>() as f64, track.units.len() as f64);
+                    let asked = f64::from(spec.bit_rate()) * f64::from(AAC_FRAME) / f64::from(sample_rate) / 8.0;
+                    assert!((held / units / asked - 1.0).abs() < 0.15, "{sample_rate}: {} bytes a unit, not {asked}", held / units);
+                }
+                Err(why) => {
+                    assert!(sample_rate > 48_000, "{sample_rate}: {why}");
+                    assert!(why.to_string().starts_with("the AAC encoder makes another sound than the one it was asked for"), "{sample_rate}: {why}");
+                }
+            }
+        }
     }
 
     #[test]

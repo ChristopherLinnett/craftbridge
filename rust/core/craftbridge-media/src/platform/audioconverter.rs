@@ -54,7 +54,9 @@ impl Drop for Framework {
 
 /// The encoder of one sound, and what it has made of the pieces so far.
 pub(crate) struct Converter {
-    framework: Framework,
+    /// `None` once a conversion has failed: the framework may still point at the samples of the piece it failed in, and
+    /// must not be asked again.
+    framework: Option<Framework>,
     spec: AacSpec,
     channels: usize,
     units: Vec<Vec<u8>>,
@@ -97,7 +99,8 @@ unsafe extern "C-unwind" fn supply(
     };
     // SAFETY: AudioToolbox passes valid pointers for the count and the buffer list, which holds one buffer;
     // the buffer is pointed at samples that stay alive and unchanged until the next call, since a piece's
-    // conversion ends only with the call that has none left to give, and the converter only reads them.
+    // conversion ends only with the call that has none left to give, or fails and takes the converter with it,
+    // and the converter only reads them.
     unsafe {
         *packets.as_ptr() = u32::try_from(frames).unwrap_or(0);
         let list = data.as_ptr();
@@ -159,7 +162,7 @@ impl Converter {
         // SAFETY: the converter is valid and the property is a 32-bit bit rate, passed with its size.
         check(unsafe { AudioConverterSetProperty(framework.0, kAudioConverterEncodeBitRate, 4, NonNull::from(&rate).cast()) }, "setting the AAC bit rate")
             .map_err(EncodeError::Failed)?;
-        Ok(Self { framework, spec, channels: usize::try_from(spec.channels).unwrap_or(1).max(1), units: Vec::new(), frames: 0 })
+        Ok(Self { framework: Some(framework), spec, channels: usize::try_from(spec.channels).unwrap_or(1).max(1), units: Vec::new(), frames: 0 })
     }
 
     /// Encodes the next `samples` of the sound, interleaved 16-bit.
@@ -168,8 +171,21 @@ impl Converter {
         self.convert(samples, PIECE_ENDS)
     }
 
+    /// Takes the framework's converter, which is given back once it has done what it is taken for.
+    fn framework(&mut self) -> Result<Framework, EncodeError> {
+        self.framework.take().ok_or_else(|| EncodeError::Failed("the AAC converter failed on an earlier piece of the sound".into()))
+    }
+
     /// Converts `samples`, until the callback has answered `then`.
     fn convert(&mut self, samples: &[i16], then: i32) -> Result<(), EncodeError> {
+        let framework = self.framework()?;
+        self.convert_by(&framework, samples, then)?;
+        self.framework = Some(framework);
+        Ok(())
+    }
+
+    /// [`Self::convert`] by `framework`.
+    fn convert_by(&mut self, framework: &Framework, samples: &[i16], then: i32) -> Result<(), EncodeError> {
         let mut input = Input { samples, channels: self.channels, then, failed: false };
         // A unit is a small part of the room the converter must be given for one, so each is kept in memory of its own size.
         let mut room = vec![0u8; MAX_UNIT];
@@ -185,7 +201,7 @@ impl Converter {
             // and the description are valid for the call, which writes at most `MAX_UNIT` bytes.
             let status = unsafe {
                 AudioConverterFillComplexBuffer(
-                    self.framework.0,
+                    framework.0,
                     Some(supply),
                     std::ptr::from_mut(&mut input).cast::<c_void>(),
                     NonNull::from(&mut packets),
@@ -214,12 +230,31 @@ impl Converter {
 
     pub(crate) fn finish(mut self) -> Result<AudioTrack, EncodeError> {
         self.convert(&[], 0)?;
+        let framework = self.framework()?;
         let mut prime = AudioConverterPrimeInfo { leadingFrames: 0, trailingFrames: 0 };
         let mut size = std::mem::size_of::<AudioConverterPrimeInfo>() as u32;
         // SAFETY: the converter is valid and the property is the prime info structure, passed with its size.
-        let status =
-            unsafe { AudioConverterGetProperty(self.framework.0, kAudioConverterPrimeInfo, NonNull::from(&mut size), NonNull::from(&mut prime).cast()) };
+        let status = unsafe { AudioConverterGetProperty(framework.0, kAudioConverterPrimeInfo, NonNull::from(&mut size), NonNull::from(&mut prime).cast()) };
         check(status, "reading the AAC priming").map_err(EncodeError::Failed)?;
         self.spec.track(i64::from(prime.leadingFrames), self.units, self.frames)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encodetests;
+
+    #[test]
+    fn a_converter_that_failed_is_not_asked_again() {
+        /// `kAudio_ParamError`, which says nothing of a piece that has run out.
+        const REFUSED: i32 = -50;
+        let mut converter = Converter::start(AacSpec { sample_rate: 48_000, channels: 2 }).unwrap();
+        let sound = encodetests::tone(1);
+        converter.push(&sound).unwrap();
+        assert_eq!(converter.convert(&sound, REFUSED).unwrap_err().to_string(), "converting the sound to AAC failed (-50)");
+        let again = "the AAC converter failed on an earlier piece of the sound";
+        assert_eq!(converter.push(&sound).unwrap_err().to_string(), again);
+        assert_eq!(converter.finish().unwrap_err().to_string(), again);
     }
 }

@@ -73,7 +73,11 @@ fn frame(app: &mut EffectCraftApp) -> Result<(), String> {
 /// A cache of nothing that notes the budget the accountant holds each time it asks what the caches hold, as it
 /// does for every budget it is given.
 #[derive(Default)]
-struct Budgets(Mutex<Vec<usize>>);
+struct Budgets {
+    seen: Mutex<Vec<usize>>,
+    /// What happens the first time it notes another budget than the one beside it.
+    at_another: Mutex<Option<(usize, Box<dyn FnOnce() + Send>)>>,
+}
 
 impl Budgets {
     fn noted() -> Arc<Self> {
@@ -83,8 +87,17 @@ impl Budgets {
         budgets
     }
 
+    fn note(&self, now: usize) {
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner).push(now);
+        // Taken before it happens, since it may have the caches asked again.
+        let happens = self.at_another.lock().unwrap_or_else(PoisonError::into_inner).take_if(|(than, _)| *than != now);
+        if let Some((_, happens)) = happens {
+            happens();
+        }
+    }
+
     fn seen(&self) -> Vec<usize> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 }
 
@@ -93,7 +106,7 @@ impl MemoryHolder for Budgets {
         "budgets"
     }
     fn bytes(&self) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(budget());
+        self.note(budget());
         0
     }
     fn oldest(&self) -> Option<Candidate> {
@@ -193,6 +206,31 @@ fn an_engine_that_starts_sets_no_budget_but_its_own() {
     let seen = budgets.seen();
     assert!(seen.contains(&second_budget), "the accountant took the second engine's budget: {seen:?}");
     assert!(seen.iter().all(|seen| [first_budget, second_budget].contains(seen)), "{seen:?}, of {first_budget} and {second_budget}");
+}
+
+/// A call that begins just as another engine that starts puts its settings in the accountant has its own engine's stand.
+#[test]
+fn a_call_that_begins_as_another_engine_starts_has_its_own_settings_stand() {
+    let _alone = alone();
+    let (first_folders, second_folders) = (Scratch::new().unwrap(), Scratch::new().unwrap());
+    let (mut first, first_budget) = engine(&first_folders, 1).unwrap();
+    info(&mut first).unwrap();
+    let (answers, answered) = std::sync::mpsc::channel();
+    let call = move || {
+        let (ends, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            info(&mut first).unwrap();
+            let _ = answers.send(budget());
+            let _ = ends.send(());
+        });
+        // The start goes on once the call has ended, or is seen to wait for it.
+        let _ = ended.recv_timeout(std::time::Duration::from_millis(300));
+    };
+    let budgets = Budgets::noted();
+    *budgets.at_another.lock().unwrap() = Some((first_budget, Box::new(call)));
+    let _second = second_folders.app().unwrap();
+    let stood = answered.recv_timeout(std::time::Duration::from_secs(60)).expect("the call is answered");
+    assert_eq!(stood, first_budget, "the budget as the first engine's call was answered");
 }
 
 #[test]

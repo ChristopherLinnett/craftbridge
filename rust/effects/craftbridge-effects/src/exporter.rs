@@ -468,10 +468,9 @@ impl PooledExporter {
     }
 
     /// The threads, `cores` at most, that `frame` may render on, how much of `lasting` the export may hold beside its
-    /// frames, all or nothing, and its place among the others; or why it
-    /// may not run at all: the frame must fit the memory before a pixel of it is painted, since a floor of one thread
-    /// would otherwise render a frame larger than the phone's whole memory, and the system would end the app
-    /// mid-render — losing the user's work in the app, not just the export. A figure the platform cannot give fails
+    /// frames, all or nothing, and its place among the others; or why it may not run at all: the frame must fit the
+    /// memory before a pixel of it is painted, since a floor of one thread would otherwise render a frame larger than
+    /// the phone's whole memory, and the system would end the app mid-render — losing the user's work in the app, not just the export. A figure the platform cannot give fails
     /// the export with the platform's reason. An export that waits is weighed afresh at every look, by this one rule
     /// whether the caches have made it a room or not.
     fn weigh(&self, frame: &Frame, lasting: u64, cores: usize, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(usize, u64, Place), String> {
@@ -2425,6 +2424,18 @@ pub(crate) mod tests {
         }
         let refused = |lasting| let_in_with(&CACHES, figure, 6, lasting, &mut |_, _| true).map(drop).expect_err("the frame does not fit");
         assert_eq!(refused(ITEM), refused(0), "the refusal is the frame's own");
+    }
+
+    /// One whose room the caches could not make is weighed afresh for its frames alone: it has the threads of an export that
+    /// never asked for more, and not the one thread of an export the caches made a room for.
+    #[test]
+    fn an_export_let_in_without_what_would_last_beside_it_has_its_threads() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let cache = Cache::of(20, &CACHES);
+        let figure = || Ok(12 * ITEM as u64);
+        let export = let_in_with(&CACHES, figure, 4, 20 * ITEM, &mut |_, _| true).expect("the frame fits");
+        assert!(cache.items() < 20, "the caches were asked first");
+        assert_eq!((claimed(&export), export.may_hold(1)), (4 * 2.min(rayon::current_num_threads()) * ITEM, false));
     }
 
     /// What lasts beside the frames is given up only where the export would be refused for it: one that finds another under

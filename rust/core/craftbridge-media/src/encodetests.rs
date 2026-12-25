@@ -259,21 +259,34 @@ fn held_by(track: &AudioTrack) -> u64 {
     track.units.iter().map(|unit| (std::mem::size_of_val(unit) + unit.capacity()) as u64).sum()
 }
 
+/// The platform's track of `samples`, handed over in pieces of `frames` frames, each gone once it is handed over. Units are
+/// compared between tracks made here alone: Apple's encoder rounds by where on the stack its caller stands.
+#[inline(never)]
+fn encoded_in_pieces(spec: AacSpec, samples: &[i16], frames: usize) -> AudioTrack {
+    let mut encoder = AacEncoder::start(spec).unwrap();
+    // A piece of no samples ends nothing.
+    encoder.push(&[]).unwrap();
+    for piece in samples.chunks(spec.channels as usize * frames) {
+        let mut piece = piece.to_vec();
+        encoder.push(&piece).unwrap();
+        piece.fill(i16::MAX);
+    }
+    encoder.finish().unwrap()
+}
+
 /// A sound handed over in pieces that end in the middle of an encoder's frame makes the track the whole of it makes at
 /// once, unit for unit, so no cut is heard.
 pub(crate) fn check_aac_in_pieces() {
-    let (spec, sound) = (AacSpec { sample_rate: 48_000, channels: 2 }, tone(1));
-    let whole = encoded(spec, &sound).unwrap();
-    for frames in [1, 1000, 1024, 5000] {
-        let mut encoder = AacEncoder::start(spec).unwrap();
-        // A piece of no samples ends nothing.
-        encoder.push(&[]).unwrap();
-        for piece in sound.chunks(2 * frames) {
-            encoder.push(piece).unwrap();
+    let counts = |track: &AudioTrack| (track.priming, track.frames, track.units.len());
+    for (sample_rate, channels, sizes) in [(48_000, 2, [1, 1000, 1024, 5000].as_slice()), (44_100, 1, &[5000])] {
+        let (spec, sound) = (AacSpec { sample_rate, channels }, tone(1));
+        let whole = encoded_in_pieces(spec, &sound, sound.len());
+        assert_eq!(counts(&whole), counts(&encoded(spec, &sound).unwrap()));
+        for &frames in sizes {
+            let pieces = encoded_in_pieces(spec, &sound, frames);
+            assert_eq!(counts(&pieces), counts(&whole), "in pieces of {frames}");
+            assert!(pieces.units == whole.units, "the units of a sound in pieces of {frames} frames are others than those of the whole");
         }
-        let pieces = encoder.finish().unwrap();
-        assert_eq!((pieces.priming, pieces.frames, pieces.units.len()), (whole.priming, whole.frames, whole.units.len()), "in pieces of {frames}");
-        assert!(pieces.units == whole.units, "the units of a sound in pieces of {frames} frames are others than those of the whole");
     }
 }
 

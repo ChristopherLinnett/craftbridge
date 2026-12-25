@@ -408,13 +408,15 @@ fn stated_memory() -> Option<(TotalMemory, u64)> {
 fn share_memory(session: &mut Session, stated: Option<(TotalMemory, u64)>) {
     session.footage_cap = Some(usize::try_from(HEADLESS_MEDIA_CACHE).unwrap_or(usize::MAX));
     let (total, available) = stated.unwrap_or((TotalMemory::Machine(0), 0));
+    // Held until the session's settings are in the accountant, so no call begins between them and the word that they are.
+    let mut standing = standing();
     // The session is new, so its settings are EffectCraft's own defaults.
     session.prefs.memory.ram_reserved_gb = kept_back_gb(total, session.prefs.memory.ram_reserved_gb);
     session.take_memory_reading(Some(SysMemory { total: total.bytes().max(1), available }));
     // After the reading, which applies a budget only where it changes one: another engine may be rendering
     // within the accountant's budget, and the one for unknown memory must not stand even for that moment.
     session.apply_cache_budgets();
-    standing().of = None;
+    standing.of = None;
 }
 
 /// Whose settings of memory stand in the process's accountant.
@@ -469,7 +471,9 @@ impl Sharer {
     /// call. They bound only what the caches keep, so no render fails for it.
     pub(crate) fn call_begins(&self, backend: &mut Backend) -> Option<Call> {
         let session = backend.session()?;
-        if standing().begins(self.0) {
+        // Held while they are put there, so that of two calls that begin at once the last has its own stand.
+        let mut standing = standing();
+        if standing.begins(self.0) {
             session.apply_cache_budgets();
         }
         Some(Call(self.0))
