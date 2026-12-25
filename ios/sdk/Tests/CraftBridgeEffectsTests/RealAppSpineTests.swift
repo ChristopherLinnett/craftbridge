@@ -51,19 +51,12 @@ import os
 
         let again = folder.appending(path: "again.mp4")
         let before = try await Encoding(of: engine)
-        let trip = BackgroundTrip(seconds: 8)
-        let headway = Headway()
-        let job = try await engine.export(
-            card.comp, to: again, format: .h264, progress: headway.handler, extra: ["hardware": true])
-        trip.ask()
-        let ending = try await Ending(job)
-        #expect(await trip.completed(), "the app left the foreground and came back")
-        let carried = trip.framesCarried(by: headway)
+        let ending = try await exportCarriedIntoTheBackground(card.comp, of: engine, in: folder, for: 8) {
+            try await engine.export(card.comp, to: again, format: .h264, progress: $0, extra: ["hardware": true])
+        }.ending
         let after = try await Encoding(of: engine)
-        print("the spine's export across the trip: \(ending), \(carried) frames still to make when the app left")
         print("the encoders across the trip: \(before) before, \(after) after")
         #expect(ending.failure == nil, "the export the system took the hardware encoder from finished: \(ending)")
-        #expect(carried > 0, "the export was still rendering once the app had left the foreground")
         #expect(abs(try await seconds(of: again) - 6) < 0.1, "the movie the background export finished lasts 6 s")
         #expect(
             after.fallbacks == before.fallbacks + 1, "the hardware session was lost and the movie went on in software")
@@ -101,16 +94,9 @@ import os
         let card = try await engine.templates.open(template)
         let movie = folder.appending(path: "card.mp4")
         let before = try await Encoding(of: engine)
-        let trip = BackgroundTrip(seconds: 8)
-        let headway = Headway()
-        let job = try await engine.export(
-            card.comp, to: movie, format: .hevc, progress: headway.handler, extra: ["hardware": true])
-        trip.ask()
-        let ending = try await Ending(job)
-        #expect(await trip.completed(), "the app left the foreground and came back")
-        let carried = trip.framesCarried(by: headway)
-        print("the HEVC export across the trip: \(ending), \(carried) frames still to make when the app left")
-        #expect(carried > 0, "the export was still rendering once the app had left the foreground")
+        let ending = try await exportCarriedIntoTheBackground(card.comp, of: engine, in: folder, for: 8) {
+            try await engine.export(card.comp, to: movie, format: .hevc, progress: $0, extra: ["hardware": true])
+        }.ending
         guard case .CommandFailed(_, let detail, _)? = ending.failure else {
             Issue.record("the HEVC export ended \(ending), not in the error naming the lost session")
             return
