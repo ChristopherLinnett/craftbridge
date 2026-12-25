@@ -12,14 +12,16 @@ use effectcraft_automation::confine::Confinement as EngineConfinement;
 use effectcraft_automation::{Backend, McpServer};
 use effectcraft_engine::render::ExprHost;
 use effectcraft_engine::render_queue::Exporter;
+use effectcraft_engine::{CommandGate, Session};
 use serde_json::Value;
 use std::path::PathBuf;
 
+use crate::gate::OnSession;
 use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
 use crate::shape::{Contract, Described, Door, Shape, Takes};
-use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
+use crate::{files, fill, info, mcp, methods, open_check, orphans, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
 /// (`crates/engine/src/background/jobs.rs`:206-209 at the pin).
@@ -46,6 +48,8 @@ pub struct EffectCraftApp {
     display: Option<effectcraft_gpu::Gpu>,
     /// What the calls it answers need of the app's folders.
     kept: Kept,
+    /// The app among those of the process, whose sessions share one memory accountant.
+    sharer: session::Sharer,
     /// Whether the export being answered chose hardware encoding, which the session's exporter reads.
     hardware: HardwareChoice,
     /// The app's place in the iOS plug-in gate's folder list, held while the app lives (§19).
@@ -65,6 +69,28 @@ pub(crate) struct Kept {
     /// The places the container and the bundle have had, from which an opening follows the media a
     /// project saved before they moved names ([`crate::open_check`]).
     pub(crate) former: FormerRoots,
+    /// The gigabytes of the memory the session keeps out of its caches' reach until an app says otherwise
+    /// ([`session::keep_back_own_share`]).
+    kept_back_gb: u32,
+}
+
+/// Run `call`, one call of an app that runs commands the app names, on `host`, as every door runs one, asking `gate`
+/// of each command it reaches: the project it leaves open has its footage checked ([`open_check::watching`]), and
+/// wherever the settings stand at EffectCraft's own share of the memory, as each command is reached and as the call
+/// ends, the session has its own ([`session::keep_back_own_share`]). `kept` is what the app keeps, which a server no
+/// app holds has none of.
+pub(crate) fn watching<H: OnSession, T>(host: &mut H, kept: Option<&Kept>, gate: Option<CommandGate>, call: impl FnOnce(&mut H) -> T) -> T {
+    let Some(kept) = kept else { return open_check::watching(host, None, gate, call) };
+    let own_share = kept.kept_back_gb;
+    let keeping: CommandGate = Arc::new(move |session: &mut Session, command: &str, params: &Value| {
+        session::keep_back_own_share(session, own_share);
+        gate.as_ref().map_or(Ok(()), |gate| gate(session, command, params))
+    });
+    let answered = open_check::watching(host, Some(&kept.former), Some(keeping), call);
+    if let Some(session) = host.on_session() {
+        session::keep_back_own_share(session, own_share);
+    }
+    answered
 }
 
 impl EffectCraftApp {
@@ -122,6 +148,7 @@ impl EffectCraftApp {
         // it with nothing chosen, and `request_with_progress` sets it for the length of one call.
         let hardware = HardwareChoice::default();
         let mut session = session::build(platform, folders, &hardware);
+        let kept_back_gb = session.prefs.memory.ram_reserved_gb;
         session.exporter = session.exporter.map(exporter);
         session.expr = session.expr.map(expressions);
         let mut backend = Backend::headless(session);
@@ -131,7 +158,8 @@ impl EffectCraftApp {
             server: McpServer::new(backend),
             gpu_failure: None,
             display: None,
-            kept: Kept { staged: folders.staged.clone(), former: FormerRoots::remember(folders) },
+            kept: Kept { staged: folders.staged.clone(), former: FormerRoots::remember(folders), kept_back_gb },
+            sharer: session::Sharer::new(),
             hardware,
             _admission: admission,
             last_told: None,
@@ -234,6 +262,7 @@ impl CraftApp for EffectCraftApp {
     /// through calls of its own for the binary `frame`, the line `mcp` and a call with progress
     /// (plan §16), so a name refused here can be one the app answers through another call.
     fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+        let _call = self.sharer.call_begins(self.server.backend());
         match METHODS.iter().find(|(name, ..)| *name == method) {
             Some((_, answer, _)) => {
                 let params = self.staged(method, params)?;
@@ -257,6 +286,7 @@ impl CraftApp for EffectCraftApp {
         on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
         list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
     ) -> Result<Value> {
+        let _call = self.sharer.call_begins(self.server.backend());
         match PROGRESS_METHODS.iter().find(|(name, ..)| *name == method) {
             Some((_, answer, request_of, _)) => {
                 let params = self.staged(method, params)?;
@@ -272,6 +302,7 @@ impl CraftApp for EffectCraftApp {
     /// `render-frame --template` renders it. It has no row in [`METHODS`], so `request` keeps refusing
     /// the name.
     fn frame(&mut self, params: Value, format: PixelFormat) -> Result<FrameBytes> {
+        let _call = self.sharer.call_begins(self.server.backend());
         let params = self.staged(templates::FRAME, params)?;
         templates::frame(self.server.backend(), &params, format)
     }
@@ -281,6 +312,7 @@ impl CraftApp for EffectCraftApp {
     /// where the app holds one and the project asks for GPU acceleration, and from the CPU's pixels
     /// otherwise, the same picture either way ([`requests::picture`], §17).
     fn present(&mut self, params: Value, surface: &mut Surface) -> Result<()> {
+        let _call = self.sharer.call_begins(self.server.backend());
         requests::present(self.server.backend(), self.display.as_ref(), &params, surface)
     }
 
@@ -288,6 +320,7 @@ impl CraftApp for EffectCraftApp {
     /// session every method reaches. It is not a row of [`METHODS`]: a line is not a method call, so
     /// `request` keeps refusing the name `mcp`.
     fn mcp(&mut self, line: &str) -> Option<String> {
+        let _call = self.sharer.call_begins(self.server.backend());
         mcp::answer(&mut self.server, &self.kept, line)
     }
 
@@ -506,6 +539,93 @@ mod tests {
         assert_eq!(on_gpu.len(), on_cpu.len());
         let apart = on_gpu.iter().zip(&on_cpu).map(|(gpu, cpu)| gpu.abs_diff(*cpu)).max();
         assert!(apart <= Some(1), "the GPU's and the CPU's pictures differ by {apart:?}: {on_gpu:?} against {on_cpu:?}");
+    }
+
+    /// An app's `memory.ramReservedGb` is obeyed until a `prefs.reset`, which gives the session back what it kept
+    /// back of the memory as it was built and not EffectCraft's default, whichever door the reset comes through;
+    /// and a value set after a reset is obeyed again.
+    #[test]
+    fn a_reset_of_the_settings_gives_the_session_back_what_it_kept_of_the_phones_memory() {
+        let line = |name: &str, arguments: Value| {
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).to_string()
+        };
+        let mcp = |app: &mut EffectCraftApp, line: String| {
+            let reply: Value = serde_json::from_str(&app.mcp(&line).expect("a reply")).expect("JSON");
+            assert_eq!(reply.pointer("/result/isError"), Some(&json!(false)), "{reply}");
+        };
+        type Door<'a> = (&'a str, &'a dyn Fn(&mut EffectCraftApp));
+        let doors: [Door; 10] = [
+            ("exec", &|app| drop(app.request("exec", json!({"command": "prefs.reset"})).expect("the reset"))),
+            ("exec of the page", &|app| drop(app.request("exec", json!({"command": "prefs.reset", "params": {"page": "memory"}})).expect("the reset"))),
+            ("exec of a batch", &|app| {
+                drop(app.request("exec", json!({"command": "engine.batch", "params": {"steps": [{"command": "prefs.reset"}]}})).expect("the batch's reset"))
+            }),
+            // EffectCraft puts back the project of a batch that fails, and no setting.
+            ("a batch that fails after it", &|app| {
+                let steps = json!([{"command": "prefs.reset"}, {"command": "none"}]);
+                drop(app.request("exec", json!({"command": "engine.batch", "params": {"steps": steps}})).expect_err("no such command"))
+            }),
+            ("run", &|app| drop(app.request("run", json!({"steps": [{"command": "prefs.reset"}]})).expect("the reset"))),
+            ("a run that fails after it", &|app| {
+                drop(app.request("run", json!({"steps": [{"command": "prefs.reset"}, {"command": "none"}]})).expect_err("no such command"))
+            }),
+            ("replay", &|app| drop(app.request("replay", json!({"script": r#"{"command": "prefs.reset"}"#})).expect("the reset"))),
+            ("mcp", &|app| mcp(app, line("command_run", json!({"id": "prefs.reset"})))),
+            ("an mcp batch", &|app| mcp(app, line("command_batch", json!({"steps": [{"id": "prefs.reset"}]})))),
+            ("an mcp tool batch", &|app| mcp(app, line("batch", json!({"steps": [{"command": "prefs.reset"}]})))),
+        ];
+        let scratch = Scratch::new(false, None);
+        let mut app = scratch.app(Platform::current());
+        let kept_back = |app: &mut EffectCraftApp| {
+            let session = app.server.backend().session().expect("a session");
+            assert_eq!(session.layer_cache.budget(), session.memory_budget().bytes, "the caches follow the setting");
+            session.prefs.memory.ram_reserved_gb
+        };
+        assert_eq!(kept_back(&mut app), app.kept.kept_back_gb, "the app keeps what its session was built with");
+        // As on an iPhone, which this machine is not.
+        app.kept.kept_back_gb = 1;
+        let set = |app: &mut EffectCraftApp, gigabytes: u32| {
+            app.request("exec", json!({"command": "prefs.set", "params": {"key": "memory.ramReservedGb", "value": gigabytes}})).expect("the setting is taken")
+        };
+        for (door, reset) in doors {
+            set(&mut app, 2);
+            app.request("exec", json!({"command": "prefs.reset", "params": {"page": "general"}})).expect("another page's reset");
+            assert_eq!(kept_back(&mut app), 2, "an app's own value, before {door}");
+            reset(&mut app);
+            assert_eq!(kept_back(&mut app), 1, "{door}");
+        }
+        set(&mut app, 6);
+        assert_eq!(kept_back(&mut app), 1, "EffectCraft's own default stands for the session's share, whoever sets it");
+        // A value the app set stays where a reset did not run, or ran before it.
+        let steps = |steps: Value| json!({"command": "engine.batch", "params": {"steps": steps}});
+        for (method, request) in [
+            ("run", json!({"steps": [{"command": "none"}, {"command": "prefs.reset"}]})),
+            ("exec", steps(json!([{"command": "none"}, {"command": "prefs.reset"}]))),
+            ("exec", steps(json!([{"command": "prefs.reset"}, {"command": "script.run", "params": {"code": "1"}}]))),
+        ] {
+            set(&mut app, 2);
+            app.request(method, request.clone()).expect_err("a step that fails or is refused");
+            assert_eq!(kept_back(&mut app), 2, "{method} {request}");
+        }
+        app.request("run", json!({"steps": [{"command": "prefs.reset"}, {"command": "prefs.set", "params": {"key": "memory.ramReservedGb", "value": 2}}]}))
+            .expect("both run");
+        assert_eq!(kept_back(&mut app), 2, "a value set after the reset");
+    }
+
+    /// The next command of the same call reads what the session keeps back, as the next call does. The steps of one
+    /// `engine.batch` are one command to the session, so a step after a reset reads what the reset left.
+    #[test]
+    fn a_command_after_a_reset_reads_the_sessions_own_share() {
+        let scratch = Scratch::new(false, None);
+        let mut app = scratch.app(Platform::current());
+        app.kept.kept_back_gb = 1;
+        let reset = json!({"command": "prefs.reset"});
+        let read = json!({"command": "prefs.get", "params": {"key": "memory.ramReservedGb"}});
+        let run = app.request("run", json!({"steps": [reset, read]})).expect("both run");
+        assert_eq!(run.pointer("/1/result"), Some(&json!(1)), "{run}");
+        let batch = app.request("exec", json!({"command": "engine.batch", "params": {"steps": [reset, read]}})).expect("both run");
+        assert_eq!(app.request("exec", read).expect("the setting"), json!(1), "after {batch}");
+        assert_eq!(batch.pointer("/results/1"), Some(&json!(6)), "{batch}");
     }
 
     /// The exporter a caller wraps is the one the session exports through, and the wrapper's answer is used

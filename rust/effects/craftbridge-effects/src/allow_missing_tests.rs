@@ -9,11 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use craftbridge_core::{CraftApp, CraftError, PixelFormat, Result};
-use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings};
-use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter};
+use effectcraft_engine::render_queue::ExportJob;
 use serde_json::{Value, json};
 
 use crate::EffectCraftApp;
+use crate::before_export::before_export;
 use crate::runner::tests::{of_the_document, refused_without};
 use crate::session::tests::Scratch;
 
@@ -22,22 +22,6 @@ const UNAVAILABLE: &str = "io.github.christopherlinnett.craftbridge.unavailable"
 
 /// Whether each job the session's exporter was handed is strict about its footage, in order.
 type Strictness = Arc<Mutex<Vec<bool>>>;
-
-/// The session's own exporter, noting each job it is handed.
-struct Noted(Arc<dyn Exporter>, Strictness);
-
-impl Exporter for Noted {
-    fn formats(&self) -> Vec<OutputFormat> {
-        self.0.formats()
-    }
-    fn supports_skip_existing(&self, settings: &RenderSettings) -> bool {
-        self.0.supports_skip_existing(settings)
-    }
-    fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> std::result::Result<ExportResult, String> {
-        self.1.lock().unwrap_or_else(PoisonError::into_inner).push(job.strict_footage);
-        self.0.export(job, progress)
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Route {
@@ -67,7 +51,8 @@ impl Rig {
         let scratch = Scratch::new(false, None);
         let strictness = Strictness::default();
         let noted = strictness.clone();
-        let app = EffectCraftApp::wrapping(&scratch.folders, |exporter| Arc::new(Noted(exporter, noted)), |expressions| expressions).expect("the app starts");
+        let note = move |job: &ExportJob| noted.lock().unwrap_or_else(PoisonError::into_inner).push(job.strict_footage);
+        let app = EffectCraftApp::wrapping(&scratch.folders, |exporter| before_export(exporter, note), |expressions| expressions).expect("the app starts");
         Self { app, strictness, scratch }
     }
 

@@ -50,7 +50,7 @@ pub(crate) fn exec(backend: &mut Backend, kept: &Kept, params: &Value) -> Result
     let obj = object_params(params, "exec")?;
     reject_unknown(&obj, "exec", &names(&STEP))?;
     let command = string_param(&obj, "command", "exec")?.ok_or_else(|| CraftError::invalid_params("`exec`: needs a `command`"))?;
-    crate::open_check::watching(backend, Some(&kept.former), None, |backend| execute(backend, Some(&kept.staged), command, step_params(&obj), None))
+    crate::app::watching(backend, Some(kept), None, |backend| execute(backend, Some(&kept.staged), command, step_params(&obj), None))
 }
 
 /// `run`: run the steps in order through the door, as `exec` runs one, and answer
@@ -76,7 +76,7 @@ pub(crate) fn run(backend: &mut Backend, kept: &Kept, params: &Value) -> Result<
         parsed.push((command.to_string(), step_params(&obj)));
     }
     let mut results = Vec::with_capacity(parsed.len());
-    let answered = crate::open_check::watching(backend, Some(&kept.former), None, |backend| {
+    let answered = crate::app::watching(backend, Some(kept), None, |backend| {
         parsed.into_iter().enumerate().try_for_each(|(index, (command, step_params))| {
             let result = execute(backend, Some(&kept.staged), &command, step_params, u32::try_from(index).ok())?;
             results.push(object([("command", Value::from(command)), ("result", result)]));

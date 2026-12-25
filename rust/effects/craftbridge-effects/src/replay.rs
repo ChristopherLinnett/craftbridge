@@ -42,7 +42,6 @@ use serde_json::Value;
 use crate::app::Kept;
 use crate::imports::{self, StagedInTurn};
 use crate::methods::{bool_param, empty_params, object_params, reject_unknown, string_param, withheld};
-use crate::open_check;
 use crate::services::{StandIn, Writes};
 use crate::shape::{Kind, Param, names};
 
@@ -87,7 +86,7 @@ pub(crate) fn replay(backend: &mut Backend, kept: &Kept, params: &Value) -> Resu
     let staged: StagedInTurn = Arc::new(Mutex::new(staged));
     let unwritten = Unwritten::default();
     let gate = unwritten.by_command(checks(backend.confinement().cloned(), kept.staged.clone(), Arc::clone(&staged)));
-    let report = open_check::watching(backend, Some(&kept.former), Some(gate), |backend| {
+    let report = crate::app::watching(backend, Some(kept), Some(gate), |backend| {
         let session = backend.session()?;
         let report = unwritten.noting(session, |session| replay::run(session, &script, &options));
         imports::finish(&staged, session);
@@ -281,7 +280,7 @@ mod tests {
 
     /// The engine's replay of `script`, each command it runs on the session checked by `gate` first.
     fn run_gated(session: &mut Session, gate: CommandGate, script: &str, options: &replay::Options) -> replay::Report {
-        open_check::watching(session, None, Some(gate), |session| replay::run(session, script, options))
+        crate::open_check::watching(session, None, Some(gate), |session| replay::run(session, script, options))
     }
 
     /// The gate a session had before a replay, a caller's own, is the one it has after it, and one that had

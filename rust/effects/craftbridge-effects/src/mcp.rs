@@ -183,7 +183,7 @@ fn handle_staged(server: &mut McpServer, kept: Option<&Kept>, message: &Value, f
     let staged: StagedInTurn = Arc::new(Mutex::new(staged));
     let confinement = server.backend().confinement().cloned();
     let handing = kept.zip(confinement).map(|(kept, confinement)| imports::handing(confinement, kept.staged.clone(), Arc::clone(&staged)));
-    crate::open_check::watching(server, kept.map(|kept| &kept.former), handing, |server| {
+    crate::app::watching(server, kept, handing, |server| {
         let reply = server.handle(&message);
         let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
         if let Some(session) = server.backend().session() {

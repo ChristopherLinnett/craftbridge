@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The refusal of a render request that sets both `queue` and `hardware`, for an `export` and for a
@@ -135,8 +136,14 @@ fn names_in(dir: &Path) -> Vec<String> {
 }
 
 /// Run `export`; with `stop_at`, cancel it once that percent of its frames are done, noting the files
-/// in the folder at that moment, which the export had written and the stop must remove.
+/// in the folder at that moment, which the export had written and the stop must remove. It has [`ANSWER_WITHIN`]
+/// to answer: an export waits for the memory of one that is under way, which a test may hold until this one has
+/// answered, and then neither would ever end.
 fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option<(&Path, u64)>) -> Exported {
+    let begun = std::time::Instant::now();
+    let asked = request.to_string();
+    let waited_out = Arc::new(AtomicBool::new(false));
+    let waits_out = waited_out.clone();
     let reports = Arc::new(Mutex::new(Vec::new()));
     let at_cancel = Arc::new(Mutex::new(Vec::new()));
     let (heard, seen) = (reports.clone(), at_cancel.clone());
@@ -148,6 +155,10 @@ fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option
         move |done, total, _| {
             if let Ok(mut heard) = heard.lock() {
                 heard.push((done, total));
+            }
+            if begun.elapsed() > ANSWER_WITHIN {
+                waits_out.store(true, Ordering::SeqCst);
+                token.cancel();
             }
             if let Some((dir, percent)) = &watched
                 && total > 0
@@ -162,6 +173,7 @@ fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option
         },
         cancel,
     );
+    assert!(!waited_out.load(Ordering::SeqCst), "the export of {asked} had no answer within {ANSWER_WITHIN:?}: does it wait for one this test holds?");
     let reports = reports.lock().map(|r| r.clone()).unwrap_or_default();
     let at_cancel = at_cancel.lock().map(|r| r.clone()).unwrap_or_default();
     Exported { answer, reports, at_cancel }
@@ -549,7 +561,8 @@ fn assert_refused_as_in_use(answer: &Result<Value, CraftError>, folder: &Path) {
     );
 }
 
-/// An app with two documents open has two engines, whose exports may run at the same time. EffectCraft's
+/// An app with two documents open has two engines, whose exports may run at the same time, as these small ones do:
+/// there is memory for both, without which the second would wait for the first to end, and fail this test. EffectCraft's
 /// exporter keeps a folder to one export: another export into it is refused, in words that name the folder,
 /// and writes nothing, and the one that was there goes on. It can go into a folder of its own at once, or into
 /// this one when the other export has answered. An export to the very file the other writes is refused as the
@@ -657,9 +670,9 @@ const CANCEL_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 /// report again. What the test reads is what the export did, which no such slowness moves.
 const REPORT_PAUSE: std::time::Duration = CANCEL_AFTER;
 
-/// The one bound that stays: how long the wait for the export's answer may take, from its start, before
-/// the wait itself is failed by name. An export stopped in its listing answers within seconds on any
-/// runner, and so does every fault this test exists for — one that reports on despite a cancel, or
+/// How long the wait for an export's answer may take, from its start, before
+/// the wait itself is failed by name. The exports of these tests take seconds on any runner. One of [`MANY_FILES`]
+/// stopped in its listing does, and so does every fault its test exists for — one that reports on despite a cancel, or
 /// finishes despite it; none of them takes the ten minutes this allows, even slowed many times over
 /// through [`REPORT_PAUSE`]. What passes this is an export that would sit the whole suite out in
 /// silence, and this turns that into a failing test that names the wait. A ceiling on hangs, never a

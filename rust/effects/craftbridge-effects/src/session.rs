@@ -13,13 +13,16 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use craftbridge_core::Platform;
 use craftbridge_core::folders::Folders;
+use craftbridge_core::{Platform, TotalMemory, available_memory, total_memory};
 use effectcraft_automation::Backend;
 use effectcraft_automation::confine::{Access, Confinement};
+use effectcraft_engine::prefs::{HEADLESS_MEDIA_CACHE, Prefs};
 use effectcraft_engine::project::{Footage, Project};
+use effectcraft_engine::sysinfo::SysMemory;
 use effectcraft_engine::{Importer, PCRAFT_MAX_INPUT, PictureInput, Services, Session, doc_path};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -355,12 +358,163 @@ fn exporter(choice: HardwareChoice) -> Arc<HardwareExporter> {
     Arc::new(HardwareExporter::new(choice))
 }
 
+/// 2.5 GiB: the most of a machine's memory [`kept_back_gb`] leaves where it keeps back less than the engine's
+/// default. The caches take four fifths of it, 2 GiB, which is what a preview's two caches hold by the limits
+/// each has of its own in EffectCraft: 1 GiB of processed layers (`LayerCache::default`) and 1 GiB of footage
+/// frames (`DEFAULT_BUDGET`). A third, of decoded planes, fills from OpenEXR footage alone. So keeping back less
+/// than the default never lets a preview's caches hold more together than those two limits let them. One of them
+/// may hold more than its own: a composition without footage may fill the whole budget with layers.
+const MACHINE_CACHES_FROM: u64 = 5 << 29;
+
+/// The memory the session keeps out of its caches' reach, in the whole gigabytes of EffectCraft's setting for
+/// it, "RAM Reserved for Other Applications", whose default is `default_gb`. The engine gives the caches four
+/// fifths of the rest, and never less than 192 MiB, with which a preview computes the layers that do not fit
+/// again on each frame.
+///
+/// - Of a machine's memory, all but [`MACHINE_CACHES_FROM`]; at least 3 GB, which leaves the system and the
+///   other apps of a small phone most of its memory; and never more than the default, which is a computer's
+///   and would leave a phone of 6 GB or less the least budget.
+/// - Of an app's own limit, 1 GB. No other app takes from it, and an iPhone's is commonly less than the
+///   default keeps back. Nothing kept back is too little: the fifth the engine leaves beside its budget is some
+///   400 MB of a limit of 2 GB, less than an export needs for one 4K frame. One gigabyte leaves room for that
+///   frame beside caches that are full, and for what the app itself holds.
+fn kept_back_gb(total: TotalMemory, default_gb: u32) -> u32 {
+    match total {
+        TotalMemory::Machine(bytes) => {
+            let past = bytes.saturating_sub(MACHINE_CACHES_FROM).div_ceil(1 << 30);
+            u32::try_from(past).unwrap_or(u32::MAX).max(3).min(default_gb)
+        }
+        TotalMemory::AppLimit(_) => 1,
+    }
+}
+
+/// The memory the platform states: its total, and how much of it is available. Nothing where it states no
+/// total. A platform that states its total and not what is available is taken to have none to spare, for
+/// which the engine halves the budget.
+fn stated_memory() -> Option<(TotalMemory, u64)> {
+    let total = total_memory().ok()?;
+    Some((total, available_memory().unwrap_or(0)))
+}
+
+/// Give the session's caches the one budget they share, as EffectCraft's host gives a headless session's
+/// (`crates/host/src/lib.rs`, `headless_session`): the footage frames capped, since a render reads each about
+/// once; the layer cache put in the memory accountant with the others; and one reading of the memory
+/// `stated`, a share of which the budget then is. With none stated the reading is of a single byte, which has the
+/// least budget: without a reading, and for a total of 0, the engine takes the memory for unknown, whose budget is a
+/// desktop's and more than an iPhone lets an app hold.
+///
+/// The accountant is one for the process, so the sessions of two engines share one budget rather than take
+/// one each: together their caches are kept within the budget of the one that was called last ([`Sharer`]).
+fn share_memory(session: &mut Session, stated: Option<(TotalMemory, u64)>) {
+    session.footage_cap = Some(usize::try_from(HEADLESS_MEDIA_CACHE).unwrap_or(usize::MAX));
+    let (total, available) = stated.unwrap_or((TotalMemory::Machine(0), 0));
+    // Held until the session's settings are in the accountant, so no call begins between them and the word that they are.
+    let mut standing = standing();
+    // The session is new, so its settings are EffectCraft's own defaults.
+    session.prefs.memory.ram_reserved_gb = kept_back_gb(total, session.prefs.memory.ram_reserved_gb);
+    session.take_memory_reading(Some(SysMemory { total: total.bytes().max(1), available }));
+    // After the reading, which applies a budget only where it changes one: another engine may be rendering
+    // within the accountant's budget, and the one for unknown memory must not stand even for that moment.
+    session.apply_cache_budgets();
+    standing.of = None;
+}
+
+/// Whose settings of memory stand in the process's accountant.
+struct Standing {
+    /// The engine whose they are, where the calls leave no doubt of it.
+    of: Option<u64>,
+    /// How many calls the engines are answering.
+    calls: usize,
+}
+
+impl Standing {
+    /// Whether the settings of `engine`, a call of which begins, have to be put in the accountant for it. While another
+    /// call is under way they have to be, whoever's stood last, since that call may change its own at any moment.
+    fn begins(&mut self, engine: u64) -> bool {
+        let stand = self.of == Some(engine) && self.calls == 0;
+        self.of = Some(engine);
+        self.calls += 1;
+        !stand
+    }
+
+    /// A call of `engine` ends. If another's began during it, either may have been the last to put its settings there.
+    fn ends(&mut self, engine: u64) {
+        self.calls = self.calls.saturating_sub(1);
+        self.of = self.of.filter(|of| *of == engine);
+    }
+}
+
+static STANDING: Mutex<Standing> = Mutex::new(Standing { of: None, calls: 0 });
+
+fn standing() -> MutexGuard<'static, Standing> {
+    STANDING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// An engine, as one of those of the process that share its accountant. Each has settings of its own for that: a budget
+/// for what the caches hold, and limits on the memory of the whole process, past which they give way. An engine that
+/// started since this one's last call, whether it still runs, has been closed or failed half way through its start, has
+/// left its own there: a budget halved, it may be, because this engine's caches were full as it started, and in any case
+/// settings that know nothing of what the app told this one to keep back. The accountant answers its budget and not its
+/// limits, and engines whose budgets are equal may differ in those, so what stands there is told by the engines' calls.
+pub(crate) struct Sharer(u64);
+
+impl Sharer {
+    pub(crate) fn new() -> Self {
+        static ENGINES: AtomicU64 = AtomicU64::new(0);
+        Self(ENGINES.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// Have the settings of this engine's session, which `backend` runs, stand while it answers a call, which lasts as
+    /// long as what this answers.
+    ///
+    /// Of two engines rendering at once, the one whose call began last has its settings stand, until the other's next
+    /// call. They bound only what the caches keep, so no render fails for it.
+    pub(crate) fn call_begins(&self, backend: &mut Backend) -> Option<Call> {
+        let session = backend.session()?;
+        // Held while they are put there, so that of two calls that begin at once the last has its own stand.
+        let mut standing = standing();
+        if standing.begins(self.0) {
+            session.apply_cache_budgets();
+        }
+        Some(Call(self.0))
+    }
+}
+
+/// A call of the engine it names, under way until this is dropped.
+#[must_use]
+pub(crate) struct Call(u64);
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        standing().ends(self.0);
+    }
+}
+
+/// Have the session keep back its own share of the memory, `kept_back_gb`, wherever the setting stands at EffectCraft's
+/// own default. That is a computer's, which would hold most phones' caches to the least budget, and it is what every
+/// reset of the settings leaves. Only the setting is asked, never which command left it so: the default stands for the
+/// session's own share, whoever set it.
+pub(crate) fn keep_back_own_share(session: &mut Session, kept_back_gb: u32) {
+    let reserved = session.prefs.memory.ram_reserved_gb;
+    if reserved != kept_back_gb && reserved == Prefs::default().memory.ram_reserved_gb {
+        session.prefs.memory.ram_reserved_gb = kept_back_gb;
+        session.prefs_changed();
+    }
+}
+
 /// Build the session (plan §19, steps 1 and 2): every field from public inputs, the plug-in hooks from the
-/// PD13 switch for `platform`, no helper hooks, and then EffectCraft's own script-runner install. The
-/// platform is a parameter so a test can build the iOS session's shape on the host and pin its
-/// policy there, while the gate's phone builds prove the code compiles for the phones. The exporter
-/// encodes in hardware while `choice` says the request being answered chose it.
+/// PD13 switch for `platform`, no helper hooks, and then EffectCraft's own script-runner install, with its
+/// caches held to one budget of the memory the platform states. The platform is a parameter so a test can
+/// build the iOS session's shape on the host and pin its policy there, while the gate's phone builds prove
+/// the code compiles for the phones. The exporter encodes in hardware while `choice` says the request being
+/// answered chose it.
 pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoice) -> Session {
+    build_with_memory(platform, folders, choice, stated_memory())
+}
+
+/// [`build`] with the memory `stated`, so a test builds the session of a phone of any size, and of a platform
+/// that states none.
+fn build_with_memory(platform: Platform, folders: &Folders, choice: &HardwareChoice, stated: Option<(TotalMemory, u64)>) -> Session {
     let hooks = plugins::hooks_for(platform, folders);
     let mut session = Session {
         models_dir: Some(folders.models.clone()),
@@ -387,6 +541,7 @@ pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoi
     // call of the phone's reaches the runner: the confinement refuses every command that runs a
     // script, and a script would reach the engine past it (PD13).
     effectcraft_script::install(&mut session);
+    share_memory(&mut session, stated);
     // AD2 (plan §19, step 1): then the phone's fonts. The platform's font folders are registered
     // through EffectCraft's one registration entry, and the font-list filter is set from the same
     // answer, before the session serves its first command.
@@ -483,6 +638,180 @@ pub(crate) mod tests {
         // so this test pins the type, and the export tests pin what an export of each kind comes to.
         let _: Arc<HardwareExporter> = exporter(HardwareChoice::default());
         assert!(build(Platform::current(), &folders(None), &HardwareChoice::default()).exporter.is_some());
+    }
+
+    /// The session `build` makes where the platform states `stated`.
+    fn built_with(stated: Option<(TotalMemory, u64)>) -> Session {
+        build_with_memory(Platform::current(), &folders(None), &HardwareChoice::default(), stated)
+    }
+
+    /// The most the footage frames of a session with no window keep, 1 GiB.
+    const FOOTAGE_CAP: usize = 1 << 30;
+
+    #[test]
+    fn the_footage_frames_keep_at_most_a_headless_sessions_cap() {
+        let session = build(Platform::current(), &folders(None), &HardwareChoice::default());
+        assert_eq!(session.footage_cap, Some(FOOTAGE_CAP));
+        assert!(session.footage.cache_budget().is_some_and(|budget| budget <= FOOTAGE_CAP), "{:?}", session.footage.cache_budget());
+    }
+
+    #[test]
+    fn the_layer_cache_holds_the_shared_budget_and_is_in_the_memory_accountant() {
+        // The accountant keeps each cache registered with it by a weak reference, and nothing else keeps one
+        // of a session's layer cache: a session nobody gave a budget has none.
+        assert_eq!(Arc::weak_count(&Session::default().layer_cache), 0);
+        for stated in [stated_memory(), Some((TotalMemory::AppLimit(3 << 30), 2 << 30)), None] {
+            let session = built_with(stated);
+            assert_eq!(session.layer_cache.budget(), session.memory_budget().bytes, "{stated:?}");
+            assert_eq!(Arc::weak_count(&session.layer_cache), 1, "{stated:?}");
+        }
+    }
+
+    /// What the engine keeps back for other applications unless it is told otherwise.
+    fn default_reserve_gb() -> u32 {
+        Prefs::default().memory.ram_reserved_gb
+    }
+
+    /// The budget of each phone is the engine's share of the memory stated for it, and every cache follows it:
+    /// four fifths of what is left past what is kept back, never less than 192 MiB, and half where the memory
+    /// is low.
+    #[test]
+    fn the_budget_is_a_share_of_the_memory_the_platform_states() {
+        const GIB: u64 = 1 << 30;
+        const MIB: u64 = 1 << 20;
+        const LEAST: u64 = 192 * MIB;
+        use TotalMemory::{AppLimit, Machine};
+        for (total, available, kept_back, budget) in [
+            // The memory a machine states: phones of 2.5, 4, 6, 8, 10 and 12 GB, the kernel's own part left out.
+            (Machine(2478 * MIB), 1197 * MIB, 3, LEAST),
+            (Machine(3770 * MIB), 1844 * MIB, 3, 698 * MIB * 4 / 5),
+            (Machine(5600 * MIB), 3000 * MIB, 3, 2528 * MIB * 4 / 5),
+            (Machine(7500 * MIB), 4000 * MIB, 5, 2380 * MIB * 4 / 5),
+            (Machine(7500 * MIB), 500 * MIB, 5, 2380 * MIB * 4 / 5 / 2),
+            (Machine(9600 * MIB), 5000 * MIB, 6, 3456 * MIB * 4 / 5),
+            (Machine(11_400 * MIB), 6000 * MIB, 6, 5256 * MIB * 4 / 5),
+            // The app's own limit, which no other app takes from.
+            (AppLimit(2 * GIB), 2 * GIB - LEAST, 1, GIB * 4 / 5),
+            (AppLimit(3 * GIB), 3 * GIB - LEAST, 1, 2 * GIB * 4 / 5),
+            (AppLimit(GIB), GIB - LEAST, 1, LEAST),
+        ] {
+            let session = built_with(Some((total, available)));
+            let taken = session.memory_budget();
+            assert_eq!(session.prefs.memory.ram_reserved_gb, kept_back, "{total:?}");
+            assert_eq!((taken.installed, taken.bytes as u64), (Some(total.bytes()), budget), "{total:?} with {available} available");
+            assert_eq!(session.layer_cache.budget(), taken.bytes, "{total:?}");
+            assert_eq!(session.footage.cache_budget(), Some(taken.bytes.min(FOOTAGE_CAP)), "{total:?}");
+            assert_eq!(session.export_cache_budget(), taken.bytes, "{total:?}");
+        }
+    }
+
+    /// Every total of a machine up to 16 GiB, a MiB at a time (none at all is unknown memory): at least 3 GB is
+    /// kept back and never more than the engine's default, and where it is less, the budget is at most what the
+    /// layer cache and the footage frames hold by their own limits, which the largest such budget reaches.
+    #[test]
+    fn a_machine_that_keeps_back_less_than_the_default_holds_no_more_than_the_caches_own_limits() {
+        let own_limits = Session::default().layer_cache.budget() + effectcraft_media::DEFAULT_BUDGET;
+        let mut prefs = Prefs::default();
+        let mut most = 0;
+        for total in (1..=16_u64 << 10).map(|mib| mib << 20) {
+            let kept_back = kept_back_gb(TotalMemory::Machine(total), default_reserve_gb());
+            assert!((3..=default_reserve_gb()).contains(&kept_back), "{kept_back} GB of {total} bytes");
+            if kept_back < default_reserve_gb() {
+                prefs.memory.ram_reserved_gb = kept_back;
+                let budget = prefs.memory_budget(Some(SysMemory { total, available: total }), false).bytes;
+                assert!(budget <= own_limits, "{budget} bytes of caches with {kept_back} GB of {total} bytes kept back");
+                most = most.max(budget);
+            }
+        }
+        assert_eq!(most, own_limits);
+    }
+
+    /// What is kept back at each edge of the rule for a machine, a byte to either side of it, and for an app's
+    /// limit of any size.
+    #[test]
+    fn what_is_kept_back_turns_at_the_byte_past_each_gigabyte() {
+        const HALF: u64 = 1 << 29;
+        for (total, kept_back) in
+            [(0, 3), (1, 3), (5 * HALF + 1, 3), (11 * HALF, 3), (11 * HALF + 1, 4), (15 * HALF, 5), (15 * HALF + 1, 6), (17 * HALF, 6), (u64::MAX, 6)]
+        {
+            assert_eq!(kept_back_gb(TotalMemory::Machine(total), 6), kept_back, "a machine of {total} bytes");
+            assert_eq!(kept_back_gb(TotalMemory::AppLimit(total), 6), 1, "an app's limit of {total} bytes");
+        }
+    }
+
+    /// The engine takes unknown memory for a desktop's, and gives its caches more than an iPhone lets an app hold.
+    #[test]
+    fn a_platform_that_states_no_memory_gives_the_caches_the_least_budget() {
+        const LEAST: usize = 192 << 20;
+        assert_eq!(Prefs::default().memory_budget(None, false).bytes, 5 << 30);
+        for stated in [None, Some((TotalMemory::Machine(0), 0)), Some((TotalMemory::AppLimit(0), 0))] {
+            let session = built_with(stated);
+            let budget = session.memory_budget();
+            assert_eq!((budget.installed, budget.bytes), (Some(1), LEAST), "{stated:?}: the engine is told a total, so it takes the memory for known");
+            assert_eq!(session.layer_cache.budget(), LEAST, "{stated:?}");
+            assert_eq!(session.footage.cache_budget(), Some(LEAST), "{stated:?}");
+            assert_eq!(session.export_cache_budget(), LEAST, "{stated:?}");
+            assert!(session.prefs.process_limits(session.sys_memory).is_some(), "{stated:?}: the caches give way as the app grows");
+        }
+    }
+
+    /// Every command an app runs asks, so a session whose own share is the default itself, a larger machine's, is not
+    /// put through a change of its settings by each.
+    #[test]
+    fn a_session_whose_own_share_is_the_default_goes_through_no_change() {
+        let mut session = built_with(None);
+        session.prefs.memory.ram_reserved_gb = default_reserve_gb();
+        let before = session.prefs_revision;
+        for (share, changes) in [(default_reserve_gb(), 0), (1, 1), (1, 1)] {
+            keep_back_own_share(&mut session, share);
+            assert_eq!((session.prefs.memory.ram_reserved_gb, session.prefs_revision - before), (share, changes));
+        }
+    }
+
+    /// The memory `build` states is the platform's own total: the machine's to the byte, and on an iPhone,
+    /// whose two figures are read again here, one of the app's limit.
+    #[test]
+    fn the_session_reads_the_platforms_own_total() {
+        let session = build(Platform::current(), &folders(None), &HardwareChoice::default());
+        let (budget, reserve) = (session.memory_budget(), session.prefs.memory.ram_reserved_gb);
+        eprintln!("total_memory() = {:?}, the caches' budget {budget:?} with {reserve} GB kept back", total_memory());
+        let total = total_memory().expect("every platform these tests run on states its total");
+        assert_eq!(reserve, kept_back_gb(total, default_reserve_gb()));
+        assert!(budget.installed.is_some_and(|stated| matches!(total, TotalMemory::AppLimit(_)) || stated == total.bytes()), "{budget:?}");
+    }
+
+    /// An engine's settings are taken to stand only where no other engine's can have come after them. Each case is calls
+    /// that begin and end, and the last of them whether its engine's have to be put there.
+    #[test]
+    fn an_engines_settings_stand_only_where_no_others_can_have_come_after_them() {
+        enum Step {
+            Begins(u64),
+            Ends(u64),
+            Starts,
+        }
+        use Step::{Begins, Ends, Starts};
+        for (what, steps, to_put) in [
+            ("the first call", vec![Begins(1)], true),
+            ("a call after its own", vec![Begins(1), Ends(1), Begins(1)], false),
+            ("a call after another's", vec![Begins(1), Ends(1), Begins(2), Ends(2), Begins(1)], true),
+            ("a call after a session started", vec![Begins(1), Ends(1), Starts, Begins(1)], true),
+            ("a call after one a session started in", vec![Begins(1), Starts, Ends(1), Begins(1)], true),
+            ("a call inside another's that has put its own there first", vec![Begins(1), Begins(2), Ends(2), Begins(2)], true),
+            ("a call after another's that went on past its last", vec![Begins(1), Begins(2), Ends(2), Ends(1), Begins(2)], true),
+            ("a call after one that another's began in", vec![Begins(1), Begins(2), Ends(1), Ends(2), Begins(1)], true),
+            ("the same for the other", vec![Begins(1), Begins(2), Ends(1), Ends(2), Begins(2)], true),
+        ] {
+            let mut standing = Standing { of: None, calls: 0 };
+            let mut last = None;
+            for step in steps {
+                match step {
+                    Begins(engine) => last = Some(standing.begins(engine)),
+                    Ends(engine) => standing.ends(engine),
+                    Starts => standing.of = None,
+                }
+            }
+            assert_eq!(last, Some(to_put), "{what}");
+        }
     }
 
     #[test]

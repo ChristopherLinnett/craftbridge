@@ -56,6 +56,9 @@ tempfile = "3"
 # The kernel's capability bits on Android arm64, which the core reads before any app code runs
 # (`getauxval`), through the C library's own declarations.
 libc = "0.2"
+# The kernel's account of what a process holds, with its calls and the layout of its answer declared, which
+# `libc` leaves to this crate: craftbridge-core reads an iPhone's limit for the app from it.
+mach2 = "0.6"
 # `image` writes the PNG a straight-RGBA frame is held in and reads the PNGs a scenario compares in
 # craftbridge-effects-conformance, writes the PNGs the tests of that crate and craftbridge-effects compare,
 # and reads the Targa frames craftbridge-effects' hardware export takes from EffectCraft's export (plan §18).

@@ -9,8 +9,8 @@
 //! opening only when the session asks, and then in the background (`crates/engine/src/cmd/file.rs`:78-82),
 //! where its findings are written only when something polls the session's jobs: on a phone the engine's
 //! tick, after the call has answered (AD27). A read after the call must see them, so the session leaves
-//! that switch off, and every door that can open a project runs its call through [`watching`]: `open` and
-//! `new`, `exec`, `run`, `replay` and each tool call of `mcp`.
+//! that switch off, and every door that can open a project runs its call through [`watching`], by
+//! [`crate::app::watching`]: `open` and `new`, `exec`, `run`, `replay` and each tool call of `mcp`.
 //!
 //! The check looks for what moved under the project's own folder alone. The copies staged for the app
 //! ([`crate::staging`]) and the bundle's files lie elsewhere, and move with the container and the bundle,
