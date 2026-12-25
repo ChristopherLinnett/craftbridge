@@ -6,6 +6,7 @@ import android.content.Context
 import android.util.Log
 import io.github.christopherlinnett.craftbridge.core.CraftColor
 import io.github.christopherlinnett.craftbridge.core.Folders
+import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.jsonValue
 import java.io.File
 import kotlin.math.sqrt
@@ -19,8 +20,17 @@ private val frameSizes = listOf("1080p" to (1920 to 1080), "4K" to (3840 to 2160
  */
 private const val POOL_THREAD_NAME = "craftbridge-exp"
 
-/** What is the caches' beside an export of more than one thread: one part in so many of the memory there is for both. */
+/**
+ * What is the caches' beside an export of more than one thread, where their budget is no less: one part in so many of
+ * the memory there is for both.
+ */
 private const val CACHES_PART = 3L
+
+/**
+ * The settings under which the caches' budget is four fifths of all the phone's memory but one gigabyte, which is no less
+ * than their part of what a phone of 2 GB or more has available. By the engine's own settings a small phone's is.
+ */
+private val amplyBudgeted = mapOf("memory.ramReservedGb" to 1.0.jsonValue, "memory.reduceCacheWhenLow" to JSONValue.Bool(false))
 
 /** How long a check waits for the threads of an earlier engine's pool to end. */
 private const val WAIT_FOR_THREADS_MS = 10_000L
@@ -126,6 +136,7 @@ private suspend fun poolOfOneExport(
                 "comp",
             )
         engine.layer.newSolid(color = CraftColor.Hex("#336699"))
+        engine.exec("prefs.set", mapOf("values" to JSONValue.Object(amplyBudgeted)))
         val before = memAvailable()
         engine.export(
             request = mapOf("comp" to comp, "output" to output.path.jsonValue, "format" to "png".jsonValue),
@@ -208,8 +219,8 @@ internal val exportPoolChecks: List<Case> =
             require(available in 1 until total) { "MemAvailable $available is not a figure below MemTotal $total" }
         },
         Case(
-            "at 1080p, 4K, 5K and 8K the export's pool is min(cores, max(1, two thirds of MemAvailable / (width x height x " +
-                "the bytes a pixel in flight the exporter's refusal counts)))",
+            "beside caches with the budget for a third of MemAvailable, the export's pool at 1080p, 4K, 5K and 8K is " +
+                "min(cores, max(1, the rest / (width x height x the bytes a pixel in flight the exporter's refusal counts)))",
         ) { context ->
             val cores = allowedProcessors()
             val probe = startOn(context)

@@ -27,9 +27,9 @@
 //! An export holds little of its memory as it is let in, and may take all of it at any frame. So beside every
 //! export, whether they made it room or not, the caches keep no more than there is past all it may take
 //! ([`Room`]), whatever their budget: an export that began beside empty caches would fill them itself, and the
-//! system would end the app. That is never less than they held as it was let in, and more as more memory shows
-//! while the export runs ([`PooledExporter::look_again`]). An export takes a second thread, and each after it,
-//! only of what leaves the caches their part ([`CACHES_PART`]).
+//! system would end the app. That is never less than they held as it was let in, and more as the figure shows
+//! what was freed before then or is let go of since ([`PooledExporter::look_again`]). An export takes a second
+//! thread, and each after it, only of what leaves the caches their part ([`CACHES_PART`]).
 //!
 //! Of two engines' exports the platform's figure shows what each holds as it is read, and not what its next
 //! frame takes. So every export that renders is listed with all it may take ([`Place`]), and another runs
@@ -142,13 +142,14 @@ pub(crate) fn pool_size(available: u64, need: u64, cores: usize) -> usize {
 
 /// What the caches have beside an export on more than one thread: one part in so many of what there is for both. Where
 /// the layers of a picture that stands still find no place there, each frame renders every one of them again, which costs
-/// far more time than the threads this takes from the export would save. It is a part of what there is and not the
-/// caches' budget, which on some phones is more than half of it.
+/// far more time than the threads this takes from the export would save. Their budget is more than half of what there is
+/// on some phones, and less than this part on others, where they have it whole ([`for_frames`]).
 const CACHES_PART: u64 = 3;
 
-/// What frames in flight may take of the `all` bytes there are for them and the caches, where there is more than one.
-fn for_frames(all: u64) -> u64 {
-    all.saturating_sub(all / CACHES_PART)
+/// What frames in flight may take of the `all` bytes there are for them and for caches of that `budget`, where there is
+/// more than one: past their budget the caches have no use for any.
+fn for_frames(all: u64, budget: usize) -> u64 {
+    all.saturating_sub((all / CACHES_PART).min(u64::try_from(budget).unwrap_or(u64::MAX)))
 }
 
 /// The refusal of a job whose frames do not fit: `None` when `threads` frames in flight of `frame`, one
@@ -222,7 +223,10 @@ struct Room {
 impl Room {
     /// The bytes the caches may keep.
     fn left(&self) -> u64 {
-        self.all.load(Ordering::SeqCst).saturating_sub(self.claimed.load(Ordering::SeqCst))
+        // Read in this order and written in the other, so that as an export is let in its claim is never taken from what
+        // there was before it: the caches would let go of layers for that moment, and each is rendered again.
+        let claimed = self.claimed.load(Ordering::SeqCst);
+        self.all.load(Ordering::SeqCst).saturating_sub(claimed)
     }
 }
 
@@ -444,7 +448,7 @@ impl PooledExporter {
             let (reported, least, most) = (reading.reported(), reading.least(), reading.most());
             // The figure leaves out what the others hold of their claims already, so this may be less than there is.
             let available = reported.saturating_sub(others);
-            let threads = pool_size(available.min(for_frames(least.saturating_sub(others))), need, asked.as_ref().map_or(cores, |_| 1));
+            let threads = pool_size(available.min(for_frames(least.saturating_sub(others), self.caches.budget())), need, asked.as_ref().map_or(cores, |_| 1));
             if refusal(available, frame, threads).is_none() {
                 let claim = need.saturating_mul(u64::try_from(threads).unwrap_or(u64::MAX));
                 return Ok((threads, self.place(&mut rooms, asked, claim, least)));
@@ -504,6 +508,14 @@ impl PooledExporter {
         Ok(Reading { held, first, holds: held_by(self.caches), second: (self.memory)()? })
     }
 
+    /// Whether the figure may count memory now that it did not at a look at `looked`: what had been freed as an export
+    /// began at `begun`, or what was let go of since. That alone is the caches' to have. What some other part of the app
+    /// lets go of for a moment it takes again, and a figure that never shows freed memory shows none of what the caches
+    /// take either, so that they would have it twice.
+    fn more_may_have_shown(&self, begun: Instant, looked: Instant) -> bool {
+        self.shows_within.is_some_and(|within| looked.saturating_duration_since(last_let_go(self.caches).map_or(begun, |gone| gone.max(begun))) < within)
+    }
+
     /// Leaves the caches what has shown of the memory since the last export beside `room` was let in. The figure may have
     /// left out what one that had just ended held, or one that has ended since, and an export may run for minutes. Less
     /// than was there says nothing: what the exports under way hold is in neither count nor figure.
@@ -516,19 +528,18 @@ impl PooledExporter {
     /// The place among those of `rooms` of an export that may take `claim` bytes, where there are `all` for the exports under
     /// way and the caches: the one it has already, where they were `asked` for its memory.
     fn place(&self, rooms: &mut Vec<Weak<Room>>, asked: Option<(Arc<Place>, bool)>, claim: u64, all: u64) -> Arc<Place> {
-        let place = asked.map(|(place, _)| place).unwrap_or_else(|| {
-            let room = room_beside(rooms, self.caches).unwrap_or_else(|| {
-                let room = Arc::new(Room { caches: self.caches, claimed: 0.into(), all: u64::MAX.into() });
-                let holder: Arc<dyn MemoryHolder> = room.clone();
-                self.caches.register(&holder);
-                rooms.push(Arc::downgrade(&room));
-                room
-            });
+        let room = room_beside(rooms, self.caches).unwrap_or_else(|| {
+            let room = Arc::new(Room { caches: self.caches, claimed: 0.into(), all: all.into() });
+            let holder: Arc<dyn MemoryHolder> = room.clone();
+            self.caches.register(&holder);
+            rooms.push(Arc::downgrade(&room));
+            room
+        });
+        room.all.store(all, Ordering::SeqCst);
+        asked.map(|(place, _)| place).unwrap_or_else(|| {
             room.claimed.fetch_add(claim, Ordering::SeqCst);
             Arc::new(Place { room, claim })
-        });
-        place.room.all.store(all, Ordering::SeqCst);
-        place
+        })
     }
 
     /// Whether the caches, which held up to `held`, come within what `place` leaves them. Each look that finds they have
@@ -557,8 +568,13 @@ impl PooledExporter {
         let Some(frame) = frame_of(job) else { return inner.export(job, progress) };
         // Named, so the export has its place until it has ended.
         let admitted = self.admitted.clone().map_or_else(|| self.let_in(&frame, progress), Ok)?;
+        let begun = Instant::now();
+        let mut looked = begun;
         let progress = &mut |done, total| {
-            self.look_again(&admitted.place.room);
+            if self.more_may_have_shown(begun, looked) {
+                looked = Instant::now();
+                self.look_again(&admitted.place.room);
+            }
             progress(done, total)
         };
         let Some(pool) = &admitted.pool else { return inner.export(job, progress) };
@@ -1247,14 +1263,17 @@ pub(crate) mod tests {
         let cores = rayon::current_num_threads();
         let cache = Cache::of(0, &CACHES);
         // Beside caches that are full already, what is available may be less than the rest of it.
-        for (items, held, threads) in [(90, 0, 6), (90, 30, 6), (90, 40, 5), (28, 0, 1), (30, 0, 2), (14, 0, 1)] {
+        // A third of 164 items is more than the caches' whole budget.
+        for (items, held, need, threads) in
+            [(90, 0, 10, 6), (90, 30, 10, 6), (90, 40, 10, 5), (28, 0, 10, 1), (30, 0, 10, 2), (14, 0, 10, 1), (164, 0, 62, 2), (163, 0, 62, 1)]
+        {
             PHONE.store(items, Ordering::SeqCst);
             cache.items.store(held, Ordering::SeqCst);
-            let export = let_in(&CACHES, figure, 10, &mut |_, _| panic!("there is memory for it")).expect("there is memory for it");
+            let export = let_in(&CACHES, figure, need, &mut |_, _| panic!("there is memory for it")).expect("there is memory for it");
             let threads = threads.min(cores);
-            let what = format!("frames of ten items on a phone of {items}, where the caches held {held}");
+            let what = format!("frames of {need} items on a phone of {items}, where the caches held {held}");
             assert_eq!(threads_of(&export), threads, "{what}");
-            assert_eq!(cache.most(&CACHES), (items - 10 * threads).min(40), "{what}");
+            assert_eq!(cache.most(&CACHES), (items - need as usize * threads).min(40), "{what}");
         }
         PHONE.store(90, Ordering::SeqCst);
         cache.items.store(0, Ordering::SeqCst);
@@ -1317,6 +1336,80 @@ pub(crate) mod tests {
             Ok(())
         })
         .expect("there is memory for it");
+    }
+
+    /// The figure shows late what was freed before an export and what one beside it held as it ends. What some other part of
+    /// the app lets go of for a moment it takes again: an export may run for minutes, and the caches would have the most
+    /// there ever was.
+    #[test]
+    fn the_caches_have_what_shows_of_freed_memory_while_an_export_runs_and_nothing_else() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        // What neither the caches hold nor the phone of fifty items has available: ten of them something else's.
+        static USED: AtomicUsize = AtomicUsize::new(10);
+        let figure = || phone(50 - USED.load(Ordering::SeqCst), &CACHES);
+        let cache = Cache::of(0, &CACHES);
+        let beside = let_in(&CACHES, figure, 16, &mut |_, _| true).expect("there is memory for it");
+        USED.store(16, Ordering::SeqCst);
+        export_within(Some(SOON), &CACHES, figure, (16, 28), &mut |_, _| true, move |progress| {
+            let mut keep = |used, most, what: &str| {
+                USED.store(used, Ordering::SeqCst);
+                progress(0, 3);
+                assert_eq!(cache.most(&CACHES), most, "{what}");
+            };
+            keep(16, 11, "of 34 items, 23 are the exports'");
+            keep(14, 13, "two that were freed before have shown");
+            std::thread::sleep(SOON);
+            keep(12, 15, "two more have shown since, and all that will");
+            keep(2, 15, "something else lets go of its ten for a moment");
+            drop(beside);
+            keep(10, 33, "the export beside it has ended");
+            Ok(())
+        })
+        .expect("there is memory for it");
+    }
+
+    /// Nor have they more for what they take on themselves, where the figure does not follow that.
+    #[test]
+    fn the_caches_have_no_more_as_they_fill_where_the_figure_shows_none_of_it() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let cache = Cache::of(0, &CACHES);
+        export_within(
+            None,
+            &CACHES,
+            || Ok(30 * ITEM as u64),
+            (16, 64),
+            &mut |_, _| true,
+            move |progress| {
+                for done in 0..3 {
+                    progress(done, 3);
+                    assert_eq!(cache.most(&CACHES), 14, "once {done} frames are done");
+                }
+                Ok(())
+            },
+        )
+        .expect("there is memory for it");
+    }
+
+    /// The accountant may ask at any moment what the exports leave the caches, also as one more is let in, which here takes
+    /// just what there is more for it.
+    #[test]
+    fn as_an_export_is_let_in_beside_others_the_caches_are_never_left_less() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        let exporter = PooledExporter::beside(&CACHES, recording(1), two_short, Some(SOON));
+        let first = exporter.place(&mut rooms(), None, 4, 10);
+        let goes_on = AtomicBool::new(true);
+        std::thread::scope(|together| {
+            let least = together.spawn(|| {
+                let mut least = first.room.left();
+                while goes_on.load(Ordering::SeqCst) {
+                    least = least.min(first.room.left());
+                }
+                least
+            });
+            let others: Vec<_> = (1..10_000).map(|others| exporter.place(&mut rooms(), None, 4, 10 + 4 * others)).collect();
+            goes_on.store(false, Ordering::SeqCst);
+            assert_eq!((least.join().unwrap(), first.room.left()), (6, 6), "beside {} exports", others.len());
+        });
     }
 
     /// Nor does it count on what the caches have let go of for one that waits for it, and they take back nothing of what
@@ -2339,7 +2432,8 @@ pub(crate) mod tests {
             };
             let (threads, _) = inner.last();
             eprintln!("available_memory() = {before} then {after}, cores = {cores}, a {width}x{height} export's pool = {threads}");
-            let (one, other) = (pool_size(for_frames(before), need, cores), pool_size(for_frames(after), need, cores));
+            let of = |available| pool_size(for_frames(available, exporter.caches.budget()), need, cores);
+            let (one, other) = (of(before), of(after));
             assert!((one.min(other)..=one.max(other)).contains(&threads), "{threads} threads, against {one} and {other}");
         }
     }
