@@ -381,8 +381,8 @@ impl PooledExporter {
             // what they let go of and have again between the two counts is in neither, and makes the first figure too high.
             let reported = first.min(second);
             let least = held.min(holds).saturating_add(first).min(holds.saturating_add(second));
-            // Whether the caches are asked goes by the most that a count and the figure after it come to, so that no frame
-            // that fits is refused since they moved just then. That is more than there is only where the figure shows at
+            // Whether the caches are asked goes by the most that a count and the figure after it come to, so that no one move
+            // of theirs just then has a frame refused that fits. That is more than there is only where the figure shows at
             // once what they let go of, and such a figure must hold the frame before it is let in.
             let most = held.saturating_add(first).max(holds.saturating_add(second));
             // The figure leaves out what the others hold of their claims already, so this may be less than there is.
@@ -1418,12 +1418,14 @@ pub(crate) mod tests {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         static PHONE: Late = Late::of(40, LATE);
         static MAC: Late = Late::of(40, Duration::MAX);
-        static ON_MAC: AtomicBool = AtomicBool::new(false);
+        static AT_ONCE: Late = Late::of(40, Duration::ZERO);
+        static DEVICE: Mutex<&Late> = Mutex::new(&PHONE);
         static CACHE: OnceLock<Arc<Cache>> = OnceLock::new();
         // The steps are the beginning and the end of each reading, and the second count comes between the second and third.
         const FIRST_READ: usize = 1;
         const COUNTED: usize = 2;
         const SECOND_READ: usize = 3;
+        const NEXT_LOOK: usize = 4;
         static STEP: AtomicUsize = AtomicUsize::new(0);
         // At which step they come to how many items, and how many of those a render uses.
         static MOVES: Mutex<&[(usize, usize, usize)]> = Mutex::new(&[]);
@@ -1438,36 +1440,60 @@ pub(crate) mod tests {
                 }
             };
             step();
-            let device = if ON_MAC.load(Ordering::SeqCst) { &MAC } else { &PHONE };
-            let figure = device.figure(held_by(&CACHES));
+            let figure = DEVICE.lock().unwrap().figure(held_by(&CACHES));
             step();
             figure
         };
-        let cases: [(bool, &'static [(usize, usize, usize)], u32, bool); 9] = [
-            (false, &[(FIRST_READ, 36, 30)], 10, true),
-            (false, &[(COUNTED, 36, 30)], 10, true),
-            (false, &[(FIRST_READ, 36, 28), (SECOND_READ, 28, 28)], 10, true),
-            (false, &[(FIRST_READ, 20, 0)], 35, true),
-            (false, &[(COUNTED, 36, 0)], 35, true),
-            (true, &[(FIRST_READ, 36, 30)], 10, true),
-            (true, &[(FIRST_READ, 20, 0)], 35, true),
-            (true, &[(FIRST_READ, 36, 0)], 45, false),
-            (true, &[(COUNTED, 36, 0)], 45, false),
+        let (phone, mac) = (("a phone", &PHONE, SHOWS_LATE), ("a Mac", &MAC, None));
+        // Nothing is on its way there, so the caches are asked again at the next look.
+        let at_once = ("a phone that shows it at once", &AT_ONCE, Some(Duration::ZERO));
+        let cases: [(_, &'static [(usize, usize, usize)], u32, bool); 10] = [
+            (phone, &[(FIRST_READ, 36, 30)], 10, true),
+            (phone, &[(COUNTED, 36, 30)], 10, true),
+            (phone, &[(FIRST_READ, 36, 28), (SECOND_READ, 28, 28)], 10, true),
+            (phone, &[(FIRST_READ, 20, 0)], 35, true),
+            (phone, &[(COUNTED, 36, 0)], 35, true),
+            (at_once, &[(FIRST_READ, 36, 30), (NEXT_LOOK, 38, 0)], 35, true),
+            (mac, &[(FIRST_READ, 36, 30)], 10, true),
+            (mac, &[(FIRST_READ, 20, 0)], 35, true),
+            (mac, &[(FIRST_READ, 36, 0)], 45, false),
+            (mac, &[(COUNTED, 36, 0)], 45, false),
         ];
-        for (mac, moves, need, fits) in cases {
+        for ((on, device, shows_within), moves, need, fits) in cases {
             settle(&CACHES);
-            for device in [&PHONE, &MAC] {
-                device.held.lock().unwrap().clear();
-            }
-            ON_MAC.store(mac, Ordering::SeqCst);
+            device.held.lock().unwrap().clear();
+            *DEVICE.lock().unwrap() = device;
             STEP.store(0, Ordering::SeqCst);
             *MOVES.lock().unwrap() = moves;
             cache.items.store(28, Ordering::SeqCst);
             cache.in_use.store(0, Ordering::SeqCst);
-            let shows_within = SHOWS_LATE.filter(|_| !mac);
             let ended = export_within(shows_within, &CACHES, figure, (16, 4 * need), &mut |_, _| true, |_| Ok(()));
-            assert_eq!(ended.is_ok(), fits, "{need} items beside caches of 28 with the moves {moves:?}, on a Mac: {mac}: {ended:?}");
+            assert_eq!(ended.is_ok(), fits, "{need} items beside caches of 28 with the moves {moves:?}, on {on}: {ended:?}");
         }
+    }
+
+    /// What another export gives back as it ends may be all that a frame lacks, though the caches take memory on as it is
+    /// weighed.
+    #[test]
+    fn an_export_waits_for_another_by_what_there_is_though_the_caches_move_meanwhile() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static CACHE: OnceLock<Arc<Cache>> = OnceLock::new();
+        // What the caches take on after the first count and before the first figure.
+        static TAKEN_ON: AtomicUsize = AtomicUsize::new(0);
+        let cache = CACHE.get_or_init(|| Cache::of(36, &CACHES));
+        let figure = || {
+            CACHE.get().expect("the test made it").items.fetch_add(TAKEN_ON.swap(0, Ordering::SeqCst), Ordering::SeqCst);
+            phone(40, &CACHES)
+        };
+        let mut other = Some(let_in(&CACHES, figure, 4, &mut |_, _| true).expect("there are four items for it"));
+        cache.items.store(28, Ordering::SeqCst);
+        TAKEN_ON.store(8, Ordering::SeqCst);
+        let mut hook = |_, _| {
+            drop(other.take());
+            true
+        };
+        let ended = let_in(&CACHES, figure, 38, &mut hook).map(drop);
+        assert!(ended.is_ok(), "38 of 40 items, once the other export has ended: {ended:?}");
     }
 
     /// A preview fills the caches again whenever they are asked, and the figure rises by next to nothing: neither puts off a
