@@ -397,14 +397,17 @@ impl PooledExporter {
             // The figure may rise by less than the caches let go of, as something else takes some of it, and a render may
             // hold a part of the room. So they are asked once more where nothing is on its way that might do, and for all
             // they hold: each asking may take the whole time a figure has to show it, so there is no third.
-            if others == 0 && lacks <= held && room.as_ref().is_none_or(|(_, again)| !on_its_way && !again) {
+            let left = match &room {
+                None => (lacks <= held).then(|| kept.saturating_sub(lacks)),
+                Some((_, true)) => None,
+                // No figure rises here, so what they let go of at first counts towards the same room.
+                Some((place, _)) if self.shows_within.is_none() => Some(place.left.load(Ordering::SeqCst)),
+                Some(_) => (lacks <= held && !on_its_way).then_some(0),
+            };
+            if others == 0
+                && let Some(left) = left
+            {
                 let again = room.is_some();
-                let left = match &room {
-                    None => kept.saturating_sub(lacks),
-                    Some(_) if self.shows_within.is_some() => 0,
-                    // No figure rises here, so what they let go of at first counts towards the same room.
-                    Some((place, _)) => place.left.load(Ordering::SeqCst),
-                };
                 let place = self.place(&mut places, room, need, left);
                 drop(places);
                 // Where the figure never shows what the caches let go of, that they have is all there is to go by.
@@ -1684,12 +1687,13 @@ pub(crate) mod tests {
     }
 
     /// A Mac's figure stays where it was whatever the caches let go of, and says nothing for or against the frame. Its
-    /// room is the same however late a render lets go of the last of it, and the caches keep the rest.
+    /// room is the same however late a render lets go of the last of it and however little that is, and the caches keep
+    /// the rest.
     #[test]
     fn a_frame_begins_as_the_caches_have_made_its_room_where_the_platform_never_shows_it() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
-        // The frame leaves the caches 34 of their 36 items.
-        for (in_use, then, kept) in [(0, 0, 30), (35, 34, 34), (35, 0, 30)] {
+        // The frame leaves the caches so many of their 36 items. The last lacks more than they hold once they were asked.
+        for (items, leaves, in_use, then, kept) in [(4, 34, 0, 0, 30), (4, 34, 35, 34, 34), (4, 34, 35, 0, 30), (32, 6, 25, 0, 2)] {
             let cache = Cache::with(36, in_use, false, &CACHES);
             let mut looks = 0;
             let mut hook = |_, _| {
@@ -1699,14 +1703,14 @@ pub(crate) mod tests {
                 }
                 true
             };
-            let export = export_within(None, &CACHES, two_short, (16, 16), &mut hook, {
+            let export = export_within(None, &CACHES, two_short, (16, 4 * items), &mut hook, {
                 let cache = cache.clone();
                 move |_| {
-                    assert_eq!((cache.items(), cache.most(&CACHES)), (kept, 34));
+                    assert_eq!((cache.items(), cache.most(&CACHES)), (kept, leaves));
                     Ok(())
                 }
             });
-            assert!(export.is_ok(), "a render used {in_use} items and then {then}: {export:?}");
+            assert!(export.is_ok(), "a frame of {items} items where a render used {in_use} and then {then}: {export:?}");
         }
     }
 
