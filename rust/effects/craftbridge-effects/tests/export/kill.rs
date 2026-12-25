@@ -248,32 +248,37 @@ fn added(scratch: &Scratch, before: &(Vec<PathBuf>, Vec<PathBuf>)) -> Result<(Ve
     Ok((files, folders))
 }
 
-/// Run `case` in a child, in `scratch`'s container, and kill it by its exact process id once `begun` answers
-/// yes, while the export is still going.
-fn killed_once(scratch: &Scratch, case: &Case, mut begun: impl FnMut() -> Result<bool, String>) -> Result<(), String> {
+/// Run `case` in a child, in `scratch`'s container, kill it by its exact process id once `begun` answers yes, and
+/// answer whether the kill came while the export was still going. A machine that stands still just then lets the
+/// child finish first, and well: how a caller takes that is its own to say.
+fn killed_once(scratch: &Scratch, case: &Case, mut begun: impl FnMut() -> Result<bool, String>) -> Result<bool, String> {
     // Dropped as this returns, before the caller's `scratch`, so a failing test kills the child before
     // the scratch folder goes.
     let mut child = spawn_child(&case_json(scratch.path(), case))?;
-    let running = |child: &mut Running| child.0.try_wait().map(|ended| ended.is_none()).map_err(|error| format!("the child cannot be asked: {error}"));
     let started = Instant::now();
-    while !begun()? {
-        assert!(running(&mut child)?, "{}: the child ended before it had begun", case.name);
+    loop {
+        // Asked before the look, which then sees all that a child that has ended ever did.
+        let ended = child.0.try_wait().map_err(|error| format!("the child cannot be asked: {error}"))?;
+        if begun()? {
+            break;
+        }
+        assert!(ended.is_none(), "{}: the child ended before it had begun: {ended:?}", case.name);
         assert!(started.elapsed() < PATIENCE, "{}: the child never began", case.name);
         std::thread::sleep(Duration::from_millis(2));
     }
-    // The kill lands on the process this test started, by its id, while the export is still going.
-    assert!(running(&mut child)?, "{}: the export ended before the kill", case.name);
+    // The kill goes to the process this test started, by its id, and to none once that has ended.
     child.0.kill().map_err(|error| format!("the child is not killed by its id: {error}"))?;
     let status = child.0.wait().map_err(|error| format!("the child is not reaped: {error}"))?;
-    assert_eq!(status.signal(), Some(9), "{}: the child ended by the kill, not by itself", case.name);
-    Ok(())
+    assert!(status.signal() == Some(9) || status.success(), "{}: the child ended by neither the kill nor its export's end: {status}", case.name);
+    Ok(!status.success())
 }
 
 /// Kill `case` as [`killed_once`] does, once it has begun writing, and answer what a start may remove of what it
 /// left: every file and folder `before` does not hold, but of an own folder of the export's that folder alone.
 fn killed_part_way(scratch: &Scratch, case: &Case, before: &(Vec<PathBuf>, Vec<PathBuf>)) -> Result<BTreeSet<PathBuf>, String> {
     let named = |file: &Path, starts: &[&str]| file.file_name().is_some_and(|name| starts.iter().any(|start| name.to_string_lossy().starts_with(start)));
-    killed_once(scratch, case, || Ok(added(scratch, before)?.0.iter().any(|file| named(file, case.begun))))?;
+    let killed = killed_once(scratch, case, || Ok(added(scratch, before)?.0.iter().any(|file| named(file, case.begun))))?;
+    assert!(killed, "{}: the export ended before the kill", case.name);
     let (files, folders) = added(scratch, before)?;
     // A movie is one file from the start, so a kill part-way shows only in the child having been alive.
     let room = if case.finished == 1 { 1 } else { case.finished - 1 };
@@ -364,7 +369,7 @@ fn a_file_put_at_the_output_while_an_export_renders_outlives_its_kill() {
             std::fs::write(&movie, earlier).expect("the file an earlier export finished");
         }
         let case = single(scratch.path(), "single.mp4", false);
-        killed_once(&scratch, &case, || {
+        let killed = killed_once(&scratch, &case, || {
             let begun = outputs_in(&scratch)?.iter().any(|file| file.components().count() > 1 && file.ends_with("single.mp4"));
             if begun {
                 std::fs::write(&movie, theirs).map_err(|error| error.to_string())?;
@@ -372,6 +377,7 @@ fn a_file_put_at_the_output_while_an_export_renders_outlives_its_kill() {
             Ok(begun)
         })
         .expect("the render is killed part-way");
+        assert!(killed, "the export ended before the kill");
 
         let recovery = restarted(&scratch).expect("the app starts again");
         let there = contents_in(&scratch).expect("the container reads");
@@ -394,7 +400,7 @@ fn a_kill_while_frames_move_leaves_every_frame_whole() {
         }
         let (before, around) = (contents_in(&scratch).expect("the container reads"), outside(&scratch).expect("the folder above reads"));
         let case = case_in(&scratch, "frames").expect("a case of that name");
-        killed_once(&scratch, &case, || Ok(std::fs::read(frame(seen)).map_err(|error| error.to_string())? != earlier(seen))).expect("the export is killed");
+        let killed = killed_once(&scratch, &case, || Ok(std::fs::read(frame(seen)).map_err(|error| error.to_string())? != earlier(seen)));
 
         let recovery = restarted(&scratch).expect("the app starts again");
         assert_eq!(contents_in(&scratch).expect("the container reads"), before, "the kill and the restart left something else, or took a frame");
@@ -405,9 +411,10 @@ fn a_kill_while_frames_move_leaves_every_frame_whole() {
         );
         let new = (0..FRAMES).filter(|number| std::fs::read(frame(*number)).expect("the frame reads") != earlier(*number)).collect::<Vec<_>>();
         assert!(new.iter().all(|number| image::open(frame(*number)).is_ok()), "a frame is neither the earlier one nor the new one, whole");
+        assert!(killed.expect("the export runs") || new.len() == FRAMES, "an export that ended by itself left an earlier frame");
         moved.push(new.len());
     }
-    // A machine that stands still as a frame moves may let one export finish before its kill.
+    // One export may have finished before its kill ([`killed_once`]).
     assert!(moved.iter().any(|moved| (1..FRAMES).contains(moved)), "no kill came while the frames moved: {moved:?} of {FRAMES}");
 }
 

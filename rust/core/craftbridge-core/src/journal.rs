@@ -211,7 +211,7 @@ use crate::config_file::{self, Hold, bounded, open_lock};
 use crate::engine::lock;
 use crate::error::CraftError;
 use crate::folders::{Confined, Confinement, Folders, NoPlace, resolved};
-use crate::own_folders::{self, OwnFolders};
+use crate::own_folders::{self, OwnFolders, leads_elsewhere};
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -1259,7 +1259,7 @@ impl Listing {
             return Ok(());
         }
         let [now, at] = [now, at].map(|path| self.container().join(path));
-        Err(CraftError::io(format!("cannot replace {}: it leads to {} by now, and no longer to {}", output.display(), now.display(), at.display())))
+        Err(leads_elsewhere(output, &now, &at))
     }
 
     /// The path the export has listed `output` by, which lies at `now` and landed at `landed` as the export asked for

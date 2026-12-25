@@ -93,7 +93,7 @@ fn every_end_of_an_export_removes_its_own_folder() -> Test {
             let own = folders.of(&at).unwrap().to_path_buf();
             list_outputs(&[own.join("card.mp4")])?;
             leave_things_in(&own, &outside).unwrap();
-            Place::put([(folders.replaceable(&at)?, own.join("card.mp4"))])?;
+            Place::put([(folders.replaceable(&at)?, own.join("card.mp4"))], || Ok(()))?;
             made.send(own).unwrap();
             ends_as(how, Value::Null)
         }))?;
@@ -747,7 +747,7 @@ fn child_that_is_killed() -> Test {
             export.list(&outputs)?;
             let folders = export.own_folders(&outputs[..1])?;
             let places = outputs.iter().map(|output| folders.replaceable(output)).collect::<Result<Vec<_>>>()?;
-            Place::put(places.into_iter().zip(finished))?;
+            Place::put(places.into_iter().zip(finished), || Ok(()))?;
         }
         Some("succeeds") => export.clear()?,
         Some("finishes") => export.await_delivery(),

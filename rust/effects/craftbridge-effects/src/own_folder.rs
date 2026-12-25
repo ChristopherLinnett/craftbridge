@@ -4,7 +4,8 @@
 //! writes in a folder made for it inside the one the core has given the export ([`own_folders`]), so what the
 //! exporter makes beside its output, under names it draws, lies there too, and a file that stands at an output
 //! is as it was until the whole new one takes its place. Nothing outside this module sees that folder: what the
-//! exporter answers, the reason it fails for and its render log name the outputs.
+//! exporter answers, the reason it fails for and its render log name the outputs. A call that has no file to write,
+//! each frame being kept, needs no such folder, so one the app may put nothing new in refuses it nothing.
 //!
 //! [`own_folders`]: craftbridge_core::export::own_folders
 
@@ -23,8 +24,10 @@ use crate::hardware::derived;
 use crate::outputs::rendered;
 
 /// Have `exporter` render `job` in a folder of the call's own, the one numbered `call` in that of `folders`, and
-/// move what it finished to the job's outputs. Every output is looked at before anything renders, so one that
-/// cannot be replaced fails the job there. A job that fails or is stopped moves nothing, its render log neither.
+/// move what it finished to the job's outputs. Every output is looked at before the job renders, so one that
+/// cannot be replaced fails the job there. A job that fails or is stopped moves nothing, its render log neither, but
+/// for a stop that comes in the instant before the first move, or for what goes wrong between the moves
+/// ([`Place::put`]).
 pub(crate) async fn export(
     exporter: &dyn Exporter,
     folders: &OwnFolders,
@@ -41,11 +44,16 @@ pub(crate) async fn export(
 /// The folder a call writes in, and where what it writes there goes. The folder goes with it, and all that is
 /// left there.
 struct Own<'a> {
-    folder: String,
+    /// None where the folders of all the job's files let the app put nothing new in: a call with no file to write has
+    /// the exporter look for the frames where they are. It writes no log there either, since it makes a copy beside
+    /// the log first.
+    folder: Option<String>,
     /// What `folder` stands in place of at the start of the job's paths.
     above: &'a str,
     /// The place of each output the call is to write, with the file for it in the folder.
     files: Vec<(Place, PathBuf)>,
+    /// Each frame that is kept as it is, which the sequence would lack were it gone by the end.
+    kept: Vec<PathBuf>,
     /// The render log's, likewise; none where it cannot be written, which fails no render.
     log: Option<(Place, PathBuf)>,
 }
@@ -58,69 +66,82 @@ impl<'a> Own<'a> {
         // before it: the numbered folders are made in the call's own.
         let fixed = if sequence { job.path.split('#').next().unwrap_or(job.path) } else { job.path };
         let above = fixed.rsplit_once('/').map_or("", |(above, _)| above);
-        // That of any output will do, and the first may have none: a frame that is kept where no new file can be put.
-        let folder = outputs().find_map(|output| Some(folders.of(Path::new(&output))?.join(call.to_string()).to_str()?.to_string()));
-        let folder = folder.ok_or_else(|| {
-            let first = outputs().next().unwrap_or_else(|| job.path.to_string());
-            folders.replaceable(Path::new(&first)).map_or_else(refused, |_| refused(format_args!("{first}: the export has no folder to render it in")))
-        })?;
+        let log = log_path(job.path);
         let unmade = |error: io::Error| refused(format_args!("{above}: {error}"));
-        fs::create_dir(&folder).map_err(unmade)?;
-        let mut own = Self { folder, above, files: Vec::new(), log: None };
+        // That of any file will do, and the first may have none: a frame that is kept where no new file can be put.
+        let folder = outputs().chain([log.clone()]).find_map(|file| Some(folders.of(Path::new(&file))?.join(call.to_string())));
+        let folder = folder.map(|folder| {
+            fs::create_dir(&folder).map_err(unmade)?;
+            folder.into_os_string().into_string().map_err(|folder| refused(format_args!("{}: its name is no UTF-8", folder.display())))
+        });
+        let mut own = Self { folder: folder.transpose()?, above, files: Vec::new(), kept: Vec::new(), log: None };
         for output in outputs() {
-            let (there, output) = (PathBuf::from(own.there(&output)), Path::new(&output));
+            let (there, output) = (PathBuf::from(own.there(&output)), PathBuf::from(output));
             if sequence && job.item.settings.skip_existing && output.exists() {
-                // The exporter passes over a frame that is there, and looks for it where it writes.
-                empty_file(&there).map_err(unmade)?;
+                if own.folder.is_some() {
+                    // The exporter passes over a frame that is there, and looks for it where it writes.
+                    empty_file(&there).map_err(unmade)?;
+                }
+                own.kept.push(output);
                 continue;
             }
             // A strict job refuses a link, and any other writes the file it leads to.
-            let place = if job.strict_footage { folders.replaceable(output) } else { folders.replaceable(&folders.leads_to(output)) };
+            let place = if job.strict_footage { folders.replaceable(&output) } else { folders.replaceable_through(&output) };
             own.files.push((place.map_err(refused)?, there));
         }
-        let log = log_path(job.path);
         own.log = folders.replaceable(Path::new(&log)).ok().map(|place| (place, own.there(&log).into()));
         Ok(own)
     }
 
     /// Where the call writes the file of `path`, one of the job's.
     fn there(&self, path: &str) -> String {
-        format!("{}{}", self.folder, path.strip_prefix(self.above).unwrap_or(path))
+        self.folder.as_ref().map_or_else(|| path.to_string(), |folder| format!("{folder}{}", path.strip_prefix(self.above).unwrap_or(path)))
     }
 
     /// `text` of the exporter's, with the folder it stands in place of put back.
     fn told(&self, text: &str) -> String {
-        text.replace(&self.folder, self.above)
+        self.folder.as_ref().map_or_else(|| text.to_string(), |folder| text.replace(folder, self.above))
     }
 
     fn finished(mut self, job: &ExportJob, rendered: Result<ExportResult, String>) -> Result<ExportResult, String> {
         let result = rendered.map_err(|why| self.told(&why))?;
-        // The last look at the stop: once one file has gone to its output, they all do.
-        if job.stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
-            return Err(CANCELLED.to_string());
-        }
         // The log is put in the outputs' words first, so that it follows the files at once.
         let written = result.log.as_ref().and_then(|_| self.log.take());
         let retold = |there: &Path| fs::read_to_string(there).and_then(|log| fs::write(there, self.told(&log)));
         let written = written.filter(|(_, there)| retold(there).is_ok());
-        let logged = moved(std::mem::take(&mut self.files), written).map_err(refused)?;
+        let logged = moved(std::mem::take(&mut self.files), written, || self.may_move(job)).map_err(|why| match why {
+            CraftError::Cancelled => CANCELLED.to_string(),
+            why => refused(why),
+        })?;
         let log = result.log.as_deref().filter(|_| logged).map(|log| self.told(log));
         Ok(ExportResult { path: self.told(&result.path), log, ..result })
+    }
+
+    /// The last look before the first move, at the stop and at the frames that are kept: once one file has gone to its
+    /// output, they all do.
+    fn may_move(&self, job: &ExportJob) -> Result<(), CraftError> {
+        if job.stop.is_some_and(|stop| stop.load(Ordering::Relaxed)) {
+            return Err(CraftError::Cancelled);
+        }
+        let gone = self.kept.iter().find(|frame| !frame.exists());
+        gone.map_or(Ok(()), |frame| {
+            Err(CraftError::io(format!("cannot keep {}: it has changed since the export began, and is no longer there", frame.display())))
+        })
     }
 }
 
 /// Move all that a call finished to its places, and answer whether the render log went. The files go together, since
 /// each [`Place::put`] writes the whole journal, and the log after them by itself: one that cannot go fails no render.
 /// No file of an export goes to an output but from here.
-fn moved(files: Vec<(Place, PathBuf)>, log: Option<(Place, PathBuf)>) -> Result<bool, CraftError> {
-    Place::put(files)?;
-    Ok(log.is_some_and(|log| Place::put([log]).is_ok()))
+fn moved(files: Vec<(Place, PathBuf)>, log: Option<(Place, PathBuf)>, last_look: impl FnOnce() -> Result<(), CraftError>) -> Result<bool, CraftError> {
+    Place::put(files, last_look)?;
+    Ok(log.is_some_and(|log| Place::put([log], || Ok(())).is_ok()))
 }
 
 impl Drop for Own<'_> {
     fn drop(&mut self) {
         // What the disk keeps goes with the export's folder, which the core takes away.
-        let _ = fs::remove_dir_all(&self.folder);
+        let _ = self.folder.as_ref().map(fs::remove_dir_all);
     }
 }
 
@@ -271,7 +292,40 @@ mod tests {
         assert_eq!(answer, Err(CraftError::command_failed("renderQueue.render", "A: [1, 3]", None)));
     }
 
-    /// A frame that is kept asks nothing of its folder, the first of a sequence no more than any other.
+    /// A frame that is kept is no output to replace, so its folder may take no new file, though every frame lies in it and
+    /// nothing is drawn. The render log cannot be written there then, and an earlier one is as it was.
+    #[test]
+    fn a_sequence_whose_every_frame_is_kept_asks_nothing_of_its_folder() {
+        for allow_missing in [false, true] {
+            let mut rig = rig();
+            fs::create_dir(rig.at("done")).expect("a folder");
+            let there = (0..5).map(|frame| format!("done/x_{frame:05}.png")).chain(["done/x_RenderLog.txt".to_string()]).collect::<Vec<_>>();
+            let earlier = there.iter().map(|file| rig.earlier(file)).collect::<Vec<_>>();
+            let sequence = json!({"output": "done/x.png", "format": "png", "skipExisting": true, "log": "plusSettings"});
+            let Some(answer) = rig.export_with_closed("done", &[sequence], allow_missing) else { return };
+            assert_eq!(answer.expect("the export renders")["rendered"][0]["output"], json!(earlier[0]));
+            assert!(rig.files() == there && earlier.iter().all(|file| fs::read(file).expect("the file") == EARLIER));
+        }
+    }
+
+    /// A frame the sequence was to keep and has lost while the others were drawn fails the item, which moves none of
+    /// those: the sequence would be answered as whole.
+    #[test]
+    fn a_kept_frame_that_goes_while_the_others_are_drawn_fails_the_item() {
+        let mut rig = rig();
+        rig.backend.session().expect("a session").exporter = Some(Arc::new(Does(|job| {
+            let drawn = (0..5).map(|frame| sequence_path(job.path, frame)).filter(|frame| !Path::new(frame).exists());
+            drawn.into_iter().try_for_each(|frame| fs::write(frame, b"a frame")).map_err(|error| error.to_string())?;
+            fs::remove_file(outputs_folder(job)?.join("seq_00001.png")).map_err(|error| error.to_string())?;
+            Ok(ExportResult { path: sequence_path(job.path, 0), ..Default::default() })
+        })));
+        let kept = ["seq_00001.png", "seq_00003.png"].map(|frame| rig.earlier(frame));
+        let answer = rig.export(&[json!({"output": "seq.png", "format": "png", "skipExisting": true})], false);
+        let words = format!("A: i/o: cannot keep {}: it has changed since the export began, and is no longer there", kept[0].display());
+        assert_eq!((answer, rig.files()), (Err(CraftError::command_failed("renderQueue.render", words, None)), vec!["seq_00003.png".to_string()]));
+    }
+
+    /// Nor does one frame that is kept ask anything of its folder where others are drawn, the first no more than any other.
     #[test]
     fn a_frame_is_kept_in_a_folder_that_takes_no_file() {
         for folder in ["take_00", "take_02"] {
@@ -303,16 +357,24 @@ mod tests {
         assert_eq!(error, CraftError::command_failed("renderQueue.render", format!("A: cannot encode {}", output.display()), None));
     }
 
-    /// A stop asked before the first move moves nothing, though the exporter finished.
+    /// Finish `job` once it has been asked to stop.
+    fn finishes_stopped(job: &ExportJob) -> Result<ExportResult, String> {
+        job.stop.ok_or("a job of the queue has its stop")?.store(true, Ordering::Relaxed);
+        finishes(job)
+    }
+
+    /// A stop asked before the first move moves nothing, though the exporter finished. It is looked at last, once the
+    /// outputs and the journal have had their time, so what is wrong with an output is told before it.
     #[test]
     fn a_stop_asked_before_the_first_move_moves_nothing() {
-        let (_, error) = refused_over_a_file(|job| {
-            fs::write(job.path, b"the movie").map_err(|error| error.to_string())?;
-            job.stop.ok_or("a job of the queue has its stop")?.store(true, Ordering::Relaxed);
-            Ok(ExportResult { path: job.path.to_string(), ..Default::default() })
-        });
+        let (_, error) = refused_over_a_file(finishes_stopped);
         // The queue's own watch was never stopped, so it answers the item's status.
         assert!(error.to_string().contains("User Stopped"), "{error}");
+
+        let mut rig = rig();
+        rig.backend.session().expect("a session").exporter = Some(Arc::new(Does(|job| another_writes(job, "movie.mp4").and_then(|()| finishes_stopped(job)))));
+        let error = rig.export(&[json!({"output": "movie.mp4", "format": "h264"})], false).expect_err("the item fails");
+        assert!(error.to_string().contains("it has changed since the export began"), "{error}");
     }
 
     /// A call's folder goes as the call ends, so a queue never holds the files of two at once.
@@ -336,10 +398,14 @@ mod tests {
         Ok(ExportResult { path: job.path.to_string(), log: Some(log), ..Default::default() })
     }
 
+    /// The folder the outputs of `job` go to.
+    fn outputs_folder<'a>(job: &ExportJob<'a>) -> Result<&'a Path, String> {
+        Ok(Path::new(job.path).ancestors().nth(3).ok_or("a job renders in its call's folder")?)
+    }
+
     /// Put another writer's file at `name` in the folder the outputs of `job` go to.
     fn another_writes(job: &ExportJob, name: &str) -> Result<(), String> {
-        let outputs = Path::new(job.path).ancestors().nth(3).ok_or("a job renders in its call's folder")?;
-        fs::write(outputs.join(name), b"another writer's").map_err(|error| error.to_string())
+        fs::write(outputs_folder(job)?.join(name), b"another writer's").map_err(|error| error.to_string())
     }
 
     /// The render log of a job that fails goes no further than the export's own folder, so an earlier one stays: of a
@@ -418,6 +484,26 @@ mod tests {
             let there = ["else/log.txt", "else/movie.mp4", "linked.mp4", "linked_RenderLog.txt"];
             assert_eq!(rig.files(), there.into_iter().filter(|file| !dangling || *file != "else/movie.mp4").collect::<Vec<_>>());
         }
+    }
+
+    /// A link turned while its item renders fails it, and the file it led to and the one it leads to by now are as they
+    /// were: the new one would be at neither the output nor where its caller looks for it.
+    #[test]
+    fn a_link_turned_while_its_item_renders_fails_the_item() {
+        let mut rig = rig();
+        rig.backend.session().expect("a session").exporter = Some(Arc::new(Does(|job| {
+            let (folder, link) = (outputs_folder(job)?, outputs_folder(job)?.join("linked.mp4"));
+            fs::remove_file(&link).and_then(|()| symlink(folder.join("second.mp4"), &link)).map_err(|error| error.to_string())?;
+            finishes(job)
+        })));
+        let files = ["first.mp4", "second.mp4"].map(|file| rig.earlier(file));
+        symlink(&files[0], rig.at("linked.mp4")).expect("a link at the output");
+        let error = rig.export(&[json!({"output": "linked.mp4", "format": "h264"})], true).expect_err("the item fails");
+        let [first, second] = files.each_ref().map(|file| file.canonicalize().expect("the file"));
+        let words =
+            format!("A: i/o: cannot replace {}: it leads to {} by now, and no longer to {}", rig.at("linked.mp4").display(), second.display(), first.display());
+        assert_eq!(error, CraftError::command_failed("renderQueue.render", words, None));
+        assert!(rig.files() == ["first.mp4", "linked.mp4", "second.mp4"] && files.iter().all(|file| fs::read(file).expect("the file") == EARLIER));
     }
 
     /// A file at an output that has another name is replaced there, and the other name keeps it as it was. EffectCraft's
