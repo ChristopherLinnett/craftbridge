@@ -378,21 +378,29 @@ impl PooledExporter {
             // Read before the figure, so that what the caches let go of meanwhile is counted twice and not left out:
             // that may cost a wait, and lets no export in, since the figure alone does.
             let held = held_by(self.caches);
-            let reported = self.reported(frame)?;
+            let first = self.reported(frame)?;
             // Of what they hold before the figure and after it, the lesser, so that what they took on or let go of
             // meanwhile is not theirs to keep.
-            let kept = held.min(held_by(self.caches));
+            let holds = held_by(self.caches);
+            let kept = held.min(holds);
+            // What they let go of and have again between those two counts is in neither, and makes that figure too high. So
+            // a second is read after them: the lesser of the two holds the frame, and the lesser of what each comes to
+            // with the caches is all there is for both.
+            let second = self.reported(frame)?;
+            let reported = first.min(second);
+            let all = kept.saturating_add(first).min(holds.saturating_add(second));
             // The figure leaves out what the others hold of their claims already, so this may be less than there is.
             let available = reported.saturating_sub(others);
             let threads = pool_size(available, need, room.as_ref().map_or(cores, |_| 1));
             if refusal(available, frame, threads).is_none() {
                 let claim = need.saturating_mul(u64::try_from(threads).unwrap_or(u64::MAX));
-                // Once asked, the caches take on no more than this figure holds past the frame: another app may have taken
-                // some of what there was as they were.
-                let left = room.as_ref().map_or(u64::MAX, |_| kept.saturating_add(available.saturating_sub(claim)));
+                // Once asked, the caches take on no more than there is now past the frame: another app may have taken some
+                // of what there was as they were.
+                let left = room.as_ref().map_or(u64::MAX, |_| all.saturating_sub(others).saturating_sub(claim));
                 return Ok((threads, self.place(&mut places, room, claim, left)));
             }
-            let lacks = need.saturating_sub(reported);
+            // By the first, since what the caches took on after it is not in what they held before it.
+            let lacks = need.saturating_sub(first);
             let on_its_way = self.some_is_on_its_way();
             // The figure may rise by less than the caches let go of, as something else takes some of it, and a render may
             // hold a part of the room. So they are asked once more where nothing is on its way that might do, and for all
@@ -1059,7 +1067,7 @@ pub(crate) mod tests {
     /// The caches are asked what they hold before the figure is read and after it, and another thread may have them let go
     /// of some or take some on at any moment of that. Whatever it makes of the sum, no frame is let in that does not fit,
     /// and none refused that does: where they let go of memory and have it again within the one reading, they are asked
-    /// for too little at first.
+    /// for too little at first, or for nothing.
     #[test]
     fn what_the_caches_let_go_of_or_take_on_as_the_figure_is_read_lets_no_frame_in_that_does_not_fit() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
@@ -1079,16 +1087,25 @@ pub(crate) mod tests {
             come_to(&AFTER);
             shown
         };
-        for (before, while_read, after, items, fits) in
-            [(36, 28, 28, 45, false), (36, 28, 36, 45, false), (36, 28, 28, 16, true), (36, 36, 28, 35, true), (28, 28, 36, 16, true), (36, 28, 36, 16, true)]
-        {
+        for (before, while_read, after, items, fits) in [
+            (36, 28, 28, 45, false),
+            (36, 28, 36, 45, false),
+            (36, 28, 28, 16, true),
+            (36, 36, 28, 35, true),
+            (28, 28, 36, 16, true),
+            (28, 28, 36, 35, true),
+            (36, 28, 36, 16, true),
+            (36, 20, 36, 16, true),
+        ] {
             cache.items.store(before, Ordering::SeqCst);
             // A frame that waits for the memory of the case before is weighed twice, whatever the first look made of it.
             settle(&CACHES);
             WHILE_READ.store(while_read, Ordering::SeqCst);
             AFTER.store(after, Ordering::SeqCst);
-            let export = let_in(&CACHES, figure, items, &mut |_, _| true).map(drop);
-            assert_eq!(export.is_ok(), fits, "a frame of {items} items beside caches of {before}, {while_read}, {after}: {export:?}");
+            let export = let_in(&CACHES, figure, items, &mut |_, _| true);
+            let what = format!("a frame of {items} items beside caches of {before}, {while_read}, {after}");
+            assert_eq!(export.is_ok(), fits, "{what}: {:?}", export.as_ref().err());
+            assert!(!fits || cache.items() + items as usize <= 40, "{what}, which keep {}", cache.items());
         }
     }
 
@@ -1204,25 +1221,27 @@ pub(crate) mod tests {
     fn the_caches_take_back_nothing_of_what_a_frame_was_let_in_on() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         static CACHE: OnceLock<Arc<Cache>> = OnceLock::new();
-        // For each reading of the figure to come: the phone's items, and what the caches let go of just before it and take
-        // on just after it.
+        // For each reading of the figure to come, the last first: the phone's items, and what the caches let go of just
+        // before it and take on just after it.
         static READINGS: Mutex<Vec<(usize, usize, usize)>> = Mutex::new(Vec::new());
         let cache = CACHE.get_or_init(|| Cache::of(36, &CACHES));
         let figure = || {
-            let (all, less, more) = READINGS.lock().unwrap().pop().expect("the frame is weighed once and let in at the first look");
+            let (all, less, more) = READINGS.lock().unwrap().pop().expect("the frame is weighed once and let in at the next look");
             let items = &CACHE.get().unwrap().items;
             items.fetch_sub(less, Ordering::SeqCst);
             let figure = phone(all, &CACHES);
             items.fetch_add(more, Ordering::SeqCst);
             figure
         };
-        for (what, weighed, let_in_on) in [
-            ("another app takes two items", (40, 0, 0), (38, 0, 0)),
-            ("the caches let go of two items as the frame is weighed, and have them again", (40, 2, 2), (40, 0, 0)),
-            ("another app takes two items, and the caches let go of two as the frame is let in", (40, 0, 0), (38, 2, 0)),
-            ("another app takes two items, and the caches take on two as the frame is let in", (40, 0, 0), (38, 0, 2)),
+        for (what, weighed, let_in_on, and_on) in [
+            ("another app takes two items", (40, 0, 0), (38, 0, 0), (38, 0, 0)),
+            ("the caches let go of two items as the frame is weighed, and have them again", (40, 2, 2), (40, 0, 0), (40, 0, 0)),
+            ("another app takes two items, and the caches let go of two as the frame is let in", (40, 0, 0), (38, 2, 0), (38, 0, 0)),
+            ("another app takes two items, and the caches take on two as the frame is let in", (40, 0, 0), (38, 0, 2), (38, 0, 0)),
+            ("the caches let go of two items as the frame is let in, and have them again", (40, 0, 0), (40, 2, 2), (40, 0, 0)),
+            ("the caches do so at the second of the figures it is let in on", (40, 0, 0), (40, 0, 0), (40, 2, 2)),
         ] {
-            *READINGS.lock().unwrap() = vec![let_in_on, weighed];
+            *READINGS.lock().unwrap() = vec![and_on, let_in_on, (40, 0, 0), weighed];
             cache.items.store(36, Ordering::SeqCst);
             let _export = let_in(&CACHES, figure, 16, &mut |_, _| true).expect(what);
             assert_eq!(cache.most(&CACHES), let_in_on.0 - 16, "{what}: 16 of the phone's {} items are the frame's", let_in_on.0);
@@ -1591,20 +1610,36 @@ pub(crate) mod tests {
     #[test]
     fn a_frame_is_let_in_only_once_the_platform_has_back_what_the_caches_let_go_of() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
-        static LOOKS: AtomicUsize = AtomicUsize::new(0);
+        static READINGS: AtomicUsize = AtomicUsize::new(0);
         let cache = Cache::of(36, &CACHES);
         let kept = cache.clone();
-        // Weighed at the first look, and the memory back in part at the third and whole at the fourth.
-        let figure = || match LOOKS.fetch_add(1, Ordering::SeqCst) {
-            0 | 1 => two_short(),
-            2 => two_short().map(|short| short + ITEM as u64),
+        // Each look reads the figure twice: weighed at the first, and the memory back in part at the third and whole at the
+        // fourth.
+        let figure = || match READINGS.fetch_add(1, Ordering::SeqCst) {
+            0..=3 => two_short(),
+            4 | 5 => two_short().map(|short| short + ITEM as u64),
             _ => phone(38, &CACHES),
         };
         export_beside(&CACHES, figure, (16, 16), move || {
-            assert_eq!((LOOKS.load(Ordering::SeqCst), kept.items()), (4, 30));
+            assert_eq!((READINGS.load(Ordering::SeqCst), kept.items()), (8, 30));
             Ok(())
         })
         .expect("the frame waits for its memory");
+    }
+
+    /// Either of the two figures of a look may be too high by what the caches let go of and have again.
+    #[test]
+    fn a_frame_that_only_one_of_two_figures_holds_is_not_let_in() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static READINGS: AtomicUsize = AtomicUsize::new(0);
+        let _cache = Cache::of(36, &CACHES);
+        // Every other figure is of four items, all the frame needs.
+        let figure = || two_short().map(|short| short << (READINGS.fetch_add(1, Ordering::SeqCst) % 2));
+        for (first, which) in [(1, "first"), (0, "second")] {
+            READINGS.store(first, Ordering::SeqCst);
+            let refused = let_in(&CACHES, figure, 4, &mut |_, _| true).map(drop).expect_err(which);
+            assert!(refused.ends_with(&format!("reports {} bytes available", 2 * ITEM)), "{which}: {refused}");
+        }
     }
 
     #[test]

@@ -1658,7 +1658,8 @@ mod tests {
         static READINGS: AtomicUsize = AtomicUsize::new(0);
         type Figure = fn() -> Result<u64, String>;
         let roomed: Figure = || phone(65, &CACHES);
-        let at_once: Figure = || Ok(if READINGS.fetch_add(1, Ordering::SeqCst) == 0 { 64 * ITEM as u64 } else { 0 });
+        // One weighing reads the figure twice.
+        let at_once: Figure = || Ok(if READINGS.fetch_add(1, Ordering::SeqCst) < 2 { 64 * ITEM as u64 } else { 0 });
         let (project, item) = project_with_comp(64, 64);
         let scratch = tempfile::tempdir().expect("a scratch folder");
         for (hardware, figure) in [(false, roomed), (true, roomed), (false, at_once), (true, at_once)] {
