@@ -2815,7 +2815,8 @@ public struct Recovery: Equatable, Hashable {
      */
     public var failed: [RecoveryNote]
     /**
-     * What the start found about the journal files themselves.
+     * What the start found about the journal files themselves, and each own folder it removed of an export
+     * that had ended. Neither says that an export was stopped.
      */
     public var journal: [String]
 
@@ -2847,7 +2848,8 @@ public struct Recovery: Equatable, Hashable {
          */
         failed: [RecoveryNote],
         /**
-         * What the start found about the journal files themselves.
+         * What the start found about the journal files themselves, and each own folder it removed of an export
+         * that had ended. Neither says that an export was stopped.
          */
         journal: [String]
     ) {

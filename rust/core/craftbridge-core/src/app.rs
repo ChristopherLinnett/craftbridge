@@ -50,7 +50,8 @@ pub trait CraftApp: Send {
     ///   name it was given (a PNG sequence asked for at `card.png` writes `card_00000.png` on).
     ///   `list_outputs` may be called more than once; each call adds to the export's list. It
     ///   answers an error, which the implementation returns without writing those files, when a
-    ///   path lies outside the container, is a folder or a link, is one another export of the app
+    ///   path lies outside the container or in another export's own folder
+    ///   ([`crate::export::own_folders`]), is a folder or a link, is one another export of the app
     ///   has listed and not ended, or the list cannot be written;
     /// * when it has finished files that must outlive a call that does not succeed, because the caller
     ///   is told of them another way, as a queue tells of its finished items through each item's status,

@@ -660,7 +660,7 @@ fn a_sequence_the_journal_could_not_name_is_refused_before_it_renders() -> Test 
             let left = json!({ FILE: u64::MAX, BYTES: u64::MAX, MODIFIED: u64::MAX, CHANGED: UNMOVED });
             let own = json!({ EXPORT: export.export, PATH: format!("{}/.craftbridge-export-0123456789abcdef", long_folder()) });
             let frames = vec![json!({ EXPORT: export.export, LEFT: left, PATH: long_name(0) }); frames];
-            json!({ OUTPUTS: frames, OWN_FOLDERS: [own] }).to_string().len()
+            json!({ OUTPUTS: frames, OWN_FOLDERS: [own], TAKEN: EVERY }).to_string().len()
         };
         let fit = 1 + (usize::try_from(MAX_JOURNAL_BYTES)? - length(1)) / (length(2) - length(1));
         let frames: Vec<PathBuf> = (0..fit + more).map(|frame| sand.real(&long_name(frame))).collect();
@@ -718,8 +718,10 @@ fn an_export_in_place_leaves_the_names_of_another_their_room() -> Test {
 }
 
 /// The journal lists files only where it can hold the longest it may have to say of them later: the names, where the
-/// disk would not say what an older export had left too, and beside each what is taken with it while a journal waits set
-/// aside, but for what is taken already. The most that fit are listed, and one more is refused.
+/// disk would not say what an older export had left too. The most that fit are listed, and one more is refused. What is
+/// taken meanwhile never has a write refused, however many files it names and whoever's they are, since a start and
+/// the end of any export add to it: where their names have no room the journal says that every set-aside entry yields,
+/// and it names them again once there is room.
 #[test]
 fn a_listing_leaves_room_for_the_longest_the_journal_may_have_to_say() -> Test {
     let sand = Sandbox::new()?;
@@ -730,60 +732,45 @@ fn a_listing_leaves_room_for_the_longest_the_journal_may_have_to_say() -> Test {
     };
     let taken = |files: usize| {
         let mut taken = Taken::default();
-        taken.extend((0..files).map(long_name));
+        taken.extend((0..files).map(|file| format!("{}-of-another-export", long_name(file))));
         taken
     };
-    let length = |files: usize| Value::Array(entries(files, named).iter().map(Entry::to_value).collect()).to_string().len();
-    let (each, path) = (length(2) - length(1), taken(1).to_value().ok_or("nothing is taken")?.to_string().len() - 1);
-    let room = usize::try_from(MAX_JOURNAL_BYTES)?;
-    for (waits, before, already, running, comes) in [
-        (false, Left::Unread, 0, usize::MAX, 0),
-        (true, Left::Nothing, 0, usize::MAX, MAX_TAKEN),
-        (true, Left::Nothing, MAX_TAKEN, usize::MAX, MAX_TAKEN),
-        (true, named, 0, 1, 1),
-    ] {
-        if waits {
-            fs::write(sand.shelf(), "{}")?;
-        }
-        let most = (room - path * comes) / each;
+    let length = |files: usize| {
+        let files: Vec<Value> = entries(files, named).iter().map(Entry::to_value).collect();
+        json!({ OUTPUTS: files, TAKEN: EVERY }).to_string().len()
+    };
+    let most = 1 + (usize::try_from(MAX_JOURNAL_BYTES)? - length(1)) / (length(2) - length(1));
+    for (before, already) in [(Left::Unread, 0), (Left::Nothing, 1), (named, MAX_TAKEN)] {
         let list = |files: usize| {
             let entries = entries(files, before);
-            journal.list(&entries, entries.iter().take(running), &taken(already))
+            journal.list(&entries, entries.iter(), &taken(already))
         };
-        let case = format!("a journal waits: {waits}, {before:?}, {already} taken, {running} running");
-        assert_eq!(list(most - 1), Ok(()), "{case}");
-        journal.write(&entries(most - 1, named), &taken(comes))?;
-        assert!(too_long(&list(most + 1)), "{case}");
-        assert!(journal.write(&entries(most + 1, named), &taken(comes)).is_err(), "it was refused for nothing: {case}");
+        assert_eq!(list(most), Ok(()), "{before:?}, {already} taken");
+        assert!(too_long(&list(most + 1)), "{before:?}, {already} taken");
     }
-    // Once every file is taken, no more room goes to that.
-    let all = entries(room / each - 1, Left::Nothing);
-    assert_eq!(journal.list(&all, all.iter(), &Taken::every()), Ok(()));
+    for (files, comes, record) in [(most, 0, Value::Null), (most, 1, json!(EVERY)), (most, MAX_TAKEN, json!(EVERY)), (1, 1, taken(1).to_value().into())] {
+        journal.write(&entries(files, named), &taken(comes))?;
+        assert_eq!(super::own_folders::journal(&sand)?[TAKEN], record, "{files} files named, {comes} taken");
+    }
+    assert!(journal.write(&entries(most + 1, named), &taken(1)).is_err(), "one more was refused for nothing");
     Ok(())
 }
 
-/// What a listing leaves as room is what the journal must be able to hold once its running files have said all they
-/// can: the longest of their names, the longest word of one that writes in place with the key it comes under, and the
-/// taken outputs with the key the first of them brings. Measured against real writes, not counted on paper.
+/// What a listing leaves as room is what the journal takes up once its running files have said the longest they can, to
+/// the byte: the names, the word of one that writes in place with the key it comes under, and that every set-aside
+/// entry yields. Measured against real writes, not counted on paper.
 #[test]
 fn the_room_a_listing_leaves_covers_what_the_journal_must_then_hold() -> Test {
     let sand = Sandbox::new()?;
     let journal = sand.journal();
-    // Only where a journal waits set aside have taken outputs still to be told of.
-    fs::write(sand.shelf(), "{}")?;
     let longest = |changed| Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed });
     let entry = |file: usize, left: Option<Left>| Entry { path: long_name(file), kind: Kind::File(None), export: Some(1), left };
-    // One file whose name is yet to come, one that writes in place and has said nothing of its own, and an output
-    // taken for every file the export runs: as much as the room is asked to keep for.
-    let (asked, in_place) = (entry(1, Some(Left::Nothing)), entry(2, None));
-    let mut taken = Taken::default();
-    taken.extend((1..3).map(long_name));
-    let room = u64::try_from(journal.yet_to_say([asked.clone(), in_place.clone()].iter(), &Taken::default())).unwrap();
-    journal.write(&[asked, in_place], &Taken::default())?;
+    let listed = [entry(1, Some(Left::Nothing)), entry(2, None)];
+    journal.write(&listed, &Taken::default())?;
     let before = fs::metadata(sand.file())?.len();
-    journal.write(&[entry(1, Some(longest(UNMOVED))), entry(2, Some(longest(i64::MAX)))], &taken)?;
-    let growth = fs::metadata(sand.file())?.len() - before;
-    assert!(room >= growth, "the room of {room} is less than the {growth} bytes it must cover to say all three");
+    journal.write(&[entry(1, Some(longest(UNMOVED))), entry(2, Some(longest(i64::MAX)))], &Taken::every())?;
+    let growth = usize::try_from(fs::metadata(sand.file())?.len() - before)?;
+    assert_eq!(Journal::yet_to_say(listed.iter(), &Taken::default()), growth);
     Ok(())
 }
 
@@ -1002,7 +989,8 @@ fn a_journal_that_cannot_be_cleared_puts_no_whole_file_at_risk() -> Test {
 }
 
 /// So it is told by what the journal holds: a running export that took over the record of one taken back has a file a
-/// start deletes, whatever folders it has, so a finish the journal never heard of is no success to its caller.
+/// start deletes, whatever folders it has, so a finish the journal never heard of is no success to its caller. Its
+/// folder waits for that start too.
 #[test]
 fn a_finished_file_on_an_older_record_is_at_risk_while_the_journal_cannot_be_written() -> Test {
     let sand = Sandbox::new()?;
@@ -1017,6 +1005,7 @@ fn a_finished_file_on_an_older_record_is_at_risk_while_the_journal_cannot_be_wri
     let mut running = sand.journal().pending();
     running.list(from_ref(&card))?;
     let folders = running.own_folders(from_ref(&card))?;
+    let own = folders.of(&card).ok_or("no folder")?.to_path_buf();
     earlier.remove()?;
     finish(&folders, &card, NEW)?;
     set_mode(&sand.folders.config, 0o500)?;
@@ -1025,7 +1014,7 @@ fn a_finished_file_on_an_older_record_is_at_risk_while_the_journal_cannot_be_wri
     set_mode(&sand.folders.config, 0o700)?;
     let named = format!("may delete {}: copy", card.display());
     assert!(matches!(&kept, Err(CraftError::Io { message }) if message.contains(&named)), "{kept:?}");
-    assert_eq!(sand.start()?.recovery().removed, [card]);
+    assert_eq!(sand.start()?.recovery().removed, [card, own]);
     Ok(())
 }
 
@@ -1064,8 +1053,8 @@ fn a_file_with_no_folder_of_its_own_is_dealt_with_as_one_that_may_be_half_writte
 /// An entry in a journal set aside costs an earlier file's place nothing either. Where the export that made it
 /// never reached the file, the one a later export puts there whole stays, though that export is killed or fails;
 /// where it left half a file and the later one never came, that goes. So does half a file the later one left,
-/// having no folder of its own, though the entry set aside is of an export that had; and one that goes with the
-/// later one's end is in no record, for which nothing would yield.
+/// having no folder of its own, though the entry set aside is of an export that had. Of the two, the record names the
+/// one that goes with the later one's end, whose place is another writer's from then on.
 #[test]
 fn an_entry_set_aside_never_empties_an_earlier_files_place() -> Test {
     for (reached, killed) in [(false, true), (false, false), (true, true), (true, false)] {
@@ -1098,7 +1087,7 @@ fn an_entry_set_aside_never_empties_an_earlier_files_place() -> Test {
     later.list(&[sand.put("other.mp4", EARLIER)])?;
     fs::write(sand.real("other.mp4"), b"half")?;
     later.remove()?;
-    assert!(journal(&sand)?.get(TAKEN).is_none(), "{}", journal(&sand)?);
+    assert_eq!(journal(&sand)?[TAKEN], json!([{ PATH: "other.mp4" }]));
     let recovery = sand.start()?.recovery().clone();
     assert_eq!((recovery.removed, recovery.untouched), (vec![sand.real("out/card.mp4")], Vec::new()));
     assert!(!card.exists());

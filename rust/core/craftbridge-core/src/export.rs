@@ -112,7 +112,8 @@ pub fn work_outlives_the_call() -> Outlived {
 /// each folder that is there now and that they land in or below, links followed: [`OwnFolders::of`] answers
 /// which is whose. Each ask makes folders of its own. In the order of time:
 ///
-/// 1. An output that lands outside the app's container is refused, as its listing is. Each folder is given a
+/// 1. An output is refused where its listing would be for where it lands: outside the app's container, at a
+///    folder or a link that leads to no file, or in another export's own folder. Each folder is given a
 ///    drawn name, `.craftbridge-export-` and letters, and listed in the pending-export journal; then it is
 ///    made, for the app's user alone. It is always made new: where something has the name, or where the disk
 ///    makes no folder, the ask fails.
@@ -132,11 +133,12 @@ pub fn work_outlives_the_call() -> Outlived {
 ///    its number again, goes as the export's.
 /// 3. While the export runs, no start removes its folders.
 /// 4. As the call ends, whatever its outcome, each goes with all it holds, before the export's caller has the
-///    answer. One that holds a file another export still has listed stays, for that file. When the call's
-///    work outlives it ([`work_outlives_the_call`]), they stay claimed with its files, and go at the next start
-///    once that work has ended.
+///    answer. One the disk will not let go of stays listed for the next start, and so do all where the journal
+///    could not be written first. When the call's work outlives it ([`work_outlives_the_call`]), they stay
+///    claimed with its files, and go at the next start once that work has ended, as a killed export's do.
 /// 5. After a kill they go at the next start, which names them in [`crate::Recovery::removed`], and nothing
-///    of what they held. So does one the disk would not let go of before.
+///    of what they held. One the disk kept as its export ended goes at a start too, which says so in
+///    [`crate::Recovery::journal`] alone, since no export was stopped.
 ///
 /// Where no journal is kept, in an engine started without the app's folders and outside an export, nothing
 /// is refused for where it lands, and the folders go as the last holder of the handle this answers drops
@@ -144,9 +146,9 @@ pub fn work_outlives_the_call() -> Outlived {
 ///
 /// # Errors
 ///
-/// [`CraftError::Io`] for an output outside the container, a journal that cannot be written, or could not hold
-/// the names of all the files listed as they are moved, and a folder that cannot be made;
-/// [`CraftError::InvalidParams`] for an output whose path names no file anywhere.
+/// [`CraftError::Io`] for an output refused so, a journal that cannot be written, or could not hold the names
+/// of all the files listed as they are moved, and a folder that cannot be made; [`CraftError::InvalidParams`]
+/// for an output whose path names no file anywhere.
 pub fn own_folders(outputs: &[PathBuf]) -> Result<OwnFolders> {
     LISTED.with_borrow_mut(|listed| match listed {
         Some(listed) => listed.own_folders(outputs),

@@ -48,6 +48,11 @@ fn own_in(folder: &Path) -> io::Result<usize> {
     Ok(fs::read_dir(folder)?.flatten().filter(|entry| entry.file_name().to_string_lossy().starts_with(&named(""))).count())
 }
 
+/// What a start answers that removes `own`, which the disk kept as its export ended, and finds nothing else.
+fn left_by_an_ended_export(own: &Path) -> Recovery {
+    Recovery { journal: vec![format!("removed {}, the own folder of an export that had ended", own.display())], ..Recovery::default() }
+}
+
 /// What the journal on the disk holds.
 pub(super) fn journal(sand: &Sandbox) -> std::result::Result<Value, Failed> {
     Ok(serde_json::from_slice(&fs::read(sand.file())?)?)
@@ -205,8 +210,8 @@ fn a_link_at_an_own_folders_name_is_never_followed() -> Test {
 
 /// The acceptance: an own folder lies in the deepest folder of its output's path that is there, inside the
 /// container, for an output at its top and one whose folders are not there yet; outputs that land in one
-/// folder have one, however they reach it, and one that is a link has it where the link leads. One output
-/// outside the container has the ask refused, with nothing made.
+/// folder have one, however they reach it, and one that is a link has it where the link leads. One output whose
+/// listing would be refused for where it lands has the ask refused in the same words, with nothing made.
 #[test]
 fn an_own_folder_lies_in_the_deepest_folder_that_is_there() -> Test {
     let sand = Sandbox::new()?;
@@ -228,9 +233,18 @@ fn an_own_folder_lies_in_the_deepest_folder_that_is_there() -> Test {
     let made = || -> io::Result<_> { Ok([own_in(&at(""))?, own_in(&at("exports"))?, own_in(&at("other"))?, own_in(&sand.outside)?]) };
     assert_eq!(made()?, [1, 1, 1, 0]);
 
-    let refused = sand.journal().pending().own_folders(&[at("top.mp4"), sand.outside.join("a.mp4")]);
-    assert!(matches!(&refused, Err(CraftError::Io { message, .. }) if message.contains("is outside the container")), "{refused:?}");
-    assert_eq!(made()?, [1, 1, 1, 0], "a refused ask made a folder");
+    let no_file = "is a folder or a link, not a file an export writes";
+    symlink(sand.outside.join("missing.mp4"), at("exports/leads-out.mp4"))?;
+    symlink(at("missing.mp4"), at("exports/leads-nowhere.mp4"))?;
+    let refused =
+        [("exports/leads-out.mp4", no_file), ("exports/leads-nowhere.mp4", no_file), ("other", no_file), ("../outside/a.mp4", "is outside the container")];
+    for (output, words) in refused {
+        let (mut other, outputs) = (sand.journal().pending(), [at("top.mp4"), at(output)]);
+        let refused = other.own_folders(&outputs).err();
+        assert!(matches!(&refused, Some(CraftError::Io { message, .. }) if message.contains(words)), "{output}: {refused:?}");
+        assert_eq!(refused, other.list(&outputs).err(), "{output}: the ask and the listing tell two things of where it lands");
+        assert_eq!(made()?, [1, 1, 1, 0], "{output}: a refused ask made a folder");
+    }
     export.clear()?;
     assert_eq!(made()?, [0; 4]);
     Ok(())
@@ -326,7 +340,7 @@ fn a_disk_that_refuses_an_own_folder_leaves_the_journal_true() -> Test {
         assert_eq!(fs::read_dir(&own)?.count(), 1, "{mode:o}: what lies beside the one thing the disk keeps stayed with it");
     }
     assert!(ended.is_ok(), "{ended:?}");
-    assert_eq!(sand.start()?.recovery().removed, [own]);
+    assert_eq!(sand.start()?.recovery(), &left_by_an_ended_export(&own));
     Ok(())
 }
 
@@ -356,7 +370,8 @@ fn a_folder_made_for_the_files_waits_for_the_own_folder_kept_in_it() -> Test {
         let ended = export.remove();
         set_mode(&shut, 0o700)?;
         assert!(ended.is_ok() && shut.is_dir() && !output.exists(), "{ended:?}");
-        assert_eq!(sand.start()?.recovery().removed, [own, sand.real("new")], "it had finished: {finished}");
+        let removed = vec![sand.real("new")];
+        assert_eq!(sand.start()?.recovery(), &Recovery { removed, ..left_by_an_ended_export(&own) }, "it had finished: {finished}");
     }
     Ok(())
 }
@@ -402,7 +417,9 @@ fn a_finished_file_and_an_own_folder_the_disk_keeps_wait_side_by_side() -> Test 
             assert_eq!((card.exists(), own.exists(), sand.file().exists()), (stays, !lets_go, !lets_go), "{case}");
             if !lets_go {
                 set_mode(&shut, 0o700)?;
-                assert_eq!(sand.start()?.recovery(), &Recovery { removed: vec![own], ..Recovery::default() }, "{case}");
+                // Only the killed one was stopped, which is what an app offers a retry for.
+                let expected = if how == "killed" { Recovery { removed: vec![own], ..Recovery::default() } } else { left_by_an_ended_export(&own) };
+                assert_eq!(sand.start()?.recovery(), &expected, "{case}");
                 assert_eq!((card.exists(), sand.file().exists()), (stays, false), "{case}");
             }
         }
@@ -427,52 +444,119 @@ fn a_folder_a_finished_export_made_waits_for_an_own_folder_another_has_in_it() -
     Ok(())
 }
 
-/// An own folder does not go with its export, nor at a start after it, while a file another export has listed lies
-/// in it, one that runs or one that has finished and whose caller has no answer yet: that file is no writing of
-/// the export that ended.
+/// An own folder goes with all it holds, whoever put it there, so no other export may list an output in one or ask
+/// for a folder there, however the output is spelt: not while its export runs, nor once it has finished, nor while
+/// the folder waits for a start, in the journal or in one set aside unread. The refusal names the folder and
+/// changes nothing, and the folder goes as it would have. A folder that is not there now is told as its volume
+/// folds names, so one that has the form but for its case is refused where that is the same folder, and there alone.
 #[test]
-fn an_own_folder_stays_while_a_file_of_another_export_lies_in_it() -> Test {
-    for (how, theirs_finished) in ["succeeds", "finishes", "fails", "its writer outlives it"].into_iter().flat_map(|how| [(how, false), (how, true)]) {
-        let sand = Sandbox::new()?;
-        let ((mut export, own), mut other) = (running(&sand)?, sand.journal().pending());
-        let theirs = own.join("theirs.mp4");
-        other.list(from_ref(&theirs))?;
-        fs::write(&theirs, b"a finished movie")?;
-        if theirs_finished {
-            other.await_delivery();
-        }
-        match how {
-            "succeeds" => export.clear()?,
-            "finishes" => {
-                export.await_delivery();
-                export.clear()?;
-            }
-            "fails" => export.remove()?,
-            _ => {
-                let writer = Claim::default();
-                export.leave(&writer)?;
-                drop(writer);
-                sand.start()?;
-            }
-        }
-        other.clear()?;
-        assert!(theirs.is_file() && !sand.file().exists(), "the export {how}, the other has finished: {theirs_finished}");
-    }
-    Ok(())
-}
-
-/// A journal that cannot be written as an export finishes still lists the folder that has just gone. That is
-/// nothing to tell anyone: the caller hears of its file alone, where that is at risk, and a start after a kill
-/// deals with the file as a killed export's and names no folder.
-#[test]
-fn an_own_folder_gone_from_a_journal_that_cannot_be_written_is_named_to_nobody() -> Test {
-    for (how, keeps) in [("succeeds", true), ("kept", true), ("taken back", false), ("killed", false)] {
+fn no_output_may_lie_in_an_own_folder_of_another_export() -> Test {
+    for how in ["runs", "has finished", "has ended, the disk keeping its folder", "was killed, its journal set aside unread"] {
         let sand = Sandbox::new()?;
         if !permissions_hold(&sand)? {
             return Ok(());
         }
         let (mut export, own) = running(&sand)?;
-        let (card, new) = (sand.real(OUTPUT), sand.real("exports/new"));
+        let shut = own.join(".cleanup/deeper");
+        set_mode(&shut, 0o500)?;
+        let export = match how {
+            "runs" => Some(export),
+            "has finished" => {
+                export.await_delivery();
+                Some(export)
+            }
+            "has ended, the disk keeping its folder" => {
+                export.clear()?;
+                None
+            }
+            _ => {
+                export.killed();
+                fs::rename(sand.file(), sand.shelf())?;
+                None
+            }
+        };
+        symlink(sand.folders.container.join("exports"), sand.folders.container.join("linked"))?;
+        let name = own.file_name().and_then(|name| name.to_str()).ok_or("no name")?;
+        let mut outputs = vec![(format!("exports/{name}/theirs.mp4"), own.clone()), (format!("linked/{name}/new/theirs.mp4"), own.clone())];
+        // As `ﬀ` is `ff` by the full case folding alone.
+        let respelt = [named("00000000000000aa").to_uppercase(), named("00000000000000\u{fb00}")];
+        let other_case = respelt.map(|name| (format!("{name}/theirs.mp4"), sand.real(&name)));
+        let folds = !volume_rules(&sand).case_sensitive;
+        if folds {
+            outputs.extend(other_case);
+        } else {
+            for (output, _) in other_case {
+                let mut other = sand.journal().pending();
+                other.list(&[sand.folders.container.join(&output)])?;
+                other.clear()?;
+            }
+        }
+        let before = fs::read(sand.file()).ok();
+        for (output, folder) in outputs {
+            let (mut other, output) = (sand.journal().pending(), [sand.folders.container.join(&output)]);
+            let words = format!(" lies in {}, another export's own folder, which goes with all it holds", folder.display());
+            for refused in [other.list(&output).err(), other.own_folders(&output).err()] {
+                assert!(matches!(&refused, Some(CraftError::Io { message }) if message.ends_with(&words)), "the export {how}, {output:?}: {refused:?}");
+            }
+        }
+        assert_eq!(fs::read(sand.file()).ok(), before, "the export {how}: a refusal wrote the journal");
+        set_mode(&shut, 0o700)?;
+        export.map_or(Ok(()), Pending::clear)?;
+        sand.start()?;
+        assert!(!own.exists() && !sand.file().exists(), "the export {how}: its folder or an entry was left for good");
+        // A file that only has such a name itself lies in no such folder.
+        sand.journal().pending().list(&[sand.folders.container.join(name)])?;
+    }
+    Ok(())
+}
+
+/// An export may list files in its own folder however they are spelt, and also while the folder is not there, when
+/// only the volume's rules tell another spelling of it as the same folder. It may not in another export's, though it
+/// has a folder of its own too.
+#[test]
+fn an_export_lists_files_in_its_own_folder_however_it_is_spelt() -> Test {
+    for there in [true, false] {
+        let sand = Sandbox::new()?;
+        let (mut export, own) = running(&sand)?;
+        symlink(sand.folders.container.join("exports"), sand.folders.container.join("linked"))?;
+        if !there {
+            fs::remove_dir_all(&own)?;
+        }
+        let name = own.file_name().and_then(|name| name.to_str()).ok_or("no name")?;
+        let mut spelt = vec![format!("exports/{name}"), format!("linked/{name}")];
+        if !volume_rules(&sand).case_sensitive {
+            spelt.push(format!("exports/{}", name.to_uppercase()));
+        }
+        for (n, folder) in spelt.iter().enumerate() {
+            let output = sand.folders.container.join(folder).join(format!("part_{n}.mp4"));
+            assert_eq!(export.list(from_ref(&output)), Ok(()), "{folder}, the folder there: {there}");
+            assert!(export.own_folders(from_ref(&output)).is_ok(), "{folder}, the folder there: {there}");
+        }
+        let beside = [sand.folders.container.join("exports/other.mp4")];
+        let mut other = sand.journal().pending();
+        other.list(&beside)?;
+        other.own_folders(&beside)?;
+        assert!(other.list(&[own.join("theirs.mp4")]).is_err(), "an export with a folder of its own, the folder there: {there}");
+        other.clear()?;
+        export.clear()?;
+        assert!(!own.exists() && !sand.file().exists(), "the folder there: {there}");
+    }
+    Ok(())
+}
+
+/// While the journal cannot be written, a kill in the seconds an own folder takes to go would have the next start
+/// read the export's file as one nobody has dealt with, so the folder stays listed, at an export's end and at a
+/// start alike, and goes at the first start that can write. The caller hears of its file alone, where that is at
+/// risk.
+#[test]
+fn no_own_folder_goes_before_the_journal_can_be_written() -> Test {
+    for (how, keeps) in [("succeeds", true), ("kept", true), ("taken back", false), ("killed", false), ("killed, and a start", false)] {
+        let sand = Sandbox::new()?;
+        if !permissions_hold(&sand)? {
+            return Ok(());
+        }
+        let (mut export, own) = running(&sand)?;
+        let (card, new, starts) = (sand.real(OUTPUT), sand.real("exports/new"), sand.journal());
         set_mode(&sand.folders.config, 0o500)?;
         if how != "succeeds" {
             export.await_delivery();
@@ -485,14 +569,20 @@ fn an_own_folder_gone_from_a_journal_that_cannot_be_written_is_named_to_nobody()
                 Ok(())
             }
         };
+        let started = how == "killed, and a start";
+        if started {
+            let recovery = starts.recover();
+            let failed = vec![(own.clone(), "the pending-export journal could not be written first".to_string())];
+            assert_eq!((&recovery.removed, &recovery.failed), (&vec![card.clone(), new.clone()], &failed), "{how}: {recovery:?}");
+        }
         set_mode(&sand.folders.config, 0o700)?;
-        assert!(!own.exists() && journal(&sand)?.get(OWN_FOLDERS).is_some(), "{how}: the folder stayed, or the journal was written");
+        assert!(own.join("card.mp4").is_file() && journal(&sand)?.get(OWN_FOLDERS).is_some(), "{how}: the folder went");
         let named = format!("may delete {}: copy", card.display());
         match &ended {
             Err(CraftError::Io { message }) => assert!(keeps && message.contains(&named), "{how}: {message}"),
             _ => assert!(!keeps && ended.is_ok(), "{how}: {ended:?}"),
         }
-        let removed = if how == "taken back" { vec![] } else { vec![card, new] };
+        let removed = if how == "taken back" || started { vec![own] } else { vec![card, own, new] };
         assert_eq!(sand.start()?.recovery(), &Recovery { removed, ..Recovery::default() }, "{how}");
         assert!(!sand.file().exists(), "{how}");
     }
@@ -574,7 +664,7 @@ fn a_journal_that_lists_an_own_folder_alone_puts_no_file_at_risk() -> Test {
 
 /// While an own folder goes the journal lists all that is not dealt with yet, so that after a kill the next start
 /// deals with it: a file the disk kept, the folders, what a running export has listed, a file nobody can tell of,
-/// and which set-aside entries yield.
+/// and which set-aside entries yield, those of the files the export wrote or the start has dealt with among them.
 #[test]
 fn the_journal_lists_what_is_left_to_do_while_an_own_folder_goes() -> Test {
     if !permissions_hold(&Sandbox::new()?)? {
@@ -584,7 +674,10 @@ fn the_journal_lists_what_is_left_to_do_while_an_own_folder_goes() -> Test {
         let mut other = sand.journal().pending();
         other.list(&[sand.folders.container.join("other.mp4")]).map(|()| other)
     };
-    let fails = |sand: &Sandbox, export: Pending| -> std::result::Result<Pending, Failed> {
+    let fails = |sand: &Sandbox, mut export: Pending| -> std::result::Result<Pending, Failed> {
+        fs::write(sand.shelf(), json!({ OUTPUTS: [entry("in-place.mp4")] }).to_string())?;
+        export.list(&[sand.folders.container.join("in-place.mp4")])?;
+        sand.put("in-place.mp4", b"half a movie");
         let other = beside(sand)?;
         set_mode(&sand.real("exports/new"), 0o500)?;
         assert!(export.remove().is_err(), "the disk let the file go");
@@ -597,19 +690,21 @@ fn the_journal_lists_what_is_left_to_do_while_an_own_folder_goes() -> Test {
         listed[OUTPUTS].as_array_mut().ok_or("no files")?.push(json!({ PATH: "untold.mp4", LEFT: UNREAD }));
         listed[TAKEN] = json!([entry("taken.mp4")]);
         fs::write(sand.file(), listed.to_string())?;
-        fs::write(sand.shelf(), json!({ OUTPUTS: [entry("taken.mp4")] }).to_string())?;
+        fs::write(sand.shelf(), json!({ OUTPUTS: [entry("taken.mp4"), entry("older.mp4")], FOLDERS: [entry("older")] }).to_string())?;
         let other = beside(sand)?;
         sand.start()?;
         Ok(other)
     };
     type Ends<'a> = &'a dyn Fn(&Sandbox, Pending) -> std::result::Result<Pending, Failed>;
-    for (ends, files, taken) in [(&fails as Ends, &[OUTPUT, "other.mp4"][..], &[][..]), (&starts, &["other.mp4", "untold.mp4"], &["taken.mp4"])] {
+    let failed = (&fails as Ends, &[OUTPUT, "other.mp4"][..], &["exports/new"][..], &[OUTPUT, "in-place.mp4"][..]);
+    let started = (&starts as Ends, &["other.mp4", "untold.mp4"][..], &["exports/new", "older"][..], &["older.mp4", "taken.mp4"][..]);
+    for (ends, files, folders, taken) in [failed, started] {
         let (sand, own, ended) = as_its_folder_goes(ends, |sand| fs::copy(sand.file(), sand.outside.join("then")).map(drop))?;
         let _running = ended?;
         let then: Value = serde_json::from_slice(&fs::read(sand.outside.join("then"))?)?;
         let listed = |key: &str| then[key].as_array().into_iter().flatten().filter_map(|entry| entry[PATH].as_str()).collect::<BTreeSet<_>>();
         let own = own.strip_prefix(sand.real(""))?.to_str().ok_or("the folder's path is no text")?;
-        for (key, expected) in [(OUTPUTS, files), (FOLDERS, &["exports/new"]), (OWN_FOLDERS, &[own]), (TAKEN, taken)] {
+        for (key, expected) in [(OUTPUTS, files), (FOLDERS, folders), (OWN_FOLDERS, &[own]), (TAKEN, taken)] {
             assert_eq!(listed(key), expected.iter().copied().collect(), "{key}: {then}");
         }
     }
@@ -712,13 +807,14 @@ pub(super) fn killed_as_its_folder_goes(
 }
 
 /// A kill may land in the seconds an own folder of many files takes to go, whether an export's end has it go or a
-/// start does. The journal says by then what has become of the export's file, so the next start removes the rest of
-/// the folder and leaves what another writer has put at the output since. The kill is a real one. (An iPhone starts
-/// no process.)
+/// start does. The journal says by then what has become of the export's file, and of the entries a journal set aside
+/// has of it, so the next start removes the rest of the folder and leaves what another writer has put at the output
+/// since. The kill is a real one. (An iPhone starts no process.)
 #[cfg(not(target_os = "ios"))]
 #[test]
 fn a_kill_while_an_own_folder_goes_costs_no_other_writer_a_file() -> Test {
-    for (how, set_aside) in [("finishes", false), ("succeeds", false), ("succeeds", true), ("fails", false), ("was killed, at a start", false)] {
+    let start = "was killed, at a start";
+    for (how, set_aside) in ["finishes", "succeeds", "fails", start].into_iter().flat_map(|how| [(how, false), (how, true)]) {
         let (sand, own, _) = killed_as_its_folder_goes(how, set_aside, |_, _| {})?;
         sand.put(OUTPUT, THEIRS);
         let recovery = sand.start()?.recovery().clone();
@@ -752,13 +848,14 @@ fn an_own_folder_the_disk_will_not_reach_stays_listed() -> Test {
         set_mode(&shut, 0o700)?;
         assert!(ended.is_ok() && matches!(recovery.failed.as_slice(), [(path, _)] if *path == own), "{finishes}: {ended:?}, {recovery:?}");
         assert_eq!(Recovery { failed: Vec::new(), ..recovery }, Recovery::default(), "{finishes}");
-        assert_eq!(sand.start()?.recovery().removed, [own], "{finishes}");
+        assert_eq!(sand.start()?.recovery(), &left_by_an_ended_export(&own), "{finishes}");
     }
     Ok(())
 }
 
 /// While the disk will not write the journal, no own folder is made, since none could be listed; and an export
-/// that has nothing else keeps its answer as it ends, for it leaves no file its caller must hear of.
+/// that has nothing else keeps its answer as it ends, for it leaves no file its caller must hear of, though the one
+/// it has stays for the next start.
 #[test]
 fn no_own_folder_is_made_that_the_journal_cannot_list() -> Test {
     let sand = Sandbox::new()?;
@@ -773,7 +870,9 @@ fn no_own_folder_is_made_that_the_journal_cannot_list() -> Test {
     let ended = export.clear();
     set_mode(&sand.folders.config, 0o700)?;
     assert!(refused.is_err() && made == 1, "{refused:?}: {made} made");
-    assert!(ended.is_ok() && sand.file().exists() && own_in(&sand.folders.container)? == 0, "{ended:?}");
+    assert!(ended.is_ok() && sand.file().exists() && own_in(&sand.folders.container)? == 1, "{ended:?}");
+    sand.start()?;
+    assert!(!sand.file().exists() && own_in(&sand.folders.container)? == 0);
     Ok(())
 }
 

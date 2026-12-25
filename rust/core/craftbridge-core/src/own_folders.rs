@@ -239,7 +239,7 @@ fn drawn() -> String {
 }
 
 /// Whether `name` is one [`drawn`] answers.
-fn is_drawn(name: &OsStr) -> bool {
+pub(crate) fn is_drawn(name: &OsStr) -> bool {
     let letters = name.to_str().and_then(|name| name.strip_prefix(PREFIX));
     letters.is_some_and(|letters| letters.len() == DRAWN && letters.bytes().all(|letter| matches!(letter, b'0'..=b'9' | b'a'..=b'f')))
 }
