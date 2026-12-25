@@ -27,8 +27,9 @@
 //! An export holds little of its memory as it is let in, and may take all of it at any frame. So beside every
 //! export, whether they made it room or not, the caches keep no more than there is past all it may take
 //! ([`Room`]), whatever their budget: an export that began beside empty caches would fill them itself, and the
-//! system would end the app. That is never less than they held as it was let in. An export takes a second
-//! thread, and each after it, only of what leaves the caches their part ([`CACHES_PART`]).
+//! system would end the app. That is never less than they held as it was let in, and more as more memory shows
+//! while the export runs ([`PooledExporter::look_again`]). An export takes a second thread, and each after it,
+//! only of what leaves the caches their part ([`CACHES_PART`]).
 //!
 //! Of two engines' exports the platform's figure shows what each holds as it is read, and not what its next
 //! frame takes. So every export that renders is listed with all it may take ([`Place`]), and another runs
@@ -213,7 +214,8 @@ struct Room {
     caches: &'static Accountant,
     /// What all of them may take between them.
     claimed: AtomicU64,
-    /// What there was for them and the caches as the last of them was let in, or the caches were asked for its memory.
+    /// What there is for them and the caches, as far as it had shown when the last of them was let in or has since, or what
+    /// the caches are asked to come within for one that waits.
     all: AtomicU64,
 }
 
@@ -313,6 +315,35 @@ impl MemoryHolder for Room {
     }
 }
 
+/// What the caches hold and what the platform reports, each read twice, in turn: another thread may have the caches let
+/// go of memory or take some on at any moment.
+struct Reading {
+    held: u64,
+    first: u64,
+    holds: u64,
+    second: u64,
+}
+
+impl Reading {
+    /// The figure an export is let in on: the lesser of the two.
+    fn reported(&self) -> u64 {
+        self.first.min(self.second)
+    }
+
+    /// What there is for an export and the caches: the least that count and figure come to. What the caches let go of and
+    /// have again between the two counts is in neither, and makes the first figure too high.
+    fn least(&self) -> u64 {
+        self.held.min(self.holds).saturating_add(self.first).min(self.holds.saturating_add(self.second))
+    }
+
+    /// Whether the caches are asked goes by this, the most that a count and the figure after it come to, so that no one
+    /// move of theirs just then has a frame refused that fits. That is more than there is only where the figure shows at
+    /// once what they let go of, and such a figure must hold the frame before it is let in.
+    fn most(&self) -> u64 {
+        self.held.saturating_add(self.first).max(self.holds.saturating_add(self.second))
+    }
+}
+
 /// What an export was let in with, for every job made of it. Its drop is the export's end.
 struct Admitted {
     /// The pool its frames render on, or `None` where they render on its caller's own threads.
@@ -407,23 +438,10 @@ impl PooledExporter {
             // All but its own claim, which its place stands for.
             let claimed = room_beside(&rooms, self.caches).map_or(0, |room| room.claimed.load(Ordering::SeqCst));
             let others = claimed.saturating_sub(asked.as_ref().map_or(0, |_| need));
-            // Another thread may have the caches let go of memory or take some on at any moment, so what they hold and the
-            // figure are read twice, in turn.
-            let held = held_by(self.caches);
             // The platform counts as the app's the freed memory its allocator keeps. It is asked for that after the count,
             // so that no memory is in neither, and once: it has nothing more to give for the second figure.
-            give_back_freed_memory();
-            let first = self.reported(frame)?;
-            let holds = held_by(self.caches);
-            let second = self.reported(frame)?;
-            // An export is let in on the lesser figure, and it and the caches have the least that count and figure come to:
-            // what they let go of and have again between the two counts is in neither, and makes the first figure too high.
-            let reported = first.min(second);
-            let least = held.min(holds).saturating_add(first).min(holds.saturating_add(second));
-            // Whether the caches are asked goes by the most that a count and the figure after it come to, so that no one move
-            // of theirs just then has a frame refused that fits. That is more than there is only where the figure shows at
-            // once what they let go of, and such a figure must hold the frame before it is let in.
-            let most = held.saturating_add(first).max(holds.saturating_add(second));
+            let reading = self.read(give_back_freed_memory).map_err(|why| unread(frame, &why))?;
+            let (reported, least, most) = (reading.reported(), reading.least(), reading.most());
             // The figure leaves out what the others hold of their claims already, so this may be less than there is.
             let available = reported.saturating_sub(others);
             let threads = pool_size(available.min(for_frames(least.saturating_sub(others))), need, asked.as_ref().map_or(cores, |_| 1));
@@ -449,7 +467,7 @@ impl PooledExporter {
                 let place = self.place(&mut rooms, asked, need, all);
                 drop(rooms);
                 // Where the figure never shows what the caches let go of, that they have is all there is to go by.
-                if self.made(&place, held.max(holds), progress)? && self.shows_within.is_none() {
+                if self.made(&place, reading.held.max(reading.holds), progress)? && self.shows_within.is_none() {
                     return Ok((1, place));
                 }
                 // What there is once they have been asked decides, and not what there was before.
@@ -478,9 +496,21 @@ impl PooledExporter {
         last_let_go(self.caches).is_some_and(|gone| gone.elapsed() < within)
     }
 
-    /// What the platform reports as available as `frame` is weighed.
-    fn reported(&self, frame: &Frame) -> Result<u64, String> {
-        (self.memory)().map_err(|why| unread(frame, &why))
+    /// What the caches hold and the platform reports now, with `counted` called once the caches are first counted.
+    fn read(&self, counted: impl FnOnce()) -> Result<Reading, String> {
+        let held = held_by(self.caches);
+        counted();
+        let first = (self.memory)()?;
+        Ok(Reading { held, first, holds: held_by(self.caches), second: (self.memory)()? })
+    }
+
+    /// Leaves the caches what has shown of the memory since the last export beside `room` was let in. The figure may have
+    /// left out what one that had just ended held, or one that has ended since, and an export may run for minutes. Less
+    /// than was there says nothing: what the exports under way hold is in neither count nor figure.
+    fn look_again(&self, room: &Room) {
+        if let Ok(reading) = self.read(|| ()) {
+            room.all.fetch_max(reading.least(), Ordering::SeqCst);
+        }
     }
 
     /// The place among those of `rooms` of an export that may take `claim` bytes, where there are `all` for the exports under
@@ -527,6 +557,10 @@ impl PooledExporter {
         let Some(frame) = frame_of(job) else { return inner.export(job, progress) };
         // Named, so the export has its place until it has ended.
         let admitted = self.admitted.clone().map_or_else(|| self.let_in(&frame, progress), Ok)?;
+        let progress = &mut |done, total| {
+            self.look_again(&admitted.place.room);
+            progress(done, total)
+        };
         let Some(pool) = &admitted.pool else { return inner.export(job, progress) };
         // The caller's progress hook is not `Send`, so it cannot move onto the pool. The export runs on
         // the pool and asks this thread to call the hook, waiting for the answer, which is the one
@@ -1256,6 +1290,35 @@ pub(crate) mod tests {
         }
     }
 
+    /// An export begun right after another is let in while the phone still counts that one's memory as the app's. The caches
+    /// have that memory once it shows, and lose none of it to what the export takes.
+    #[test]
+    fn the_caches_have_the_memory_that_shows_while_an_export_runs() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static PHONE: Late = Late::of(40, LATE);
+        let figure = || PHONE.figure(held_by(&CACHES));
+        let cache = Cache::of(0, &CACHES);
+        let before = let_in(&CACHES, figure, 34, &mut |_, _| true).expect("there is memory for it");
+        PHONE.taken(34, 0);
+        drop(before);
+        PHONE.taken(0, 0);
+        let mut hook = |_, _| true;
+        export_within(SHOWS_LATE, &CACHES, figure, (16, 16), &mut hook, move |progress| {
+            let mut keep = |what: &str, most| {
+                progress(0, 3);
+                assert_eq!(cache.most(&CACHES), most, "{what}");
+                cache.items.store(10, Ordering::SeqCst);
+            };
+            keep("six items are available, and four of them the export's", 2);
+            std::thread::sleep(LATE);
+            keep("the memory of the one before has shown", 36);
+            PHONE.taken(4, held_by(&CACHES));
+            keep("the export has taken its four", 36);
+            Ok(())
+        })
+        .expect("there is memory for it");
+    }
+
     /// Nor does it count on what the caches have let go of for one that waits for it, and they take back nothing of what
     /// either was let in on.
     #[test]
@@ -1352,7 +1415,11 @@ pub(crate) mod tests {
         ] {
             *READINGS.lock().unwrap() = vec![and_on, let_in_on, (40, 0, 0), weighed];
             cache.items.store(36, Ordering::SeqCst);
-            let _export = let_in(&CACHES, figure, 16, &mut |_, _| true).expect(what);
+            let export = let_in(&CACHES, figure, 16, &mut |_, _| true).expect(what);
+            // The same moves as a frame looks again leave them no more.
+            *READINGS.lock().unwrap() = vec![and_on, let_in_on];
+            cache.items.store(10, Ordering::SeqCst);
+            export.look_again(&export.admitted.as_ref().expect("it was let in").place.room);
             assert_eq!(cache.most(&CACHES), let_in_on.0 - 16, "{what}: 16 of the phone's {} items are the frame's", let_in_on.0);
         }
     }
