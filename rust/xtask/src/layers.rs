@@ -79,7 +79,7 @@ pub(crate) struct Entry {
     pub(crate) build: bool,
     /// The Craft apps' crates a core crate may use. The core knows nothing about any Craft app, with one
     /// exception the plan makes: CraftBridge's decoders register into FilmCraft's decoder registry, the
-    /// one EffectCraft decodes through, so the core's media crate reads FilmCraft's codecs and container, and the
+    /// one FilmCraft's own reader decodes through, so the core's media crate reads FilmCraft's codecs and container, and the
     /// frame and colour types its decoders return.
     pub(crate) upstream: &'static [&'static str],
 }
