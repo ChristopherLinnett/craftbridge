@@ -668,34 +668,43 @@ fn what_the_core_refuses_is_the_exports_answer() {
     }
 }
 
-/// An output the app may not even look at, in a folder it may not search, ends the whole export, and the answer names the
-/// file: nobody can say what would be replaced there. No item renders, whatever the request allows, and every file is as
-/// it was.
+/// An output the app may not even look at ends the whole export, and the answer names the file: nobody can say what
+/// would be replaced there. The app may not look either way: the folder the output lies in may not be searched, so
+/// the file cannot be reached at all, or it may not be read, so nothing can say that no link stands at its name,
+/// which is asked even where the app may still put a file there. No item renders, whatever the request allows, and
+/// every file is as it was, with no folder of the export's left beside them.
 #[test]
 fn an_output_the_app_may_not_look_at_ends_the_export_before_it_renders() {
     use std::os::unix::fs::PermissionsExt;
-    for allow_missing in [false, true] {
-        let scratch = Scratch::new().expect("a scratch folder");
-        let at = |name: &str| scratch.path().join(name);
-        std::fs::create_dir(at("shut")).expect("a folder");
-        let earlier = ["open.mp4", "shut/movie.mp4"].map(at);
-        for movie in &earlier {
-            std::fs::write(movie, b"an earlier movie").expect("an earlier movie");
+    for (mode, why) in [(0o600, "Permission denied"), (0o300, "can't be checked for links")] {
+        for allow_missing in [false, true] {
+            let scratch = Scratch::new().expect("a scratch folder");
+            let at = |name: &str| scratch.path().join(name);
+            std::fs::create_dir(at("shut")).expect("a folder");
+            let earlier = ["open.mp4", "shut/movie.mp4"].map(at);
+            for movie in &earlier {
+                std::fs::write(movie, b"an earlier movie").expect("an earlier movie");
+            }
+            let engine =
+                engine_with_queued(&scratch, 1, &["open.mp4", "shut/movie.mp4", "new.mp4"].map(|output| (at(output), "h264"))).expect("the engine starts");
+            let before = contents_in(&scratch).expect("the container reads");
+            let set = |mode| std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+            set(mode);
+            // No folder is shut to a user every permission yields to, however it is shut.
+            let shut = std::fs::metadata(at("shut/movie.mp4")).is_err() || std::fs::read_dir(at("shut")).is_err();
+            let answer = export(&engine, json!({"queue": true, "allowMissing": allow_missing}), &CancelToken::new(), None).answer;
+            set(0o755);
+            if shut {
+                assert!(
+                    matches!(&answer, Err(CraftError::Io { message }) if message.contains("shut/movie.mp4") && message.contains(why)),
+                    "the folder at {:o} answered {answer:?}",
+                    mode
+                );
+                assert_eq!(contents_in(&scratch).expect("the container reads"), before);
+                assert_eq!(earlier.map(|movie| std::fs::read(movie).expect("the earlier movie")), [b"an earlier movie"; 2]);
+            }
+            engine.close().expect("the engine closes");
         }
-        let engine = engine_with_queued(&scratch, 1, &["open.mp4", "shut/movie.mp4", "new.mp4"].map(|output| (at(output), "h264"))).expect("the engine starts");
-        let before = contents_in(&scratch).expect("the container reads");
-        let set = |mode| std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
-        set(0o600);
-        // No folder is shut to a user every permission yields to.
-        let shut = std::fs::metadata(at("shut/movie.mp4")).is_err();
-        let answer = export(&engine, json!({"queue": true, "allowMissing": allow_missing}), &CancelToken::new(), None).answer;
-        set(0o755);
-        if shut {
-            assert!(matches!(&answer, Err(CraftError::Io { message }) if message.contains("shut/movie.mp4: Permission denied")), "{answer:?}");
-            assert_eq!(contents_in(&scratch).expect("the container reads"), before);
-            assert_eq!(earlier.map(|movie| std::fs::read(movie).expect("the earlier movie")), [b"an earlier movie"; 2]);
-        }
-        engine.close().expect("the engine closes");
     }
 }
 
@@ -1275,4 +1284,38 @@ fn a_movie_the_disk_stops_part_way_leaves_no_truncated_file() {
     let script = format!("trap '' XFSZ; ulimit -f {MOVIE_LIMIT_BLOCKS}; exec \"$0\" --exact export::the_movie_the_disk_stops --test-threads=1");
     let child = std::process::Command::new("/bin/sh").arg("-c").arg(script).arg(binary).env(MOVIE_CHILD, "1").output().expect("the child runs");
     assert!(child.status.success(), "the child's export did not end as it should: {}\n{}", child.status, String::from_utf8_lossy(&child.stdout));
+}
+
+/// An output below a folder the app may not read fails its own item alone, in the system's word, and nothing of the
+/// export stays behind: the folder the output lies in takes the export's own folder, so the export runs and only that
+/// item is refused, while the item beside it renders and keeps its output whole.
+#[cfg(unix)]
+#[test]
+fn an_output_below_a_folder_the_app_may_not_read_fails_its_own_item_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new().expect("a scratch folder");
+    let at = |name: &str| scratch.path().join(name);
+    std::fs::create_dir_all(at("shut/below")).expect("the folders");
+    let (blocked, open) = (at("shut/below/movie.mp4"), at("open.mp4"));
+    for movie in [&blocked, &open] {
+        std::fs::write(movie, b"an earlier movie").expect("an earlier movie");
+    }
+    let before = contents_in(&scratch).expect("the container reads");
+    let engine = engine_with_queued(&scratch, 1, &[(blocked.clone(), "h264"), (open.clone(), "h264")]).expect("the engine starts");
+    std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(0o111)).expect("the folder above is shut to reading");
+    // No folder is shut to a user every permission yields to.
+    let shut = std::fs::read_dir(at("shut")).is_err();
+    let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+    std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(0o755)).expect("the folder opens again");
+    if shut {
+        let refused = format!("i/o: {}: Permission denied (os error 13)", blocked.display());
+        assert!(
+            matches!(&answer, Err(CraftError::CommandFailed { command, message, .. }) if command == "renderQueue.render" && message.contains(&refused)),
+            "{answer:?}"
+        );
+        assert_eq!(contents_in(&scratch).expect("the container reads"), before, "the export left something behind");
+        assert_eq!(std::fs::read(&blocked).expect("the earlier movie"), b"an earlier movie", "the refused item touched its output");
+        assert_ne!(std::fs::read(&open).expect("the other movie"), b"an earlier movie", "the item beside it never rendered");
+    }
+    engine.close().expect("the engine closes");
 }

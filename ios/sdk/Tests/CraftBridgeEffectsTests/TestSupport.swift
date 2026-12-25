@@ -720,6 +720,17 @@ func removeRunFolder(_ folder: URL) {
     #expect(removed == 1, "\(folder.path(percentEncoded: false)) is no run folder this run still holds")
 }
 
+/// The files an export is rendering in `folder`: each lies in a folder of the export's own there, which is
+/// gone once the export ends, so what an export has drawn so far is only to be found here, and nothing of it
+/// stands at the output yet.
+func rendering(in folder: URL) -> [URL] {
+    let below = (try? FileManager.default.subpathsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+    return below.filter { $0.hasPrefix(".craftbridge-export-") }.compactMap { one in
+        let file = folder.appending(path: one)
+        return (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true ? file : nil
+    }
+}
+
 /// Removes every folder the run made under `name` once every test of the suite it is set on has run.
 struct Removing: SuiteTrait, TestScoping {
     let name: String

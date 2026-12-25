@@ -16,12 +16,6 @@ private let blockedPicture = "frame_00150.png"
 /// What the other writer puts at ``blockedPicture``, which a failed export must leave as it was.
 private let othersPicture = Data("another writer's picture".utf8)
 
-/// The files exports are rendering in `folder`: each lies in a folder of its export's own there until it is whole.
-private func rendering(in folder: URL) -> [URL] {
-    let below = (try? FileManager.default.subpathsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
-    return below.filter { $0.hasPrefix(".craftbridge-export-") }.map { folder.appending(path: $0) }
-}
-
 /// The scene a failing export renders: ten pictures a second for twenty seconds, big enough that the render
 /// is still writing when the export reports, and the folder `into` holding the earlier file at
 /// ``blockedPicture``.
