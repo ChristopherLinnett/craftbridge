@@ -2,7 +2,7 @@
 //! that packages the SDK's native library carries that library for every Android ABI the toolchain names.
 //!
 //! The JDK's own `jar` lists an AAR's entries and this judges what it printed, as `cargo xtask
-//! elf-alignment` judges what `llvm-readelf` printed: for the module the layer table packages the
+//! android-library` judges what `llvm-readelf` printed: for the module the layer table packages the
 //! distribution library in, `jni/<abi>/lib<library>.so` must stand for every ABI
 //! `rust/rust-toolchain.toml` names, because that path is exactly where Android's loader looks when an app
 //! that installed the AAR starts the engine, and an AAR that ships none ships an app that opens to nothing.
