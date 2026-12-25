@@ -7,11 +7,13 @@ use std::path::{Path, PathBuf};
 /// ([`craftbridge_core::Recovery`]) with every path as text: Swift and Kotlin hold paths as strings.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct Recovery {
-    /// Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-    /// removed once it held nothing.
+    /// Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+    /// held, then the folders made for the files, each removed once it held nothing.
     pub removed: Vec<String>,
-    /// Listed files still as they were when listed: the export never reached them, so they are left;
-    /// and folders an export made that hold something it did not write, which are left too.
+    /// Listed files that stay: one still as it was when listed, since the export never reached it, and
+    /// where an earlier file stood and the export had a folder of its own for it, whatever file is there,
+    /// which may be the finished new one. And folders an export made that hold something it did not write,
+    /// which are left too.
     pub untouched: Vec<String>,
     /// Listed paths the start refused to touch, with why: one outside the container, a folder where a
     /// file was listed, anything but a folder where a folder was, a link, or a file that may be another
@@ -21,7 +23,8 @@ pub struct Recovery {
     /// Listed files and folders that could not be deleted, with why. They stay listed, so the next
     /// start tries again.
     pub failed: Vec<RecoveryNote>,
-    /// What the start found about the journal files themselves.
+    /// What the start found about the journal files themselves, and each own folder it removed of an export
+    /// that had ended. Neither says that an export was stopped.
     pub journal: Vec<String>,
 }
 

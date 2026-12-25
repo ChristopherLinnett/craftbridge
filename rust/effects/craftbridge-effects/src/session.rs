@@ -325,6 +325,12 @@ pub(crate) fn confine(backend: &mut Backend, confinement: Confinement) {
     }
 }
 
+/// A session of its own beside `session`, with nothing open, that finds and tells a file as `session` does: it
+/// has its settings and its importer, and stands at the same file. It reads through `services`.
+pub(crate) fn beside(session: &Session, services: Arc<dyn Services>) -> Session {
+    Session { services, path: session.path.clone(), prefs: session.prefs.clone(), importer: session.importer.clone(), ..Session::new() }
+}
+
 /// Put `project`, the one `session` holds with another path here and there, in its place, as EffectCraft's
 /// own edits outside the undo history are made (`Session::edit_without_undo`,
 /// `crates/engine/src/session/edit.rs`:168-176, which it keeps to its crate): no undo step, and the steps

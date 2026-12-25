@@ -37,10 +37,12 @@ use crate::cancel::CancelToken;
 use crate::engine::{Answering, Message, PreviewTurn, answer_call, dispose, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
+pub use crate::own_folders::{OwnFolders, Place};
 use crate::preview::Attaching;
 use serde_json::Value;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -66,6 +68,12 @@ thread_local! {
     // `const`.
     #[allow(clippy::missing_const_for_thread_local)]
     static OUTLIVED: Cell<Option<Weak<Claim>>> = const { Cell::new(None) };
+
+    /// What the export running on this thread lists, while the app's call runs, so what the app asks from
+    /// inside it ([`own_folders`]) is listed with its files. None with no journal, and outside a call.
+    // Clippy reads it wrongly on Android, as it reads the one above.
+    #[allow(clippy::missing_const_for_thread_local)]
+    static LISTED: RefCell<Option<Pending>> = const { RefCell::new(None) };
 }
 
 /// Say, from inside [`CraftApp::request_with_progress`] and on the thread that runs it, that work the
@@ -96,6 +104,59 @@ pub fn work_outlives_the_call() -> Outlived {
     let claim = OUTLIVED.take().and_then(|said| said.upgrade()).unwrap_or_default();
     OUTLIVED.set(Some(Arc::downgrade(&claim)));
     Outlived { _claim: claim }
+}
+
+/// Ask, from inside [`CraftApp::request_with_progress`] and on the thread that runs it, for folders of the
+/// export's own: a place for whatever its writer makes under names nobody could list beforehand, and for a
+/// file until it is whole. `outputs` are the files the export is about to write, and it gets one folder for
+/// each folder that is there now and that they land in or below, links followed: [`OwnFolders::of`] answers
+/// which is whose. Each ask makes folders of its own. In the order of time:
+///
+/// 1. An output is refused where its listing would be for where it lands: outside the app's container, at a
+///    folder or a link that leads to no file, where the app may not look at what stands there, or in another
+///    export's own folder. Any other in a folder the app may put nothing new in has no own folder, and the others
+///    have theirs: [`OwnFolders::replaceable`] refuses it in the system's word for as long as the export runs, and
+///    the export writes nothing for it. Each folder is given a drawn name, `.craftbridge-export-` and letters, and
+///    listed in the pending-export journal; then it is made, for the app's user alone. It is always made new: where
+///    something has the name, or where the disk makes no folder for any other reason, the ask fails.
+/// 2. The export asks before it writes any listed file that one of the folders is for, and writes each there and
+///    nowhere else. [`OwnFolders::replaceable`] says, as a job begins, whether its output may be
+///    replaced, and [`Place::put`] moves the files a job has finished, which is the one way a file of the
+///    export's gets there: the journal names each before it moves, and one goes only where the export has listed
+///    it, whatever its output has come to lead to since. So where an earlier file stood, it or the
+///    whole new one stands at every moment, and stays however the export ends, since nothing keeps the one that
+///    was replaced. Where nothing stood, the new one goes with an export that does not succeed. Any other file
+///    that stands at an output as the export asks, or comes there since, is taken for another writer's, and stays
+///    however the export ends, by a kill as well: a job that begins later replaces it as an earlier file, and one
+///    that has begun leaves it. So what an export writes at an output itself stays too, half-written or not. Only
+///    the half file an older export left there goes, where this one does not succeed. Two things are told wrongly. A
+///    job that stops between the journal's write and a move, by a kill or because it is refused, leaves at the output,
+///    for good, what an earlier job of the export had moved there, or half a file of an older export whose journal
+///    waits set aside. And the export's file is told by its number, size and modification time alone, so one that has
+///    all three, that very file edited in place or another that was given its number again, goes as the export's.
+/// 3. While the export runs, no start removes its folders.
+/// 4. As the call ends, whatever its outcome, each goes with all it holds, before the export's caller has the
+///    answer. One the disk will not let go of stays listed for the next start, and so do all where the journal
+///    could not be written first. When the call's work outlives it ([`work_outlives_the_call`]), they stay
+///    claimed with its files, and go at the next start once that work has ended, as a killed export's do.
+/// 5. After a kill they go at the next start, which names them in [`crate::Recovery::removed`], and nothing
+///    of what they held. One the disk kept as its export ended goes at a start too, which says so in
+///    [`crate::Recovery::journal`] alone, since no export was stopped.
+///
+/// Where no journal is kept, in an engine started without the app's folders and outside an export, nothing
+/// is refused for where it lands, and the folders go as the last holder of the handle this answers drops
+/// it, which is the writer's to hold. After a kill they stay.
+///
+/// # Errors
+///
+/// [`CraftError::Io`] for an output refused so, a journal that cannot be written, or could not hold the names
+/// of all the files listed as they are moved, and a folder that cannot be made; [`CraftError::InvalidParams`]
+/// for an output whose path names no file anywhere.
+pub fn own_folders(outputs: &[PathBuf]) -> Result<OwnFolders> {
+    LISTED.with_borrow_mut(|listed| match listed {
+        Some(listed) => listed.own_folders(outputs),
+        None => OwnFolders::unlisted(outputs),
+    })
 }
 
 /// The handle of the word that a call's work may outlive it: it stands for the writer, and its drop is
@@ -177,7 +238,7 @@ pub struct Finished {
 /// in that instant is told so with the export finished behind it, and takes the files back here. In order:
 ///
 /// 1. Held, the files stay listed in the pending-export journal, so when the process is killed before its
-///    caller has the answer the next start deletes them, as it does a killed export's. They keep no later
+///    caller has the answer the next start deals with them as with a killed export's. They keep no later
 ///    export from their paths, and one that finishes there owns what it wrote: neither call below
 ///    touches it. What the export left at each path is in the journal too, so that start and a take-back
 ///    alike delete the export's own file and leave one another writer has put in its place since, but in the
@@ -186,7 +247,8 @@ pub struct Finished {
 /// 3. [`FinishedFiles::take_back`] deletes them instead, by the rules a cancelled export's go by: a file the
 ///    app listed again as finished stays. One that is still the export's and that a running export has listed
 ///    goes over to that export: it stays if that export finishes it, and goes if it does not. An earlier file
-///    the export replaced is gone either way, since nothing keeps it.
+///    the export replaced is gone either way, since nothing keeps it; so the one that took its place whole,
+///    from a folder of the export's own ([`own_folders`]), stays.
 ///
 /// Dropped without either, the files are kept, the side that loses no work. Neither call is one of the
 /// engine: each works on the calling thread, after the engine's end too, and waits only for the journal's
@@ -257,7 +319,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     let info = guarded(|| app.request(INFO_METHOD, Value::Null)).flatten();
     // What the app lists while it runs, so a kill before it ends leaves files the next start deletes;
     // the list is settled below however the call ends, a panic included.
-    let mut listed = side.journal.map(Journal::pending);
+    LISTED.set(side.journal.map(Journal::pending));
     // A word said by some earlier call, or outside any call, is no part of this one: the slot is read
     // again before the app runs, and once more as it ends.
     OUTLIVED.take();
@@ -274,9 +336,10 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
                 stopped = stopped || stop_asked();
                 !stopped
             },
-            &mut |outputs| listed.as_mut().map_or(Ok(()), |listed| listed.list(outputs)),
+            &mut |outputs| LISTED.with_borrow_mut(|listed| listed.as_mut().map_or(Ok(()), |listed| listed.list(outputs))),
         )
     });
+    let mut listed = LISTED.take();
     // A call that answers `Ok` is the app's own word that its work ended, whatever a stop asked after
     // the return makes the caller hear: the read comes before that rewrite, so only a failure or a
     // panic carries the word that work is still outstanding, and only while a handle of it lives.
@@ -284,8 +347,8 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     let outlived = OUTLIVED.take().and_then(|said| said.upgrade()).filter(|_| !ended_in_the_call);
     let outcome = match ran {
         // A panic is answered as one in any call is: `Internal`, with the session kept. After one
-        // nothing the app said of its files is trusted, so every file it listed goes: now, or at the
-        // next start when the work outlives the call.
+        // nothing the app said of its files is trusted, so no file it listed counts as finished, now or
+        // at the next start when the work outlives the call.
         Err(panicked) => {
             if let Some(listed) = listed.as_mut() {
                 listed.distrust_finished();
@@ -322,11 +385,11 @@ fn let_go_of_the_listener(progress: impl Send) {
 /// of one that succeeded are settled by whoever sends its answer ([`FinishedFiles`]). Every such end, a
 /// `Cancelled`, a failure the app answered and a panic the guard caught alike, first deletes what the call
 /// listed, but for the files it listed again as finished, which a panic never keeps, since nothing the app
-/// held is trusted after one, so a file at an output path always means a finished render. A call whose
-/// work `outlived` it deletes nothing, and its entries are settled as [`work_outlives_the_call`] says. The
-/// caller hears the export's own error unchanged. A file the disk will not let go of stays listed for the
-/// next start and is said as well: after the error's own message, or in place of `Cancelled`, which
-/// carries none ([`CraftError::and_left`]).
+/// held is trusted after one, and those that took an earlier file's place whole ([`own_folders`]), so a file
+/// at an output path always means a finished render. A call whose work `outlived` it deletes nothing, and
+/// its entries are settled as [`work_outlives_the_call`] says. The caller hears the export's own error
+/// unchanged. A file the disk will not let go of stays listed for the next start and is said as well: after
+/// the error's own message, or in place of `Cancelled`, which carries none ([`CraftError::and_left`]).
 fn cleared(ended: CraftError, listed: Pending, outlived: Option<Arc<Claim>>) -> CraftError {
     match match outlived {
         Some(claim) => listed.leave(&claim),

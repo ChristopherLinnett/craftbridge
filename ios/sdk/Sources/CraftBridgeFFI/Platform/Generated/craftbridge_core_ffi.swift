@@ -2791,13 +2791,15 @@ public func FfiConverterTypePreviewHandle_lower(_ value: PreviewHandle) -> RustB
 /// ([`craftbridge_core::Recovery`]) with every path as text: Swift and Kotlin hold paths as strings.
 public struct Recovery: Equatable, Hashable {
     /**
-     * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-     * removed once it held nothing.
+     * Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+     * held, then the folders made for the files, each removed once it held nothing.
      */
     public var removed: [String]
     /**
-     * Listed files still as they were when listed: the export never reached them, so they are left;
-     * and folders an export made that hold something it did not write, which are left too.
+     * Listed files that stay: one still as it was when listed, since the export never reached it, and
+     * where an earlier file stood and the export had a folder of its own for it, whatever file is there,
+     * which may be the finished new one. And folders an export made that hold something it did not write,
+     * which are left too.
      */
     public var untouched: [String]
     /**
@@ -2813,7 +2815,8 @@ public struct Recovery: Equatable, Hashable {
      */
     public var failed: [RecoveryNote]
     /**
-     * What the start found about the journal files themselves.
+     * What the start found about the journal files themselves, and each own folder it removed of an export
+     * that had ended. Neither says that an export was stopped.
      */
     public var journal: [String]
 
@@ -2821,13 +2824,15 @@ public struct Recovery: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-         * removed once it held nothing.
+         * Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+         * held, then the folders made for the files, each removed once it held nothing.
          */
         removed: [String],
         /**
-         * Listed files still as they were when listed: the export never reached them, so they are left;
-         * and folders an export made that hold something it did not write, which are left too.
+         * Listed files that stay: one still as it was when listed, since the export never reached it, and
+         * where an earlier file stood and the export had a folder of its own for it, whatever file is there,
+         * which may be the finished new one. And folders an export made that hold something it did not write,
+         * which are left too.
          */
         untouched: [String],
         /**
@@ -2843,7 +2848,8 @@ public struct Recovery: Equatable, Hashable {
          */
         failed: [RecoveryNote],
         /**
-         * What the start found about the journal files themselves.
+         * What the start found about the journal files themselves, and each own folder it removed of an export
+         * that had ended. Neither says that an export was stopped.
          */
         journal: [String]
     ) {

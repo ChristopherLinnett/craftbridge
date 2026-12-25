@@ -17,6 +17,7 @@ pub mod gpu;
 mod gpu_lifecycle;
 pub mod gpu_refusal;
 pub mod journal;
+mod own_folders;
 pub mod preview;
 pub mod surface;
 mod tasks;

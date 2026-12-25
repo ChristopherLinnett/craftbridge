@@ -589,7 +589,8 @@ export CRAFTBRIDGE_UPSTREAM_CACHE="${CRAFTBRIDGE_UPSTREAM_CACHE:-$HOME/.cache/cr
 # The update's one lock (rust/xtask/src/update.rs), which tools/update-upstream.sh takes before anything else
 # and tools/update-put-back.sh takes when it runs alone, and the checkout's one lock: every other run that
 # writes the checkout, `cargo xtask generate` or the XCFramework's build run alone, takes it with its turn to
-# publish (rust/xtask/src/swap.rs), so it waits for an update to end, and an update for it. It is an exclusive
+# publish (rust/xtask/src/swap.rs), and a device run of the Swift package's tests while it builds them
+# (tools/ios-device-test.sh), so it waits for an update to end, and an update for it. It is an exclusive
 # flock(2) lock on the file `craftbridge-update-lock` in the checkout's git folder, taken through descriptor 9
 # of the shell that calls this, which then names the file in CRAFTBRIDGE_UPDATE_LOCK. Every process the update
 # starts after that, the put-back, the build of xtask, xtask, the Cargo and the gate xtask runs and whatever
@@ -659,6 +660,13 @@ craftbridge_hold_update_lock() {
   "${now[@]}" && return 0
   echo "upstream: another run that writes this checkout, an update or a process it started among them, is still running: waiting for it to end"
   "${wait[@]}"
+}
+
+# Lets go of that lock before the script ends, for one whose later work writes no checkout. A process started under
+# it that still runs keeps it, as it does when the script ends; so does the update a script runs inside.
+craftbridge_let_go_update_lock() {
+  exec 9>&-
+  unset CRAFTBRIDGE_UPDATE_LOCK
 }
 
 # Where the runs that share this machine take turns: the iPhones — simulators (`cargo xtask simulator`,

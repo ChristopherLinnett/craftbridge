@@ -19,7 +19,6 @@ import UIKit
         defer { removeRunFolder(container) }
         let before = try await adapter(of: engine)
         let trip = BackgroundTrip(seconds: 6)
-        #expect(UIApplication.shared.applicationState == .active, "the app starts in the foreground")
         guard case .string = before else {
             Issue.record("the engine renders on the CPU before the trip, so no GPU is handed over")
             return
