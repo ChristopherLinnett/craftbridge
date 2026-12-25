@@ -418,6 +418,44 @@ fn a_kill_while_frames_move_leaves_every_frame_whole() {
     assert!(moved.iter().any(|moved| (1..FRAMES).contains(moved)), "no kill came while the frames moved: {moved:?} of {FRAMES}");
 }
 
+/// A kill while a sequence keeps every frame, in a folder the app may put nothing new in, leaves each as it was, and
+/// the restart takes the folder the exporter looked for them in, which lies in one of the app's working folders.
+#[test]
+fn a_kill_while_every_frame_is_kept_leaves_each_as_it_was() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new().expect("a scratch folder");
+    let (done, models) = (scratch.path().join("done"), &scratch.folders.models);
+    std::fs::create_dir(&done).expect("the frames' folder");
+    let frames = (0..FRAMES).map(|number| done.join(format!("frame_{number:05}.png"))).collect::<Vec<_>>();
+    frames.iter().for_each(|frame| std::fs::write(frame, b"an earlier frame").expect("an earlier frame"));
+    let set = |mode| std::fs::set_permissions(&done, std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+    set(0o555);
+    let mut case = case_in(&scratch, "frames").expect("a case of that name");
+    case.setup.push(("renderQueue.add", json!({"output": done.join("frame.png"), "format": "png", "skipExisting": true})));
+    case.request = json!({"queue": true});
+    let before = contents_in(&scratch).expect("the container reads");
+    // Each attempt that finishes before its kill leaves the next what it found.
+    let killed = (0..5).any(|_| {
+        let begun = || Ok(models.is_dir() && entries_under(models, &[])?.iter().any(|path| path.ends_with("frame_00000.png")));
+        killed_once(&scratch, &case, begun).expect("the export runs")
+    });
+    let closed = std::fs::write(done.join("probe"), b"").is_err();
+    let recovery = restarted(&scratch).expect("the app starts again");
+    set(0o755);
+    // No folder is closed to a user every permission yields to.
+    if !closed {
+        return;
+    }
+    assert!(killed, "no kill came while the export ran");
+    assert_eq!(contents_in(&scratch).expect("the container reads"), before, "{recovery:?}");
+    assert!(frames.iter().all(|frame| std::fs::read(frame).expect("the frame") == b"an earlier frame"));
+    let removed = removed_in(&scratch, &recovery).expect("the container resolves");
+    let in_models = |path: &PathBuf| is_own_folder(path) && scratch.path().join(path).parent() == Some(models);
+    assert!(removed.len() == 1 && removed.iter().all(in_models), "{removed:?}");
+    assert_eq!(entries_under(models, &[]).expect("the models folder reads"), Vec::<PathBuf>::new());
+    assert!(recovery.refused.is_empty() && recovery.failed.is_empty(), "{recovery:?}");
+}
+
 #[test]
 fn a_finished_render_keeps_its_files_across_a_restart() {
     for name in CASES {

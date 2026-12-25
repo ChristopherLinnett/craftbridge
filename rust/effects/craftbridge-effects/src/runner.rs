@@ -12,7 +12,7 @@
 //! lists every file the render may write before it starts, which the door refuses every other call to
 //! do, so a render the system kills leaves files the next start can delete.
 
-use craftbridge_core::export::{Outlived, OwnFolders, own_folders, work_outlives_the_call};
+use craftbridge_core::export::{Outlived, work_outlives_the_call};
 use craftbridge_core::{CraftError, PROGRESS_INTERVAL, Result};
 use effectcraft_automation::Backend;
 use effectcraft_engine::commands::text_edit::active_editor_snapshot;
@@ -82,8 +82,7 @@ impl WriterEnd {
 /// ([`own_folder::export`]), and the writer's end rides along with it.
 struct Rendering {
     exporter: Arc<dyn Exporter>,
-    /// The export's own folders ([`own_folders`]).
-    folders: OwnFolders,
+    folders: own_folder::Folders,
     /// How many calls there have been, which names each one's folder.
     calls: AtomicUsize,
     /// Held for its drop alone, which is the render's end.
@@ -237,6 +236,8 @@ pub(crate) fn start(backend: &mut Backend, request: &RenderRequest, on_progress:
         Some(item) => vec![item],
         None => session(backend)?.project.render_queue.iter().filter(|item| item.is_queued()).map(|item| item.id).collect(),
     };
+    // The one of the app's working folders that the session names.
+    let working = session(backend)?.models_dir.clone();
     // The file names are known only now: the render writes `card_00000.png` on for a PNG sequence asked
     // for at `card.png`. A refusal of the folders or of the listing stops the export before any file is
     // written.
@@ -259,7 +260,7 @@ pub(crate) fn start(backend: &mut Backend, request: &RenderRequest, on_progress:
         asked.extend(paths.iter().filter(|path| path.is_symlink() || path.parent().is_some_and(|folder| seen.insert(folder.to_path_buf()))).cloned());
         Ok(())
     })?;
-    let folders = own_folders(&asked)?;
+    let folders = own_folder::Folders::asked(&asked, working.as_deref())?;
     each_chunk(list_outputs)?;
     let end = WriterEnd::default();
     let writing = |own: &Option<Arc<dyn Exporter>>| {

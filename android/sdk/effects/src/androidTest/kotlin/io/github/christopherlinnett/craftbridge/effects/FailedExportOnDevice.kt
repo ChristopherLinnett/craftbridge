@@ -33,11 +33,41 @@ private const val OTHERS_PICTURE = "another writer's picture"
 /** The movie of the first item of a queue, which finishes before the second item fails or is stopped. */
 private const val FIRST_MOVIE = "first.mp4"
 
-/** Whether an export renders a picture of the sequence in [into]: it lies in a folder of the export's own there until it is whole. */
-private fun isRendering(into: File): Boolean =
-    into.listFiles().orEmpty().filter { it.name.startsWith(".craftbridge-export-") }.any { own ->
-        own.walk().any { it.name.startsWith("frame_") }
+/** What the name of an export's own folder starts with. */
+internal const val OWN_FOLDER = ".craftbridge-export-"
+
+/**
+ * Whether an export renders a file whose name starts with [name] in [into], a picture of the sequence unless another is
+ * asked for: it lies in a folder of the export's own there until it is whole.
+ */
+internal fun isRendering(
+    into: File,
+    name: String = "frame_",
+): Boolean =
+    into.listFiles().orEmpty().filter { it.name.startsWith(OWN_FOLDER) }.any { own ->
+        own.walk().any { it.name.startsWith(name) }
     }
+
+/** Has the engine hold a solid colour in a composition of ten pictures a second for [seconds] seconds, and answers the composition. */
+internal suspend fun EffectsEngine.solidScene(
+    name: String,
+    seconds: Double,
+): JSONValue {
+    val comp =
+        idOf(
+            "comp.new",
+            mapOf(
+                "name" to name.jsonValue,
+                "width" to 1280.0.jsonValue,
+                "height" to 720.0.jsonValue,
+                "duration" to seconds.jsonValue,
+                "frameRate" to 10.0.jsonValue,
+            ),
+            "comp",
+        )
+    layer.newSolid(color = CraftColor.Hex("#336699"))
+    return comp
+}
 
 /** Changes the picture at [BLOCKED_PICTURE], as another writer, once an export renders the sequence in [into]. */
 private fun changeOnceRendering(into: File) {
@@ -66,20 +96,7 @@ private suspend fun failingScene(
     }
     val engine = startOn(context)
     try {
-        val comp =
-            engine.idOf(
-                "comp.new",
-                mapOf(
-                    "name" to name.jsonValue,
-                    "width" to 1280.0.jsonValue,
-                    "height" to 720.0.jsonValue,
-                    "duration" to seconds.jsonValue,
-                    "frameRate" to 10.0.jsonValue,
-                ),
-                "comp",
-            )
-        engine.layer.newSolid(color = CraftColor.Hex("#336699"))
-        check(engine, into, comp)
+        check(engine, into, engine.solidScene(name, seconds))
         require(!blocking || blocked.readText() == OTHERS_PICTURE) { "the other writer's file changed" }
     } finally {
         engine.shutDown()
