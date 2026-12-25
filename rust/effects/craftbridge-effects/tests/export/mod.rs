@@ -120,6 +120,18 @@ fn start_engine(scratch: &Scratch) -> Result<Engine, String> {
     Ok(engine)
 }
 
+/// [`start_engine`]'s, with a composition of small frames, ten for each of `seconds`, and an item of the queue that
+/// renders it to each of `outputs`, in the format named with it.
+fn engine_with_queued(scratch: &Scratch, seconds: u32, outputs: &[(PathBuf, &str)]) -> Result<Engine, String> {
+    let engine = start_engine(scratch)?;
+    let long = json!({"name": "Many", "width": 16, "height": 16, "frameRate": 10, "duration": seconds});
+    let items = outputs.iter().map(|(output, format)| ("renderQueue.add", json!({"comp": "Many", "output": output.display().to_string(), "format": format})));
+    for (command, params) in std::iter::once(("comp.new", long)).chain(items) {
+        engine.request("exec", json!({"command": command, "params": params})).map_err(|error| format!("{command}: {error}"))?;
+    }
+    Ok(engine)
+}
+
 /// What the plugin's `export` answered and heard as progress, and the files of the watched folder
 /// when it was asked to stop.
 struct Exported {
@@ -134,8 +146,16 @@ fn names_in(dir: &Path) -> Vec<String> {
     entries.filter(|entry| entry.path().is_file()).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()
 }
 
+/// The names of the files exports are rendering below `dir`: each lies in a folder of its export's own there
+/// until it is whole.
+fn rendering_in(dir: &Path) -> Vec<String> {
+    let below = entries_under(dir, &[]).unwrap_or_default();
+    let own = below.iter().filter(|path| path.to_string_lossy().starts_with(".craftbridge-export-") && dir.join(path).is_file());
+    own.filter_map(|path| path.file_name().map(|name| name.to_string_lossy().into_owned())).collect()
+}
+
 /// Run `export`; with `stop_at`, cancel it once that percent of its frames are done, noting the files
-/// in the folder at that moment, which the export had written and the stop must remove.
+/// it is rendering below the folder at that moment, which the stop must remove.
 fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option<(&Path, u64)>) -> Exported {
     let reports = Arc::new(Mutex::new(Vec::new()));
     let at_cancel = Arc::new(Mutex::new(Vec::new()));
@@ -155,7 +175,7 @@ fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option
                 && !token.is_cancelled()
             {
                 if let Ok(mut seen) = seen.lock() {
-                    *seen = names_in(dir);
+                    *seen = rendering_in(dir);
                 }
                 token.cancel();
             }
@@ -520,13 +540,11 @@ fn a_cancelled_export_answers_cancelled_and_leaves_no_output() {
     // short exports of the parity cases may end before their first.
     assert!(finished.reports.iter().any(|(_, total)| *total > 0), "an export longer than a beat reports its frames: {:?}", finished.reports);
 
-    // The cancelled exports write into a folder the export makes: the exporter removes the file it
-    // opened when it sees the stop, but only the engine removes the folder, so the folder is what
-    // shows that the engine deleted what the call listed.
-    let made = scratch.path().join("made");
+    // The cancelled exports go to a folder that is not there, so they render in a folder of their own in the
+    // container, which the engine takes away with what it holds.
     let before = contents_in(&scratch).expect("the container reads");
     for (file, format) in [("cancelled.mp4", "h264"), ("cancelled_seq.png", "png")] {
-        let cancelled = export(&engine, slow(&format!("made/{file}"), format), &CancelToken::new(), Some((&made, 50)));
+        let cancelled = export(&engine, slow(&format!("made/{file}"), format), &CancelToken::new(), Some((scratch.path(), 50)));
         assert_eq!(cancelled.answer, Err(CraftError::Cancelled), "{file}");
         let stem = file.split('.').next().unwrap_or(file);
         assert!(cancelled.at_cancel.iter().any(|name| name.starts_with(stem)), "{file} had been written when the cancel came: {:?}", cancelled.at_cancel);
@@ -539,30 +557,20 @@ fn a_cancelled_export_answers_cancelled_and_leaves_no_output() {
     engine.close().expect("the engine closes");
 }
 
-/// `answer` is the refusal of an export into `folder` while the folder is locked: what the guides tell an app to
-/// expect (`docs/background-exports.md`).
-fn assert_refused_as_in_use(answer: &Result<Value, CraftError>, folder: &Path) {
-    let words = format!("another export is writing to {}; run these exports one at a time", folder.display());
-    assert!(
-        matches!(answer, Err(CraftError::CommandFailed { command, message, step: None }) if command == "renderQueue.render" && message.ends_with(&words)),
-        "an export into a folder in use is refused, naming the folder: {answer:?}"
-    );
-}
-
-/// An app with two documents open has two engines, whose exports may run at the same time. EffectCraft's
-/// exporter keeps a folder to one export: another export into it is refused, in words that name the folder,
-/// and writes nothing, and the one that was there goes on. It can go into a folder of its own at once, or into
-/// this one when the other export has answered. An export to the very file the other writes is refused as the
-/// journal words it, naming the file (`docs/background-exports.md`). The first export is hours of frames, so it is
+/// An app with two documents open has two engines, whose exports may run at the same time, into one folder too:
+/// each renders in a folder of its own. Only an export to the very file the other writes is refused, as the
+/// journal words it, naming the file (`docs/background-exports.md`), and one into the other's own folder, which
+/// would go with it. The first export is hours of frames, so it is
 /// still rendering when the second engine's exports have answered, and only its cancel ends it.
 #[test]
-fn an_export_into_a_folder_another_engine_exports_into_is_refused_and_leaves_that_export_alone() {
+fn two_engines_export_into_one_folder_at_once() {
     let scratch = Scratch::new().expect("a scratch folder");
     let engine = start_engine(&scratch).expect("the engine starts");
     let other = start_engine(&scratch).expect("a second engine starts in the same folders");
     let hours = json!({"command": "comp.new", "params": {"name": "Hours", "width": 64, "height": 64, "frameRate": 60, "duration": 7200}});
     engine.request("exec", hours).expect("the long comp builds");
-    let (shared, own) = (scratch.path().join("shared"), scratch.path().join("own"));
+    let shared = scratch.path().join("shared");
+    std::fs::create_dir(&shared).expect("the shared folder");
     let (begun, hears) = std::sync::mpsc::channel();
     let (cancel, watched) = (CancelToken::new(), shared.clone());
     let long = json!({"comp": "Hours", "output": shared.join("first.mp4").display().to_string(), "format": "h264"});
@@ -570,7 +578,7 @@ fn an_export_into_a_folder_another_engine_exports_into_is_refused_and_leaves_tha
         "export",
         long,
         move |_, _, _| {
-            if names_in(&watched) == ["first.mp4"] {
+            if rendering_in(&watched) == ["first.mp4"] {
                 let _ = begun.send(());
             }
         },
@@ -580,59 +588,175 @@ fn an_export_into_a_folder_another_engine_exports_into_is_refused_and_leaves_tha
     hears.recv().expect("the first export ended before its movie was begun");
 
     let onto = |movie: &Path| export(&other, request_of(&small(), movie), &CancelToken::new(), None).answer;
-    let second = |folder: &Path| onto(&folder.join("second.mp4"));
-    assert_refused_as_in_use(&second(&shared), &shared);
     let same = onto(&shared.join("first.mp4"));
     assert!(
         matches!(&same, Err(CraftError::Io { message }) if message.contains("shared/first.mp4 is listed by an export that has not ended")),
         "an export to the file the other writes is refused, naming the file: {same:?}"
     );
-    assert_eq!(names_in(&shared), ["first.mp4"], "the refused export left a file, or took the other's");
-    let apart = second(&own);
-    assert!(apart.is_ok() && own.join("second.mp4").is_file(), "an export into a folder of its own runs beside the first: {apart:?}");
+    let own = std::fs::read_dir(&shared).expect("the folder reads").flatten().map(|entry| entry.path()).next().expect("the first export's own folder");
+    let inside = onto(&own.join("third.mp4"));
+    assert!(
+        matches!(&inside, Err(CraftError::Io { message }) if message.contains("another export's own folder, which goes with all it holds")),
+        "an export into the first one's own folder is refused, in the core's words: {inside:?}"
+    );
+    let second = onto(&shared.join("second.mp4"));
+    assert!(second.is_ok() && names_in(&shared) == ["second.mp4"], "an export to another file there runs beside the first: {second:?}");
+    assert_eq!(rendering_in(&shared), ["first.mp4"], "the second engine's exports took the first's file");
 
     cancel.cancel();
     assert_eq!(first.wait(), Err(CraftError::Cancelled), "the first export went on until its own cancel");
-    let after = second(&shared);
-    assert!(after.is_ok() && names_in(&shared) == ["second.mp4"], "the folder is free once the export there has answered: {after:?}");
+    let left: Vec<_> = std::fs::read_dir(&shared).expect("the folder reads").flatten().map(|entry| entry.file_name()).collect();
+    assert_eq!(left, ["second.mp4"], "the cancelled export left something, or took the finished one's");
     engine.close().expect("the engine closes");
     other.close().expect("the second engine closes");
 }
 
-/// The exporter keeps a folder by a lock on the folder itself, so a lock of the app's own there, shared or
-/// exclusive, has an export refused with no other running, and a lock on a file in it does not. An export with
-/// `allowMissing` only shares the folder, so a shared lock leaves it be, as another such export would.
+/// EffectCraft's exporter locks the folder it writes in, which is the export's own, so a lock of the app's on the
+/// output's folder keeps no export out, through whichever encoder and whatever the export allows.
 #[test]
-fn an_export_into_a_folder_the_app_has_locked_is_refused_until_the_lock_goes() {
+fn an_export_into_a_folder_the_app_has_locked_is_written_there() {
     let scratch = Scratch::new().expect("a scratch folder");
     let engine = start_engine(&scratch).expect("the engine starts");
     let folder = scratch.path().join("out");
     std::fs::create_dir(&folder).expect("the output folder");
-    let run = |allowed: bool| {
+    let lock = std::fs::File::open(&folder).expect("the folder opens");
+    lock.try_lock().expect("the lock is taken");
+    for (name, allowed, hardware) in [("strict.mp4", false, false), ("allowed.mp4", true, false), ("hardware.mp4", false, true)] {
         let flags = small().into_iter().chain([("--allow-missing", "allowMissing", json!(allowed))]).collect::<Vec<_>>();
-        export(&engine, request_of(&flags, &folder.join("movie.mp4")), &CancelToken::new(), None).answer
-    };
-    for (take, allowed) in
-        [(std::fs::File::try_lock_shared as fn(&std::fs::File) -> _, false), (std::fs::File::try_lock, false), (std::fs::File::try_lock, true)]
-    {
-        let lock = std::fs::File::open(&folder).expect("the folder opens");
-        take(&lock).expect("the lock is taken");
-        assert_refused_as_in_use(&run(allowed), &folder);
-        assert!(names_in(&folder).is_empty(), "the refused export left a file");
-        lock.unlock().expect("the lock goes");
+        let request = request_of(&flags, &folder.join(name));
+        let answer = export(&engine, if hardware { with_hardware(request) } else { request }, &CancelToken::new(), None).answer;
+        assert!(answer.is_ok() && folder.join(name).is_file(), "{name}: {answer:?}");
     }
-    let shared = std::fs::File::open(&folder).expect("the folder opens");
-    shared.try_lock_shared().expect("the shared lock is taken");
-    std::fs::write(folder.join("movie.mp4"), "earlier").expect("an earlier file stands at the output");
-    let beside = run(true);
-    let written = std::fs::read(folder.join("movie.mp4")).expect("the movie");
-    assert!(beside.is_ok() && written != b"earlier", "an export that only shares the folder does not write there: {beside:?}");
-    shared.unlock().expect("the lock goes");
-    std::fs::remove_file(folder.join("movie.mp4")).expect("the movie goes");
-    let file = std::fs::File::create(folder.join("the-apps.lock")).expect("the app's lock file");
-    file.try_lock().expect("the file is locked");
-    let answer = run(false);
-    assert!(answer.is_ok() && folder.join("movie.mp4").is_file(), "{answer:?}");
+    engine.close().expect("the engine closes");
+}
+
+/// What the core refuses is the export's answer, in the core's words, and nothing is rendered then, of the queue's other
+/// item neither and least of all at the outputs: a sequence whose names the journal could not hold as its files move,
+/// though it could list the files, and an output, or the render log beside one, that is a folder, a link to nothing or
+/// a link out of the container.
+#[test]
+fn what_the_core_refuses_is_the_exports_answer() {
+    // With names this long the journal can list some 26,900 frames, and name some 22,700 of them later.
+    let long = ["d", "e", "f", "g"].map(|letter| letter.repeat(145)).join("/");
+    let (outside, no_file) = ("is outside the container", "is a folder or a link, not a file an export writes");
+    // EffectCraft refuses a folder that holds a link out as an output is chosen, so what stands in the way comes after that.
+    for (output, format, blocked, words) in [
+        (format!("{long}.png"), "png", None, "the journal would grow past the 16777216 bytes it holds"),
+        ("linked.mp4".to_string(), "h264", Some(("linked.mp4", Some("../beyond"))), outside),
+        ("logged.mp4".to_string(), "h264", Some(("logged_RenderLog.txt", Some("../beyond"))), outside),
+        ("folder.mp4".to_string(), "h264", Some(("folder.mp4", None)), no_file),
+        ("logged.mp4".to_string(), "h264", Some(("logged_RenderLog.txt", None)), no_file),
+        ("linked.mp4".to_string(), "h264", Some(("linked.mp4", Some("nowhere"))), no_file),
+        ("logged.mp4".to_string(), "h264", Some(("logged_RenderLog.txt", Some("nowhere"))), no_file),
+    ] {
+        let scratch = Scratch::new().expect("a scratch folder");
+        let output = scratch.path().join(output);
+        std::fs::create_dir_all(output.parent().expect("a folder")).expect("the output's folder");
+        let engine = engine_with_queued(&scratch, 2450, &[(scratch.path().join("other.mp4"), "h264"), (output, format)]).expect("the engine starts");
+        let beyond = scratch.root().join("beyond");
+        std::fs::write(&beyond, b"not the app's").expect("a file outside the container");
+        if let Some((name, leads_to)) = blocked {
+            let there = scratch.path().join(name);
+            leads_to.map_or_else(|| std::fs::create_dir(&there), |to| std::os::unix::fs::symlink(to, &there)).expect("a folder or a link in the way");
+        }
+        let before = contents_in(&scratch).expect("the container reads");
+        let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+        assert!(matches!(&answer, Err(CraftError::Io { message }) if message.contains(words)), "{format} {blocked:?}: {answer:?}");
+        assert_eq!(contents_in(&scratch).expect("the container reads"), before, "{format} {blocked:?}: the refused export left something");
+        assert_eq!(std::fs::read(&beyond).expect("the file outside"), b"not the app's", "{format} {blocked:?}: a refused export wrote outside the container");
+        engine.close().expect("the engine closes");
+    }
+}
+
+/// An output the app may not even look at ends the whole export, and the answer names the file: nobody can say what
+/// would be replaced there. The app may not look either way: the folder the output lies in may not be searched, so
+/// the file cannot be reached at all, or it may not be read, so nothing can say that no link stands at its name,
+/// which is asked even where the app may still put a file there. No item renders, whatever the request allows, and
+/// every file is as it was, with no folder of the export's left beside them.
+#[test]
+fn an_output_the_app_may_not_look_at_ends_the_export_before_it_renders() {
+    use std::os::unix::fs::PermissionsExt;
+    for (mode, why) in [(0o600, "Permission denied"), (0o300, "can't be checked for links")] {
+        for allow_missing in [false, true] {
+            let scratch = Scratch::new().expect("a scratch folder");
+            let at = |name: &str| scratch.path().join(name);
+            std::fs::create_dir(at("shut")).expect("a folder");
+            let earlier = ["open.mp4", "shut/movie.mp4"].map(at);
+            for movie in &earlier {
+                std::fs::write(movie, b"an earlier movie").expect("an earlier movie");
+            }
+            let engine =
+                engine_with_queued(&scratch, 1, &["open.mp4", "shut/movie.mp4", "new.mp4"].map(|output| (at(output), "h264"))).expect("the engine starts");
+            let before = contents_in(&scratch).expect("the container reads");
+            let set = |mode| std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+            set(mode);
+            // No folder is shut to a user every permission yields to, however it is shut.
+            let shut = std::fs::metadata(at("shut/movie.mp4")).is_err() || std::fs::read_dir(at("shut")).is_err();
+            let answer = export(&engine, json!({"queue": true, "allowMissing": allow_missing}), &CancelToken::new(), None).answer;
+            set(0o755);
+            if shut {
+                assert!(
+                    matches!(&answer, Err(CraftError::Io { message }) if message.contains("shut/movie.mp4") && message.contains(why)),
+                    "the folder at {:o} answered {answer:?}",
+                    mode
+                );
+                assert_eq!(contents_in(&scratch).expect("the container reads"), before);
+                assert_eq!(earlier.map(|movie| std::fs::read(movie).expect("the earlier movie")), [b"an earlier movie"; 2]);
+            }
+            engine.close().expect("the engine closes");
+        }
+    }
+}
+
+/// An export asks for its own folders before it lists a file, so the journal says of each from the first that the
+/// export has left nothing there: what another writer puts at it is never taken for the export's, though a kill comes
+/// before the render. So it does of one in a folder the app may put nothing new in, which the export refuses as its item
+/// begins, and of the file a link leads to, in such a folder or another. Looked at in the journal itself between two
+/// chunks of a listing, where a cancel then leaves nothing, the folders asked for among it.
+#[test]
+fn the_journal_never_lists_a_file_as_one_written_in_place() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new().expect("a scratch folder");
+    let at = |name: &str| scratch.path().join(name);
+    std::fs::create_dir(at("closed")).expect("a folder");
+    std::fs::write(at("closed/movie.mp4"), b"an earlier movie").expect("an earlier movie");
+    std::fs::write(at("open.mp4"), b"an earlier movie").expect("an earlier movie");
+    for (link, movie) in [("linked.mp4", "closed/movie.mp4"), ("through.mp4", "open.mp4")] {
+        std::os::unix::fs::symlink(at(movie), at(link)).expect("a link to the earlier movie");
+    }
+    let outputs = [("closed/movie.mp4", "h264"), ("linked.mp4", "h264"), ("through.mp4", "h264"), ("frame.png", "png")];
+    let engine = engine_with_queued(&scratch, 1000, &outputs.map(|(output, format)| (at(output), format))).expect("the engine starts");
+    let set = |mode| std::fs::set_permissions(at("closed"), std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+    set(0o555);
+    let before = contents_in(&scratch).expect("the container reads");
+    let (journal, cancel) = (scratch.folders.config.join(craftbridge_core::JOURNAL_FILE), CancelToken::new());
+    let (stop, (keep, kept)) = (cancel.clone(), std::sync::mpsc::channel());
+    let answer = engine.request_with_progress(
+        "export",
+        json!({"queue": true}),
+        move |_, _, _| {
+            let journal = std::fs::read_to_string(&journal).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+            if let Some(files) = journal.as_ref().and_then(|journal| journal["outputs"].as_array()).filter(|files| !files.is_empty()) {
+                let _ = keep.send(files.clone());
+                stop.cancel();
+            }
+        },
+        &cancel,
+    );
+    assert_eq!((answer, contents_in(&scratch).expect("the container reads")), (Err(CraftError::Cancelled), before));
+    set(0o755);
+    let files = kept.recv().expect("no report came with files listed");
+    let unsaid: Vec<&Value> = files.iter().filter(|file| file["left"] != "nothing").collect();
+    assert!(
+        files.len() < 10_000 && unsaid.is_empty(),
+        "{} of {} files are listed as written in place, such as {:?}",
+        unsaid.len(),
+        files.len(),
+        unsaid.first()
+    );
+    for movie in ["closed/movie.mp4", "open.mp4"] {
+        assert!(files.iter().any(|file| file["path"] == movie), "{movie} is not listed");
+    }
     engine.close().expect("the engine closes");
 }
 
@@ -642,23 +766,23 @@ const MANY_FILES: u32 = 18_000;
 
 /// How long after its start an export of [`MANY_FILES`] files is cancelled: the wait an app that has
 /// just asked for an export gives it before taking it back. It is the acceptance's own behaviour, not
-/// a bound the code is held to: [`REPORT_PAUSE`] holds the listing's beats open past it however quick
+/// a bound the code is held to: [`REPORT_PAUSE`] holds the start's beats open past it however quick
 /// the host is, so the cancel falls in the export's start on any machine.
 const CANCEL_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The pause every report of this export stands still for, through the seam this test owns: the export
-/// is mid-report until its listener has returned — the engine reads the cancel, and the listing moves
+/// is mid-report until its listener has returned — the engine reads the cancel, and the start moves
 /// on to the next chunk, only after that — so the pause slows the export's own steps the way a loaded
 /// runner slows them, this export alone and without loading the machine. It is the app's own wait,
-/// [`CANCEL_AFTER`], so the listing's second beat comes at least that long after its first, however
-/// quick the host: the cancel is asked on the first beat or the second, never a later one. The
-/// acceptance's files make three of the journal's chunks, a beat before each, so a chunk is still to
-/// be listed when the cancel lands, on any machine, and a listing that went on past the cancel would
-/// report again. What the test reads is what the export did, which no such slowness moves.
+/// [`CANCEL_AFTER`], so the start's second beat comes at least that long after its first, however
+/// quick the host: the cancel is asked on the first beat or the second, never a later one. The export
+/// goes through its files for its folders before it lists them, and the acceptance's make three chunks,
+/// a beat before each, so a chunk is still to come when the cancel lands, on any machine, and a start
+/// that went on past the cancel would report again. What the test reads is what the export did, which no such slowness moves.
 const REPORT_PAUSE: std::time::Duration = CANCEL_AFTER;
 
 /// The one bound that stays: how long the wait for the export's answer may take, from its start, before
-/// the wait itself is failed by name. An export stopped in its listing answers within seconds on any
+/// the wait itself is failed by name. An export stopped in its start answers within seconds on any
 /// runner, and so does every fault this test exists for — one that reports on despite a cancel, or
 /// finishes despite it; none of them takes the ten minutes this allows, even slowed many times over
 /// through [`REPORT_PAUSE`]. What passes this is an export that would sit the whole suite out in
@@ -678,7 +802,7 @@ struct StartOfMany {
 }
 
 /// The report that asked the cancel: how many frames it counted the export as having to draw — the
-/// listing's reports count none, and the render's count its item's frames once its first is drawn —
+/// start's reports count none, and the render's count its item's frames once its first is drawn —
 /// and how many reports the export could have made by the one that reads the cancel.
 struct Asked {
     total: u64,
@@ -691,10 +815,10 @@ struct Asked {
 /// was: a loaded runner spends wall-clock seconds however it likes, and a test bound on them fails on
 /// the runner, not on the code. What is held is what the export did — that it spoke before its render
 /// counted a frame, that the cancel was asked in a report that counted no frames to draw, as the
-/// listing's do, that no report followed the one that read the cancel, and that the container is
+/// start's do, that no report followed the one that read the cancel, and that the container is
 /// exactly what it was — and what timing the test keeps belongs to [`REPORT_PAUSE`], the seam this test
 /// owns, while [`ANSWER_WITHIN`] bounds only the wait that must end. A render's first reports, before
-/// its first frame is drawn, count none either, so the reports alone cannot tell a listing that kept
+/// its first frame is drawn, count none either, so the reports alone cannot tell a start that kept
 /// its beat from one that was silent and slow: the beat before every chunk, the cancel taken there, and
 /// a listing that costs the folders rather than the files are each held by a test of their own, in the
 /// runner and in the journal, which fail on any machine when their rule is broken.
@@ -931,35 +1055,21 @@ fn assert_queue_reports_done_at(engine: &Engine, file: &Path) {
     );
 }
 
-/// The frame of a sequence the failing exports below cannot write: a read-only file stands at it, as
-/// the exporter's `File::create` then fails there, after the frames before it were written.
-const BLOCKED_FRAME: &str = "seq_00060.png";
-
-/// The frame `name` in `folder`, made read-only over an earlier frame there, so a render fails as it
-/// reaches it; none when the permissions do not hold (root can write the frame, and no render fails).
-#[cfg(unix)]
-fn blocked_frame(folder: &Path, name: &str) -> io::Result<Option<PathBuf>> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(folder)?;
-    let blocked = folder.join(name);
-    std::fs::write(&blocked, b"an earlier frame")?;
-    std::fs::set_permissions(&blocked, std::fs::Permissions::from_mode(0o444))?;
-    Ok(std::fs::OpenOptions::new().write(true).open(&blocked).is_err().then_some(blocked))
-}
-
-/// An export of the demo project that fails part way, after it wrote frames of its own, over EffectCraft's
-/// real exporter: it leaves none of them and no folder it made, and the file that was already at the
-/// blocked frame stays as it was. An item of its queue that finished before the failing one keeps its
-/// movie, which the queue reports as done at that path and a post-render import has made footage of.
-/// The caller hears the render's own failure.
-#[cfg(unix)]
+/// An export of the demo project that fails once it has rendered, over EffectCraft's real exporter: another writer
+/// changes an earlier frame while the export renders, and a job's files go to their outputs together or, where one
+/// cannot, none does. So the new frames go with the export's own folder, the frame the other writer changed stays as
+/// it left it, and an earlier frame before that one is as it was. An item of its queue that finished before the failing one keeps its movie, which the queue reports as done at that
+/// path and a post-render import has made footage of. The caller hears the render's own failure.
 #[test]
 fn an_export_that_fails_part_way_leaves_no_output_but_what_was_already_there() {
     for queued in [false, true] {
         let scratch = Scratch::new().expect("a scratch folder");
         let engine = start_engine(&scratch).expect("the engine starts");
         let folder = scratch.path().join("out");
-        let Some(blocked) = blocked_frame(&folder, BLOCKED_FRAME).expect("the blocked frame") else { return };
+        std::fs::create_dir(&folder).expect("the output folder");
+        let (kept, changed) = (folder.join("seq_00010.png"), folder.join("seq_00060.png"));
+        std::fs::write(&kept, b"an earlier frame").expect("an earlier frame");
+        std::fs::write(&changed, b"another earlier frame").expect("another earlier frame");
         let first = folder.join("first.mp4");
         let exec = |command: &str, params: Value| engine.request("exec", json!({"command": command, "params": params})).expect("the command runs");
         let request = if queued {
@@ -972,28 +1082,27 @@ fn an_export_that_fails_part_way_leaves_no_output_but_what_was_already_there() {
             json!({"output": folder.join("seq.png").display().to_string(), "format": "png", "end": 10, "resolution": "half"})
         };
         let before = contents_in(&scratch).expect("the container reads");
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let heard = seen.clone();
-        let watched = folder.clone();
+        let (watched, meanwhile) = (folder.clone(), changed.clone());
         let answer = engine.request_with_progress(
             "export",
             request,
             move |_, _, _| {
-                if let Ok(mut seen) = heard.lock() {
-                    seen.extend(names_in(&watched));
+                if rendering_in(&watched).iter().any(|name| name.starts_with("seq_")) {
+                    std::fs::write(&meanwhile, b"the other writer's").expect("another writer changes the frame");
                 }
             },
             &CancelToken::new(),
         );
-        let written: BTreeSet<String> = seen.lock().map(|seen| seen.iter().cloned().collect()).unwrap_or_default();
-        let error = answer.expect_err("the render fails at the blocked frame");
-        assert!(matches!(error, CraftError::CommandFailed { .. }), "queued {queued}: the render's own failure, unchanged in kind: {error:?}");
-        assert!(written.iter().any(|name| name != BLOCKED_FRAME), "queued {queued}: the render had written nothing before it failed: {written:?}");
+        let error = answer.expect_err("the move fails at the changed frame");
+        let words = format!("cannot replace {}: it has changed since the export began, so it is left as it is", changed.display());
+        assert!(matches!(&error, CraftError::CommandFailed { message, .. } if message.ends_with(&words)), "queued {queued}: {error:?}");
+        assert_eq!(std::fs::read(&changed).expect("the changed frame"), b"the other writer's", "queued {queued}: the file that was there changed");
+        assert_eq!(
+            std::fs::read(&kept).expect("the earlier frame"),
+            b"an earlier frame",
+            "queued {queued}: a frame was moved before every place was looked at"
+        );
         let finished: &[&str] = if queued { &["first.mp4"] } else { &[] };
-        let left: BTreeSet<String> = names_in(&folder).into_iter().collect();
-        let due: BTreeSet<String> = finished.iter().copied().chain([BLOCKED_FRAME]).map(str::to_string).collect();
-        assert_eq!(left, due, "queued {queued}: a failed export left a file of its own, or lost a finished item's");
-        assert_eq!(std::fs::read(&blocked).expect("the blocked frame reads"), b"an earlier frame", "queued {queued}: the file that was there changed");
         let (mut files, folders) = contents_in(&scratch).expect("the container reads");
         files.retain(|file| !finished.iter().any(|name| file.ends_with(name)));
         assert_eq!((files, folders), before, "queued {queued}: a failed export left a file or a folder");
@@ -1023,13 +1132,13 @@ fn a_cancelled_queue_keeps_the_items_that_finished_and_nothing_else() {
     exec("renderQueue.add", json!({"format": "h264", "output": first.display().to_string(), "end": 1, "resolution": "quarter"}));
     exec("renderQueue.add", json!({"format": "png", "output": folder.join("seq.png").display().to_string(), "end": 10, "resolution": "half"}));
     let before = contents_in(&scratch).expect("the container reads");
-    let (token, watched) = (CancelToken::new(), folder.clone());
+    let (token, watched) = (CancelToken::new(), scratch.path().to_path_buf());
     let asking = token.clone();
     let answer = engine.request_with_progress(
         "export",
         json!({"queue": true}),
         move |_, _, _| {
-            if names_in(&watched).iter().any(|name| name.starts_with("seq_")) {
+            if rendering_in(&watched).iter().any(|name| name.starts_with("seq_")) {
                 asking.cancel();
             }
         },
@@ -1067,51 +1176,62 @@ fn two_items_of_a_queue_on_one_output_are_refused_before_a_file_is_written() {
     engine.close().expect("the engine closes");
 }
 
-/// The files left in a folder by a queue of a movie that finishes, with the render log `movie_log` asks
-/// for, and then a sequence named `sequence` that fails at its blocked frame (`<stem>_00060.png`), after
-/// the caller heard the render's own failure and the queue reported the movie done at its path; none when
-/// the permissions do not hold.
-#[cfg(unix)]
-fn left_by_a_movie_then_a_failing_sequence(movie: &str, movie_log: &str, sequence: &str) -> Result<Option<BTreeSet<String>>, String> {
-    let scratch = Scratch::new().map_err(|e| e.to_string())?;
-    let engine = start_engine(&scratch)?;
-    let folder = scratch.path().join("out");
-    let stem = sequence.trim_end_matches(".png");
-    if blocked_frame(&folder, &format!("{stem}_00060.png")).map_err(|e| e.to_string())?.is_none() {
-        return Ok(None);
-    }
-    let exec = |command: &str, params: Value| engine.request("exec", json!({"command": command, "params": params})).map_err(|e| e.to_string());
-    let movie = folder.join(movie);
-    exec("renderQueue.add", json!({"format": "h264", "output": movie.display().to_string(), "log": movie_log, "end": 1, "resolution": "quarter"}))?;
-    exec("renderQueue.add", json!({"format": "png", "output": folder.join(sequence).display().to_string(), "end": 10, "resolution": "half"}))?;
-    let heard = engine.request_with_progress("export", json!({"queue": true}), |_, _, _| {}, &CancelToken::new());
-    if !matches!(heard, Err(CraftError::CommandFailed { .. })) {
-        return Err(format!("the sequence did not fail as a command: {heard:?}"));
-    }
-    assert_queue_reports_done_at(&engine, &movie);
-    engine.close().map_err(|e| e.to_string())?;
-    Ok(Some(names_in(&folder).into_iter().collect()))
-}
-
-/// A render log is named from its output's stem, so a movie and a sequence of one stem share one log, which
-/// the refusal of two outputs on one file does not read. The sequence's failure writes it, and it is no file
-/// of the movie that finished: it goes with the failed item.
+/// The render log a finished item of a queue asked for stays with its movie when a later item fails, though the two
+/// be of one stem and so name one log: a failed item's log goes no further than the export's own folder. A read-only
+/// frame stands in the failing sequence's way, which refuses it.
 #[cfg(unix)]
 #[test]
-fn a_failed_items_log_goes_though_a_finished_item_shares_its_name() {
-    let Some(left) = left_by_a_movie_then_a_failing_sequence("same.mp4", "errorsOnly", "same.png").expect("the queue runs") else { return };
-    let due: BTreeSet<String> = ["same.mp4", "same_00060.png"].map(str::to_string).into();
-    assert_eq!(left, due, "the failed item's log stayed, or the finished movie went");
+fn a_finished_items_log_stays_with_its_movie_though_a_failed_item_shares_its_name() {
+    use std::os::unix::fs::PermissionsExt;
+    for sequence in ["second", "first"] {
+        let scratch = Scratch::new().expect("a scratch folder");
+        let engine = start_engine(&scratch).expect("the engine starts");
+        let folder = scratch.path().join("out");
+        let blocked = folder.join(format!("{sequence}_00060.png"));
+        std::fs::create_dir(&folder).expect("the output folder");
+        std::fs::write(&blocked, b"an earlier frame").expect("an earlier frame");
+        std::fs::set_permissions(&blocked, std::fs::Permissions::from_mode(0o444)).expect("the frame is read-only");
+        // Root can write the frame, and then no render fails.
+        if std::fs::OpenOptions::new().write(true).open(&blocked).is_ok() {
+            return;
+        }
+        let movie = folder.join("first.mp4");
+        for item in [
+            json!({"format": "h264", "output": movie.display().to_string(), "log": "plusSettings", "end": 1, "resolution": "quarter"}),
+            json!({"format": "png", "output": folder.join(format!("{sequence}.png")).display().to_string(), "end": 10, "resolution": "half"}),
+        ] {
+            engine.request("exec", json!({"command": "renderQueue.add", "params": item})).expect("the item is queued");
+        }
+        let heard = engine.request_with_progress("export", json!({"queue": true}), |_, _, _| {}, &CancelToken::new());
+        assert!(matches!(heard, Err(CraftError::CommandFailed { .. })), "the sequence did not fail as a command: {heard:?}");
+        assert_queue_reports_done_at(&engine, &movie);
+        engine.close().expect("the engine closes");
+        let due = BTreeSet::from(["first.mp4".to_string(), "first_RenderLog.txt".to_string(), format!("{sequence}_00060.png")]);
+        assert_eq!(names_in(&folder).into_iter().collect::<BTreeSet<_>>(), due, "the finished movie's log went, or the failed item left one");
+        let log = std::fs::read_to_string(folder.join("first_RenderLog.txt")).expect("the log reads");
+        assert!(log.contains("first.mp4"), "the log is not the movie's: {log}");
+    }
 }
 
-/// A render log the finished item asked for is its own file, kept with its movie when a later item, which
-/// has a log of its own, fails: only the failed item's log goes.
+/// A link at the render log is a log that cannot be written: the movie renders without one, and the link and the file it
+/// leads to are as they were.
 #[cfg(unix)]
 #[test]
-fn a_finished_items_own_log_stays_with_its_movie() {
-    let Some(left) = left_by_a_movie_then_a_failing_sequence("first.mp4", "plusSettings", "second.png").expect("the queue runs") else { return };
-    let due: BTreeSet<String> = ["first.mp4", "first_RenderLog.txt", "second_00060.png"].map(str::to_string).into();
-    assert_eq!(left, due, "the finished movie's log went, or the failed item's stayed");
+fn a_link_at_the_render_log_stays_and_no_log_is_written() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let engine = start_engine(&scratch).expect("the engine starts");
+    let at = |name: &str| scratch.path().join(name);
+    let (theirs, link) = (at("kept.txt"), at("first_RenderLog.txt"));
+    std::fs::write(&theirs, b"what the link leads to").expect("the file the link leads to");
+    std::os::unix::fs::symlink(&theirs, &link).expect("a link at the render log");
+    let item = json!({"format": "h264", "output": at("first.mp4").display().to_string(), "log": "plusSettings", "end": 1, "resolution": "quarter"});
+    engine.request("exec", json!({"command": "renderQueue.add", "params": item})).expect("the item is queued");
+    let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+    assert!(answer.is_ok(), "the export did not render: {answer:?}");
+    let due = ["first.mp4", "first_RenderLog.txt", "kept.txt"].map(str::to_string);
+    assert_eq!(names_in(scratch.path()).into_iter().collect::<BTreeSet<_>>(), BTreeSet::from(due));
+    assert_eq!((link.is_symlink(), std::fs::read(&theirs).expect("the file the link leads to")), (true, b"what the link leads to".to_vec()));
+    engine.close().expect("the engine closes");
 }
 
 /// The variable that makes this binary, started by the test below under a limit on the size of a file,
@@ -1154,8 +1274,7 @@ fn the_movie_the_disk_stops() {
 }
 
 /// A single movie the disk stops part way leaves no truncated file, and a file that stood at its output
-/// stays as it was: EffectCraft's exporter renders a movie into a file of its own, and writes over the
-/// output only once the render has finished, so the disk stops it before it reaches the earlier file.
+/// stays as it was: the movie grows in the export's own folder, so the disk stops it there.
 /// The limit is the shell's, on the child alone, with the signal it raises ignored so the write fails
 /// as a full disk fails it.
 #[cfg(unix)]
@@ -1165,4 +1284,64 @@ fn a_movie_the_disk_stops_part_way_leaves_no_truncated_file() {
     let script = format!("trap '' XFSZ; ulimit -f {MOVIE_LIMIT_BLOCKS}; exec \"$0\" --exact export::the_movie_the_disk_stops --test-threads=1");
     let child = std::process::Command::new("/bin/sh").arg("-c").arg(script).arg(binary).env(MOVIE_CHILD, "1").output().expect("the child runs");
     assert!(child.status.success(), "the child's export did not end as it should: {}\n{}", child.status, String::from_utf8_lossy(&child.stdout));
+}
+
+/// An output below a folder the app may not read fails its own item alone, in the system's word, and nothing of the
+/// export stays behind: the folder the output lies in takes the export's own folder, so the export runs and only that
+/// item is refused, while the item beside it renders and keeps its output whole.
+#[cfg(unix)]
+#[test]
+fn an_output_below_a_folder_the_app_may_not_read_fails_its_own_item_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let scratch = Scratch::new().expect("a scratch folder");
+    let at = |name: &str| scratch.path().join(name);
+    std::fs::create_dir_all(at("shut/below")).expect("the folders");
+    let (blocked, open) = (at("shut/below/movie.mp4"), at("open.mp4"));
+    for movie in [&blocked, &open] {
+        std::fs::write(movie, b"an earlier movie").expect("an earlier movie");
+    }
+    let before = contents_in(&scratch).expect("the container reads");
+    let engine = engine_with_queued(&scratch, 1, &[(blocked.clone(), "h264"), (open.clone(), "h264")]).expect("the engine starts");
+    std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(0o111)).expect("the folder above is shut to reading");
+    // No folder is shut to a user every permission yields to.
+    let shut = std::fs::read_dir(at("shut")).is_err();
+    let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+    std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(0o755)).expect("the folder opens again");
+    if shut {
+        let refused = format!("i/o: {}: Permission denied (os error 13)", blocked.display());
+        assert!(
+            matches!(&answer, Err(CraftError::CommandFailed { command, message, .. }) if command == "renderQueue.render" && message.contains(&refused)),
+            "{answer:?}"
+        );
+        assert_eq!(contents_in(&scratch).expect("the container reads"), before, "the export left something behind");
+        assert_eq!(std::fs::read(&blocked).expect("the earlier movie"), b"an earlier movie", "the refused item touched its output");
+        assert_ne!(std::fs::read(&open).expect("the other movie"), b"an earlier movie", "the item beside it never rendered");
+    }
+    engine.close().expect("the engine closes");
+}
+
+/// A sequence whose every frame is kept, in a folder that takes no new file, has the exporter look for its frames in a
+/// folder of the export's in the models folder. That folder is asked for by no name an app might have given to something of
+/// its own there.
+#[cfg(unix)]
+#[test]
+fn what_the_app_keeps_in_its_models_folder_does_not_stop_an_export_that_keeps_every_frame() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    for link in [false, true] {
+        let scratch = Scratch::new().expect("a scratch folder");
+        let (done, theirs) = (scratch.path().join("done"), scratch.folders.models.join("kept"));
+        std::fs::create_dir(&done).expect("a folder");
+        let engine = engine_with_queued(&scratch, 1, &[]).expect("the engine starts");
+        let sequence = json!({"comp": "Many", "output": done.join("x.png"), "format": "png", "skipExisting": true});
+        engine.request("exec", json!({"command": "renderQueue.add", "params": sequence})).expect("the sequence is queued");
+        (0..10).for_each(|frame| std::fs::write(done.join(format!("x_{frame:05}.png")), b"an earlier frame").expect("a frame"));
+        if link { symlink("nowhere", &theirs) } else { std::fs::create_dir(&theirs) }.expect("something of the app's");
+        let set = |mode| std::fs::set_permissions(&done, std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+        set(0o555);
+        let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
+        set(0o755);
+        answer.unwrap_or_else(|error| panic!("a link: {link}: {error}"));
+        assert!(if link { theirs.is_symlink() } else { theirs.is_dir() }, "a link: {link}");
+        engine.close().expect("the engine closes");
+    }
 }

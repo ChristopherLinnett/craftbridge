@@ -224,13 +224,14 @@ func exportingPictures(
     return try await engine.export(to: folder.appending(path: "card.png"), format: .png, progress: progress)
 }
 
-/// A composition of `seconds` at 1280 by 720 and 30 frames a second, the engine's active one.
-func addComp(of seconds: Int, to engine: EffectsEngine) async throws {
+/// A composition of `seconds` at `width` by `height` and 30 frames a second, the engine's active one.
+func addComp(of seconds: Int, width: Int = 1280, height: Int = 720, to engine: EffectsEngine) async throws {
     _ = try await engine.run([
         (
             command: "comp.new",
             params: [
-                "name": "Card", "width": 1280, "height": 720, "duration": .number(Double(seconds)), "frameRate": 30,
+                "name": "Card", "width": .number(Double(width)), "height": .number(Double(height)),
+                "duration": .number(Double(seconds)), "frameRate": 30,
             ]
         ),
         (command: "layer.newSolid", params: ["comp": "Card", "name": "Background"]),

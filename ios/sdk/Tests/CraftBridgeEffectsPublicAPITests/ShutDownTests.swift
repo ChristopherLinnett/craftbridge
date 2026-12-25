@@ -55,6 +55,11 @@ private func makeReel(on engine: EffectsEngine, seconds: Int) async throws {
             progress: { done, _, _ in
                 if done > 0 { heard.yield() }
             })
+        // Wherever the export draws its frames: they reach their outputs only once all are drawn.
+        let drawn = {
+            let below = try? FileManager.default.subpathsOfDirectory(atPath: container.path(percentEncoded: false))
+            return (below ?? []).filter { $0.hasSuffix(".png") }
+        }
         // The wait ends at the first report that counts a frame drawn, so the export has written a file by
         // then, or at the export's answer when no such report came, which fails the test instead of leaving
         // it waiting.
@@ -68,15 +73,13 @@ private func makeReel(on engine: EffectsEngine, seconds: Int) async throws {
             break
         }
         #expect(drawing, "the export reported a frame drawn before it ended")
-        let written = (try? FileManager.default.contentsOfDirectory(atPath: frames.path(percentEncoded: false))) ?? []
-        #expect(!written.isEmpty, "the export had written a frame when the engine was shut down")
+        #expect(!drawn().isEmpty, "the export had written a frame when the engine was shut down")
 
         try await engine.shutDown()
 
         await #expect(throws: CraftError.Cancelled) { try await job.result }
         await answered.value
-        let left = (try? FileManager.default.contentsOfDirectory(atPath: frames.path(percentEncoded: false))) ?? []
-        #expect(left.isEmpty, "the stopped export left none of the frames it had written: \(left)")
+        #expect(drawn().isEmpty, "the stopped export left frames it had written: \(drawn())")
 
         // The engine has ended by the time `shutDown()` answers: the next one starts over the same folders
         // and finds nothing of the stopped export to clean up.

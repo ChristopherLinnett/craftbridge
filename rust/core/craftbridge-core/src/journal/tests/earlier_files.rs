@@ -19,7 +19,7 @@ pub(super) fn finish(folders: &OwnFolders, output: &Path, bytes: &[u8]) -> Resul
     let place = folders.replaceable(output)?;
     let finished = folders.of(output).unwrap().join("finished");
     fs::write(&finished, bytes).unwrap();
-    Place::put([(place, finished)])
+    Place::put([(place, finished)], || Ok(()))
 }
 
 /// The outputs of an export that has folders of its own: one with an earlier file the export replaces, one with
@@ -271,7 +271,7 @@ fn what_keeps_a_new_file_out_is_known_before_the_render() -> Test {
 
         let begun = job()?;
         comes(&out)?;
-        let (refused, put) = (folders.replaceable(&card).map(drop), Place::put(begun));
+        let (refused, put) = (folders.replaceable(&card).map(drop), Place::put(begun, || Ok(())));
         let moved = first.exists();
         goes(&out)?;
         let folder = card.parent().unwrap().display().to_string();
@@ -280,7 +280,7 @@ fn what_keeps_a_new_file_out_is_known_before_the_render() -> Test {
         }
         assert!(!moved && finished.iter().all(|file| file.exists()), "{what}");
         assert_eq!(fs::read(&card).ok().as_deref(), stood.then_some(EARLIER), "{what}");
-        Place::put(job()?)?;
+        Place::put(job()?, || Ok(()))?;
         assert_eq!([&first, &card].map(|output| fs::read(output).ok()), [Some(NEW.to_vec()), Some(NEW.to_vec())], "{what}");
     }
     for long in ["new/N.mp4", "new/N/card.mp4"].map(|name| name.replace('N', &"n".repeat(300))) {
@@ -326,7 +326,7 @@ fn a_finished_file_goes_only_where_its_export_has_listed_it() -> Test {
         let (journal, case) = (fs::read(sand.file())?, format!("to {leads_to}, by a link before: {by_link}"));
         let refused = Err(elsewhere(&card, &to.join("card.mp4"), &sand.real("out/card.mp4")));
         assert_eq!(folders.replaceable(&card).map(drop), refused, "{case}");
-        assert_eq!(Place::put(places.into_iter().zip(finished.clone())), refused, "{case}");
+        assert_eq!(Place::put(places.into_iter().zip(finished.clone()), || Ok(())), refused, "{case}");
         assert_eq!((finished.iter().all(|file| file.exists()), first.exists(), to.join("card.mp4").exists()), (true, false, false), "{case}");
         assert_eq!(fs::read(sand.file())?, journal, "{case}");
 
@@ -407,7 +407,7 @@ fn a_folder_made_since_in_another_spelling_is_the_outputs() -> Test {
         let places = places.into_iter().collect::<Result<Vec<_>>>().map_err(|refused| format!("{case}: {refused}"))?;
         let finished = ["one", "two"].map(|name| folders.of(&outputs[0]).unwrap().join(name));
         finished.iter().try_for_each(|file| fs::write(file, NEW))?;
-        Place::put(places.into_iter().zip(finished))?;
+        Place::put(places.into_iter().zip(finished), || Ok(()))?;
         assert_eq!(outputs.each_ref().map(|output| fs::read(output).ok()), [Some(NEW.to_vec()), Some(NEW.to_vec())], "{case}");
         export.remove()?;
         assert_eq!(outputs.map(|output| output.exists()), [false, false], "{case}");
@@ -463,6 +463,90 @@ fn places_of_a_sequence(made: &str) -> std::result::Result<std::time::Duration, 
     Ok(took)
 }
 
+/// A writer that writes through a link has the file it led to as the export asked for its folders replaced, and the
+/// link stays. One that has come to lead elsewhere refuses the job, before it renders and as its file is finished, and
+/// the files it led and leads to stay. So is a link to nothing refused, where no file is to be made, and one into a
+/// folder that takes nothing new, each by the name its caller knows. All of it holds with no journal as well.
+#[test]
+fn an_output_that_is_a_link_is_replaced_where_it_led_while_it_leads_there() -> Test {
+    for listed in [false, true] {
+        let sand = Sandbox::new()?;
+        let at = |name: &str| sand.real(name);
+        for name in ["else/there.mp4", "else/first.mp4", "else/second.mp4", "shut/there.mp4"] {
+            sand.put(name, EARLIER);
+        }
+        for (link, to) in
+            [("link.mp4", "else/there.mp4"), ("turned.mp4", "else/first.mp4"), ("shut.mp4", "shut/there.mp4"), ("way", "else"), ("way/dangling.mp4", "nowhere")]
+        {
+            symlink(at(to), at(link))?;
+        }
+        let outputs = ["link.mp4", "card.mp4", "turned.mp4", "shut.mp4", "way/dangling.mp4"].map(at);
+        // A journal lists no link to nothing.
+        let (asked, mut export) = (if listed { &outputs[..4] } else { &outputs[..] }, sand.journal().pending());
+        if listed {
+            export.list(asked)?;
+        }
+        let shuts = permissions_hold(&sand)?;
+        set_mode(&at("shut"), 0o500)?;
+        let folders = if listed { export.own_folders(asked) } else { own_folders(asked) };
+        set_mode(&at("shut"), 0o700)?;
+        let folders = folders?;
+        let put = |place: Place, output: &Path| {
+            let finished = folders.of(output).unwrap().join("finished");
+            fs::write(&finished, NEW).unwrap();
+            Place::put([(place, finished)], || Ok(()))
+        };
+        let [link, card, turned, shut, dangling] = &outputs;
+        for output in [link, card] {
+            put(folders.replaceable_through(output)?, output)?;
+        }
+        assert_eq!((fs::read(at("else/there.mp4"))?.as_slice(), fs::read_link(link)?), (NEW, at("else/there.mp4")), "listed: {listed}");
+        assert_eq!(fs::read(card)?, NEW, "listed: {listed}");
+
+        let place = folders.replaceable_through(turned)?;
+        fs::remove_file(turned)?;
+        symlink(at("else/second.mp4"), turned)?;
+        let refused = Err(elsewhere(turned, &at("else/second.mp4"), &at("else/first.mp4")));
+        assert_eq!((put(place, turned), folders.replaceable_through(turned).map(drop)), (refused.clone(), refused), "listed: {listed}");
+        assert_eq!(["else/first.mp4", "else/second.mp4"].map(|file| fs::read(at(file)).unwrap()), [EARLIER, EARLIER], "listed: {listed}");
+
+        let refused = |output: &Path| folders.replaceable_through(output).map(drop);
+        if shuts {
+            assert_eq!(refused(shut), Err(CraftError::io(format!("{}: {}", shut.display(), io::Error::from(Errno::ACCESS)))), "listed: {listed}");
+        }
+        if !listed {
+            assert_eq!(refused(dangling), Err(CraftError::io(format!("{0}: cannot replace a non-regular file: {0}", dangling.display()))));
+        }
+    }
+    Ok(())
+}
+
+/// The caller's own last look comes once, with the journal told of the files and none of them moved. Where it refuses
+/// none moves, and its error is the answer, that of a job with no file to move as well.
+#[test]
+fn a_callers_last_look_comes_just_before_the_first_move() -> Test {
+    let sand = Sandbox::new()?;
+    let outputs = [sand.put("first.mp4", EARLIER), sand.real("second.mp4")];
+    let mut export = sand.journal().pending();
+    export.list(&outputs)?;
+    let folders = export.own_folders(&outputs)?;
+    let untold = fs::read(sand.file())?;
+    let there = || outputs.each_ref().map(|output| fs::read(output).ok());
+    for answer in [Err(CraftError::Cancelled), Ok(())] {
+        let job = outputs.each_ref().map(|output| (folders.replaceable(output).unwrap(), folders.of(output).unwrap().join(output.file_name().unwrap())));
+        job.iter().try_for_each(|(_, finished)| fs::write(finished, NEW))?;
+        let (mut looks, before) = (Vec::new(), there());
+        let put = Place::put(job, || {
+            looks.push((fs::read(sand.file()).unwrap() != untold, there()));
+            answer.clone()
+        });
+        assert_eq!((&put, looks), (&answer, vec![(true, before.clone())]));
+        assert_eq!(there(), if answer.is_ok() { [Some(NEW.to_vec()), Some(NEW.to_vec())] } else { before });
+    }
+    assert_eq!(Place::put([], || Err(CraftError::Cancelled)), Err(CraftError::Cancelled));
+    Ok(())
+}
+
 /// The acceptance, after it: an output that is no longer what stood there as the job began is left as it is, and
 /// the finished file where it was. That is one written to since, another of the same size and time, one that has
 /// gone, one that came where nothing stood, one the app may write no more, and a folder. One whose permissions
@@ -502,7 +586,7 @@ fn an_output_that_may_not_be_replaced_is_left_as_it_is() -> Test {
         let job = [(folders.replaceable(&first)?, before.clone()), (folders.replaceable(&output)?, finished.clone())];
         change(&output)?;
         let changed = stands(&output);
-        let put = Place::put(job);
+        let put = Place::put(job, || Ok(()));
         assert_eq!((first.exists(), before.exists()), (put.is_ok(), put.is_err()), "{since}");
         if since == "of other permissions" {
             assert_eq!((put, fs::read(&output)?.as_slice(), fs::metadata(&output)?.mode() & 0o777), (Ok(()), NEW, 0o600));
@@ -797,12 +881,12 @@ fn a_file_of_another_writer_is_never_the_exports_to_delete() -> Test {
             }
             match met {
                 "before the render" => drop(folders.replaceable(&card)?),
-                "as its file is finished" => assert!(Place::put([(begun, finished)]).is_err()),
+                "as its file is finished" => assert!(Place::put([(begun, finished)], || Ok(())).is_err()),
                 "read-only" => {
                     set_mode(&card, 0o444)?;
                     assert!(folders.replaceable(&card).is_err());
                 }
-                "replaced" => Place::put([(folders.replaceable(&card)?, finished)])?,
+                "replaced" => Place::put([(folders.replaceable(&card)?, finished)], || Ok(()))?,
                 _ => {}
             }
             match how {
@@ -885,7 +969,7 @@ fn a_file_the_journal_cannot_be_told_of_is_not_moved() -> Test {
             set_mode(&sand.folders.config, 0o500)?;
             "pending-export journal"
         };
-        let put = Place::put(places);
+        let put = Place::put(places, || Ok(()));
         set_mode(&sand.folders.config, 0o700)?;
         assert!(matches!(&put, Err(CraftError::Io { message }) if message.contains(why)), "{put:?}");
         assert_eq!((fs::read(&outputs[0])?.as_slice(), outputs[1].exists(), fs::read_dir(&finished)?.count()), (EARLIER, false, 2));
@@ -920,7 +1004,7 @@ fn only_a_file_of_the_jobs_own_export_is_moved() -> Test {
         }
         let there = || [&card, &first, &finished, &before, &theirs].map(|path| stands(path));
         let was = there();
-        let put = Place::put([(for_first.replaceable(&first)?, before.clone()), (folders.replaceable(&card)?, finished.clone())]);
+        let put = Place::put([(for_first.replaceable(&first)?, before.clone()), (folders.replaceable(&card)?, finished.clone())], || Ok(()));
         assert!(put.is_err(), "{what}, an earlier file: {stood}");
         assert_eq!(there(), was, "{what}, an earlier file: {stood}: {put:?}");
         if what == "another export's" {
@@ -1118,7 +1202,7 @@ fn a_job_stopped_between_its_moves_leaves_every_place_whole() -> Test {
         }
         // The first move takes this file along, so the disk has none for the third.
         job[2].1 = job[0].1.clone();
-        let put = Place::put(job);
+        let put = Place::put(job, || Ok(()));
         assert!(matches!(&put, Err(CraftError::Io { message }) if message.contains("kept.mp4")), "{put:?}");
         let there = || outputs.each_ref().map(|output| fs::read(output).unwrap_or_default());
         assert_eq!(there(), [NEW, NEW, EARLIER, b""]);
@@ -1155,7 +1239,7 @@ fn a_file_that_replaces_the_exports_own_goes_as_that_one_would() -> Test {
             fs::write(own.join(name), name)?;
         }
         let twice = ["one", "two"].map(|name| (folders.replaceable(&log).unwrap(), own.join(name)));
-        assert!(Place::put(twice).is_err());
+        assert!(Place::put(twice, || Ok(())).is_err());
         assert_eq!((fs::read(&log)?.as_slice(), own.join("two").exists()), (b"one".as_slice(), true));
         if killed {
             export.killed();
@@ -1182,7 +1266,7 @@ fn a_finished_file_follows_no_link_out_of_the_container() -> Test {
     let finished = sand.put("finished.mp4", NEW);
     fs::rename(&folder, sand.real("moved"))?;
     symlink(&sand.outside, &folder)?;
-    for refused in [Place::put([(place, finished.clone())]), folders.replaceable(&card).map(drop)] {
+    for refused in [Place::put([(place, finished.clone())], || Ok(())), folders.replaceable(&card).map(drop)] {
         assert!(matches!(&refused, Err(CraftError::Io { message }) if message.contains("outside the container")), "{refused:?}");
     }
     export.remove()?;

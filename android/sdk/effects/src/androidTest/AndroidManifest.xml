@@ -14,4 +14,11 @@
         android:name="io.github.christopherlinnett.craftbridge.effects.CraftBridgeInstrumentation"
         android:label="CraftBridge device checks"
         android:targetPackage="io.github.christopherlinnett.craftbridge.effects.test" />
+    <application>
+        <!-- The app that ends in the middle of an export, in a process of its own: the one the checks run in would end the run. -->
+        <service
+            android:name="io.github.christopherlinnett.craftbridge.effects.EndingApp"
+            android:exported="false"
+            android:process=":ending" />
+    </application>
 </manifest>

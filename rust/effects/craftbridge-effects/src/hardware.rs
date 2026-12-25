@@ -231,8 +231,14 @@ fn movie_timing(frames_job: RenderTiming, frames: u64, seconds: f64, audio_secon
 /// hand the encoder none until the last had rendered, where the encoder takes each as it renders. What a
 /// strict job would stop at, the frames' sub-job is watched for ([`HardwareExporter::frames`]).
 fn variant<'a>(job: &'a ExportJob, item: &'a RenderQueueItem, path: &'a str) -> ExportJob<'a> {
+    ExportJob { strict_footage: false, ..derived(job, item, path) }
+}
+
+/// `job` in everything but its item and its path: the one place a job is made of another, so a field
+/// EffectCraft adds to its jobs is carried over in every one.
+pub(crate) fn derived<'a>(job: &'a ExportJob, item: &'a RenderQueueItem, path: &'a str) -> ExportJob<'a> {
     ExportJob {
-        strict_footage: false,
+        strict_footage: job.strict_footage,
         stop: job.stop,
         project: job.project,
         footage: job.footage,
@@ -507,11 +513,7 @@ impl HardwareExporter {
                 })
             }
             Err(why) => {
-                // This path removes its own half-written movie when it stops or fails. EffectCraft's exporter
-                // removes what a stopped or failed export wrote the same way (crates/export/src/lib.rs,
-                // `cleanup_outputs`), and an export that was replacing a file leaves the earlier one as it
-                // was. This movie is written at the output from its start, so this removal takes a file that
-                // stood there before the export with it (AD7).
+                // The `Exporter` contract: a job that stops or fails removes the file it opened.
                 let _ = std::fs::remove_file(job.path);
                 Err(if why == CANCELLED { CANCELLED.to_string() } else { why })
             }
