@@ -399,7 +399,12 @@ impl PooledExporter {
             // they hold: each asking may take the whole time a figure has to show it, so there is no third.
             if others == 0 && lacks <= held && room.as_ref().is_none_or(|(_, again)| !on_its_way && !again) {
                 let again = room.is_some();
-                let left = if again { 0 } else { kept.saturating_sub(lacks) };
+                let left = match &room {
+                    None => kept.saturating_sub(lacks),
+                    Some(_) if self.shows_within.is_some() => 0,
+                    // No figure rises here, so what they let go of at first counts towards the same room.
+                    Some((place, _)) => place.left.load(Ordering::SeqCst),
+                };
                 let place = self.place(&mut places, room, need, left);
                 drop(places);
                 // Where the figure never shows what the caches let go of, that they have is all there is to go by.
@@ -867,6 +872,11 @@ pub(crate) mod tests {
         with_job(&project, &item, |job| exporter.export(job, &mut ending(progress)))
     }
 
+    /// The platform has back whatever was let go of beside `caches`.
+    fn settle(caches: &Accountant) {
+        LET_GO.lock().unwrap().remove(&std::ptr::from_ref(caches).addr());
+    }
+
     /// Whether an export waits for the platform to have back what `caches` let go of for it.
     fn one_waits(caches: &Accountant) -> bool {
         places().iter().filter_map(Weak::upgrade).any(|place| {
@@ -1066,11 +1076,12 @@ pub(crate) mod tests {
             come_to(&AFTER);
             shown
         };
-        // Those that do not fit come first, so that neither waits for the memory of one that has ended.
         for (before, while_read, after, items, fits) in
             [(36, 28, 28, 45, false), (36, 28, 36, 45, false), (36, 28, 28, 16, true), (36, 36, 28, 35, true), (28, 28, 36, 16, true), (36, 28, 36, 16, true)]
         {
             cache.items.store(before, Ordering::SeqCst);
+            // A frame that waits for the memory of the case before is weighed twice, whatever the first look made of it.
+            settle(&CACHES);
             WHILE_READ.store(while_read, Ordering::SeqCst);
             AFTER.store(after, Ordering::SeqCst);
             let export = let_in(&CACHES, figure, items, &mut |_, _| true).map(drop);
@@ -1181,6 +1192,7 @@ pub(crate) mod tests {
         };
         let first = let_in(&CACHES, figure, 16, &mut hook).map(drop);
         assert_eq!((first, second.is_some()), (Ok(()), false), "a frame of 16 items beside one of four on 18, then alone on five and the caches'");
+        assert_eq!(cache.items(), 8, "the caches were asked for what the frame lacked, and not for all they held");
     }
 
     /// The caches may fill again up to what an export's room leaves them, and its frame has its memory still, whatever
@@ -1334,7 +1346,7 @@ pub(crate) mod tests {
         for (in_use, stopped_at, why, kept) in [(0, 3, CANCELLED, 4), (10, 2, CANCELLED, 10), (10, usize::MAX, " bytes available", 10)] {
             // Nothing of the case before is on its way.
             PHONE.held.lock().unwrap().clear();
-            LET_GO.lock().unwrap().remove(&std::ptr::from_ref(&CACHES).addr());
+            settle(&CACHES);
             let cache = Cache::with(36, in_use, false, &CACHES);
             let mut looks = 0;
             let mut hook = |_, _| {
@@ -1630,15 +1642,17 @@ pub(crate) mod tests {
     }
 
     /// They hold what the frame lacks still, though that is most of what it lacked at first: a render held it as they were
-    /// asked, or something else in the app has taken it since.
+    /// asked, or something else in the app has taken it since. A preview fills them again as soon as they are empty, and they
+    /// keep that only once the frame has its memory. Where they no longer hold what it lacks, they keep what they do hold.
     #[test]
     fn the_caches_are_asked_again_for_what_a_render_held_or_something_else_took() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         static PHONE: Late = Late::of(38, LATE);
-        // The last of them lacks at first all that the caches hold.
-        for (items, in_use, taken) in [(30, 26, 0), (6, 0, 8), (38, 26, 0)] {
+        // What the phone has past the frame, where it fits. The third lacks at first all that the caches hold.
+        for (items, in_use, taken, past) in [(30, 26, 0, Some(8)), (6, 0, 8, Some(24)), (38, 26, 0, Some(0)), (30, 0, 20, None)] {
             PHONE.taken(0, 0);
             PHONE.held.lock().unwrap().clear();
+            settle(&CACHES);
             let cache = Cache::with(36, in_use, false, &CACHES);
             let mut looks = 0;
             let mut hook = |_, _| {
@@ -1647,23 +1661,53 @@ pub(crate) mod tests {
                     cache.in_use.store(0, Ordering::SeqCst);
                     PHONE.taken(taken, held_by(&CACHES));
                 }
+                if cache.items() == 0 {
+                    cache.fill(&CACHES);
+                }
                 true
             };
-            let ended = export_within(SHOWS_LATE, &CACHES, || PHONE.figure(held_by(&CACHES)), (16, 4 * items), &mut hook, |_| Ok(()));
-            assert!(ended.is_ok(), "a frame of {items} items where a render held {in_use} and {taken} were taken: {ended:?}");
+            let kept = cache.clone();
+            let ended = export_within(
+                SHOWS_LATE,
+                &CACHES,
+                || PHONE.figure(held_by(&CACHES)),
+                (16, 4 * items),
+                &mut hook,
+                move |_| {
+                    assert_eq!(Some(kept.most(&CACHES)), past, "what the caches may keep beside a frame of {items} items");
+                    Ok(())
+                },
+            );
+            assert_eq!(ended.is_ok(), past.is_some(), "a frame of {items} items where a render held {in_use} and {taken} were taken: {ended:?}");
+            assert!(past.is_some() || cache.items() > 0, "the caches were asked for more than they held");
         }
     }
 
-    /// A Mac's figure stays where it was whatever the caches let go of, and says nothing for or against the frame.
+    /// A Mac's figure stays where it was whatever the caches let go of, and says nothing for or against the frame. Its
+    /// room is the same however late a render lets go of the last of it, and the caches keep the rest.
     #[test]
     fn a_frame_begins_as_the_caches_have_made_its_room_where_the_platform_never_shows_it() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
-        let cache = Cache::of(36, &CACHES);
-        export_within(None, &CACHES, two_short, (16, 16), &mut |_, _| true, move |_| {
-            assert_eq!(cache.items(), 30);
-            Ok(())
-        })
-        .expect("the caches made the frame its room");
+        // The frame leaves the caches 34 of their 36 items.
+        for (in_use, then, kept) in [(0, 0, 30), (35, 34, 34), (35, 0, 30)] {
+            let cache = Cache::with(36, in_use, false, &CACHES);
+            let mut looks = 0;
+            let mut hook = |_, _| {
+                looks += 1;
+                if looks == LOOKS.len() + 1 {
+                    cache.in_use.store(then, Ordering::SeqCst);
+                }
+                true
+            };
+            let export = export_within(None, &CACHES, two_short, (16, 16), &mut hook, {
+                let cache = cache.clone();
+                move |_| {
+                    assert_eq!((cache.items(), cache.most(&CACHES)), (kept, 34));
+                    Ok(())
+                }
+            });
+            assert!(export.is_ok(), "a render used {in_use} items and then {then}: {export:?}");
+        }
     }
 
     /// The caller can stop an export wherever it waits: for the caches, for the platform, for another export and for what
