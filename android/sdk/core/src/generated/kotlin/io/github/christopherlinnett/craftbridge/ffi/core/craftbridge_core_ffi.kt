@@ -4795,8 +4795,8 @@ public object FfiConverterTypePreviewHandle: FfiConverterRustBuffer<PreviewHandl
  */
 data class Recovery (
     /**
-     * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
-     * removed once it held nothing.
+     * Listed files the killed exports wrote, now deleted, then the exports' own folders, with all they
+     * held, then the folders made for the files, each removed once it held nothing.
      */
     var `removed`: List<kotlin.String>
     , 
@@ -4821,7 +4821,8 @@ data class Recovery (
     var `failed`: List<RecoveryNote>
     , 
     /**
-     * What the start found about the journal files themselves.
+     * What the start found about the journal files themselves, and each own folder it removed of an export
+     * that had ended. Neither says that an export was stopped.
      */
     var `journal`: List<kotlin.String>
     
