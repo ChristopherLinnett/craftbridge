@@ -9,6 +9,9 @@
 //! in order, so every frame is encoded once and the packets stay in frame order. Where the software encoder
 //! cannot go on with the stream the hardware began, the movie ends in an error naming the lost session.
 //!
+//! The hardware encoder is kept on a thread of its own ([`crate::own_thread`]): a call on a lost one may never
+//! return, and the movie goes on, fails or is cancelled without waiting for it.
+//!
 //! The one definition of which encoder made which frames is [`EncodingStats`], which `info` reports.
 
 use std::collections::VecDeque;
@@ -16,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::encode::{EncodeError, VideoSpec, Yuv420};
 use crate::movie::{Backend, Packet};
+use crate::own_thread::{OwnThread, PATIENCE, is_lost};
 
 /// A software encoder that can take a stream over from a hardware one.
 pub trait Software: Backend + Sized + 'static {
@@ -73,17 +77,17 @@ impl Tally {
 /// How the software encoder is started once it is needed: for the spec, and the stream it goes on with, if any.
 type Starter<S> = Box<dyn FnOnce(VideoSpec, Option<Handover<'_>>) -> Result<S, EncodeError> + Send>;
 
-enum Encoder<H, S> {
-    Hardware(H),
+enum Encoder<S> {
+    Hardware(OwnThread),
     Software(S),
 }
 
 /// The encoder of one movie: the hardware's until it fails, then the software's.
-pub struct Failover<H, S> {
+pub struct Failover<S> {
     spec: VideoSpec,
-    encoder: Encoder<H, S>,
-    /// The pictures the hardware took that no packet has come back for yet.
-    pending: VecDeque<(u64, Yuv420)>,
+    encoder: Encoder<S>,
+    /// The pictures the hardware took that no packet has come back for yet, shared with its thread.
+    pending: VecDeque<(u64, Arc<Yuv420>)>,
     /// Packets handed on, which is the next frame without one.
     returned: u64,
     /// The last packet the hardware returned.
@@ -95,18 +99,14 @@ pub struct Failover<H, S> {
     starter: Option<Starter<S>>,
 }
 
-/// Whether `error` is the encoder's own failure: a request that was wrong would fail the same way in software.
-fn is_lost(error: &EncodeError) -> bool {
-    matches!(error, EncodeError::Failed(_) | EncodeError::Unavailable(_))
-}
-
-impl<H: Backend, S: Software> Failover<H, S> {
-    /// `hardware`, started for `spec`, with the software encoder behind it.
-    pub fn new(hardware: H, spec: VideoSpec) -> Self {
-        Self::counting(hardware, spec, Tally::process(), Box::new(S::start))
+impl<S: Software> Failover<S> {
+    /// The hardware encoder that `hardware` starts for `spec`, with the software encoder behind it, or why the
+    /// hardware did not start. `hardware` runs on the thread that keeps the encoder until it is let go of.
+    pub fn over<H: Backend + 'static>(spec: VideoSpec, hardware: impl FnOnce() -> Result<H, EncodeError> + Send + 'static) -> Result<Self, EncodeError> {
+        Ok(Self::counting(OwnThread::start(PATIENCE, hardware)?, spec, Tally::process(), Box::new(S::start)))
     }
 
-    pub(crate) fn counting(hardware: H, spec: VideoSpec, tally: Arc<Tally>, starter: Starter<S>) -> Self {
+    pub(crate) fn counting(hardware: OwnThread, spec: VideoSpec, tally: Arc<Tally>, starter: Starter<S>) -> Self {
         Self {
             spec,
             encoder: Encoder::Hardware(hardware),
@@ -164,7 +164,8 @@ impl<H: Backend, S: Software> Failover<H, S> {
         let start = self.starter.take().ok_or_else(|| self.cannot_go_on(lost, "the software encoder was already started"))?;
         let software = start(self.spec, first).map_err(|why| self.cannot_go_on(lost, why))?;
         let frame = self.returned;
-        // The hardware session is released here, with the pictures it held.
+        // The hardware's thread lets go of the session, and nobody waits for that: letting go of a lost one may
+        // never end.
         self.encoder = Encoder::Software(software);
         self.taken_over_at = Some(frame);
         self.tally.change(|stats| {
@@ -183,12 +184,13 @@ impl<H: Backend, S: Software> Failover<H, S> {
     }
 }
 
-impl<H: Backend, S: Software> Backend for Failover<H, S> {
+impl<S: Software> Backend for Failover<S> {
     fn encode(&mut self, index: u64, frame: &Yuv420) -> Result<Vec<Packet>, EncodeError> {
         let result = match &mut self.encoder {
             Encoder::Hardware(hardware) => {
-                self.pending.push_back((index, frame.clone()));
-                hardware.encode(index, frame)
+                let picture = Arc::new(frame.clone());
+                self.pending.push_back((index, picture.clone()));
+                hardware.encode(index, picture)
             }
             Encoder::Software(software) => software.encode(index, frame),
         };
@@ -225,8 +227,12 @@ impl<H: Backend, S: Software> Backend for Failover<H, S> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::Receiver;
+    use std::time::Duration;
+
     use super::*;
     use crate::encode::tests::spec;
+    use crate::own_thread::tests::{SHORT, beside_a_call_that_never_returns};
 
     /// What an encoder was fed, shared with the test.
     type Log = Arc<Mutex<Vec<u64>>>;
@@ -249,12 +255,14 @@ mod tests {
         /// The picture whose `encode` fails, and the failure.
         fails_at: Option<(u64, EncodeError)>,
         fails_finishing: Option<EncodeError>,
+        /// The picture whose `encode` never returns, and what it waits for.
+        stuck_at: Option<(u64, Receiver<()>)>,
         record: Option<Vec<u8>>,
     }
 
     impl Fake {
         fn new(fed: &Log) -> Self {
-            Self { fed: fed.clone(), held: None, holds: true, fails_at: None, fails_finishing: None, record: None }
+            Self { fed: fed.clone(), held: None, holds: true, fails_at: None, fails_finishing: None, stuck_at: None, record: None }
         }
     }
 
@@ -265,6 +273,9 @@ mod tests {
             // The picture was taken, as VideoToolbox takes one, and its packet is never made.
             if let Some((_, error)) = self.fails_at.as_ref().filter(|(at, _)| *at == index) {
                 return Err(error.clone());
+            }
+            if let Some((_, never)) = self.stuck_at.as_ref().filter(|(at, _)| *at == index) {
+                let _ = never.recv();
             }
             if self.holds { Ok(self.held.replace(index).map(packet).into_iter().collect()) } else { Ok(vec![packet(index)]) }
         }
@@ -312,7 +323,7 @@ mod tests {
     struct Run {
         hardware: Log,
         software: Log,
-        movie: Failover<Fake, Soft>,
+        movie: Failover<Soft>,
         tally: Arc<Tally>,
         /// The time of the last picture the hardware returned, as the software encoder was told when it started.
         handed_over: Arc<Mutex<Option<i64>>>,
@@ -322,6 +333,11 @@ mod tests {
     /// stream by adding `continues` to its record, or refuses to with that error, and refuses to start at all with
     /// `refuses`.
     fn run(configure: impl FnOnce(&mut Fake), continues: Result<Vec<u8>, String>, refuses: Option<EncodeError>) -> Run {
+        run_with(PATIENCE, configure, continues, refuses)
+    }
+
+    /// [`run`], with the hardware given `patience` for each answer.
+    fn run_with(patience: Duration, configure: impl FnOnce(&mut Fake), continues: Result<Vec<u8>, String>, refuses: Option<EncodeError>) -> Run {
         let (hardware, software) = (Log::default(), Log::default());
         let mut fake = Fake::new(&hardware);
         fake.record = Some(b"hardware".to_vec());
@@ -339,7 +355,8 @@ mod tests {
             };
             Ok(Soft { fake: Fake::new(&fed), record })
         });
-        Run { hardware, software, movie: Failover::counting(fake, spec(), tally.clone(), starter), tally, handed_over }
+        let kept = OwnThread::start(patience, || Ok(fake)).unwrap();
+        Run { hardware, software, movie: Failover::counting(kept, spec(), tally.clone(), starter), tally, handed_over }
     }
 
     fn feed(run: &mut Run, frames: std::ops::Range<u64>) -> Result<Vec<Packet>, EncodeError> {
@@ -378,6 +395,18 @@ mod tests {
         assert_eq!(run.movie.record(), Some(b"hardware+merged".to_vec()), "the record covers both encoders' pictures");
         assert_eq!(run.movie.taken_over_at(), Some(3));
         assert_eq!(*run.handed_over.lock().unwrap(), Some(2), "the software encoder is told the last picture the hardware returned");
+    }
+
+    #[test]
+    fn a_session_that_never_answers_is_lost_and_its_movie_goes_on_in_software_with_every_frame_once() {
+        let (packets, stats) = beside_a_call_that_never_returns(|never| {
+            let mut run = run_with(SHORT, |fake| fake.stuck_at = Some((4, never)), Ok(Vec::new()), None);
+            let mut packets = feed(&mut run, 0..8).unwrap();
+            packets.extend(run.movie.finish().unwrap());
+            (packets, run.tally.read())
+        });
+        assert_eq!(indices(&packets), [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(stats, EncodingStats { hardware_pictures: 3, software_pictures: 5, fallbacks: 1, last_fallback_frame: Some(3) });
     }
 
     #[test]

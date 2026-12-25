@@ -137,7 +137,7 @@ fn printed(app: &mut EffectCraftApp, plan: &Plan, stdin: &str, container: &Path,
     for call in &plan.calls {
         let (answer, failed) = match make(app, call, &printed, stdin, container, hold, sent) {
             Ok(text) => {
-                let failed = crate::check::reports_a_failure(&text);
+                let failed = crate::check::reports_a_failure(&text)?;
                 (text, failed)
             }
             Err(Unanswered::Plugin(error)) => (failure(&error).to_string(), true),

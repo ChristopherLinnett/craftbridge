@@ -583,7 +583,8 @@ pub(crate) fn stays_inside(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{corpus_of, runner_rules};
+    use crate::rules::runner_rules;
+    use crate::testing::corpus_of;
 
     const GOOD: &str = r#"
 [[scenario]]
@@ -669,7 +670,7 @@ reference_frame = 0
             length: Option<usize>,
             fails: Option<String>,
         }
-        for Case { figures, mut expect, equals, length, fails } in runner_rules::<Case>("figure") {
+        for Case { figures, mut expect, equals, length, fails } in runner_rules("figure").expect("the table reads") {
             let said = format!("{expect:?}");
             let refused = expect.resolve(&figures).err();
             assert_eq!(refused, fails, "{said}");
@@ -806,7 +807,7 @@ reference_frame = 0
 
     /// Every pointer the corpus holds is read when the corpus is, and one RFC 6901 does not allow is refused before
     /// anything runs, naming the scenario and where it stands: what a call takes from an answer by, as the table
-    /// words it, what an expectation reads, and what a comparison sets aside or looks in.
+    /// words it, and what an expectation reads. What a comparison names is held below.
     #[test]
     fn a_malformed_pointer_is_refused_when_the_corpus_is_read_naming_the_scenario() {
         let slash = "is no RFC 6901 pointer: it neither is empty nor starts with a slash";
@@ -816,17 +817,31 @@ reference_frame = 0
         assert!(errors(&carried).contains(&format!("T5: step 0, call 1: `exec`: the parameter \"a\": \"a/b\" {slash}")), "{}", errors(&carried));
         let read = GOOD.replace("pointer = \"/commands\"", "pointer = \"/commands~\"");
         assert!(errors(&read).contains(&format!("T5: the expectation of step 0: \"/commands~\" {escape}")), "{}", errors(&read));
-        let set_aside = |rule: &str| GOOD.replace("omit = [\"/engine\"]", rule);
-        for (rule, named) in [
-            ("omit = [\"/engine\", \"engine\"]", "\"engine\""),
-            ("entries = [{ pointer = \"list\", key = \"id\", prefix = \"x\", omit = [] }]", "\"list\""),
-            ("entries = [{ pointer = \"\", key = \"id\", prefix = \"x\", omit = [\"on\"] }]", "\"on\""),
-            ("within = [{ pointer = \"text\", omit = [] }]", "\"text\""),
-            ("within = [{ pointer = \"/text\", omit = [\"why\"] }]", "\"why\""),
-        ] {
-            assert!(errors(&set_aside(rule)).contains(&format!("T5: the comparison of step 0: {named} {slash}")), "{rule}: {}", errors(&set_aside(rule)));
-        }
         assert!(corpus_of(&carried.replace("\"/x~2\"", "\"/x~1\"").replace("\"a/b\"", "\"\"")).is_ok(), "well-formed pointers read");
+    }
+
+    /// Each pointer of a comparison that RFC 6901 does not allow is refused as the table `same` of `runner-rules.toml`
+    /// says, whichever of the five places it stands in.
+    #[test]
+    fn every_pointer_of_a_comparison_is_read_as_the_table_says() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Table {
+            corpus: String,
+            cases: Vec<Case>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            rule: String,
+            refused: String,
+        }
+        for Table { corpus, cases } in runner_rules("same").expect("the table reads") {
+            assert!(corpus_of(&corpus).is_ok(), "{}", errors(&corpus));
+            for Case { rule, refused } in cases {
+                assert_eq!(errors(&format!("{corpus}{rule}")).lines().next(), Some(refused.as_str()), "{rule}");
+            }
+        }
     }
 
     #[test]

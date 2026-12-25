@@ -26,6 +26,7 @@ mod mediacodec_output;
 mod movie;
 #[cfg(any(target_os = "ios", target_os = "android", test))]
 mod order;
+mod own_thread;
 mod panic_words;
 #[cfg(any(target_vendor = "apple", target_os = "android"))]
 #[allow(unsafe_code)]

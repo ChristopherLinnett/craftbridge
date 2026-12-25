@@ -15,16 +15,17 @@
 //! opens a project checks its media before it is answered (AD25).
 
 use std::borrow::Cow;
-use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 use effectcraft_automation::server::call_result;
 use effectcraft_automation::{Backend, Error, McpServer, tools};
+use effectcraft_engine::Session;
 use serde_json::{Map, Value};
 
 use crate::app::Kept;
 use crate::fonts::{TEXT_FONTS, filtered};
-use crate::imports;
-use crate::methods::{empty_params, object, withheld};
+use crate::imports::{self, StagedInTurn};
+use crate::methods::{BATCH, empty_params, object, withheld};
 use crate::open_check::OPEN;
 use crate::session::with_project_identity;
 
@@ -115,9 +116,10 @@ pub fn sent_on_line(line: &str) -> Vec<Value> {
 
 /// Answer a message as the server does, a batch message by message. The server assembles a batch's
 /// replies the same way: notifications answer nothing, and a batch that answers nothing is not
-/// answered. Each message is one call: a tool call that succeeded and opened a project checks its
-/// media before it is answered ([`crate::open_check`]). A message of a batch that is itself a batch
-/// is answered by the server's own reading of it ([`inside_a_batch`]), never split here.
+/// answered. Each message is one call: a tool call that opened or began a project and leaves it open checks its
+/// media before it is answered, whether or not a later row of it failed ([`crate::open_check`]). A
+/// message of a batch that is itself a batch is answered by the server's own reading of it
+/// ([`inside_a_batch`]), never split here.
 fn handle(server: &mut McpServer, kept: Option<&Kept>, message: &Value, filter: Filter) -> Option<Value> {
     match message {
         Value::Array(batch) if !batch.is_empty() => {
@@ -127,12 +129,7 @@ fn handle(server: &mut McpServer, kept: Option<&Kept>, message: &Value, filter: 
         }
         _ => match withheld_in(message) {
             Some(words) => refusal(message, words),
-            None => {
-                let reply = handle_staged(server, kept.map(|kept| kept.staged.as_path()), message, filter);
-                let succeeded = reply.as_ref().and_then(|reply| reply.pointer("/result/isError")).and_then(Value::as_bool) == Some(false);
-                crate::open_check::after_call(server.backend(), kept.map(|kept| &kept.former), succeeded, &ran(message));
-                reply
-            }
+            None => handle_staged(server, kept, message, filter),
         },
     }
 }
@@ -162,31 +159,38 @@ fn ran(message: &Value) -> Vec<Step> {
     }
 }
 
-/// Answer a message the door lets through, its commands first handed the copy in `folder` of each
-/// file they would write beside where the session may not write ([`imports::staged`]): a copy that
-/// cannot be made is a failed tool call in the disk's words, and what the door leaves for after the
-/// call is done once the server has answered.
-fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
-    let Some(mut commands) = commands_in(message) else {
-        let reply = server.handle(message);
-        return reply.map(|reply| listed(message, reply, filter, server.backend()));
-    };
-    let mut calls: Vec<(&str, &mut Value)> = commands.steps.iter_mut().flatten().map(|(command, params)| (command.as_str(), params)).collect();
-    let staged = match imports::staged(server.backend(), folder, &mut calls) {
+/// Answer a message the door lets through, its commands first handed the copy, in the app's staged folder, of
+/// each file they name and would write beside where the session may not write ([`imports::staged_in_turn`]): a
+/// copy that cannot be made is a failed tool call in the disk's words. What the door leaves for after an import,
+/// and the copies of the project's own footage a row converts, wait for the session to reach the
+/// next row ([`imports::handing`]), and the last row's for the server's answer.
+fn handle_staged(server: &mut McpServer, kept: Option<&Kept>, message: &Value, filter: Filter) -> Option<Value> {
+    let mut commands = commands_in(message);
+    let steps = commands.iter_mut().flat_map(|commands| commands.steps.iter_mut().flatten());
+    let mut calls: Vec<(&str, &mut Value)> = steps.map(|(command, params)| (command.as_str(), params)).collect();
+    let staged = match imports::staged_in_turn(server.backend(), kept.map(|kept| kept.staged.as_path()), &mut calls, Session::execute_checked) {
         Ok(staged) => staged,
         Err(error) => return refusal(message, error.to_string()),
     };
-    let message = if staged.rewritten() {
-        let mut rewritten = message.clone();
-        rewrite(&mut rewritten, &commands);
-        Cow::Owned(rewritten)
-    } else {
-        Cow::Borrowed(message)
+    let message = match &commands {
+        Some(commands) if staged.rewritten() => {
+            let mut rewritten = message.clone();
+            rewrite(&mut rewritten, commands);
+            Cow::Owned(rewritten)
+        }
+        _ => Cow::Borrowed(message),
     };
-    let reply = server.handle(&message);
-    let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
-    staged.finish(server.backend());
-    reply
+    let staged: StagedInTurn = Arc::new(Mutex::new(staged));
+    let confinement = server.backend().confinement().cloned();
+    let handing = kept.zip(confinement).map(|(kept, confinement)| imports::handing(confinement, kept.staged.clone(), Arc::clone(&staged)));
+    crate::open_check::watching(server, kept.map(|kept| &kept.former), handing, |server| {
+        let reply = server.handle(&message);
+        let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
+        if let Some(session) = server.backend().session() {
+            imports::finish(&staged, session);
+        }
+        reply
+    })
 }
 
 /// Write each command's parameters, as `commands` holds them now, where the tool reads them in
@@ -246,7 +250,7 @@ fn commands_in(message: &Value) -> Option<Commands> {
     }
     let steps = json_of(args.get("steps")?)?;
     if name == "batch" {
-        return Some(Commands { shape: Shape::Batch, steps: vec![Some(("engine.batch".to_string(), object([("steps", steps)])))] });
+        return Some(Commands { shape: Shape::Batch, steps: vec![Some((BATCH.to_string(), object([("steps", steps)])))] });
     }
     Some(Commands { shape: Shape::Rows, steps: steps.as_array()?.iter().map(step_of).collect() })
 }

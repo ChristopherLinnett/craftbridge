@@ -6,6 +6,7 @@ mod scratch;
 mod withheld;
 
 use craftbridge_core::{CraftApp, CraftError};
+use craftbridge_effects::EffectCraftApp;
 use effectcraft_automation::confine::Confinement;
 use effectcraft_engine::commands::scripts::RUNS_SCRIPTS;
 use scratch::Scratch;
@@ -57,7 +58,7 @@ fn confinement_says(scratch: &Scratch, command: &str, params: &Value) -> Result<
     }
 }
 
-fn reply(app: &mut craftbridge_effects::EffectCraftApp, message: &Value) -> Result<Value, String> {
+fn reply(app: &mut EffectCraftApp, message: &Value) -> Result<Value, String> {
     let line = app.mcp(&message.to_string()).ok_or("the line is answered")?;
     serde_json::from_str(&line).map_err(|e| format!("the answer is JSON: {e}"))
 }
@@ -70,13 +71,13 @@ fn text_of(answer: &Value) -> Result<String, String> {
     answer.pointer("/result/content/0/text").and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("a text result: {answer}"))
 }
 
-fn comp_count(app: &mut craftbridge_effects::EffectCraftApp) -> Result<usize, String> {
+fn comp_count(app: &mut EffectCraftApp) -> Result<usize, String> {
     let info = app.request("info", json!({})).map_err(|e| e.to_string())?;
     Ok(info.pointer("/project/items").and_then(Value::as_array).map_or(0, Vec::len))
 }
 
 /// Whether the project holds the comp [`SCRIPT_THAT_LEAVES_A_COMP`] leaves.
-fn script_left_its_comp(app: &mut craftbridge_effects::EffectCraftApp) -> Result<bool, String> {
+fn script_left_its_comp(app: &mut EffectCraftApp) -> Result<bool, String> {
     let info = app.request("info", json!({})).map_err(|e| e.to_string())?;
     let items = info.pointer("/project/items").and_then(Value::as_array).ok_or("the project lists its items")?;
     Ok(items.iter().any(|item| item.get("name").and_then(Value::as_str) == Some("Ran")))
@@ -103,60 +104,232 @@ fn a_replay_runs_its_lines_and_reports_as_the_command_line_does() {
     assert_eq!(report["first_failure"]["line"], json!(1));
 }
 
-/// Every spelling a replay line gives a command — its `command`, an `expect` query, a step of an
-/// `engine.batch` by `command` or by `id`, and the `start` line's project — refused whole before any
-/// line runs, in the words of the door or the confinement and on their rows: each model download and
-/// each render nothing has listed, a read outside the container, a script, and a command whose destination only a live lookup can
-/// tell, which the confinement refuses in a batch.
+/// A line of a script that a check refuses: the line, the command and parameters it hands the engine,
+/// and words its refusal must hold, those of the check that is there to refuse it.
+struct Refused {
+    line: Value,
+    command: String,
+    params: Value,
+    words: String,
+}
+
+impl Refused {
+    /// The line that gives `command` as its own.
+    fn line(command: &str, params: Value, words: &str) -> Self {
+        Self { line: json!({"command": command, "params": params}), command: command.to_string(), params, words: words.to_string() }
+    }
+
+    /// Every spelling a line gives `command`: as its own, as an `expect` query, and as a step of an
+    /// `engine.batch` by `command` and by `id`, after a step that would leave a comp behind if it ran.
+    fn every_spelling(command: &str, params: &Value, words: &str) -> [Self; 4] {
+        let batched = |key: &str| Self::line("engine.batch", json!({"steps": [{"command": "comp.new"}, {key: command, "params": params}]}), words);
+        let query = json!({"expect": {"query": command, "params": params}});
+        let line = Self::line(command, params.clone(), words);
+        [Self { line: query, ..Self::line(command, params.clone(), words) }, line, batched("command"), batched("id")]
+    }
+
+    /// The line runs nothing and fails in the very words `exec` refuses its command in, on a new project
+    /// as the replay's is; the line before it has run and stays, the replay stops there, and with
+    /// `keepGoing` the line after it runs too. A `start` line has no line before it.
+    fn fails_where_it_stands(&self, app: &mut EffectCraftApp) -> Result<(), String> {
+        let Self { line, command, params, words } = self;
+        app.request("exec", json!({"command": "file.newProject"})).map_err(|e| e.to_string())?;
+        app.request("exec", json!({"command": "comp.new"})).map_err(|e| e.to_string())?;
+        let refusal = match app.request("exec", json!({"command": command, "params": params})) {
+            Ok(answer) => return Err(format!("{line}: `exec` runs it: {answer}")),
+            Err(error) => error.to_string(),
+        };
+        if !refusal.contains(words) {
+            return Err(format!("{line}: `exec` does not refuse it in `{words}`: {refusal}"));
+        }
+        let made = |name: &str| json!({"command": "comp.new", "params": {"name": name}});
+        let starts = line.get("start").is_some();
+        let (script, before) = if starts { (vec![line.clone(), made("After")], 0) } else { (vec![made("Before"), line.clone(), made("After")], 1) };
+        let script = script.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+        for keep_going in [false, true] {
+            app.request("exec", json!({"command": "file.newProject"})).map_err(|e| e.to_string())?;
+            let report = app.request("replay", json!({"script": script, "keepGoing": keep_going})).map_err(|e| format!("{line}: an error of the call: {e}"))?;
+            let told = ["/ok", "/panicked", "/skipped", "/first_failure/line", "/first_failure/error"].map(|at| report.pointer(at).cloned());
+            let wanted = [json!(false), json!(false), json!(usize::from(!keep_going)), json!(before + 1), json!(refusal)].map(Some);
+            let kept = before + usize::from(keep_going);
+            let comps = comp_count(app)?;
+            if told != wanted || comps != kept {
+                return Err(format!("{line} (keepGoing {keep_going}): wanted `{refusal}` on line {} and {kept} comps, got {comps}: {report}", before + 1));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Every spelling a replay line gives a command the door or the confinement refuses — its `command`, an
+/// `expect` query, a step of an `engine.batch` by `command` or by `id`, one inside a batch inside a batch,
+/// and the `start` line's project — is refused as the line is reached, in the words `exec` refuses it in:
+/// each model download, each render and fill nothing has listed, a read outside the container by its path
+/// or by a `$` reference that would lead there, a write outside it, each command that runs a script, and a
+/// command whose destination only a live lookup can tell inside a batch or with nowhere to go. The line
+/// before the refused one stays, the lines after it run only with `keepGoing`, and nothing is written
+/// outside the container.
 #[test]
-fn a_replay_is_refused_whole_by_the_door_and_the_confinement_before_any_line_runs() {
+fn a_line_the_door_or_the_confinement_refuses_fails_where_it_stands_in_the_words_of_exec() {
     let scratch = Scratch::new().expect("a scratch folder");
     let mut app = scratch.app().expect("the app starts");
-    let first = r#"{"command": "comp.new", "params": {"name": "Left behind"}}"#;
-    let weights = json!({"id": "classical"});
-    let in_a_batch = |step: Value| json!({"command": "engine.batch", "params": {"steps": [{"command": "comp.new"}, step]}});
-    let mut refused: Vec<(Value, String, fn(&CraftError) -> bool)> = Vec::new();
-    let unsupported: fn(&CraftError) -> bool = |e| matches!(e, CraftError::Unsupported { .. });
-    let io: fn(&CraftError) -> bool = |e| matches!(e, CraftError::Io { .. });
-    let invalid: fn(&CraftError) -> bool = |e| matches!(e, CraftError::InvalidParams { .. });
+    let outside = scratch::temporary("a folder outside the container").expect("a folder");
+    let escape = outside.path().join("escape.ecproj").display().to_string();
+    // A model the engine knows none of, so a download that got past the door would fail before it starts
+    // anything, in words that are not the door's.
+    let unknown = json!({"id": "no-such-model"});
+    let mut refused: Vec<Refused> = Vec::new();
     // Export Timeline that renders nothing, which the door reads past, ahead of a withheld step.
     let quiet = json!({"command": "file.exportTimeline", "params": {"path": "quiet.xml", "prerender": "none"}});
     for id in DOWNLOADS.into_iter().chain(RENDERS).chain(FILLS) {
-        for line in [
-            json!({"command": id, "params": weights}),
-            json!({"expect": {"query": id, "params": weights}}),
-            in_a_batch(json!({"command": id, "params": weights})),
-            in_a_batch(json!({"id": id, "params": weights})),
-            json!({"command": "engine.batch", "params": {"steps": [quiet, {"command": id, "params": weights}]}}),
-        ] {
-            refused.push((line, withheld(id), unsupported));
+        let words = withheld(id);
+        refused.extend(Refused::every_spelling(id, &unknown, &words));
+        refused.push(Refused::line("engine.batch", json!({"steps": [quiet, {"command": id, "params": unknown}]}), &words));
+    }
+    let nested =
+        |key: &str, inner: Value| json!({"steps": [{"command": "comp.new"}, {key: "engine.batch", "params": {"steps": [{"command": "comp.new"}, inner]}}]});
+    for (command, params) in [("file.open", json!({"path": OUTSIDE})), ("file.saveAs", json!({"path": escape})), ("file.save", json!({"path": escape}))] {
+        let words = confinement_says(&scratch, command, &params).expect("the confinement's words");
+        refused.extend(Refused::every_spelling(command, &params, &words));
+        for (outer, inner) in [("command", "id"), ("id", "command")] {
+            refused.push(Refused::line("engine.batch", nested(outer, json!({inner: command, "params": params})), &words));
         }
     }
-    let read = json!({"path": OUTSIDE});
-    let outside = confinement_says(&scratch, "file.open", &read).expect("the confinement's words");
-    for line in [
-        json!({"command": "file.open", "params": read}),
-        json!({"start": {"project": OUTSIDE}}),
-        json!({"expect": {"query": "file.open", "params": read}}),
-        in_a_batch(json!({"command": "file.open", "params": read})),
-    ] {
-        refused.push((line, outside.clone(), io));
-    }
+    let opened = Refused::line("file.open", json!({"path": OUTSIDE}), "outside the automation roots");
+    refused.push(Refused { line: json!({"start": {"project": OUTSIDE}}), ..opened });
+    // A comp named as a file outside the container, by a path the check reads as a name since it is not
+    // absolute, which a later step of the batch gives as the file to open: no step holds the path it
+    // opens, and the check of a batch's steps refuses the reference that would.
+    let referring = json!({"steps": [
+        {"command": "comp.new", "params": {"name": "../outside.ecproj"}},
+        {"command": "comp.info", "params": {"comp": 1}},
+        {"command": "file.open", "params": {"path": "$1.name"}},
+    ]});
+    refused.push(Refused::line("engine.batch", referring, "file paths can't be `$N` references while file access is confined"));
+    refused.push(Refused::line(
+        "engine.batch",
+        json!({"steps": [{"command": "file.open", "params": OUTSIDE}]}),
+        "`params` must be an object while file access is confined",
+    ));
     for command in RUNS_SCRIPTS {
         let words = confinement_says(&scratch, command, &json!({})).expect("the confinement's words");
-        refused.push((json!({"command": command, "params": {"code": "1"}}), words.clone(), unsupported));
-        refused.push((in_a_batch(json!({"command": command, "params": {"code": "1"}})), words, unsupported));
+        refused.extend(Refused::every_spelling(command, &json!({"code": "1"}), &words));
     }
-    let lookup = "`file.save` writes to its project's or queue's files: run it on its own while file access is confined".to_string();
-    refused.push((json!({"command": "file.save", "params": {}}), lookup, invalid));
-    for (line, words, row) in refused {
-        // A `start` line runs only first, so it is refused before a line that would run after it.
-        let (script, at) = if line.get("start").is_some() { (format!("{line}\n{first}\n"), "line 1: ") } else { (format!("{first}\n{line}\n"), "line 2: ") };
-        let error = app.request("replay", json!({"script": script})).expect_err("the line is refused");
-        assert!(row(&error), "{line}: refused on the wrong row: {error:?}");
-        assert!(error.to_string().starts_with(at) && error.to_string().contains(&words), "{line}: not in its own words `{words}`: {error}");
-        assert_eq!(comp_count(&mut app).expect("a count"), 0, "{line}: a line of the refused script ran");
+    for command in ["file.save", "file.incrementAndSave"] {
+        let alone = format!("`{command}` writes to its project's or queue's files: run it on its own while file access is confined");
+        refused.push(Refused::line("engine.batch", json!({"steps": [{"command": "comp.new"}, {"command": command}]}), &alone));
+        refused.push(Refused::line(command, json!({}), "the project has no file yet"));
     }
+    for line in refused {
+        line.fails_where_it_stands(&mut app).unwrap_or_else(|e| panic!("{e}"));
+    }
+    assert_eq!(std::fs::read_dir(outside.path()).expect("the folder reads").count(), 0, "nothing was written outside the container");
+}
+
+/// A line the replay or the engine refuses itself, the gate asked or not, runs nothing either: parameters
+/// that are no object, which the replay reads as no step at all; a download two batches deep, which the
+/// engine stops at the batch inside a batch; and a save onto the container's own folder, which the
+/// confinement lets a session write in and no file can take the place of.
+#[test]
+fn a_line_that_passes_the_gate_or_never_reaches_it_leads_nowhere_either() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let mut app = scratch.app().expect("the app starts");
+    let download = json!({"command": "roto.model.download", "params": {"id": "no-such-model"}});
+    let deep = json!({"command": "engine.batch", "params": {"steps": [{"command": "comp.new"}, {"id": "engine.batch", "params": {"steps": [download]}}]}});
+    let folder = json!({"command": "file.saveAs", "params": {"path": scratch.path()}});
+    let unread = "`params` must be an object";
+    for (line, kind, words) in [
+        (json!({"command": "file.open", "params": OUTSIDE}), "invalid", unread),
+        (json!({"command": "file.open", "params": [{"path": OUTSIDE}]}), "invalid", unread),
+        (json!({"expect": {"query": "file.open", "params": OUTSIDE}}), "invalid", unread),
+        (deep, "command", "`engine.batch` can't run inside a batch"),
+        (folder, "command", "directory"),
+    ] {
+        // A script whose first line is no step the replay can read runs on the project that is open.
+        app.request("exec", json!({"command": "file.newProject"})).expect("a new project");
+        let script = format!("{line}\n{}", json!({"command": "comp.new", "params": {"name": "After"}}));
+        let report = app.request("replay", json!({"script": script, "keepGoing": true})).expect("the replay answers");
+        let failed = &report["first_failure"];
+        assert!(failed["line"] == json!(1) && failed["kind"] == json!(kind) && report["panicked"] == json!(false), "{line}: {report}");
+        assert!(failed["error"].as_str().is_some_and(|error| error.to_lowercase().contains(words)), "{line}: not in the words `{words}`: {report}");
+        assert_eq!(comp_count(&mut app).expect("a count"), 1, "{line}: the line after it alone ran: {report}");
+    }
+    assert!(scratch.path().is_dir(), "the container is the folder it was");
+}
+
+/// A refused line is a failed step like any other: of nine lines whose fifth is refused, the four before
+/// it stay, each its own step to undo, and the four after it do not run, exactly as when the fifth is a
+/// command that fails.
+#[test]
+fn the_lines_before_a_refused_one_stay_as_they_do_before_a_command_that_fails() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let mut app = scratch.app().expect("the app starts");
+    for fifth in [json!({"command": "file.open", "params": {"path": OUTSIDE}}), json!({"command": "comp.info", "params": {"comp": "nope"}})] {
+        let made = |number: usize| json!({"command": "comp.new", "params": {"name": format!("Line {number}")}});
+        let script: Vec<String> = (1..=9).map(|number| if number == 5 { fifth.to_string() } else { made(number).to_string() }).collect();
+        let report = app.request("replay", json!({"script": script.join("\n")})).expect("the replay answers");
+        assert_eq!((&report["first_failure"]["line"], &report["skipped"]), (&json!(5), &json!(4)), "{report}");
+        assert_eq!(comp_count(&mut app).expect("a count"), 4, "the four lines before it stay: {report}");
+        for left in [3, 2, 1, 0] {
+            app.request("exec", json!({"command": "edit.undo"})).expect("a line is undone");
+            assert_eq!(comp_count(&mut app).expect("a count"), left, "each line is undone by itself");
+        }
+        app.request("exec", json!({"command": "edit.undo"})).expect_err("the fifth line left nothing to undo");
+    }
+}
+
+/// What a script says of the errors it meets holds for a refusal too, since it is the line's own: a line
+/// that expects it passes, and a script that allows errors reports it and goes on. Neither runs the command.
+#[test]
+fn a_script_that_expects_or_allows_errors_takes_a_refusal_for_one() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let mut app = scratch.app().expect("the app starts");
+    let download = |expected: Option<&str>| json!({"command": "roto.model.download", "params": {"id": "no-such-model"}, "expect_error": expected});
+    let after = json!({"command": "comp.new", "params": {"name": "After"}});
+    let expecting = format!("{}\n{after}", download(Some("this build starts no process")));
+    let allowing = format!("{}\n{}\n{after}", json!({"start": "new", "allow_errors": true}), download(None));
+    for (script, told) in [(expecting, Value::Null), (allowing, json!(withheld("roto.model.download")))] {
+        let report = app.request("replay", json!({"script": script})).expect("the replay answers");
+        assert_eq!((&report["ok"], &report["steps"][1]["error"]), (&json!(true), &told), "{report}");
+        assert_eq!(comp_count(&mut app).expect("a count"), 1, "the line after it ran: {report}");
+    }
+}
+
+/// A save of the open project, which only the session can say the file of, runs in a replay as it runs
+/// through `exec`: into the file an earlier line named, and beside it by Increment and Save, each file
+/// holding what the lines before the save had made.
+#[test]
+fn a_replay_saves_inside_the_container_as_exec_does() {
+    let files = |scratch: &Scratch| -> Result<Vec<(String, usize)>, String> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(scratch.path()).map_err(|e| e.to_string())? {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.extension().is_some_and(|extension| extension == "ecproj") {
+                let mut app = scratch.app().map_err(|e| e.to_string())?;
+                app.request("open", json!({"path": path})).map_err(|e| e.to_string())?;
+                found.push((path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(), comp_count(&mut app)?));
+            }
+        }
+        found.sort();
+        Ok(found)
+    };
+    let steps = |scratch: &Scratch| {
+        let comp = json!({"command": "comp.new"});
+        let named = json!({"command": "file.save", "params": {"path": scratch.path().join("card.ecproj")}});
+        [comp.clone(), named, comp.clone(), json!({"command": "file.save"}), comp, json!({"command": "file.incrementAndSave"})]
+    };
+    let (by_replay, by_exec) = (Scratch::new().expect("a scratch folder"), Scratch::new().expect("a scratch folder"));
+    let script = steps(&by_replay).iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+    let report = by_replay.app().expect("the app starts").request("replay", json!({"script": script})).expect("the replay answers");
+    assert_eq!(report["ok"], json!(true), "{report}");
+    let mut app = by_exec.app().expect("the app starts");
+    for step in steps(&by_exec) {
+        app.request("exec", step.clone()).unwrap_or_else(|e| panic!("{step}: {e}"));
+    }
+    drop(app);
+    let saved = files(&by_replay).expect("the saved projects open");
+    assert_eq!(saved.iter().map(|(_, comps)| *comps).collect::<Vec<_>>(), [3, 2], "one file for the saves and one for the increment: {saved:?}");
+    assert_eq!(saved, files(&by_exec).expect("the saved projects open"), "the same files as through `exec`");
 }
 
 #[test]
@@ -360,7 +533,7 @@ fn no_tool_starts_an_unlisted_render_past_the_door() {
     let scratch = Scratch::new().expect("a scratch folder");
     let mut app = scratch.app().expect("the app starts");
     let output = scratch.path().join("queued.mp4");
-    let exec = |app: &mut craftbridge_effects::EffectCraftApp, command: &str, params: Value| app.request("exec", json!({"command": command, "params": params}));
+    let exec = |app: &mut EffectCraftApp, command: &str, params: Value| app.request("exec", json!({"command": command, "params": params}));
     for (command, params) in [
         ("comp.new", json!({"name": "Card", "width": 32, "height": 24, "duration": 0.5, "frameRate": 10})),
         ("layer.newSolid", json!({"comp": 1, "name": "Bg"})),
@@ -391,7 +564,7 @@ fn no_tool_starts_an_unlisted_render_past_the_door() {
 fn no_tool_generates_a_fill_nothing_has_listed_past_the_door() {
     let scratch = Scratch::new().expect("a scratch folder");
     let mut app = scratch.app().expect("the app starts");
-    let exec = |app: &mut craftbridge_effects::EffectCraftApp, command: &str, params: Value| app.request("exec", json!({"command": command, "params": params}));
+    let exec = |app: &mut EffectCraftApp, command: &str, params: Value| app.request("exec", json!({"command": command, "params": params}));
     let out = scratch.path().join("fill");
     let before = std::fs::read_dir(scratch.path()).expect("the container reads").count();
     for id in FILLS {

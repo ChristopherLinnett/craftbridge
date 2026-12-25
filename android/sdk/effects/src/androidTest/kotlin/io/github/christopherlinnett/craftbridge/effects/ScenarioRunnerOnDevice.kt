@@ -268,15 +268,30 @@ private val gpuScenarioChecks =
         require(outcome.rendersOn.first() != outcome.rendersOn.last()) { "the scenario itself ran on the CPU: ${outcome.rendersOn}" }
     }
 
+/** What a run says of a step that answers a failure nothing states, before the answer itself. */
+private const val UNSTATED = "step 0: the answer reports a failure the scenario states nothing of: "
+
 private val failureChecks =
     Case("a plug-in that fails is no answer unless the scenario reads its failure") { context ->
         val refused = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"nothing\"\n"
         val unread = outcomeOf(context, scenarioWith(refused))
-        require(unread.failures.size == 1 && unread.failures.single().startsWith("step 0: the plug-in failed: ")) { "${unread.failures}" }
+        require(unread.failures.size == 1 && unread.failures.single().startsWith("$UNSTATED{\"error\":")) { "${unread.failures}" }
         for (stated in listOf("pointer = \"/kind\"\nequals = \"Unsupported\"", "pointer = \"/error\"\ncontains = \"nothing\"")) {
             val read = outcomeOf(context, scenarioWith(refused, "[[scenario.expect]]\nstep = 0\n$stated\n"))
             require(read.failures.isEmpty() && read.steps == 1 && read.checks == 1) { "$stated: ${read.failures}" }
         }
+    }
+
+/** The replay's report is the step's answer, and not what the call after it answers, so its failure is seen. */
+private val failingAnswerChecks =
+    Case("a call whose answer reports a failure ends its step") { context ->
+        val calls =
+            "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = { script = \"fail.jsonl\" }\n$INFO"
+        val script = "[[scenario.fixture]]\nfrom = \"fixtures/fail.jsonl\"\nto = \"fail.jsonl\"\n"
+        val unread = outcomeOf(context, scenarioWith(calls, script))
+        require(unread.failures.size == 1 && unread.failures.single().startsWith("$UNSTATED{\"first_failure\":")) { "${unread.failures}" }
+        val read = outcomeOf(context, scenarioWith(calls, "$script[[scenario.expect]]\nstep = 0\npointer = \"/ok\"\nequals = false\n"))
+        require(read.failures.isEmpty() && read.checks == 1) { "${read.failures}" }
     }
 
 /**
@@ -346,7 +361,7 @@ private val fileFailureChecks =
         for ((call, words) in calls) {
             val outcome = outcomeOf(context, scenarioWith(call))
             val said = outcome.failures.firstOrNull() ?: "none"
-            require(outcome.failures.size == 1 && said.startsWith("step 0: the plug-in failed: $words")) { said }
+            require(outcome.failures.size == 1 && said.startsWith("$UNSTATED{\"error\":\"$words")) { said }
         }
     }
 
@@ -444,6 +459,7 @@ internal val scenarioRunnerChecks: List<Case> =
         cpuReferenceChecks,
         gpuScenarioChecks,
         failureChecks,
+        failingAnswerChecks,
         answerChecks,
         fileFailureChecks,
         fixtureChecks,
