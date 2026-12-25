@@ -631,26 +631,39 @@ fn a_move_says_nothing_of_a_file_written_in_place() -> Test {
     Ok(())
 }
 
+/// The folder of [`long_name`].
+fn long_folder() -> String {
+    ["d".repeat(200), "e".repeat(200), "f".repeat(200)].join("/")
+}
+
+/// A frame of a sequence whose names are so long that few of them fill the journal.
+fn long_name(frame: usize) -> String {
+    format!("{}/{frame:0200}.png", long_folder())
+}
+
+/// Whether `listed` is refused in the words of a list that is too long.
+fn too_long(listed: &Result<()>) -> bool {
+    matches!(listed, Err(CraftError::Io { message }) if message.ends_with("the journal would grow past the 16777216 bytes it holds"))
+}
+
 /// A sequence is listed only where the journal can hold the names its files get later, each as long as one can come to,
 /// so none is refused once it has rendered. One frame more is refused, in the words of a list that is too long, by the
-/// listing or by the ask, whichever comes last. An export that writes in place gets no names and needs no room for them.
+/// listing or by the ask, whichever comes last. Where every export writes in place there are no names, and no room is
+/// kept for any.
 #[test]
 fn a_sequence_the_journal_could_not_name_is_refused_before_it_renders() -> Test {
-    // Long names, so that few files fill the journal.
-    let below = ["d".repeat(200), "e".repeat(200), "f".repeat(200)].join("/");
-    let name = |frame: usize| format!("{below}/{frame:0200}.png");
     for (ask_first, more) in [(false, 0), (false, 1000), (true, 1)] {
         let sand = Sandbox::new()?;
-        fs::create_dir_all(sand.real(&below))?;
+        fs::create_dir_all(sand.real(&long_folder()))?;
         let mut export = sand.journal().pending();
         let length = |frames: usize| {
             let left = json!({ FILE: u64::MAX, BYTES: u64::MAX, MODIFIED: u64::MAX, CHANGED: UNMOVED });
-            let own = json!({ EXPORT: export.export, PATH: format!("{below}/.craftbridge-export-0123456789abcdef") });
-            let frames = vec![json!({ EXPORT: export.export, LEFT: left, PATH: name(0) }); frames];
+            let own = json!({ EXPORT: export.export, PATH: format!("{}/.craftbridge-export-0123456789abcdef", long_folder()) });
+            let frames = vec![json!({ EXPORT: export.export, LEFT: left, PATH: long_name(0) }); frames];
             json!({ OUTPUTS: frames, OWN_FOLDERS: [own] }).to_string().len()
         };
         let fit = 1 + (usize::try_from(MAX_JOURNAL_BYTES)? - length(1)) / (length(2) - length(1));
-        let frames: Vec<PathBuf> = (0..fit + more).map(|frame| sand.real(&name(frame))).collect();
+        let frames: Vec<PathBuf> = (0..fit + more).map(|frame| sand.real(&long_name(frame))).collect();
         let listed = if ask_first {
             export.own_folders(&frames[..1])?;
             export.list(&frames)
@@ -661,10 +674,7 @@ fn a_sequence_the_journal_could_not_name_is_refused_before_it_renders() -> Test 
         };
         let case = format!("{} frames, asked before it listed: {ask_first}", frames.len());
         if more > 0 {
-            assert!(
-                matches!(&listed, Err(CraftError::Io { message }) if message.ends_with("the journal would grow past the 16777216 bytes it holds")),
-                "{case}: {listed:?}"
-            );
+            assert!(too_long(&listed), "{case}: {listed:?}");
             continue;
         }
         listed?;
@@ -672,6 +682,108 @@ fn a_sequence_the_journal_could_not_name_is_refused_before_it_renders() -> Test 
         let moves: Vec<Move<'_>> = frames.iter().map(|frame| (frame.as_path(), None, whole.clone())).collect();
         assert_eq!(Listing { journal: export.journal.clone(), export: export.export }.names(&moves), Ok(()), "{case}");
     }
+    Ok(())
+}
+
+/// What an export that writes in place has yet to say of its files, as it finishes, is kept room for as well while
+/// another has a folder of its own, whichever of the two comes last: its finish takes no room from the names. Listed
+/// beside each other are only as many as the journal can then hold all of.
+#[test]
+fn an_export_in_place_leaves_the_names_of_another_their_room() -> Test {
+    for (in_place, in_place_last) in [(11_000, true), (11_000, false), (9_000, true)] {
+        let sand = Sandbox::new()?;
+        fs::create_dir_all(sand.real(&long_folder()))?;
+        let frames: Vec<PathBuf> = (0..8_000 + in_place).map(|frame| sand.real(&long_name(frame))).collect();
+        let (own, others) = frames.split_at(8_000);
+        let (mut export, mut beside) = (sand.journal().pending(), sand.journal().pending());
+        if !in_place_last {
+            beside.list(others)?;
+        }
+        export.list(own)?;
+        let asked = export.own_folders(&own[..1]).map(drop);
+        let listed = if in_place_last { asked.and_then(|()| beside.list(others)) } else { asked };
+        let case = format!("{in_place} in place, listed last: {in_place_last}");
+        if in_place > 9_000 {
+            assert!(too_long(&listed), "{case}: {listed:?}");
+            continue;
+        }
+        listed?;
+        fs::write(&others[0], NEW)?;
+        let whole = fs::metadata(&others[0])?;
+        beside.await_delivery();
+        let moves: Vec<Move<'_>> = own.iter().map(|frame| (frame.as_path(), None, whole.clone())).collect();
+        assert_eq!(Listing { journal: export.journal.clone(), export: export.export }.names(&moves), Ok(()), "{case}");
+    }
+    Ok(())
+}
+
+/// The journal lists files only where it can hold the longest it may have to say of them later: the names, where the
+/// disk would not say what an older export had left too, and beside each what is taken with it while a journal waits set
+/// aside, but for what is taken already. The most that fit are listed, and one more is refused.
+#[test]
+fn a_listing_leaves_room_for_the_longest_the_journal_may_have_to_say() -> Test {
+    let sand = Sandbox::new()?;
+    let journal = sand.journal();
+    let named = Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed: UNMOVED });
+    let entries = |files: usize, left: Left| -> Vec<Entry> {
+        (0..files).map(|file| Entry { path: long_name(file), kind: Kind::File(None), export: Some(1), left: Some(left) }).collect()
+    };
+    let taken = |files: usize| {
+        let mut taken = Taken::default();
+        taken.extend((0..files).map(long_name));
+        taken
+    };
+    let length = |files: usize| Value::Array(entries(files, named).iter().map(Entry::to_value).collect()).to_string().len();
+    let (each, path) = (length(2) - length(1), taken(1).to_value().ok_or("nothing is taken")?.to_string().len() - 1);
+    let room = usize::try_from(MAX_JOURNAL_BYTES)?;
+    for (waits, before, already, running, comes) in [
+        (false, Left::Unread, 0, usize::MAX, 0),
+        (true, Left::Nothing, 0, usize::MAX, MAX_TAKEN),
+        (true, Left::Nothing, MAX_TAKEN, usize::MAX, MAX_TAKEN),
+        (true, named, 0, 1, 1),
+    ] {
+        if waits {
+            fs::write(sand.shelf(), "{}")?;
+        }
+        let most = (room - path * comes) / each;
+        let list = |files: usize| {
+            let entries = entries(files, before);
+            journal.list(&entries, entries.iter().take(running), &taken(already))
+        };
+        let case = format!("a journal waits: {waits}, {before:?}, {already} taken, {running} running");
+        assert_eq!(list(most - 1), Ok(()), "{case}");
+        journal.write(&entries(most - 1, named), &taken(comes))?;
+        assert!(too_long(&list(most + 1)), "{case}");
+        assert!(journal.write(&entries(most + 1, named), &taken(comes)).is_err(), "it was refused for nothing: {case}");
+    }
+    // Once every file is taken, no more room goes to that.
+    let all = entries(room / each - 1, Left::Nothing);
+    assert_eq!(journal.list(&all, all.iter(), &Taken::every()), Ok(()));
+    Ok(())
+}
+
+/// What a listing leaves as room is what the journal must be able to hold once its running files have said all they
+/// can: the longest of their names, the longest word of one that writes in place with the key it comes under, and the
+/// taken outputs with the key the first of them brings. Measured against real writes, not counted on paper.
+#[test]
+fn the_room_a_listing_leaves_covers_what_the_journal_must_then_hold() -> Test {
+    let sand = Sandbox::new()?;
+    let journal = sand.journal();
+    // Only where a journal waits set aside have taken outputs still to be told of.
+    fs::write(sand.shelf(), "{}")?;
+    let longest = |changed| Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed });
+    let entry = |file: usize, left: Option<Left>| Entry { path: long_name(file), kind: Kind::File(None), export: Some(1), left };
+    // One file whose name is yet to come, one that writes in place and has said nothing of its own, and an output
+    // taken for every file the export runs: as much as the room is asked to keep for.
+    let (asked, in_place) = (entry(1, Some(Left::Nothing)), entry(2, None));
+    let mut taken = Taken::default();
+    taken.extend((1..3).map(long_name));
+    let room = u64::try_from(journal.yet_to_say([asked.clone(), in_place.clone()].iter(), &Taken::default())).unwrap();
+    journal.write(&[asked, in_place], &Taken::default())?;
+    let before = fs::metadata(sand.file())?.len();
+    journal.write(&[entry(1, Some(longest(UNMOVED))), entry(2, Some(longest(i64::MAX)))], &taken)?;
+    let growth = fs::metadata(sand.file())?.len() - before;
+    assert!(room >= growth, "the room of {room} is less than the {growth} bytes it must cover to say all three");
     Ok(())
 }
 
@@ -818,6 +930,43 @@ fn a_file_taken_back_under_a_running_export_is_its_earlier_file_only_where_it_st
         running.remove()?;
         assert_eq!(card.exists(), whole, "it asked for its folders once the other was taken back: {ask_late}");
         assert!(!sand.file().exists());
+    }
+    Ok(())
+}
+
+/// An older export that is taken back once a job has named its file, and before that file is moved, takes nothing from
+/// the name: the file came where nothing stood, so it goes with its export, by its end or by a start after a kill.
+#[test]
+fn a_file_named_for_its_move_stays_its_exports_whoever_is_taken_back_meanwhile() -> Test {
+    for (replaced, killed) in [(false, false), (false, true), (true, false), (true, true)] {
+        let sand = Sandbox::new()?;
+        let card = sand.real("card.mp4");
+        let mut older = sand.journal().pending();
+        if replaced {
+            fs::write(&card, EARLIER)?;
+        }
+        older.list(from_ref(&card))?;
+        let folders = older.own_folders(from_ref(&card))?;
+        if replaced {
+            finish(&folders, &card, b"another movie")?;
+            fs::remove_file(&card)?;
+        }
+        older.await_delivery();
+        let mut export = sand.journal().pending();
+        export.list(from_ref(&card))?;
+        let finished = export.own_folders(from_ref(&card))?.of(&card).ok_or("no folder")?.join("finished");
+        fs::write(&finished, NEW)?;
+        let listing = Listing { journal: export.journal.clone(), export: export.export };
+        listing.names(&[(card.as_path(), None, fs::metadata(&finished)?)])?;
+        older.remove()?;
+        fs::rename(&finished, &card)?;
+        if killed {
+            export.killed();
+            sand.start()?;
+        } else {
+            export.remove()?;
+        }
+        assert!(!card.exists(), "the older one had replaced a file: {replaced}, killed: {killed}");
     }
     Ok(())
 }

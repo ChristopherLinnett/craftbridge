@@ -59,9 +59,9 @@
 //!   file of an older export whose entry it has taken over. A rename changes neither a file's number nor
 //!   its size and time, so one write of the journal just before a job's first move then names the very
 //!   files that are about to be moved ([`Listing::names`]), but for those that go where an earlier file
-//!   stands: nothing keeps that one, so the new file has its place for good. A kill between that write
-//!   and a move finds nothing there, or a file that is not the one named, which stays, one an earlier job
-//!   had put there included.
+//!   stands: nothing keeps that one, so the new file has its place for good. A job that stops
+//!   between that write and a move, by a kill or because it is refused, leaves nothing there, or a file that
+//!   is not the one named, which stays, one an earlier job had put there included.
 //!
 //!   A file the disk will not delete stays listed for the next start too, until an export lists its path
 //!   again and takes the entry over, *before* and all: a finished file it writes there is never deleted for
@@ -1915,14 +1915,36 @@ impl Journal {
         Ok(Contents { entries, taken })
     }
 
-    /// [`Journal::write`] for a listing or an ask, refused as well where the journal could not hold the names its files
-    /// get later ([`Listing::names`]): a job would find that out only once it has rendered them.
-    fn list(&self, entries: &[Entry], taken: &Taken) -> Result<()> {
-        let longest = Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed: UNMOVED });
-        let length = |left: Left| left.to_value().to_string().len();
-        let unnamed = entries.iter().filter(|entry| entry.left == Some(Left::Nothing)).count();
-        let names = unnamed.saturating_mul(length(longest).saturating_sub(length(Left::Nothing)));
-        self.write_leaving(names, entries, taken).map_err(|error| self.unlisted(&error))
+    /// [`Journal::write`] for a listing or an ask, refused as well where the journal could not hold what its `running`
+    /// exports have yet to say in it ([`Journal::yet_to_say`]).
+    fn list<'a>(&self, entries: &[Entry], running: impl Iterator<Item = &'a Entry>, taken: &Taken) -> Result<()> {
+        self.write_leaving(self.yet_to_say(running, taken), entries, taken).map_err(|error| self.unlisted(&error))
+    }
+
+    /// How many bytes the `running` exports may yet add to the journal once one of them has a folder of its own: the
+    /// names of its files ([`Listing::names`]), what the others that write in place have left as they finish, and what
+    /// is `taken` with the names while a journal waits set aside. Without that room a job would hear only once it has
+    /// rendered its files that none can be named.
+    fn yet_to_say<'a>(&self, running: impl Iterator<Item = &'a Entry>, taken: &Taken) -> usize {
+        let files: Vec<&Entry> = running.filter(|entry| matches!(entry.kind, Kind::File(_))).collect();
+        if files.iter().all(|entry| entry.left.is_none()) {
+            return 0;
+        }
+        let length = |value: Value| value.to_string().len();
+        let longest =
+            |changed| length(Left::File(Written { number: u64::MAX, stamp: Stamp { bytes: u64::MAX, modified: Some(u64::MAX) }, changed }).to_value());
+        let (name, in_place) = (longest(UNMOVED), longest(i64::MAX).saturating_add(format!(",\"{LEFT}\":").len()));
+        let left = files.iter().map(|entry| entry.left.map_or(in_place, |left| name.saturating_sub(length(left.to_value())))).sum::<usize>();
+        if taken.every || self.none_waits() {
+            return left;
+        }
+        let path = files.iter().map(|entry| length(Value::Object(named(&entry.path))).saturating_add(1)).max().unwrap_or(0);
+        // A first output taken comes with the key it is listed under, which no path pays for. The room counts a comma
+        // for every path and the list joins one short of that, so the last path's comma pays for the bracket the list
+        // closes with: what stays unpaid is the key, with the bracket it opens.
+        let key = if taken.is_empty() { format!(",\"{TAKEN}\":[").len() } else { 0 };
+        let more = files.len().min(MAX_TAKEN.saturating_sub(taken.files.len()));
+        left.saturating_add(path.saturating_mul(more).saturating_add(key))
     }
 
     /// Replace the journal with one listing `entries` and `taken`, atomically; with nothing to list
@@ -2040,7 +2062,7 @@ impl Pending {
         let mut running = state.running.clone();
         let taken = self.leave_nothing(state, &self.journal.paths(), &covered, &mut running);
         let listed = [&state.held[..], &running, &state.undelivered, &folders].concat();
-        self.journal.list(&listed, &taken)?;
+        self.journal.list(&listed, running.iter(), &taken)?;
         for folder in folders {
             if let Err(error) = own_folders::make(&self.journal.root, Path::new(&folder.path)) {
                 // What stands at a name this export did not make is not its own to remove, so the journal is
@@ -2147,7 +2169,7 @@ impl Pending {
         let taken = self.leave_nothing(state, paths, &self.covered, &mut entries);
         let held = handed_over(&state.held, &mut entries, paths);
         let listed: Vec<Entry> = held.iter().cloned().chain(state.exports()).chain(entries.iter().cloned()).collect();
-        self.journal.list(&listed, &taken)?;
+        self.journal.list(&listed, state.running.iter().chain(&entries), &taken)?;
         (state.held, state.taken) = (held, taken);
         state.running.extend(entries.iter().cloned());
         for (path, kind) in found {
@@ -2590,8 +2612,8 @@ fn depth(path: &str) -> usize {
 /// delete stays listed for the next start, which deletes whatever is at its path then unless it is
 /// still the file that was there before that export; an export that lists the path again would
 /// otherwise have the finished file it writes there deleted. So the new entry takes the held one's
-/// place, with the file that was there before the export that left it, and where it says what its
-/// own export left, with what that one did ([`Left::by_an_older`]): what is at the path is deleted
+/// place, with the file that was there before the export that left it, and where it says that its own
+/// export left nothing, with what that one did ([`Left::by_an_older`]): what is at the path is deleted
 /// only if this export does not succeed, and the file it finishes is kept. The file a listing lists
 /// again is told as the volume holding it says, not by the spelling either entry carries
 /// ([`PathId`]), so one file left by an earlier export is taken over however the new export spells
@@ -2615,7 +2637,11 @@ fn taken_over(held: &[Entry], listing: &mut [Entry], paths: &Paths) -> Vec<Entry
         // with one, by where its name lies with another — and the oldest of them is what was there
         // before any export wrote it.
         if let Some(&(_, older)) = oldest.of(&id).min_by_key(|(at, _)| *at) {
-            listed.left = listed.left.map(|_| Left::by_an_older(&paths.root.join(&listed.path), older, listed.kind));
+            // Anything else it says stays true: the half file of one older still, or the export's own file, named and
+            // about to be moved here.
+            if listed.left == Some(Left::Nothing) {
+                listed.left = Some(Left::by_an_older(&paths.root.join(&listed.path), older, listed.kind));
+            }
             listed.kind = older;
             listed_again.add(&id, (), |_, _| {});
         }
