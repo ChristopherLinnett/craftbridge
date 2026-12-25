@@ -4801,8 +4801,10 @@ data class Recovery (
     var `removed`: List<kotlin.String>
     , 
     /**
-     * Listed files still as they were when listed: the export never reached them, so they are left;
-     * and folders an export made that hold something it did not write, which are left too.
+     * Listed files that stay: one still as it was when listed, since the export never reached it, and
+     * where an earlier file stood and the export had a folder of its own for it, whatever file is there,
+     * which may be the finished new one. And folders an export made that hold something it did not write,
+     * which are left too.
      */
     var `untouched`: List<kotlin.String>
     , 

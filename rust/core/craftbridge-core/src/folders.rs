@@ -252,6 +252,13 @@ impl Confined {
         Ok(folder.at.strip_prefix(root).ok().map(|below| below.join(name)))
     }
 
+    /// Where `path` itself lies below `root`: its folder resolved and its own name kept, so a link there is the link
+    /// and not what it leads to. What does not lie there is refused as [`Confined::written`] refuses it.
+    pub(crate) fn lies(&self, root: &Path, path: &Path) -> Result<PathBuf, CraftError> {
+        let refused = || self.written(root, path).and_then(|_| Err(outside_the_container(path, root)));
+        self.landing(root, path)?.map_or_else(refused, Ok)
+    }
+
     /// Where the entry `relative` names under `root` (a resolved write root), to be deleted: its
     /// folder resolved, so a folder that is a link out of the root is refused as the folder it
     /// reaches, and its own name kept as it is, never followed, so a file someone replaced with a

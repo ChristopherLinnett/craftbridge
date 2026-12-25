@@ -1,13 +1,14 @@
 //! The folders an export has for itself ([`crate::export::own_folders`]): listed before they are made, gone
 //! as the export ends, and gone at the next start after a kill.
 
+use super::earlier_files::finish;
 use super::*;
-use crate::export::own_folders;
+use crate::export::{Place, own_folders};
 use std::os::unix::fs::symlink;
 use std::slice::from_ref;
 use std::sync::atomic::AtomicBool;
 
-type Failed = Box<dyn std::error::Error>;
+pub(super) type Failed = Box<dyn std::error::Error>;
 
 /// The name an own folder may have.
 fn named(letters: &str) -> String {
@@ -16,7 +17,7 @@ fn named(letters: &str) -> String {
 
 /// Where the output of [`running`]'s export lies, and what another writer puts there.
 const OUTPUT: &str = "exports/new/card.mp4";
-const THEIRS: &[u8] = b"a movie of another writer";
+pub(super) const THEIRS: &[u8] = b"a movie of another writer";
 
 /// What a writer leaves in an own folder: a half-written file, a folder it made with a file in it, and a link
 /// out of the container, to a photo no removal may reach.
@@ -28,15 +29,16 @@ fn leave_things_in(folder: &Path, outside: &Path) -> io::Result<()> {
     symlink(outside, folder.join("out"))
 }
 
-/// An export that has listed `exports/new/card.mp4`, whose folder `new` its writer has made since, and the
-/// folder of its own beside it, holding what a writer leaves.
+/// An export that has listed `exports/new/card.mp4` and put a finished file there, in the folder `new` that was
+/// made for it, and the folder of its own beside `new`, holding what a writer leaves.
 fn running(sand: &Sandbox) -> std::result::Result<(Pending, PathBuf), Failed> {
     sand.put("exports/earlier.mp4", b"a finished movie");
     let output = sand.folders.container.join(OUTPUT);
     let mut export = sand.journal().pending();
     export.list(from_ref(&output))?;
-    let own = export.own_folders(from_ref(&output))?.of(&output).ok_or("no folder")?.to_path_buf();
-    sand.put(OUTPUT, b"half");
+    let folders = export.own_folders(from_ref(&output))?;
+    let own = folders.of(&output).ok_or("no folder")?.to_path_buf();
+    finish(&folders, &output, b"another finished movie")?;
     leave_things_in(&own, &sand.outside)?;
     Ok((export, own))
 }
@@ -52,7 +54,7 @@ fn left_by_an_ended_export(own: &Path) -> Recovery {
 }
 
 /// What the journal on the disk holds.
-fn journal(sand: &Sandbox) -> std::result::Result<Value, Failed> {
+pub(super) fn journal(sand: &Sandbox) -> std::result::Result<Value, Failed> {
     Ok(serde_json::from_slice(&fs::read(sand.file())?)?)
 }
 
@@ -87,10 +89,11 @@ fn every_end_of_an_export_removes_its_own_folder() -> Test {
         let (at, outside, (made, folder)) = (output.clone(), sand.outside.clone(), mpsc::channel());
         let engine = sand.start_running(Box::new(move |_, list_outputs| {
             list_outputs(from_ref(&at))?;
-            let own = own_folders(from_ref(&at))?.of(&at).unwrap().to_path_buf();
+            let folders = own_folders(from_ref(&at))?;
+            let own = folders.of(&at).unwrap().to_path_buf();
             list_outputs(&[own.join("card.mp4")])?;
             leave_things_in(&own, &outside).unwrap();
-            fs::rename(own.join("card.mp4"), &at).unwrap();
+            Place::put([(folders.replaceable(&at)?, own.join("card.mp4"))])?;
             made.send(own).unwrap();
             ends_as(how, Value::Null)
         }))?;
@@ -271,13 +274,16 @@ fn an_own_folder_waits_for_a_writer_that_outlives_its_call() -> Test {
     Ok(())
 }
 
-/// An earlier build reads `outputs`, `folders` and `taken`, and past every other key: what it finds there is
-/// what an export with no folder of its own lists, so it deals with the files and leaves the folder.
+/// An earlier build reads `outputs`, `folders` and `taken`, and past every other key, in an entry too: what it
+/// finds there is what an export with no folder of its own lists, so it deals with the files and leaves the folder.
 #[test]
 fn an_earlier_build_reads_past_an_own_folder() -> Test {
     let sand = Sandbox::new()?;
     let (export, own) = running(&sand)?;
     let (mut now, by) = (journal(&sand)?, export.export);
+    let Some(Value::Object(left)) = now[OUTPUTS][0].as_object_mut().and_then(|entry| entry.remove(LEFT)) else { panic!("{now}") };
+    let numbers = [FILE, BYTES, MODIFIED, CHANGED].map(|key| left.get(key).is_some_and(Value::is_i64));
+    assert_eq!((numbers, left.len()), ([true; 4], 4), "an earlier build takes no other file: {left:?}");
     let listed = format!("exports/{}", own.file_name().ok_or("no name")?.to_string_lossy());
     assert_eq!(now.as_object_mut().and_then(|now| now.remove(OWN_FOLDERS)), Some(json!([{ PATH: listed, EXPORT: by }])));
     assert_eq!(now, json!({ OUTPUTS: [{ PATH: OUTPUT, EXPORT: by }], FOLDERS: [{ PATH: "exports/new", EXPORT: by }] }));
@@ -298,6 +304,16 @@ fn an_earlier_builds_journal_is_dealt_with_as_it_was() -> Test {
     Ok(())
 }
 
+/// The answer to an export that asks for a folder for `output`, in `locked`, which closes between the look at it and
+/// the making.
+pub(super) fn own_folders_as_it_closes(export: &mut Pending, sand: &Sandbox, output: &Path) -> std::result::Result<Result<OwnFolders>, Failed> {
+    let (folders, chosen) = OwnFolders::chosen(&export.journal.root, &[output.to_path_buf()], Some(export.listing()))?;
+    set_mode(&sand.real("locked"), 0o500)?;
+    let answer = export.with_own(folders, &chosen);
+    set_mode(&sand.real("locked"), 0o700)?;
+    Ok(answer)
+}
+
 /// What a disk that refuses costs: a folder it will not make fails the ask, which names it, and is listed no
 /// more, since whatever comes to stand at its name is not the export's; one it will not let go of stays
 /// listed, the export's own answer standing, with nothing in it but what the disk keeps, says why that stays,
@@ -313,11 +329,8 @@ fn a_disk_that_refuses_an_own_folder_leaves_the_journal_true() -> Test {
         fs::write(own.join(format!("part_{part}")), b"half")?;
     }
     let (shut, locked) = (own.join(".cleanup/deeper"), sand.put("locked/earlier.mp4", b"a movie"));
-    set_mode(&sand.real("locked"), 0o500)?;
-    let mut other = sand.journal().pending();
-    let refused = other.own_folders(from_ref(&locked));
+    let refused = own_folders_as_it_closes(&mut sand.journal().pending(), &sand, &locked)?;
     let listed = journal(&sand)?.get(OWN_FOLDERS).and_then(Value::as_array).map(Vec::len);
-    set_mode(&sand.real("locked"), 0o700)?;
     let words = format!("cannot make the export's own folder {}", sand.real("locked").display());
     assert!(matches!(&refused, Err(CraftError::Io { message, .. }) if message.starts_with(&words)), "{refused:?}");
     assert_eq!(listed, Some(1), "the journal lists a folder the export did not make");
@@ -351,8 +364,10 @@ fn a_folder_made_for_the_files_waits_for_the_own_folder_kept_in_it() -> Test {
         let output = sand.folders.container.join("new/card.mp4");
         let mut export = sand.journal().pending();
         export.list(from_ref(&output))?;
-        sand.put("new/card.mp4", b"half");
-        let own = export.own_folders(from_ref(&output))?.of(&output).ok_or("no folder")?.to_path_buf();
+        fs::create_dir(sand.real("new"))?;
+        let folders = export.own_folders(from_ref(&output))?;
+        let own = folders.of(&output).ok_or("no folder")?.to_path_buf();
+        finish(&folders, &output, b"a finished movie")?;
         let shut = own.join("shut");
         fs::create_dir_all(shut.join("in"))?;
         set_mode(&shut, 0o500)?;
@@ -656,7 +671,7 @@ fn a_journal_that_lists_an_own_folder_alone_puts_no_file_at_risk() -> Test {
 
 /// While an own folder goes the journal lists all that is not dealt with yet, so that after a kill the next start
 /// deals with it: a file the disk kept, the folders, what a running export has listed, a file nobody can tell of,
-/// and which set-aside entries yield, those the start has dealt with among them.
+/// and which set-aside entries yield, those of the files the export wrote or the start has dealt with among them.
 #[test]
 fn the_journal_lists_what_is_left_to_do_while_an_own_folder_goes() -> Test {
     if !permissions_hold(&Sandbox::new()?)? {
@@ -666,7 +681,10 @@ fn the_journal_lists_what_is_left_to_do_while_an_own_folder_goes() -> Test {
         let mut other = sand.journal().pending();
         other.list(&[sand.folders.container.join("other.mp4")]).map(|()| other)
     };
-    let fails = |sand: &Sandbox, export: Pending| -> std::result::Result<Pending, Failed> {
+    let fails = |sand: &Sandbox, mut export: Pending| -> std::result::Result<Pending, Failed> {
+        fs::write(sand.shelf(), json!({ OUTPUTS: [entry("in-place.mp4")] }).to_string())?;
+        export.list(&[sand.folders.container.join("in-place.mp4")])?;
+        sand.put("in-place.mp4", b"half a movie");
         let other = beside(sand)?;
         set_mode(&sand.real("exports/new"), 0o500)?;
         assert!(export.remove().is_err(), "the disk let the file go");
@@ -685,7 +703,7 @@ fn the_journal_lists_what_is_left_to_do_while_an_own_folder_goes() -> Test {
         Ok(other)
     };
     type Ends<'a> = &'a dyn Fn(&Sandbox, Pending) -> std::result::Result<Pending, Failed>;
-    let failed = (&fails as Ends, &[OUTPUT, "other.mp4"][..], &["exports/new"][..], &[][..]);
+    let failed = (&fails as Ends, &[OUTPUT, "other.mp4"][..], &["exports/new"][..], &[OUTPUT, "in-place.mp4"][..]);
     let started = (&starts as Ends, &["other.mp4", "untold.mp4"][..], &["exports/new", "older"][..], &["older.mp4", "taken.mp4"][..]);
     for (ends, files, folders, taken) in [failed, started] {
         let (sand, own, ended) = as_its_folder_goes(ends, |sand| fs::copy(sand.file(), sand.outside.join("then")).map(drop))?;
@@ -717,9 +735,20 @@ fn child_that_is_killed() -> Test {
     let root = Path::new(told["root"].as_str().ok_or("no folder to work in")?);
     let sand = Sandbox { root: TempDir::new_in(root)?, folders: Folders::inside(root.join("container"), ""), outside: root.join("outside") };
     let (mut export, own) = running(&sand)?;
+    if told["how"] == MOVES {
+        export.list(&[sand.folders.container.join(UNMET)])?;
+    }
     fs::write(root.join(CHILD_SAYS), own.to_str().ok_or("the folder's path is no text")?)?;
     io::stdin().read_to_string(&mut String::new())?;
     match told["how"].as_str() {
+        Some(MOVES) => {
+            let finished: Vec<PathBuf> = parts_in(&own)?;
+            let outputs: Vec<PathBuf> = finished.iter().filter_map(|part| Some(sand.real("exports/new").join(part.file_name()?))).collect();
+            export.list(&outputs)?;
+            let folders = export.own_folders(&outputs[..1])?;
+            let places = outputs.iter().map(|output| folders.replaceable(output)).collect::<Result<Vec<_>>>()?;
+            Place::put(places.into_iter().zip(finished))?;
+        }
         Some("succeeds") => export.clear()?,
         Some("finishes") => export.await_delivery(),
         Some("fails") => export.remove()?,
@@ -731,11 +760,30 @@ fn child_that_is_killed() -> Test {
     Ok(())
 }
 
-/// The storage of a child whose export ended as `how` says, killed after its own folder had begun to go and before
-/// it had gone, and what is left of that folder. An older entry of its file waits in a journal set aside where
-/// `set_aside`.
+/// What such a child is told whose job moves all its folder holds to `exports/new`, and an output that no job of it
+/// comes to.
 #[cfg(not(target_os = "ios"))]
-fn killed_as_its_folder_goes(how: &str, set_aside: bool) -> std::result::Result<(Sandbox, PathBuf), Failed> {
+pub(super) const MOVES: &str = "moves its files";
+#[cfg(not(target_os = "ios"))]
+pub(super) const UNMET: &str = "exports/new/unmet.mp4";
+
+/// The files `own` was filled with that are there still.
+#[cfg(not(target_os = "ios"))]
+pub(super) fn parts_in(own: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut parts = fs::read_dir(own)?.map(|entry| entry.map(|entry| entry.path())).collect::<io::Result<Vec<_>>>()?;
+    parts.retain(|part| part.file_name().is_some_and(|name| name.to_string_lossy().starts_with("part_")));
+    Ok(parts)
+}
+
+/// The storage of a child whose export ended as `how` says, killed after the files in its own folder had begun to go
+/// and before the last had gone, what is left of that folder, and how many files it had. An older entry of its file
+/// waits in a journal set aside where `set_aside`. `meanwhile` is done with the folder filled, before the end.
+#[cfg(not(target_os = "ios"))]
+pub(super) fn killed_as_its_folder_goes(
+    how: &str,
+    set_aside: bool,
+    meanwhile: impl Fn(&Sandbox, usize),
+) -> std::result::Result<(Sandbox, PathBuf, usize), Failed> {
     use std::process::Stdio;
     for parts in PARTS {
         let sand = Sandbox::new()?;
@@ -751,14 +799,15 @@ fn killed_as_its_folder_goes(how: &str, set_aside: bool) -> std::result::Result<
             own.is_dir()
         });
         let filled = if said { fill(&own, parts) } else { Ok(()) };
+        meanwhile(&sand, parts);
         drop(child.stdin.take());
         let begun = eventually(|| begun_to_go(&own, parts));
         child.kill()?;
         child.wait()?;
         filled?;
         assert!(said && begun, "{how}: the child made its folder: {said}, and it began to go: {begun}");
-        if own.exists() {
-            return Ok((sand, own));
+        if parts_in(&own).is_ok_and(|left| !left.is_empty()) {
+            return Ok((sand, own, parts));
         }
     }
     Err(format!("{how}: the own folder had gone each time before the kill").into())
@@ -773,7 +822,7 @@ fn killed_as_its_folder_goes(how: &str, set_aside: bool) -> std::result::Result<
 fn a_kill_while_an_own_folder_goes_costs_no_other_writer_a_file() -> Test {
     let start = "was killed, at a start";
     for (how, set_aside) in ["finishes", "succeeds", "fails", start].into_iter().flat_map(|how| [(how, false), (how, true)]) {
-        let (sand, own) = killed_as_its_folder_goes(how, set_aside)?;
+        let (sand, own, _) = killed_as_its_folder_goes(how, set_aside, |_, _| {})?;
         sand.put(OUTPUT, THEIRS);
         let recovery = sand.start()?.recovery().clone();
         let case = format!("the export {how}, an older entry set aside: {set_aside}: {recovery:?}");
