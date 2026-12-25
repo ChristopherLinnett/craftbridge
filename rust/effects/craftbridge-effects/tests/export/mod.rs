@@ -618,18 +618,24 @@ fn an_export_into_a_folder_the_app_has_locked_is_written_there() {
     engine.close().expect("the engine closes");
 }
 
-/// What the core refuses is the export's answer, in the core's words, and nothing is rendered then, least of all at the
-/// outputs: a sequence whose names the journal could not hold as its files move, though it could list the files, and
-/// an output, or the render log beside one, that is a link out of the container.
+/// What the core refuses is the export's answer, in the core's words, and nothing is rendered then, of the queue's other
+/// item neither and least of all at the outputs: a sequence whose names the journal could not hold as its files move,
+/// though it could list the files, and an output, or the render log beside one, that is a folder, a link to nothing or
+/// a link out of the container.
 #[test]
 fn what_the_core_refuses_is_the_exports_answer() {
     // With names this long the journal can list some 26,900 frames, and name some 22,700 of them later.
     let long = ["d", "e", "f", "g"].map(|letter| letter.repeat(145)).join("/");
-    // EffectCraft refuses a folder that holds a link out as an output is chosen, so each link comes after that.
-    for (output, format, link, words) in [
+    let (outside, no_file) = ("is outside the container", "is a folder or a link, not a file an export writes");
+    // EffectCraft refuses a folder that holds a link out as an output is chosen, so what stands in the way comes after that.
+    for (output, format, blocked, words) in [
         (format!("{long}.png"), "png", None, "the journal would grow past the 16777216 bytes it holds"),
-        ("linked.mp4".to_string(), "h264", Some("linked.mp4"), "is outside the container"),
-        ("logged.mp4".to_string(), "h264", Some("logged_RenderLog.txt"), "is outside the container"),
+        ("linked.mp4".to_string(), "h264", Some(("linked.mp4", Some("../beyond"))), outside),
+        ("logged.mp4".to_string(), "h264", Some(("logged_RenderLog.txt", Some("../beyond"))), outside),
+        ("folder.mp4".to_string(), "h264", Some(("folder.mp4", None)), no_file),
+        ("logged.mp4".to_string(), "h264", Some(("logged_RenderLog.txt", None)), no_file),
+        ("linked.mp4".to_string(), "h264", Some(("linked.mp4", Some("nowhere"))), no_file),
+        ("logged.mp4".to_string(), "h264", Some(("logged_RenderLog.txt", Some("nowhere"))), no_file),
     ] {
         let scratch = Scratch::new().expect("a scratch folder");
         let engine = start_engine(&scratch).expect("the engine starts");
@@ -637,17 +643,20 @@ fn what_the_core_refuses_is_the_exports_answer() {
         exec("comp.new", json!({"name": "Many", "width": 16, "height": 16, "frameRate": 10, "duration": 2450}));
         let output = scratch.path().join(output);
         std::fs::create_dir_all(output.parent().expect("a folder")).expect("the output's folder");
-        exec("renderQueue.add", json!({"comp": "Many", "output": output.display().to_string(), "format": format}));
+        for (output, format) in [(scratch.path().join("other.mp4"), "h264"), (output, format)] {
+            exec("renderQueue.add", json!({"comp": "Many", "output": output.display().to_string(), "format": format}));
+        }
         let beyond = scratch.root().join("beyond");
         std::fs::write(&beyond, b"not the app's").expect("a file outside the container");
-        if let Some(link) = link {
-            std::os::unix::fs::symlink(&beyond, scratch.path().join(link)).expect("a link out of the container");
+        if let Some((name, leads_to)) = blocked {
+            let there = scratch.path().join(name);
+            leads_to.map_or_else(|| std::fs::create_dir(&there), |to| std::os::unix::fs::symlink(to, &there)).expect("a folder or a link in the way");
         }
         let before = contents_in(&scratch).expect("the container reads");
         let answer = export(&engine, json!({"queue": true}), &CancelToken::new(), None).answer;
-        assert!(matches!(&answer, Err(CraftError::Io { message }) if message.contains(words)), "{format} {link:?}: {answer:?}");
-        assert_eq!(contents_in(&scratch).expect("the container reads"), before, "{format} {link:?}: the refused export left something");
-        assert_eq!(std::fs::read(&beyond).expect("the file outside"), b"not the app's", "{format} {link:?}: a refused export wrote outside the container");
+        assert!(matches!(&answer, Err(CraftError::Io { message }) if message.contains(words)), "{format} {blocked:?}: {answer:?}");
+        assert_eq!(contents_in(&scratch).expect("the container reads"), before, "{format} {blocked:?}: the refused export left something");
+        assert_eq!(std::fs::read(&beyond).expect("the file outside"), b"not the app's", "{format} {blocked:?}: a refused export wrote outside the container");
         engine.close().expect("the engine closes");
     }
 }

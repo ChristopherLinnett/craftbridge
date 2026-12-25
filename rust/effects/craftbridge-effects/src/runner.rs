@@ -82,9 +82,8 @@ impl WriterEnd {
 /// ([`own_folder::export`]), and the writer's end rides along with it.
 struct Rendering {
     exporter: Arc<dyn Exporter>,
-    /// The export's own folders, or none where an output's folder takes none ([`own_folder::folders_for`]): the
-    /// exporter then writes at the outputs itself, and says what it is refused in its own words.
-    folders: Option<OwnFolders>,
+    /// The export's own folders ([`own_folder::folders_for`]).
+    folders: OwnFolders,
     /// How many calls there have been, which names each one's folder.
     calls: AtomicUsize,
     /// Held for its drop alone, which is the render's end.
@@ -97,10 +96,7 @@ impl Exporter for Rendering {
         job: &'a ExportJob<'a>,
         progress: &'a mut dyn FnMut(u64, u64) -> bool,
     ) -> LocalFuture<'a, std::result::Result<ExportResult, String>> {
-        match &self.folders {
-            Some(folders) => Box::pin(own_folder::export(&*self.exporter, folders, self.calls.fetch_add(1, Ordering::Relaxed), job, progress)),
-            None => self.exporter.export_async(job, progress),
-        }
+        Box::pin(own_folder::export(&*self.exporter, &self.folders, self.calls.fetch_add(1, Ordering::Relaxed), job, progress))
     }
 
     fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> std::result::Result<ExportResult, String> {
