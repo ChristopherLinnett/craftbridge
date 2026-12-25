@@ -1927,22 +1927,23 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
     /// - It builds one bundle, of the one test target it describes, marked as this phone's run's, or none beside a file
     ///   named `unbuilt`. It says in `built` that the build is done, and describes the target once `held` has gone. An
     ///   install keeps the bundle's mark in `installed`.
+    /// - The apps on it are the folders of `apps`, by bundle id, each with its Documents folder, which an install over
+    ///   the app keeps. It does not say which there are beside a file named `unlisted`, and keeps those it is asked to
+    ///   take off beside one named `kept`.
     /// - It notes each launch in `launches`, and each process the runner resumes in `resumed`. A launch's process is
     ///   10 and the launch's number, listed after one with no executable named, as a phone lists some, from when the
     ///   launch begins until it is resumed. The launch then prints `console`, and ends once `busy` has gone. What the
-    ///   phone lists is in `processes`: a file for each process, which holds its app's name.
+    ///   phone lists is in `processes`: a file for each process that stands stopped, which holds its app's name.
+    /// - A phone starts no app while another one stands stopped. It keeps the launch, and starts that app, stopped, once
+    ///   it can, though nothing waits for it any more: here, as the next launch begins, from a file named `late.` and
+    ///   the process. An install over an app ends its process and drops the launch that was kept, as an uninstall does.
     /// - What the host keeps for the runner, `results`, or `results.<n>` for the launch of that number, it puts under
-    ///   the name the launch gave the host, in the folder the runner copies from: never over a file that folder already
-    ///   holds, which the host refuses, and nothing at all beside a file named `silent`, as a host that died before it
-    ///   kept any. An uninstall takes nothing off, so what a run put in that folder is there for the next one, as it is
-    ///   after a run that ended before its uninstall; it notes what it was asked to take off in `uninstalled`, so a run
-    ///   is held to taking off every app it put on the phone. The phone refuses as many copies as `uncopied` says.
+    ///   the name the launch gave the host, in its app's Documents folder: never over a file that folder already holds,
+    ///   which the host refuses, and nothing at all beside a file named `silent`, as a host that died before it kept
+    ///   any. The phone refuses as many copies of them as `uncopied` says.
     /// - Beside a file named `unconfirmed`, a resume does what it is asked and is answered as one that failed.
-    /// - Beside a file named `drops`, the first launch loses its connection as its app stands on the phone, stopped. The
-    ///   phone lists that app only once the next launch has begun, so no list read before that launch holds it. A launch
-    ///   ends the processes of its own app that are there already, which a phone does a moment after it was asked: here,
-    ///   once the runner has read a list that holds them, so a runner that would let one run always does.
-    /// - Beside a file named `unanswered`, the phone does not answer the first ask for its processes.
+    /// - Beside a file named `drops`, the first launch loses its connection before the phone has started its app, which
+    ///   it starts all the same as the next launch begins.
     /// - The ten seconds the runner gives a phone before it asks the same again pass at once.
     const FAKE_PHONE_TOOLS: &str = r#"#!/bin/bash
 set -euo pipefail
@@ -1952,6 +1953,9 @@ after() { local wanted="$1"; shift; while [ "$1" != "$wanted" ]; do shift; done;
 # `within <seconds> <command>…`: waits for the command to hold, that long at most.
 within() { local tenths=$(($1 * 10)); shift; for _ in $(seq "$tenths"); do "$@" && return 0; /bin/sleep 0.1; done; return 1; }
 resumed() { grep -qx "$1" "$phone/resumed" 2>/dev/null; }
+# `stopped <grep's choice> <app>`: the stopped processes, those still to start among them, of that app or of any other.
+stopped() { grep "$1" -x "$2" "$phone"/processes/* "$phone"/late.* 2>/dev/null; }
+ends() { local process; for process in $(stopped -l "$1"); do rm "$process"; done; }
 case "$said" in
   " security "*) printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>TeamIdentifier</key><array><string>TEAM</string></array></dict></plist>' ;;
   " codesign "*) ;;
@@ -1967,56 +1971,55 @@ case "$said" in
   *" vtool "*) echo "minos 17.0" ;;
   *" swiftc "*) : >"$(after -o "$@")" ;;
   *" --show-sdk-"*) printf '%s' "$phone" ;;
+  *" device info apps "*)
+    [ ! -e "$phone/unlisted" ]
+    ls "$phone/apps" | jq -nR '{result: {apps: [inputs | {bundleIdentifier: .}]}}' >"$(after --json-output "$@")" ;;
   *" device info processes "*)
-    [ ! -e "$phone/unanswered" ] || { rm "$phone/unanswered"; exit 1; }
     listed=""
     for process in "$phone"/processes/*; do
       app="$(cat "$process" 2>/dev/null)" && [ -n "$app" ] || continue
       listed+=",{\"executable\":\"file:///private/$app.app/$app\",\"processIdentifier\":${process##*/}}"
     done
-    printf '{"result":{"runningProcesses":[{"processIdentifier":3}%s]}}' "$listed" >"$(after --json-output "$@")"
-    printf '%s' "$listed" >"$phone/read" ;;
+    printf '{"result":{"runningProcesses":[{"processIdentifier":3}%s]}}' "$listed" >"$(after --json-output "$@")" ;;
   *" device process resume "*) after --pid "$@" >>"$phone/resumed"; echo >>"$phone/resumed"; [ ! -e "$phone/unconfirmed" ] ;;
   *" device process launch "*)
-    rm -f "$phone/read"
     echo launch >>"$phone/launches"
     number="$(grep -c launch "$phone/launches")"
     process=$((10 + number))
-    for app in "$@"; do case "$app" in *.devtest.*) app="${app#*.devtest.}"; break ;; esac; done
+    for bundle in "$@"; do case "$bundle" in *.devtest.*) app="${bundle#*.devtest.}"; break ;; esac; done
     mkdir -p "$phone/processes"
-    if [ -e "$phone/drops" ]; then
-      rm "$phone/drops"
+    if [ -e "$phone/drops" ] || [ -n "$(stopped -L "$app")" ]; then
+      rm -f "$phone/drops"
       echo "$app" >"$phone/late.$process"
-      echo "the connection was lost"
+      echo "the phone had not started the app when the connection was lost"
       exit 1
     fi
     for late in "$phone"/late.*; do [ ! -e "$late" ] || mv "$late" "$phone/processes/${late##*.}"; done
-    if standing="$(grep -lx "$app" "$phone"/processes/* 2>/dev/null)"; then
-      while read -r ended; do
-        within 10 grep -qs ":${ended##*/}}" "$phone/read"
-        rm "$ended"
-      done <<<"$standing"
-    fi
     echo "$app" >"$phone/processes/$process"
     within 10 resumed "$process" || { echo "the app was never resumed"; exit 1; }
     rm "$phone/processes/$process"
     if [ -n "${DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS:-}" ] && [ ! -e "$phone/silent" ]; then
       results="$phone/results.$number"
       [ -e "$results" ] || results="$phone/results"
-      mkdir -p "$phone/Documents"
-      [ -e "$phone/Documents/$DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS" ] ||
-        cp "$results" "$phone/Documents/$DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS"
+      kept="$phone/apps/$bundle/Documents/$DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS"
+      [ -e "$kept" ] || cp "$results" "$kept"
     fi
     cat "$phone/console"
     within 120 [ ! -e "$phone/busy" ] ;;
   *" device copy from "*)
     refusals="$(cat "$phone/uncopied" 2>/dev/null || echo 0)"
     [ "$refusals" = 0 ] || { echo $((refusals - 1)) >"$phone/uncopied"; echo "the connection was lost"; exit 1; }
-    cp "$phone/$(after --source "$@")" "$(after --destination "$@")" ;;
+    cp "$phone/apps/$(after --domain-identifier "$@")/$(after --source "$@")" "$(after --destination "$@")" ;;
   *" device install app "*)
     app="${!#}"
+    mkdir -p "$phone/apps/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")/Documents"
+    ends "$(basename "$app" .app)"
     [ ! -d "$app/PlugIns" ] || cp "$app/PlugIns/SuiteTests.xctest/SuiteTests" "$phone/installed" ;;
-  *" device uninstall app "*) echo "${@: -1}" >>"$phone/uninstalled" ;;
+  *" device uninstall app "*)
+    [ ! -e "$phone/kept" ]
+    app="${!#}"
+    ends "${app#*.devtest.}"
+    rm -r "$phone/apps/$app" ;;
   *) echo "the test's phone knows no$said" >&2; exit 1 ;;
 esac
 "#;
@@ -2033,12 +2036,27 @@ esac
         for tool in PLAYED {
             scratch.program(&format!("bin/{tool}"), FAKE_PHONE_TOOLS);
         }
+        for (phone, _) in [PHONE, OTHER_PHONE] {
+            scratch.mkdir(&format!("{phone}/apps/{NOT_THE_RUNNERS}"));
+        }
         scratch
     }
 
     /// The stand-ins for two phones: the folder in the scratch that is each one's own, and the name CoreDevice gives it.
     const PHONE: (&str, &str) = ("phone", "00000000-0000-4000-8000-0000000000A1");
     const OTHER_PHONE: (&str, &str) = ("other-phone", "00000000-0000-4000-8000-0000000000A2");
+
+    /// An app on each phone that the runner did not put there, and the start of the bundle ids of those it does.
+    const NOT_THE_RUNNERS: &str = "com.example.notes";
+    const RUNNERS: &str = "io.github.christopherlinnett.craftbridge.devtest.";
+
+    /// The apps on the phone, by bundle id.
+    fn apps_on(checkout: &crate::scratch::Scratch, (phone, _): (&str, &str)) -> Vec<String> {
+        let apps = std::fs::read_dir(checkout.0.join(phone).join("apps")).unwrap();
+        let mut apps: Vec<String> = apps.map(|app| app.unwrap().file_name().into_string().unwrap()).collect();
+        apps.sort();
+        apps
+    }
 
     /// A Swift run in `checkout` on a phone, ready to start, of a launch whose console holds `console` and whose host
     /// writes `results` for the runner. Its logs are kept in `logs` in the phone's folder.
@@ -2208,8 +2226,10 @@ esac
     }
 
     /// Results that stop in the middle of the host's last line fail the run, though every test above it passed: that line
-    /// is what says that the host ended, and one cut before its counts does not say it. What the run says of the launch
-    /// and what it counts go by one reading of that line, so the run never says that the app ended early and passes.
+    /// is what says that the host ended, and only whole does it say it, whatever counts it holds by then. What the run
+    /// says of the launch and what it counts go by one reading of that line, `result_of`, which reads the output of a
+    /// Rust binary's harness too: so that reading is held to give no counts of the line cut at each of its bytes, its
+    /// newline the last, and the run to fail on one it gives none of.
     #[test]
     #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
     fn a_results_file_cut_in_the_middle_of_the_hosts_last_line_fails_the_run() {
@@ -2219,8 +2239,22 @@ esac
         assert_eq!(code, Some(0), "{out}\n{err}");
         assert!(out.ends_with("swift-tests SuiteTests: ok (1 passed, 1 left out)\nswift-tests: 1 passed, 0 failed, 1 left out"), "{out}\n{err}");
 
-        let torn = whole.replace("0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.00s", "0 f");
-        let (code, out, err) = swift_run_on_a_phone_that_says(&torn, &torn);
+        let (above, last) = whole.split_at(whole.find("test result").unwrap());
+        let runner = std::fs::read_to_string(crate::repo_root().join("tools/ios-device-test.sh")).unwrap();
+        let (_, reading) = runner.split_once("\nresult_of() {\n").unwrap();
+        let (reading, _) = reading.split_once("\n}\n").unwrap();
+        let results = crate::scratch::Scratch::new("last-line");
+        for cut in 0..=last.len() {
+            results.write(&format!("{cut:03}"), format!("{above}{}", last.split_at(cut).0));
+        }
+        let mut read_each = std::process::Command::new("bash");
+        read_each.args(["-euo", "pipefail", "-c", &format!("result_of() {{\n{reading}\n}}\nfor cut in *; do echo \"$cut:$(result_of \"$cut\")\"; done")]);
+        let read = read_each.current_dir(&results.0).output().unwrap();
+        let counts: String = (0..=last.len()).map(|cut| format!("{cut:03}:{}\n", if cut == last.len() { "1 0" } else { "" })).collect();
+        assert_eq!(String::from_utf8(read.stdout).unwrap(), counts, "{}", String::from_utf8_lossy(&read.stderr));
+
+        let torn = whole.split_once(" 1 ignored").unwrap().0;
+        let (code, out, err) = swift_run_on_a_phone_that_says(torn, torn);
         assert_eq!(code, Some(1), "a host's last line cut in the middle: {out}\n{err}");
         assert!(out.contains("the app ended before its host did"), "the run says what it found: {out}\n{err}");
         let said = "swift-tests SuiteTests: FAILED (1 passed, 0 failed, 1 left out, 1 failed outside every test)\n\
@@ -2239,7 +2273,7 @@ esac
         "  cause of S/fails(): nope\n  FAILED S/fails()\nswift-tests SuiteTests: FAILED (0 passed, 1 failed)\nswift-tests: 0 passed, 1 failed";
 
     /// A run reads only the results its own host wrote. An install over an app keeps the app's Documents folder, so
-    /// a run that ended before its uninstall leaves its results on the phone, where the host writes over no file, and
+    /// a run killed before its uninstall leaves its results on the phone, where the host writes over no file, and
     /// a folder of logs used again holds the copy that run took of them. Here a run passes and leaves both: the next
     /// one, which fails a test, says so, and one whose host keeps no results fails with nothing claimed of any test.
     #[test]
@@ -2249,7 +2283,9 @@ esac
         let (code, out, err) = swift_run(&phone, PASSED, PASSED);
         assert_eq!(code, Some(0), "{out}\n{err}");
         assert!(out.ends_with("swift-tests SuiteTests: ok (1 passed)\nswift-tests: 1 passed, 0 failed"), "{out}\n{err}");
+        let killed_before_its_uninstall = || phone.write(&format!("phone/apps/{RUNNERS}swift-tests/Documents/results-1.txt"), PASSED);
 
+        killed_before_its_uninstall();
         let (code, out, err) = swift_run(&phone, FAILED, FAILED);
         assert_eq!(
             (code, out.split_once("swift-tests\n").map_or("", |(_, said)| said)),
@@ -2257,6 +2293,7 @@ esac
             "a run after one that passed says its own failure: {err}"
         );
 
+        killed_before_its_uninstall();
         phone.write("phone/silent", "");
         let (code, out, err) = swift_run(&phone, PASSED, PASSED);
         assert_eq!(code, Some(1), "{out}\n{err}");
@@ -2292,10 +2329,10 @@ esac
         }
     }
 
-    /// A launch whose app was never let run did nothing, so it is made again. The app it left on the phone, stopped, is
-    /// not the next launch's own and is never let run, though the phone lists it only once that launch has begun: its
-    /// tests would run with nothing to read them, and what failed in them would be lost behind a launch that passes.
-    /// Every app the run put on the phone, that stopped one among them, is taken off it again when the run ends.
+    /// A launch whose app was never let run did nothing, so it is made again. The app of the first, which the phone starts
+    /// only as the second launch begins, is not that launch's own and is never let run: its tests would run with nothing
+    /// to read them, and what failed in them would be lost behind a launch that passes. When the run ends, none of its
+    /// apps is on the phone, and the one that is not the runner's still is.
     #[test]
     #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
     fn a_launch_whose_app_never_ran_is_made_again_and_the_app_it_left_never_runs() {
@@ -2304,30 +2341,38 @@ esac
         let (code, out, err) = swift_run(&phone, PASSED, PASSED);
         assert_eq!((code, on_the_phone(&phone, PHONE, "launches").as_str()), (Some(0), "launch\nlaunch\n"), "{out}\n{err}");
         assert_eq!(on_the_phone(&phone, PHONE, "resumed"), "12\n", "only the second launch's own app was let run");
-        assert_eq!(
-            on_the_phone(&phone, PHONE, "uninstalled"),
-            "io.github.christopherlinnett.craftbridge.devtest.swift-tests.cover\n\
-             io.github.christopherlinnett.craftbridge.devtest.swift-tests\n\
-             io.github.christopherlinnett.craftbridge.devtest.swift-tests.again1\n",
-            "every app the run put on the phone came off it, the app of the launch that failed among them: {out}\n{err}"
-        );
+        assert_eq!(apps_on(&phone, PHONE), [NOT_THE_RUNNERS], "{out}\n{err}");
     }
 
-    /// An app that stands on the phone before a run's first launch, as one an earlier run left there when it was cut
-    /// short, is not that launch's own and is never let run. Nothing is launched while the phone does not say what runs
-    /// on it, which is what tells the two apart.
+    /// A run killed outright leaves its app on the phone, stopped or still to be started, and the next run lets only its
+    /// own run: of the same app, whose tests would run with nothing to read them, and of another, beside which the phone
+    /// starts no app at all. A run that cannot clear the phone of them stops before it builds anything, and names those
+    /// the phone keeps.
     #[test]
     #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
-    fn an_app_that_stands_on_the_phone_before_a_launch_is_never_let_run() {
-        for unanswered in [false, true] {
+    fn an_app_an_earlier_run_left_on_the_phone_is_never_let_run() {
+        let left_there = |process: &str, app: &str| {
             let phone = swift_phone();
-            phone.write("phone/processes/9", "swift-tests\n");
-            if unanswered {
-                phone.write("phone/unanswered", "");
+            phone.mkdir(&format!("phone/apps/{RUNNERS}{app}/Documents"));
+            phone.write(&format!("phone/{process}"), format!("{app}\n"));
+            phone
+        };
+        for process in ["processes/9", "late.9"] {
+            for app in ["swift-tests", "craftbridge-core-lib"] {
+                let phone = left_there(process, app);
+                let (code, out, err) = swift_run(&phone, PASSED, PASSED);
+                assert_eq!((code, on_the_phone(&phone, PHONE, "launches").as_str()), (Some(0), "launch\n"), "{process} {app}: {out}\n{err}");
+                assert_eq!(on_the_phone(&phone, PHONE, "resumed"), "11\n", "{process} {app}: only the launch's own app was let run");
+                assert_eq!(apps_on(&phone, PHONE), [NOT_THE_RUNNERS], "{process} {app}: {out}\n{err}");
             }
-            let (code, out, err) = swift_run(&phone, PASSED, PASSED);
-            assert_eq!((code, on_the_phone(&phone, PHONE, "launches").as_str()), (Some(0), "launch\n"), "{out}\n{err}");
-            assert_eq!(on_the_phone(&phone, PHONE, "resumed"), "11\n", "only the launch's own app was let run");
+        }
+        for (file, named) in [("unlisted", String::new()), ("kept", format!(": {RUNNERS}swift-tests"))] {
+            let phone = left_there("processes/9", "swift-tests");
+            phone.write(&format!("phone/{file}"), "");
+            let (code, _, err) = swift_run(&phone, PASSED, PASSED);
+            assert_eq!((code, on_the_phone(&phone, PHONE, "launches").as_str()), (Some(1), ""), "{file}: {err}");
+            assert!(!phone.0.join("phone/built").exists(), "{file}: the run stops before it builds: {err}");
+            assert!(err.contains(&format!("the phone is not clear of the apps earlier runs put on it{named}. ")), "{file}: {err}");
         }
     }
 

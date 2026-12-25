@@ -24,8 +24,9 @@
 # simulator` takes per simulator, held through `cargo xtask device-lock` — before it builds anything or
 # touches the phone, and a run that waits for another says so, naming the device. However a run ends —
 # Ctrl-C, a kill of its id or of its terminal among them — it takes its apps off the phone before its lock
-# is let go, and nothing it started is left to keep the phone busy. Two runs of the Swift mode on two phones may
-# share a checkout: they take turns at its one build folder, under the checkout's own lock, and test side by side.
+# is let go, and nothing it started is left to keep the phone busy; what a run killed outright left there, the next
+# one takes off before it builds anything. Two runs of the Swift mode on two phones may share a checkout: they take
+# turns at its one build folder, under the checkout's own lock, and test side by side.
 #
 # A binary the system ends before its harness does when it runs whole (past the app's memory limit, say) is
 # finished one test per launch: the tests with no result in the whole run's output each get an app launch
@@ -144,7 +145,7 @@ done
 [ -r "$CRAFTBRIDGE_PROVISIONING_PROFILE" ] || die "cannot read the profile $CRAFTBRIDGE_PROVISIONING_PROFILE"
 # A limit the host could not read would leave a hung test to the launch limit, naming nothing.
 [[ "$test_limit" =~ ^0*[1-9][0-9]*$ ]] || die "CRAFTBRIDGE_DEVICE_TEST_LIMIT is $test_limit, which is no whole number of seconds above 0"
-for tool in jq xcrun codesign security; do
+for tool in jq xcrun codesign security plutil; do
   command -v "$tool" >/dev/null 2>&1 || die "no $tool on PATH"
 done
 device="$CRAFTBRIDGE_DEVICE_ID"
@@ -210,45 +211,46 @@ if [ -n "$problems" ]; then
   die "$excluded_tests is read only as its header says"
 fi
 
+# The team the profile belongs to: the profile is a signed plist, which the system's own tools read.
+profile_plist="$(security cms -D -i "$CRAFTBRIDGE_PROVISIONING_PROFILE")" || die "cannot read the profile $CRAFTBRIDGE_PROVISIONING_PROFILE"
+team="$(plutil -extract TeamIdentifier.0 raw -o - - <<<"$profile_plist")" || die "the profile names no team"
+
 work="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-device-work.XXXXXX")"
 logs="${CRAFTBRIDGE_DEVICE_LOGS:-$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-device-logs.XXXXXX")}"
 mkdir -p "$logs"
-# Every app this run has put on the phone, by bundle id, and the one the launches below start.
-on_phone=()
+# The bundle id of the app the launches below start.
 installed=""
-# The installed app's executable as the phone names it, from the end of its path: `<bundle folder>/<executable>`.
-installed_executable=""
-# What the installed app was made from, the arguments of `install_app`, and how many apps were made again from them.
-installed_from=()
-installed_anew=0
 launch_status=0
 # Whether the last launch let its app run (`resume_app`).
 app_ran=no
 # How many launches of the Swift host this run has made, which names each one's results file.
 hosts_launched=0
-# The random end of this run's own work folder's name, which no run before it had: it is in every results name
-# because an install over an app keeps that app's Documents folder, so a name one run asked for may already
-# stand on the phone from a run that ended before its uninstall; the host refuses to write over a name that
-# stands, and a runner rereading that name would read the earlier run's lines and call them this run's.
-run_results_id="${work##*.}"
 
-# Every app still on the phone when the run ends, however it ends, is uninstalled.
+# The bundle ids of the runner's apps on the phone, a line each, by the phone's own list and the prefix they all
+# have; fails when the phone does not answer.
+runner_apps() {
+  xcrun devicectl device info apps --device "$device" --json-output "$work/apps.json" >"$logs/apps.log" 2>&1 </dev/null &&
+    jq -r --arg prefix "$bundle_prefix" '.result.apps[].bundleIdentifier | select(startswith($prefix))' "$work/apps.json"
+}
+
+# Uninstalls each of them: when the run ends, however it ends, and what earlier runs left before it starts.
 uninstall() {
   local bundle
-  for bundle in ${on_phone[@]+"${on_phone[@]}"}; do
+  for bundle in $(runner_apps || echo "ios-device-test: the phone did not say which apps are on it: see $logs/apps.log" >&2); do
     xcrun devicectl device uninstall app --device "$device" "$bundle" >"$logs/uninstall.log" 2>&1 </dev/null ||
       echo "ios-device-test: could not uninstall $bundle from the phone: see $logs/uninstall.log" >&2
   done
-  on_phone=()
-  installed=""
 }
 craftbridge_remove_on_exit "$work" uninstall
 trap 'exit 1' INT TERM
 
-# The team the profile belongs to: the profile is a signed plist, which the system's own tools read.
-profile_plist="$work/profile.plist"
-security cms -D -i "$CRAFTBRIDGE_PROVISIONING_PROFILE" >"$profile_plist" || die "cannot read the profile $CRAFTBRIDGE_PROVISIONING_PROFILE"
-team="$("$plist_buddy" -c 'Print :TeamIdentifier:0' "$profile_plist")" || die "the profile names no team"
+# A run killed outright leaves its apps on the phone, and this run's launches must not meet them: beside one that
+# stands stopped the phone starts no other app, and an install over one keeps its Documents folder, whose results
+# would be read as this run's. The run holds the phone's lock, so none of them is an app another run is testing on.
+uninstall
+if ! left="$(runner_apps)" || [ -n "$left" ]; then
+  die "the phone is not clear of the apps earlier runs put on it${left:+: }${left//$'\n'/, }. $phone_hint"
+fi
 
 # The rows of the table of excluded tests for a package's test binary, as `kind<TAB>test<TAB>child<TAB>environment`.
 excluded_rows() {
@@ -263,36 +265,33 @@ test_log() {
 # The process ids the phone lists for the installed app's executable, one a line, from the phone's own list of
 # its processes, some of which it names no executable of; fails when the phone does not answer.
 app_processes() {
+  local name="${installed#"$bundle_prefix"}"
   xcrun devicectl device info processes --device "$device" --json-output "$work/processes.json" >/dev/null 2>&1 </dev/null &&
-    jq -r --arg executable "/$installed_executable" \
+    jq -r --arg executable "/$name.app/$name" \
       '.result.runningProcesses[] | select((.executable // "") | endswith($executable)) | .processIdentifier' "$work/processes.json"
 }
 
-# Resumes the app a launch started, for as long as the launch's devicectl, `<devicectl pid>`, waits on it:
-# every process the phone lists for the app and did not list `<before>` the launch is resumed (one whose resume
-# fails is tried again at the next read), and the list is read every second until one is resumed and every five
-# seconds after. A process listed before the launch is none of its own, and one an earlier run left there,
-# stopped, would run tests nothing reads until this launch's `--terminate-existing` ended it. One a launch of
-# this run left stopped may be listed only later, and is of another app (`install_anew`). Of the others neither
-# the list nor devicectl, whose words on the console name the bundle alone, tells the launch's own: the phone may
-# start another process of an app just after it ends, which stays listed for seconds, and which may be listed alone
-# before the launch's own shows. So resuming only the one process found, or stopping at the first resume or the
-# first output (devicectl writes lines of its own into the log before the app starts), would leave the app stopped
-# until the launch limit. Resuming the other too harms nothing, since no launch left it stopped: it has ended, runs
-# on, or is ended by `--terminate-existing`.
-# Each resume's output goes to `<log>.resume`, and `app_ran` says from the first one asked for that the app may
-# have run: the phone may have done what a resume that failed asked. `resume_app <devicectl pid> <log> <before>`
-# fails when no process of the app could be resumed in 60 reads of the list, or the launch ended with none
-# resumed.
+# Resumes the app a launch started, for as long as the launch's devicectl, `<devicectl pid>`, waits on it: every
+# process the phone lists for the app is resumed (one whose resume fails is tried again at the next read), and the
+# list is read every second until one is resumed and every five seconds after. None of them is one an earlier launch
+# left stopped, which would run tests nothing reads: what ends those is in `put_on_phone`. Of the rest, neither the
+# list nor devicectl, whose words on the console name the bundle alone, tells the launch's own: the phone may start
+# another process of an app just after it ends, which stays listed for seconds, and which may be listed alone before
+# the launch's own shows. So resuming only the one process found, or stopping at the first resume or the first output
+# (devicectl writes lines of its own into the log before the app starts), would leave the app stopped until the
+# launch limit. Resuming the other too harms nothing: it has ended, runs on, or is ended by `--terminate-existing`.
+# Each resume's output goes to `<log>.resume`, and `app_ran` says from the first one asked for that the app may have
+# run: the phone may have done what a resume that failed asked. `resume_app <devicectl pid> <log>` fails when no
+# process of the app could be resumed in 60 reads of the list, or the launch ended with none resumed.
 resume_app() {
-  local launcher="$1" log="$2" before="$3" reads=0 resumed="" pid pause
+  local launcher="$1" log="$2" reads=0 resumed="" pid pause
   while kill -0 "$launcher" 2>/dev/null; do
     if [ -z "$resumed" ] && [ "$reads" -ge 60 ]; then
       return 1
     fi
     reads=$((reads + 1))
     for pid in $(app_processes || true); do
-      case " $before $resumed " in *" $pid "*) continue ;; esac
+      case " $resumed " in *" $pid "*) continue ;; esac
       app_ran=yes
       if xcrun devicectl device process resume --device "$device" --pid "$pid" >>"$log.resume" 2>&1 </dev/null; then
         resumed+=" $pid"
@@ -377,7 +376,7 @@ take_results() {
 # for a debugger is not held to that allowance. The app still runs in the foreground, where it may use the GPU and
 # the hardware encoders, as an app's export does.
 launch() {
-  local log="$1" word console server before results=""
+  local log="$1" word console server results=""
   local -a environment=()
   shift
   while [ "$1" != -- ]; do
@@ -388,7 +387,7 @@ launch() {
   shift
   if [ "$swift_mode" = yes ]; then
     hosts_launched=$((hosts_launched + 1))
-    results="results-$run_results_id-$hosts_launched.txt"
+    results="results-$hosts_launched.txt"
     environment+=("DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS=$results")
   fi
   launch_status=0
@@ -397,22 +396,16 @@ launch() {
   # place of a log an earlier launch left under the same name: a request in that one would be served to this app.
   # Results an earlier launch left there would be read as this one's, were none copied over them.
   rm -f "$log" "$log.resume" "$log.results"
-  # Without the list, a process an earlier run left could not be told from this launch's own.
-  if ! before="$(app_processes | tr '\n' ' ')"; then
-    launch_status=1
-    echo "ios-device-test: the phone did not say which processes run on it, so the app was not launched" >"$log"
-    return 0
-  fi
   env ${environment[@]+"${environment[@]}"} xcrun devicectl device process launch --console --terminate-existing \
     --start-stopped --timeout "$launch_limit" --device "$device" "$installed" "$@" >"$log" 2>&1 </dev/null &
   console=$!
   serve_requests "$console" "$log" &
   server=$!
-  if resume_app "$console" "$log" "$before"; then
+  if resume_app "$console" "$log"; then
     wait "$console" || launch_status=$?
   else
     # An app never resumed would wait, stopped, until the launch limit, so its launch ends here as a failed one;
-    # the uninstall ends the app.
+    # an install or the uninstall ends the app.
     kill -KILL "$console" 2>/dev/null || true
     # Without the shell's own line that it killed the job, which says nothing the log does not.
     wait "$console" 2>/dev/null || true
@@ -444,7 +437,7 @@ started() { grep -Eqs '^running [0-9]+ tests?$' "$(results_of "$1")"; }
 # stops the run, since no test after it would run either. An app that was let run may have run its tests, whatever
 # the runner could read of them, and failed one: a second launch that passed would pass over that. So a launch that
 # was to run tests is not made again once its app ran, and the run stops there. Listing tests runs none, so that is
-# asked again either way. A launch made again is of an app of its own (`install_anew`):
+# asked again either way. The app is put on the phone again first, which ends what the failed launch left there:
 # `launched <check> <what failed> <log> <environment word>… -- <harness argument>…`.
 launched() {
   local check="$1" what="$2" log="$3" attempt=1 unread=""
@@ -459,7 +452,7 @@ launched() {
     [ "$attempt" -lt 3 ] || break
     attempt=$((attempt + 1))
     sleep 5
-    install_anew
+    put_on_phone
   done
   cat "$log" >&2
   die "$what on the phone$unread: see $log. $phone_hint"
@@ -479,6 +472,16 @@ built_for() {
   # version would depend on which of the two finished first instead of on what vtool said.
   build="$(xcrun vtool -show-build "$1")" || return 1
   awk '$1 == "minos" || $1 == "version" { print $2; exit }' <<<"$build"
+}
+
+# Puts the app `installed` names, wrapped by `install_app`, on the phone. Over the same app this ends each process of
+# it, one that stands stopped too, and a launch of it that nothing waits for any more, whose app the phone may still
+# start later. So a launch that follows it finds no process of the app but its own.
+put_on_phone() {
+  local name="${installed#"$bundle_prefix"}"
+  ask_the_phone "$logs/$name.install.log" device install app --device "$device" "$work/$name.app" && return 0
+  cat "$logs/$name.install.log" >&2
+  die "cannot install $name on the phone. $phone_hint"
 }
 
 # Wrap one test binary in an app, sign it, and install it: `install_app <app name> <executable> [<folder>]`.
@@ -509,32 +512,17 @@ install_app() {
   "$plist_buddy" -c "Add :application-identifier string $team.$bundle" -c "Add :com.apple.developer.team-identifier string $team" \
     -c "Add :get-task-allow bool true" "$work/entitlements.plist" >/dev/null
   codesign --force --sign "$CRAFTBRIDGE_SIGNING_IDENTITY" --entitlements "$work/entitlements.plist" "$app" >&2 || die "cannot sign $name"
-  if ! ask_the_phone "$logs/$name.install.log" device install app --device "$device" "$app"; then
-    cat "$logs/$name.install.log" >&2
-    die "cannot install $name on the phone. $phone_hint"
-  fi
-  on_phone+=("$bundle")
   installed="$bundle"
-  installed_executable="${app##*/}/$name"
-  installed_from=("$@")
+  put_on_phone
 }
 
-# Installs the installed app once more under a name no app of this run had, for a launch that is made again: the
-# failed launch may have left its app on the phone, stopped, and the phone may list that process at any moment after,
-# so no list tells it from the next launch's own but by the app it is of. Let run, it would run its tests with
-# nothing to read them, and what failed in them would be lost behind a launch that passes. The uninstall that ends
-# the run ends it, with every other app of the run's.
-install_anew() {
-  local -a from=("${installed_from[@]}")
-  installed_anew=$((installed_anew + 1))
-  install_app "${from[0]}.again$installed_anew" "${from[@]:1}"
-  installed_from=("${from[@]}")
-}
-
-# The counts of a harness's last `test result:` line in its results, `passed failed`, or nothing when they have
-# none (the app was killed before the harness finished).
+# The counts of a harness's last `test result:` line in its results, `passed failed`, or nothing when they have no
+# such line whole, its newline included: a harness writes it last, so whatever cut the line cut the harness short.
+# sed reads a last line without a newline as it reads any other, so a word of our own follows the results.
 result_of() {
-  sed -n 's/^test result: [A-Za-z]*\. \([0-9]*\) passed; \([0-9]*\) failed;.*/\1 \2/p' "$1" | tail -n 1
+  { cat "$1" && echo end; } |
+    sed -n 's/^test result: [A-Za-z]*\. \([0-9]*\) passed; \([0-9]*\) failed; [0-9]* ignored; [0-9]* measured; [0-9]* filtered out; finished in [0-9.]*s$/\1 \2/p' |
+    tail -n 1
 }
 
 # What a launch's harness says it ran, into `passed` and `failed`: the counts of its `test result:` line, or,
@@ -850,7 +838,6 @@ run_swift_suite() {
     all_never_ran=$((all_never_ran + never_ran))
     all_outside=$((all_outside + outside))
   done <<<"$tests"
-  uninstall
   printf '%s' "$stopped"
   echo "swift-tests: $(counted "$all_passed" "$all_failed" "$all_left_out" "$all_never_ran" "$all_outside")"
   [ "$verdict" -eq 0 ] && [ "$all_passed" -gt 0 ] || exit 1
