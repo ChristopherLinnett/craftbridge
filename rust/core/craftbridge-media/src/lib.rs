@@ -58,7 +58,8 @@ pub enum Availability {
     /// There is no hardware decoder to use: the device reports none, as the iOS Simulator does, or this
     /// build has no backend for its platform. Every stream goes to the software decoders.
     Unavailable,
-    /// Streams a hardware decoder supports are decoded by it; the name is the backend's.
+    /// Streams opened through FilmCraft's registry that a hardware decoder supports are decoded by it; the name is
+    /// the backend's.
     Hardware(&'static str),
 }
 
@@ -101,7 +102,8 @@ fn hardware_decoder(_entry: &SampleEntry, _stream: StreamInfo) -> Result<Box<dyn
     Err(filmcraft_codecs::CodecError::Unsupported("this build has no hardware video decoder".into()))
 }
 
-/// The factory FilmCraft asks first for every movie it opens.
+/// The factory FilmCraft asks first for every movie its own reader opens. An app that opens a movie another way,
+/// with decoders it makes itself, never asks it, and [`decoding_stats`] then counts nothing for that movie.
 fn factory(entry: &SampleEntry) -> Option<Result<Box<dyn VideoDecoder>>> {
     answer(entry, hardware_decoding(), hardware_decoder)
 }
@@ -191,8 +193,8 @@ fn stats_of(counters: HwStats) -> DecodingStats {
     DecodingStats { sessions: counters.sessions, pictures: counters.frames, declined: counters.declined, fallbacks: counters.fallbacks }
 }
 
-/// Registers CraftBridge's decoders in FilmCraft's decoder registry, the one every app that decodes
-/// through FilmCraft opens movies through, and sets whether they may be used (`on`). Call it at engine
+/// Registers CraftBridge's decoders in FilmCraft's decoder registry, the one FilmCraft's own reader opens
+/// movies through for every app that uses it, and sets whether they may be used (`on`). Call it at engine
 /// start; calling it again, as every engine start in a process does, only changes the switch and what
 /// [`availability`] answers. A source picks the switch up when it is reopened.
 ///

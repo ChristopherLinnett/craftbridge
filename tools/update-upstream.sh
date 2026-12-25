@@ -45,8 +45,9 @@
 # revision afresh; from the gate on, the tree keeps the new pin. The update owns the checkout until it ends:
 # the script takes the checkout's one lock before anything else, and every process it starts, the gate's
 # included, inherits it and never takes it again, holding it with it until the last of them has ended; every
-# other run that writes the checkout, a second update, a put-back run alone, and `cargo xtask generate` or
-# the XCFramework's build run alone, waits for all of them, saying so (tools/env.sh, rust/xtask/src/swap.rs).
+# other run that writes the checkout, a second update, a put-back run alone, `cargo xtask generate` or the
+# XCFramework's build run alone, and a device run of the Swift package's tests while it builds them, waits for
+# all of them, saying so (tools/env.sh, rust/xtask/src/swap.rs).
 # Every file the update writes is replaced whole, written beside it and renamed over it, so a stop leaves
 # the file as it stood or as written, never cut short. A run stopped in steps 1 to 4, by a signal or a crash, is put
 # back before this script builds anything (tools/update-put-back.sh), since it may have left a manifest

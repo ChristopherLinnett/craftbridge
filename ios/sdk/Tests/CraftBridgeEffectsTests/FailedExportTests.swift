@@ -81,14 +81,13 @@ private struct Failing {
 }
 
 extension Trait where Self == ConditionTrait {
-    /// A test that sets a limit on the whole process, which every test running beside it would feel as its own
-    /// writes failing: it runs only where asked for, alone (`CRAFTBRIDGE_WHOLE_PROCESS` in the test's
-    /// environment, which `xcodebuild test` passes on only as `TEST_RUNNER_CRAFTBRIDGE_WHOLE_PROCESS`, with
-    /// `-only-testing` naming it). The gate's `swift_test` stage runs exactly such a run of every test
-    /// carrying this, after the suite of the same destination: `cargo xtask swift-whole-process` reads
-    /// which tests carry it from these sources, so a test given the trait joins the gate with no second
-    /// list to keep.
-    fileprivate static var limitsTheWholeProcess: Self {
+    /// A test that limits the whole process, in the size of its files or in the threads its renders share, which
+    /// every test running beside it would feel: it runs only where asked for, alone (`CRAFTBRIDGE_WHOLE_PROCESS` in
+    /// the test's environment, which `xcodebuild test` passes on only as `TEST_RUNNER_CRAFTBRIDGE_WHOLE_PROCESS`,
+    /// with `-only-testing` naming it). The gate's `swift_test` stage runs exactly such a run of every test
+    /// carrying this, after the suite of the same destination: `cargo xtask swift-whole-process` reads which tests
+    /// carry it from these sources, so a test given the trait joins the gate with no second list to keep.
+    static var limitsTheWholeProcess: Self {
         enabled(
             if: ProcessInfo.processInfo.environment["CRAFTBRIDGE_WHOLE_PROCESS"] != nil,
             "only a run asked for, with nothing beside it, limits the whole process")
