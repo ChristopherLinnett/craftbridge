@@ -42,6 +42,9 @@
 #[cfg(test)]
 mod allow_missing_tests;
 mod app;
+#[cfg(test)]
+#[path = "../tests/before_export/mod.rs"]
+mod before_export;
 mod exporter;
 mod files;
 mod fill;

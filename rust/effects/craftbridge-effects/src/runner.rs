@@ -495,8 +495,11 @@ pub(crate) mod tests {
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice, JOURNAL_FILE};
     use effectcraft_engine::project::ItemId;
     use effectcraft_engine::render_queue::CANCELLED;
+    use effectcraft_render::memory::Accountant;
 
-    use crate::outputs::tests::files_below;
+    use crate::exporter::PooledExporter;
+    use crate::exporter::tests::{Cache, ITEM, WITHIN, let_in, until};
+    use crate::outputs::tests::{EARLIER, OWN_FOLDER, earlier_file, files_below, held_in};
 
     /// How long the fake exporter takes over a frame: the code under test is slowed, never the
     /// machine, so the runner's beats fall inside the export however fast the machine is.
@@ -752,8 +755,8 @@ pub(crate) mod tests {
     /// listed either.
     #[test]
     fn an_export_the_memory_cannot_hold_is_listed_before_it_is_refused_and_writes_nothing() {
-        let mut rig = rig_on(1, |slow| Arc::new(crate::exporter::PooledExporter::over(Arc::new(slow), too_little_memory)));
-        let output = out(&rig, "card.png");
+        let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::over(Arc::new(slow), too_little_memory)));
+        let (output, earlier) = (out(&rig, "card.png"), earlier_file(rig.dir.path().join("card_00000.png")));
         let mut listed = 0;
         let answer = export(&mut rig.backend, &serde_json::json!({"output": output, "format": "png"}), &mut |_, _, _| true, &mut |paths| {
             // Time for a render started before the listing ended to have asked the memory.
@@ -772,7 +775,97 @@ pub(crate) mod tests {
             ))
         );
         assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the refused export reached the exporter that writes");
-        assert_eq!(files_below(rig.dir.path()), BTreeSet::new(), "a refused export writes nothing");
+        assert_eq!(held_in(rig.dir.path()), ["card_00000.png"], "a refused export leaves nothing, its own folder neither");
+        assert_eq!(std::fs::read(earlier).expect("the earlier file"), EARLIER, "a refused export writes nothing");
+    }
+
+    /// A 16 by 16 frame lacks two of its four items, so its export waits: for the platform to show them, or for the
+    /// export that is under way to end.
+    #[test]
+    fn an_export_cancelled_while_it_waits_for_its_memory_ends_there_and_writes_nothing() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static LOOKS: AtomicU64 = AtomicU64::new(0);
+        let figure = || {
+            LOOKS.fetch_add(1, Ordering::SeqCst);
+            Ok(2 * ITEM as u64)
+        };
+        let _cache = Cache::of(36, &CACHES);
+        for beside_another in [false, true] {
+            let _other = beside_another.then(|| let_in(&CACHES, || Ok(4 * ITEM as u64), 4, &mut |_, _| true).expect("there is memory for one"));
+            LOOKS.store(0, Ordering::SeqCst);
+            let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), figure, WITHIN)));
+            let (output, earlier) = (out(&rig, "card.png"), earlier_file(rig.dir.path().join("card_00000.png")));
+            let (mut asked, mut meanwhile) = (None, Vec::new());
+            let answer = export(
+                &mut rig.backend,
+                &serde_json::json!({"output": output, "format": "png"}),
+                &mut |_, _, _| {
+                    meanwhile = held_in(rig.dir.path());
+                    asked = (LOOKS.load(Ordering::SeqCst) >= 3).then(Instant::now);
+                    asked.is_none()
+                },
+                &mut unlisted,
+            );
+            assert_eq!(answer, Err(CraftError::Cancelled));
+            let took = asked.expect("the export waited as it was cancelled").elapsed();
+            assert!(took < Duration::from_secs(5), "the cancel was answered after {took:?}");
+            assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the cancelled export reached the exporter that writes");
+            assert_eq!(meanwhile, [OWN_FOLDER, "card_00000.png"], "an export that waits has its own folder already");
+            assert_eq!(held_in(rig.dir.path()), ["card_00000.png"], "a cancelled export leaves nothing, its own folder neither");
+            assert_eq!(std::fs::read(earlier).expect("the earlier file"), EARLIER, "a cancelled export writes nothing");
+        }
+    }
+
+    #[test]
+    fn an_engine_closes_while_its_export_waits_for_another_engines_to_end() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static LOOKS: AtomicU64 = AtomicU64::new(0);
+        let figure = || {
+            LOOKS.fetch_add(1, Ordering::SeqCst);
+            Ok(4 * ITEM as u64)
+        };
+        let _other = let_in(&CACHES, figure, 4, &mut |_, _| true).expect("there is memory for one");
+        let Rig { backend, dir, started, .. } = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), figure, WITHIN)));
+        let folders = folders_in(&dir);
+        let engine = Engine::start_in(&folders, Behind::over(backend), GpuChoice::CpuOnly).expect("the engine starts");
+        let earlier = earlier_file(folders.container.join("a.mp4"));
+        let before = held_in(&folders.container);
+        let request = serde_json::json!({"output": &earlier, "format": "h264"});
+        let (answered, closed) = std::thread::scope(|together| {
+            let export = together.spawn(|| engine.request_with_progress("export runs", request, |_, _, _| {}, &CancelToken::new()));
+            // Closed either way, since an export nobody stops waits for the other as long as this test holds it.
+            let waited = std::panic::catch_unwind(|| until("the export waits", || LOOKS.load(Ordering::SeqCst) >= 4));
+            let closed = engine.close();
+            let answered = export.join().expect("the export answers");
+            waited.unwrap_or_else(|why| std::panic::resume_unwind(why));
+            (answered, closed)
+        });
+        assert_eq!((answered, closed), (Err(CraftError::Cancelled), Ok(())));
+        assert_eq!(started.load(Ordering::SeqCst), 0, "the export never began");
+        assert_eq!((held_in(&folders.container), journal_of(&folders)), (before, String::new()), "it left something, or its entries");
+        assert_eq!(std::fs::read(earlier).expect("the earlier file"), EARLIER, "an export that never began writes nothing");
+    }
+
+    /// The first export's frames render on a thread of their own while its listener waits, so it comes to its end, and the
+    /// second begins. Both write into one folder, where the second's own stands as the first moves its file and ends.
+    #[test]
+    fn an_export_a_listener_starts_and_waits_for_waits_for_the_one_it_listens_to_and_runs() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        // Frames enough for the first to be under way at a beat of its listener.
+        let rig = || rig_on(10, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), || Ok(4 * ITEM as u64), WITHIN)));
+        let (mut first, mut second) = (rig(), rig());
+        let [one, two] = ["a.mp4", "b.mp4"].map(|name| serde_json::json!({"output": out(&first, name), "format": "h264"}));
+        let (started, mut inside) = (first.started.clone(), None);
+        let mut listener = |_, _, _| {
+            if inside.is_none() && started.load(Ordering::SeqCst) == 1 {
+                let begun = Instant::now();
+                inside = Some(export(&mut second.backend, &two, &mut |_, _, _| begun.elapsed() < Duration::from_secs(10), &mut unlisted));
+            }
+            true
+        };
+        export(&mut first.backend, &one, &mut listener, &mut unlisted).expect("the first export ends");
+        inside.expect("the listener started another").expect("the second export runs once the first has ended");
+        assert_eq!(held_in(first.dir.path()), ["a.mp4", "b.mp4"]);
     }
 
     #[test]
@@ -1117,7 +1210,7 @@ pub(crate) mod tests {
     /// while it holds the file the export is writing.
     fn own_folder_of(folders: &Folders) -> PathBuf {
         let files = files_below(&folders.container);
-        let own = files.iter().filter_map(|file| file.split_once('/')).find(|(folder, _)| folder.starts_with(".craftbridge-export-"));
+        let own = files.iter().filter_map(|file| file.split_once('/')).find(|(folder, _)| folder.starts_with(OWN_FOLDER));
         resolved(folders, own.unwrap_or_else(|| panic!("the file the export is writing is gone: {files:?}")).0)
     }
 

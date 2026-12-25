@@ -157,7 +157,7 @@ pub(crate) mod tests {
     }
 
     /// What the name of an export's own folder starts with.
-    const OWN_FOLDER: &str = ".craftbridge-export-";
+    pub(crate) const OWN_FOLDER: &str = ".craftbridge-export-";
 
     /// Fail every job of the exports of `backend` that writes at an output in `dir` ([`Watched`]).
     pub(crate) fn watch(backend: &mut Backend, dir: &Path) {
@@ -211,9 +211,7 @@ pub(crate) mod tests {
                 // A queue lists the files of its finished items again as it ends, which lists nothing new.
                 if !paths.iter().all(|path| listed.contains(path)) {
                     assert_eq!(files_below(&dir), before, "every file is listed before the render writes the first");
-                    let asked =
-                        std::fs::read_dir(&dir).expect("the folder reads").flatten().any(|there| there.file_name().to_string_lossy().starts_with(OWN_FOLDER));
-                    assert!(asked, "a file was listed before the export had its own folder");
+                    assert!(held_in(&dir).iter().any(|name| name == OWN_FOLDER), "a file was listed before the export had its own folder");
                     listed.extend(paths.iter().cloned());
                 }
                 Ok(())
@@ -256,6 +254,24 @@ pub(crate) mod tests {
             }
         }
         found
+    }
+
+    /// What a file holds that stood at an output before the export ([`earlier_file`]).
+    pub(crate) const EARLIER: &[u8] = b"an earlier file";
+
+    /// Put the earlier file at `path`.
+    pub(crate) fn earlier_file(path: PathBuf) -> PathBuf {
+        std::fs::write(&path, EARLIER).expect("the earlier file");
+        path
+    }
+
+    /// The names of what lies in `folder` itself, folders among it, that of an export's own folder as [`OWN_FOLDER`], since
+    /// the rest of it is drawn.
+    pub(crate) fn held_in(folder: &Path) -> Vec<String> {
+        let entries = std::fs::read_dir(folder).expect("a folder reads").flatten().map(|entry| entry.file_name().to_string_lossy().into_owned());
+        let mut names: Vec<String> = entries.map(|name| if name.starts_with(OWN_FOLDER) { OWN_FOLDER.to_string() } else { name }).collect();
+        names.sort_unstable();
+        names
     }
 
     fn names(names: &[&str]) -> BTreeSet<String> {

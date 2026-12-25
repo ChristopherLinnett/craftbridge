@@ -203,7 +203,7 @@ A service is still killable — low memory ends even foreground services on smal
 
 ## Two engines, one folder
 
-One engine runs its exports one after another. An app with two documents open has two engines, and their exports can run at the same time, into one folder too, since each renders in a folder of its own. Two engines that share a config folder share the export journal, so an export to the very file the other is writing is refused with `Io` (`IoException` on Android), which names the file. Engines with config folders of their own know nothing of each other's files, so never have two of them write one file at a time.
+One engine runs its exports one after another. An app with two documents open has two engines, and their exports can run at the same time where the phone has memory for both, into one folder too, since each renders in a folder of its own; where it has not, the later one waits for the other to end. Two engines that share a config folder share the export journal, so an export to the very file the other is writing is refused with `Io` (`IoException` on Android), which names the file. Engines with config folders of their own know nothing of each other's files, so never have two of them write one file at a time.
 
 EffectCraft's exporter locks the folder it writes in, with a `flock`, and that is the export's own. So an export takes no lock on the output's folder, and one the app's own code holds there keeps no export out.
 

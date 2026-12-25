@@ -190,7 +190,7 @@ fn empty_file(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outputs::tests::{files_below, watch};
+    use crate::outputs::tests::{EARLIER, earlier_file, files_below, watch};
     use crate::runner::export;
     use crate::session;
     use effectcraft_automation::Backend;
@@ -201,8 +201,6 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
     use std::time::Duration;
-
-    const EARLIER: &[u8] = b"an earlier file";
 
     /// A project of one composition of five frames in a scratch folder, exported by EffectCraft's own exporter,
     /// which is held to write nothing at an output, unless the test gives another.
@@ -231,8 +229,7 @@ mod tests {
 
         /// Put the earlier file at `name`.
         fn earlier(&self, name: &str) -> PathBuf {
-            fs::write(self.at(name), EARLIER).expect("the earlier file");
-            self.at(name)
+            earlier_file(self.at(name))
         }
 
         /// Queue an item with each of `items`, the output of each a name in the scratch folder, and export the

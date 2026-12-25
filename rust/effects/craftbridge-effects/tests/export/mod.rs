@@ -557,8 +557,9 @@ fn a_cancelled_export_answers_cancelled_and_leaves_no_output() {
     engine.close().expect("the engine closes");
 }
 
-/// An app with two documents open has two engines, whose exports may run at the same time, into one folder too:
-/// each renders in a folder of its own. Only an export to the very file the other writes is refused, as the
+/// An app with two documents open has two engines, whose exports may run at the same time, into one folder too, as
+/// these small ones do: each renders in a folder of its own, and there is memory for both, without which the second
+/// would wait for the first to end. Only an export to the very file the other writes is refused, as the
 /// journal words it, naming the file (`docs/background-exports.md`), and one into the other's own folder, which
 /// would go with it. The first export is hours of frames, so it is
 /// still rendering when the second engine's exports have answered, and only its cancel ends it.

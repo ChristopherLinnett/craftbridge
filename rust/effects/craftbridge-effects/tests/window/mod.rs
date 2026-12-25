@@ -13,7 +13,8 @@ struct GoneWindow(Arc<AtomicU32>);
 impl Swapchain for GoneWindow {
     fn capabilities(&self, _: &wgpu::Adapter) -> wgpu::SurfaceCapabilities {
         wgpu::SurfaceCapabilities {
-            formats: vec![wgpu::TextureFormat::Bgra8Unorm],
+            // An iPhone's and a Mac's surface takes the first, an Android phone's the second.
+            formats: vec![wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm],
             present_modes: vec![wgpu::PresentMode::Fifo],
             alpha_modes: vec![wgpu::CompositeAlphaMode::Opaque],
             ..Default::default()
