@@ -8,7 +8,7 @@ use std::os::unix::fs::symlink;
 use std::slice::from_ref;
 use std::sync::atomic::AtomicBool;
 
-type Failed = Box<dyn std::error::Error>;
+pub(super) type Failed = Box<dyn std::error::Error>;
 
 /// The name an own folder may have.
 fn named(letters: &str) -> String {
@@ -304,6 +304,16 @@ fn an_earlier_builds_journal_is_dealt_with_as_it_was() -> Test {
     Ok(())
 }
 
+/// The answer to an export that asks for a folder for `output`, in `locked`, which closes between the look at it and
+/// the making.
+pub(super) fn own_folders_as_it_closes(export: &mut Pending, sand: &Sandbox, output: &Path) -> std::result::Result<Result<OwnFolders>, Failed> {
+    let (folders, chosen) = OwnFolders::chosen(&export.journal.root, &[output.to_path_buf()], Some(export.listing()))?;
+    set_mode(&sand.real("locked"), 0o500)?;
+    let answer = export.with_own(folders, &chosen);
+    set_mode(&sand.real("locked"), 0o700)?;
+    Ok(answer)
+}
+
 /// What a disk that refuses costs: a folder it will not make fails the ask, which names it, and is listed no
 /// more, since whatever comes to stand at its name is not the export's; one it will not let go of stays
 /// listed, the export's own answer standing, with nothing in it but what the disk keeps, says why that stays,
@@ -319,11 +329,8 @@ fn a_disk_that_refuses_an_own_folder_leaves_the_journal_true() -> Test {
         fs::write(own.join(format!("part_{part}")), b"half")?;
     }
     let (shut, locked) = (own.join(".cleanup/deeper"), sand.put("locked/earlier.mp4", b"a movie"));
-    set_mode(&sand.real("locked"), 0o500)?;
-    let mut other = sand.journal().pending();
-    let refused = other.own_folders(from_ref(&locked));
+    let refused = own_folders_as_it_closes(&mut sand.journal().pending(), &sand, &locked)?;
     let listed = journal(&sand)?.get(OWN_FOLDERS).and_then(Value::as_array).map(Vec::len);
-    set_mode(&sand.real("locked"), 0o700)?;
     let words = format!("cannot make the export's own folder {}", sand.real("locked").display());
     assert!(matches!(&refused, Err(CraftError::Io { message, .. }) if message.starts_with(&words)), "{refused:?}");
     assert_eq!(listed, Some(1), "the journal lists a folder the export did not make");

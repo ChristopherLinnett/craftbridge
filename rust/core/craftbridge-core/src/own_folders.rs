@@ -13,7 +13,7 @@ use crate::error::CraftError;
 use crate::folders::Confined;
 use crate::journal::{Listing, Move, Refusal, Settled, Stamp};
 use rustix::fd::{AsFd, OwnedFd};
-use rustix::fs::{Access, AtFlags, CWD, Dir, Mode, OFlags, accessat, mkdirat, openat, unlinkat};
+use rustix::fs::{Access, AtFlags, CWD, Dir, Mode, OFlags, accessat, mkdirat, openat, renameat, statat, unlinkat};
 use rustix::io::Errno;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -31,15 +31,16 @@ const PREFIX: &str = ".craftbridge-export-";
 /// How many letters are drawn for a name, each a lower-case hexadecimal digit: 64 bits, so no two draws meet.
 const DRAWN: usize = 16;
 
+/// An own folder, or the system's word where it lets the app put nothing new in the folder it would lie in.
+type Own = std::result::Result<PathBuf, Errno>;
+
 /// The folders one ask of an export made it ([`crate::export::own_folders`], which says when they go).
 #[derive(Debug)]
 pub struct OwnFolders {
-    /// Each folder an output was handed over in, with the own folder its outputs have; and each output that
-    /// is a link itself, which lands elsewhere than beside its name. Each as its caller spelt it and as where
-    /// it lands.
-    beside: BTreeMap<PathBuf, PathBuf>,
-    /// Each output handed over that is a link itself, with the file it leads to.
-    links: BTreeMap<PathBuf, PathBuf>,
+    /// Each folder an output was handed over in, and each output that is a link itself, which lands elsewhere
+    /// than beside its name: each as its caller spelt it and as where it lands, with the own folder its outputs
+    /// have, or why the system denies them one, and where below the root it landed as these folders were asked for.
+    beside: BTreeMap<PathBuf, (Own, PathBuf)>,
     /// The folders no journal lists, each the folder it lies in and its name: they go with this handle.
     unlisted: Vec<(PathBuf, PathBuf)>,
     /// The listing of the export they are for, where a journal lists them.
@@ -50,24 +51,39 @@ impl OwnFolders {
     /// The own folder of `output`, one of the outputs handed over or a name beside one, as it was spelt or
     /// as where it lands: it is there, empty until the export writes in it, and on the volume `output` lands
     /// on, so one rename takes a file from it to where `output` lands ([`Place::put`]). `None` for a path in
-    /// none of their folders.
+    /// none of their folders, and for one in a folder the app could put nothing new in as it asked, of which
+    /// [`OwnFolders::replaceable`] says why. The export writes nothing for that one: what it put at the output itself
+    /// would stay, half-written or not.
     #[must_use]
     pub fn of(&self, output: &Path) -> Option<&Path> {
-        self.beside.get(output).or_else(|| self.beside.get(output.parent()?)).map(PathBuf::as_path)
+        self.asked(output)?.0.as_deref().ok()
     }
 
-    /// The file `output` leads to: the one the link there reaches when it is one of the outputs handed over and a
-    /// link was there then, and otherwise, or where that link reaches nothing, `output` itself. A writer that
-    /// writes through a link asks [`OwnFolders::replaceable`] of this file, which leaves the link in its place.
+    /// The own folder of `output`, and where below the root `output` landed as it was asked for.
+    fn asked(&self, output: &Path) -> Option<(&Own, PathBuf)> {
+        if let Some((own, landed)) = self.beside.get(output) {
+            return Some((own, landed.clone()));
+        }
+        let (own, landed) = self.beside.get(output.parent()?)?;
+        Some((own, landed.join(output.file_name()?)))
+    }
+
+    /// The file `output` leads to: where the link there landed as these folders were asked for, when it is one of the
+    /// outputs handed over, and otherwise `output` itself. A link that reaches nothing is told with itself, and so is one
+    /// that has no own folder: [`OwnFolders::replaceable`] refuses either by the name its caller knows. A writer that
+    /// writes through a link asks that of this answer, which leaves the link in its place.
     #[must_use]
-    pub fn leads_to<'a>(&'a self, output: &'a Path) -> &'a Path {
-        self.links.get(output).map_or(output, PathBuf::as_path)
+    pub fn leads_to(&self, output: &Path) -> PathBuf {
+        let root = self.listing.as_ref().map_or(Path::new("/"), Listing::container);
+        let landed = self.beside.get(output).filter(|(own, _)| own.is_ok()).map(|(_, landed)| root.join(landed));
+        landed.filter(|file| !file.is_symlink()).unwrap_or_else(|| output.to_path_buf())
     }
 
-    /// Whether a finished file may take the place of `output`, one these folders are for: where nothing
-    /// stands, and where a regular file does that the app may write. Asked as a job of the export begins,
-    /// before it renders, so an output that cannot be replaced costs no render, and answered with the place as
-    /// it is then, which [`Place::put`] looks for again.
+    /// Whether a finished file may take the place of `output`, one these folders are for and the export has
+    /// listed: where nothing stands, and where a regular file does that the app may write, in a folder it may put
+    /// a new file in. Where folders are missing, the deepest one that is there is asked. Asked as a job of the
+    /// export begins, before it renders, so an output that cannot be replaced costs no render, and answered with
+    /// the place as it is then, which [`Place::put`] looks for again.
     ///
     /// `output` is looked at as itself, so a link there is refused: to replace the file it leads to, ask of
     /// that file ([`OwnFolders::leads_to`]).
@@ -75,49 +91,59 @@ impl OwnFolders {
     /// # Errors
     ///
     /// [`CraftError::Io`], in the words EffectCraft's exporter refuses such an output in, for a folder, a link
-    /// or anything else that is no regular file, a file the app may not write, and a path the disk will not
-    /// look at, and for one that lands outside the app's container by now; [`CraftError::InvalidParams`] for an
-    /// output none of these folders is for.
+    /// or anything else that is no regular file, a file the app may not write, a folder it may not read, write and
+    /// search or could put nothing new in as the export asked, and a path the disk will not look at or takes no such
+    /// name for; and for one that lands outside the app's container or elsewhere in it by now, or where the export has
+    /// listed no file.
+    /// [`CraftError::InvalidParams`] for an output none of these folders is for.
     pub fn replaceable(&self, output: &Path) -> Result<Place> {
-        if self.of(output).is_none() {
+        let Some((own, landed)) = self.asked(output) else {
             return Err(CraftError::invalid_params(format!("the export asked for no folder of its own for the output {}", output.display())));
+        };
+        // Nothing was rendered for it, even where the folder takes a file by now.
+        own.as_ref().map_err(|denied| refused(output, &io::Error::from(*denied)))?;
+        let listed = self.listing.as_ref().map(|listing| listing.lies(output).map(|at| (listing.clone(), at))).transpose()?;
+        let mut place = Place { output: output.to_path_buf(), listed, stood: None };
+        place.stood = place.standing()?.as_ref().map(told);
+        if let Some((listing, at)) = &mut place.listed {
+            *at = listing.entry_at(output, at, &landed)?;
         }
-        self.listing.as_ref().map_or(Ok(()), |listing| listing.confines(output))?;
-        Ok(Place { output: output.to_path_buf(), stood: standing(output)?.as_ref().map(told), listing: self.listing.clone() })
+        Ok(place)
     }
 
-    /// The paths below `root`, as entries of the journal spell them, whose files these folders are for: each
-    /// folder the outputs land in, and where each that is a link itself lands.
+    /// The paths below `root`, as entries of the journal spell them, where the export leaves nothing itself: each
+    /// folder the outputs land in, and where each that is a link itself lands. Those that have no own folder are among
+    /// them, since nothing is written for them either.
     pub(crate) fn covered<'a>(&'a self, root: &'a Path) -> impl Iterator<Item = &'a Path> {
         self.beside.keys().filter_map(move |covered| covered.strip_prefix(root).ok())
     }
 
     /// Choose a folder for each of `outputs`, one for each folder that is there now and that they land in or
-    /// below, and answer them with their paths below `root`, none made yet. An output that lands outside
-    /// `root` is refused. `listing` is that of the export they are for, where a journal lists them.
+    /// below, and answer them with their paths below `root`, none made yet. Where the app may put nothing new in that
+    /// folder there is none, and the other outputs have theirs. An output that lands outside `root` is refused.
+    /// `listing` is that of the export they are for, where a journal lists them.
     pub(crate) fn chosen(root: &Path, outputs: &[PathBuf], listing: Option<Listing>) -> Result<(Self, Vec<PathBuf>)> {
         let confined = Confined::default();
-        let (mut beside, mut leading, mut chosen) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let (mut beside, mut chosen) = (BTreeMap::new(), BTreeMap::new());
         for output in outputs {
             let links = fs::symlink_metadata(output).is_ok_and(|found| found.file_type().is_symlink());
-            let landing = if links { None } else { confined.landing(root, output)? };
-            let lands = landing.map_or_else(|| confined.written(root, output), Ok)?;
+            let lands = if links { confined.written(root, output) } else { confined.lies(root, output) }?;
             let asked = if links { output } else { output.parent().unwrap_or(output) };
             if beside.contains_key(asked) {
                 continue;
             }
             let there = lands.ancestors().skip(1).find(|folder| root.join(folder).is_dir()).unwrap_or(Path::new(""));
-            let folder = root.join(chosen.entry(there.to_path_buf()).or_insert_with(|| there.join(drawn())));
-            // A link to nothing resolves to a link, its own place in another spelling than its caller's.
-            let reached = root.join(&lands);
-            if links && !reached.is_symlink() {
-                leading.insert(output.clone(), reached);
-            }
-            let landed = if links { Some(lands.as_path()) } else { lands.parent() };
-            beside.extend(landed.map(|landed| (root.join(landed), folder.clone())));
-            beside.insert(asked.to_path_buf(), folder);
+            let own = chosen.entry(there.to_path_buf()).or_insert_with(|| {
+                let name = PathBuf::from(drawn());
+                // Reached as it is made: with no journal, from the folder it lies in ([`OwnFolders::unlisted`]).
+                let takes = if listing.is_some() { takes_new(root, &there.join(&name)) } else { takes_new(&root.join(there), &name) };
+                takes.map(|()| there.join(name))
+            });
+            let own = own.as_ref().map(|folder| root.join(folder)).map_err(|denied| *denied);
+            let landed = if links { lands.as_path() } else { lands.parent().unwrap_or(Path::new("")) };
+            beside.extend([root.join(landed), asked.to_path_buf()].map(|covered| (covered, (own.clone(), landed.to_path_buf()))));
         }
-        Ok((Self { beside, links: leading, unlisted: Vec::new(), listing }, chosen.into_values().collect()))
+        Ok((Self { beside, unlisted: Vec::new(), listing }, chosen.into_values().flatten().collect()))
     }
 
     /// The folders of an export no journal lists, which knows no root to keep them in.
@@ -149,10 +175,11 @@ impl Drop for OwnFolders {
 #[derive(Debug)]
 pub struct Place {
     output: PathBuf,
+    /// The listing of the export, and where below the container it lists the output, which is where the file goes
+    /// whatever the output's path leads to by then. None where no journal lists it.
+    listed: Option<(Listing, String)>,
     /// The file that stood there, as [`told`].
     stood: Option<(u64, Stamp)>,
-    /// As [`OwnFolders`] has it.
-    listing: Option<Listing>,
 }
 
 impl Place {
@@ -166,24 +193,28 @@ impl Place {
     ///
     /// Every place is looked at again before that, and once more just before its own move, and left as it is when
     /// it is no longer what it was. The system has no call for the look and the rename at once, so a file another
-    /// writer puts there between the two is replaced. The move does not wait until the disk holds the new file, so a
-    /// power cut just after may leave neither whole.
+    /// writer puts there between the two is replaced. A file goes only where the export has listed it: its folder is
+    /// reached from the container down, no link on the way followed, and held open while the file moves into it. The
+    /// move does not wait until the disk holds the new file, so a power cut just after may leave neither whole.
     ///
     /// # Errors
     ///
     /// [`CraftError::InvalidParams`], with nothing moved, for the files of two exports.
     ///
     /// [`CraftError::Io`] where another file stands at an output by now, or none does any more, where one may no
-    /// longer be replaced or lands outside the app's container, where what is to be moved is no regular file, where
-    /// the journal cannot be written, and for a disk that refuses. Nothing has moved then, unless what is wrong
-    /// came up between the moves: the files before that one have gone to their outputs, and it and the rest are
-    /// where they were, as their outputs are.
+    /// longer be replaced or leads elsewhere, where what is to be moved is no regular file, where the journal cannot
+    /// be written, and for a disk that refuses. Nothing has moved then, unless what is wrong came up between the
+    /// moves: the files before that one have gone to their outputs, and it and the rest are where they were, as their
+    /// outputs are.
     pub fn put(moves: impl IntoIterator<Item = (Self, PathBuf)>) -> Result<()> {
         let moves: Vec<(Self, PathBuf)> = moves.into_iter().collect();
-        let listing = moves.first().and_then(|(place, _)| place.listing.as_ref());
+        let listing = moves.first().and_then(|(place, _)| place.listing());
         // The names go to one export's entries, so another's file would stay however that one ends.
-        if moves.iter().any(|(place, _)| place.listing.as_ref() != listing) {
+        if moves.iter().any(|(place, _)| place.listing() != listing) {
             return Err(CraftError::invalid_params("the finished files of two exports cannot be moved together"));
+        }
+        if let Some(listing) = listing {
+            listing.still_hold(moves.iter().filter_map(|(place, _)| Some((place.output.as_path(), place.listed.as_ref()?.1.as_str()))))?;
         }
         let named = moves.iter().map(|(place, finished)| place.named(finished)).collect::<Result<Vec<_>>>()?;
         if let Some(listing) = listing {
@@ -191,8 +222,7 @@ impl Place {
         }
         for (place, finished) in &moves {
             place.stands()?;
-            let folders = place.output.parent().map_or(Ok(()), fs::create_dir_all);
-            folders.and_then(|()| fs::rename(finished, &place.output)).map_err(|error| place.unmoved(&error))?;
+            place.taken_by(finished).map_err(|error| place.unmoved(&error))?;
         }
         Ok(())
     }
@@ -209,12 +239,72 @@ impl Place {
         if let Some(earlier) = &earlier {
             fs::set_permissions(finished, earlier.permissions()).map_err(|error| self.unmoved(&error))?;
         }
-        Ok((&self.output, earlier, whole))
+        Ok((self.listed.as_ref().map_or("", |(_, at)| at), earlier, whole))
+    }
+
+    fn listing(&self) -> Option<&Listing> {
+        self.listed.as_ref().map(|(listing, _)| listing)
+    }
+
+    /// Move `finished` here, into the folder held open, with the folders on the way made where they are missing.
+    pub(crate) fn taken_by(&self, finished: &Path) -> io::Result<()> {
+        let (start, below) = self.start()?;
+        let (mut folder, left) = reach(&start, &below)?;
+        let (&name, missing) = left.split_last().ok_or(Errno::INVAL)?;
+        for &name in missing {
+            match mkdirat(&folder, name, Mode::RWXU | Mode::RWXG | Mode::RWXO) {
+                Ok(()) | Err(Errno::EXIST) => folder = opened(&folder, name)?,
+                refused => refused?,
+            }
+        }
+        Ok(renameat(CWD, finished, folder, name)?)
+    }
+
+    /// The folder from which the place is reached, and the place below it.
+    fn start(&self) -> io::Result<(PathBuf, PathBuf)> {
+        if let Some((listing, at)) = &self.listed {
+            return Ok((listing.container().to_path_buf(), PathBuf::from(at)));
+        }
+        // No container is known then, and a phone's app may not open the folders above its own.
+        let there = self.output.ancestors().skip(1).find(|folder| folder.is_dir()).unwrap_or(Path::new("/"));
+        Ok((fs::canonicalize(there)?, self.output.strip_prefix(there).map_err(io::Error::other)?.to_path_buf()))
+    }
+
+    /// The file here, or none where nothing is, refused where it may not be replaced or no new one be put here
+    /// ([`OwnFolders::replaceable`]). The system is asked, since more than a mode's bits decides what it lets the app do.
+    fn standing(&self) -> Result<Option<fs::Metadata>> {
+        let refused = |why: &dyn Display| refused(&self.output, why);
+        let disk = |error: Errno| refused(&io::Error::from(error));
+        let (start, below) = self.start().map_err(|error| refused(&error))?;
+        let (folder, left) = reach(&start, &below).map_err(disk)?;
+        let name = left.last().copied().unwrap_or_default();
+        let may = |at: &OsStr, what: Access| accessat(&folder, at, what, AtFlags::empty()).map_err(disk);
+        let found = match fs::symlink_metadata(start.join(&below)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            looked => Some(looked.map_err(|error| refused(&error))?),
+        };
+        if let Some(found) = &found {
+            if !found.is_file() {
+                return Err(refused(&format_args!("cannot replace a non-regular file: {}", self.output.display())));
+            }
+            may(name, Access::WRITE_OK)?;
+        } else {
+            // The disk may take no such name. Of one in a missing folder it says only that nothing is there.
+            for name in left {
+                match statat(&folder, name, AtFlags::SYMLINK_NOFOLLOW) {
+                    Ok(_) | Err(Errno::NOENT) => {}
+                    Err(untaken) => return Err(disk(untaken)),
+                }
+            }
+        }
+        // To look up even this name takes the right to search the folder.
+        may(OsStr::new("."), Access::WRITE_OK)?;
+        Ok(found)
     }
 
     /// The file here, or none, refused where that is no longer what it was as the job began.
     fn stands(&self) -> Result<Option<fs::Metadata>> {
-        let standing = standing(&self.output)?;
+        let standing = self.standing()?;
         if standing.as_ref().map(told) != self.stood {
             return Err(CraftError::io(format!("cannot replace {}: it has changed since the export began, so it is left as it is", self.output.display())));
         }
@@ -226,19 +316,9 @@ impl Place {
     }
 }
 
-/// The file at `output`, or none where nothing is, refused where it may not be replaced
-/// ([`OwnFolders::replaceable`]).
-fn standing(output: &Path) -> Result<Option<fs::Metadata>> {
-    let refused = |why: &dyn Display| CraftError::io(format!("{0}: {why}", output.display()));
-    let found = match fs::symlink_metadata(output) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        looked => looked.map_err(|error| refused(&error))?,
-    };
-    if !found.is_file() {
-        return Err(refused(&format_args!("cannot replace a non-regular file: {}", output.display())));
-    }
-    accessat(CWD, output, Access::WRITE_OK, AtFlags::empty()).map_err(|error| refused(&io::Error::from(error)))?;
-    Ok(Some(found))
+/// Why no new file goes to `output`, in the form EffectCraft's exporter gives it.
+fn refused(output: &Path, why: &dyn Display) -> CraftError {
+    CraftError::io(format!("{}: {why}", output.display()))
 }
 
 /// What tells a file that stands at an output from another put there since, and from itself once written to:
@@ -267,6 +347,11 @@ pub(crate) fn make(root: &Path, below: &Path) -> Result<()> {
         .map_err(|error| CraftError::io(format!("cannot make the export's own folder {}: {error}", root.join(below).display())))
 }
 
+/// Whether the app may put anything new where [`make`] would make the folder at `below` under `root`.
+fn takes_new(root: &Path, below: &Path) -> rustix::io::Result<()> {
+    way(root, below).and_then(|(above, _)| accessat(above, ".", Access::WRITE_OK, AtFlags::empty()))
+}
+
 /// Remove the folder at `below` under `root` with all it holds, as the module says. A link in it goes as the
 /// link it is.
 pub(crate) fn remove(root: &Path, below: &Path) -> std::result::Result<Settled, Refusal> {
@@ -283,15 +368,29 @@ pub(crate) fn remove(root: &Path, below: &Path) -> std::result::Result<Settled, 
     emptied(folder).and_then(|()| unlinked(above, name, AtFlags::REMOVEDIR)).map(|()| Settled::Removed).map_err(disk)
 }
 
-/// The folder that `below` names a place in, opened from `root` down by plain names alone, and the name there.
+/// The folder that `below` names a place in, reached as [`reach`] does, and the name there.
 fn way<'a>(root: &Path, below: &'a Path) -> rustix::io::Result<(OwnedFd, &'a OsStr)> {
-    let (folders, name) = below.parent().zip(below.file_name()).ok_or(Errno::INVAL)?;
-    let mut above = opened(CWD, root)?;
-    for folder in folders.components() {
-        let Component::Normal(folder) = folder else { return Err(Errno::INVAL) };
-        above = opened(&above, folder)?;
-    }
+    let (above, left) = reach(root, below)?;
+    let [name] = left[..] else { return Err(Errno::NOENT) };
     Ok((above, name))
+}
+
+/// The deepest folder on the way to `below` that is there, opened from `root` down by plain names alone, and the names
+/// left: that of the place itself, after those of the folders that are missing.
+fn reach<'a>(root: &Path, below: &'a Path) -> rustix::io::Result<(OwnedFd, Vec<&'a OsStr>)> {
+    let plain = |part| if let Component::Normal(name) = part { Ok(name) } else { Err(Errno::INVAL) };
+    let names = below.components().map(plain).collect::<rustix::io::Result<Vec<_>>>()?;
+    let (mut above, mut left) = (opened(CWD, root)?, names.as_slice());
+    while let &[folder, ref rest @ ..] = left
+        && !rest.is_empty()
+    {
+        match opened(&above, folder) {
+            Err(Errno::NOENT) => break,
+            deeper => above = deeper?,
+        }
+        left = rest;
+    }
+    Ok((above, left.to_vec()))
 }
 
 /// The folder `name` in `above`, opened: a link or a file there is refused as what it is, unopened.

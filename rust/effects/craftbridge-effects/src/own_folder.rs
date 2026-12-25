@@ -15,40 +15,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use craftbridge_core::CraftError;
-use craftbridge_core::export::{OwnFolders, Place, own_folders};
+use craftbridge_core::export::{OwnFolders, Place};
 use effectcraft_engine::project::render_queue::log_path;
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter};
-use rustix::fs::{Access, AtFlags, CWD, accessat};
 
 use crate::hardware::derived;
 use crate::outputs::rendered;
-
-/// The folders of the export that writes `outputs`, for each of them that lands where the app may put a new file. One
-/// that does not has none, and fails its own item before that renders ([`Own::made`]), while the others render apart.
-/// That is looked at first and not read from a refusal, since every refusal of the core's is the whole export's own.
-pub(crate) fn folders_for(outputs: &[PathBuf]) -> Result<OwnFolders, CraftError> {
-    own_folders(&outputs.iter().filter(|output| takes_a_file(output).is_ok()).cloned().collect::<Vec<_>>())
-}
-
-/// Those of `outputs` that have one of `folders`: the ones the export writes, and so the ones it lists. The core takes a
-/// listed file that has none for one the exporter writes in place, and an export that does not succeed would delete what
-/// another writer has put there.
-pub(crate) fn written(folders: &OwnFolders, outputs: &[PathBuf]) -> Vec<PathBuf> {
-    let has_own = |output: &&PathBuf| {
-        // A link no folder was asked for is told with itself, though the folder it lies in may have one.
-        let file = folders.leads_to(output);
-        folders.of(file).is_some() && !file.is_symlink()
-    };
-    outputs.iter().filter(has_own).cloned().collect()
-}
-
-/// Whether the app may put a new file where `output` lands, asked of the deepest folder on the way that is there: its
-/// own folder is made there, and a finished file moved.
-fn takes_a_file(output: &Path) -> io::Result<()> {
-    let lands = output.canonicalize().unwrap_or_else(|_| output.to_path_buf());
-    let folder = lands.ancestors().skip(1).find(|folder| folder.is_dir());
-    folder.map_or(Ok(()), |folder| Ok(accessat(CWD, folder, Access::READ_OK | Access::WRITE_OK | Access::EXEC_OK, AtFlags::empty())?))
-}
 
 /// Have `exporter` render `job` in a folder of the call's own, the one numbered `call` in that of `folders`, and
 /// move what it finished to the job's outputs. Every output is looked at before anything renders, so one that
@@ -86,15 +58,11 @@ impl<'a> Own<'a> {
         // before it: the numbered folders are made in the call's own.
         let fixed = if sequence { job.path.split('#').next().unwrap_or(job.path) } else { job.path };
         let above = fixed.rsplit_once('/').map_or("", |(above, _)| above);
-        // Where the app may put no new file the system's word says why, and `why` would not.
-        let unplaced = |output: &Path, why: &dyn Display| {
-            takes_a_file(output).map_or_else(|closed| refused(format_args!("{}: {closed}", output.display())), |()| refused(why))
-        };
         // That of any output will do, and the first may have none: a frame that is kept where no new file can be put.
         let folder = outputs().find_map(|output| Some(folders.of(Path::new(&output))?.join(call.to_string()).to_str()?.to_string()));
         let folder = folder.ok_or_else(|| {
             let first = outputs().next().unwrap_or_else(|| job.path.to_string());
-            unplaced(Path::new(&first), &format_args!("{first}: the export has no folder to render it in"))
+            folders.replaceable(Path::new(&first)).map_or_else(refused, |_| refused(format_args!("{first}: the export has no folder to render it in")))
         })?;
         let unmade = |error: io::Error| refused(format_args!("{above}: {error}"));
         fs::create_dir(&folder).map_err(unmade)?;
@@ -107,8 +75,8 @@ impl<'a> Own<'a> {
                 continue;
             }
             // A strict job refuses a link, and any other writes the file it leads to.
-            let output = if job.strict_footage { output } else { folders.leads_to(output) };
-            own.files.push((folders.replaceable(output).map_err(|why| unplaced(output, &why))?, there));
+            let place = if job.strict_footage { folders.replaceable(output) } else { folders.replaceable(&folders.leads_to(output)) };
+            own.files.push((place.map_err(refused)?, there));
         }
         let log = log_path(job.path);
         own.log = folders.replaceable(Path::new(&log)).ok().map(|place| (place, own.there(&log).into()));
@@ -172,6 +140,7 @@ mod tests {
     use crate::outputs::tests::{files_below, watch};
     use crate::runner::export;
     use crate::session;
+    use craftbridge_core::export::own_folders;
     use effectcraft_automation::Backend;
     use effectcraft_engine::project::ItemId;
     use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings, sequence_path};

@@ -12,7 +12,7 @@
 //! lists every file the render may write before it starts, which the door refuses every other call to
 //! do, so a render the system kills leaves files the next start can delete.
 
-use craftbridge_core::export::{Outlived, OwnFolders, work_outlives_the_call};
+use craftbridge_core::export::{Outlived, OwnFolders, own_folders, work_outlives_the_call};
 use craftbridge_core::{CraftError, PROGRESS_INTERVAL, Result};
 use effectcraft_automation::Backend;
 use effectcraft_engine::commands::text_edit::active_editor_snapshot;
@@ -82,7 +82,7 @@ impl WriterEnd {
 /// ([`own_folder::export`]), and the writer's end rides along with it.
 struct Rendering {
     exporter: Arc<dyn Exporter>,
-    /// The export's own folders ([`own_folder::folders_for`]).
+    /// The export's own folders ([`own_folders`]).
     folders: OwnFolders,
     /// How many calls there have been, which names each one's folder.
     calls: AtomicUsize,
@@ -250,17 +250,17 @@ pub(crate) fn start(backend: &mut Backend, request: &RenderRequest, on_progress:
     let mut each_chunk = |deal_with: ListOutputs<'_>| {
         outputs::list_queued(session(backend)?, &attempted, &mut |paths| if on_progress(0, 0, None) { deal_with(paths) } else { Err(CraftError::Cancelled) })
     };
-    // The folders come before the listing, so the journal lists each file that has one with the word that
-    // the export writes nothing in its place: what another writer puts there is not the export's then, even
-    // after a kill. They are asked for with one output of each folder, and each that is a link, which may
-    // lead to another, so that a sequence is never collected.
+    // The folders come before the listing, so the journal says of each file as it lists it that the export
+    // writes nothing in its place: what another writer puts there is not the export's then, even after a
+    // kill. They are asked for with one output of each folder, and each that is a link, which may lead to
+    // another, so that a sequence is never collected.
     let (mut seen, mut asked) = (HashSet::new(), Vec::new());
     each_chunk(&mut |paths| {
         asked.extend(paths.iter().filter(|path| path.is_symlink() || path.parent().is_some_and(|folder| seen.insert(folder.to_path_buf()))).cloned());
         Ok(())
     })?;
-    let folders = own_folder::folders_for(&asked)?;
-    each_chunk(&mut |paths| list_outputs(&own_folder::written(&folders, paths)))?;
+    let folders = own_folders(&asked)?;
+    each_chunk(list_outputs)?;
     let end = WriterEnd::default();
     let writing = |own: &Option<Arc<dyn Exporter>>| {
         own.clone().map(|exporter| Arc::new(Rendering { exporter, folders, calls: AtomicUsize::new(0), _end: end.clone() }) as Arc<dyn Exporter>)

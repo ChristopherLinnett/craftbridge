@@ -33,7 +33,7 @@ effectcraft-plugin.workspace = true
 # its encoder the same planes.
 effectcraft-raster.workspace = true
 serde_json.workspace = true
-rustix = { workspace = true, features = ["fs"] }
+rustix.workspace = true
 # The export's thread pool (AD7).
 rayon.workspace = true
 # The Targa frames and the WAV the hardware export takes from EffectCraft's export (plan §18);

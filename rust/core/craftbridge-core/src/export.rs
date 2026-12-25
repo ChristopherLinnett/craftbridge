@@ -113,14 +113,17 @@ pub fn work_outlives_the_call() -> Outlived {
 /// which is whose. Each ask makes folders of its own. In the order of time:
 ///
 /// 1. An output is refused where its listing would be for where it lands: outside the app's container, at a
-///    folder or a link that leads to no file, or in another export's own folder. Each folder is given a
-///    drawn name, `.craftbridge-export-` and letters, and listed in the pending-export journal; then it is
-///    made, for the app's user alone. It is always made new: where something has the name, or where the disk
-///    makes no folder, the ask fails.
+///    folder or a link that leads to no file, where the app may not look at what stands there, or in another
+///    export's own folder. Any other in a folder the app may put nothing new in has no own folder, and the others
+///    have theirs: [`OwnFolders::replaceable`] refuses it in the system's word for as long as the export runs, and
+///    the export writes nothing for it. Each folder is given a drawn name, `.craftbridge-export-` and letters, and
+///    listed in the pending-export journal; then it is made, for the app's user alone. It is always made new: where
+///    something has the name, or where the disk makes no folder for any other reason, the ask fails.
 /// 2. The export asks before it writes any listed file that one of the folders is for, and writes each there and
 ///    nowhere else. [`OwnFolders::replaceable`] says, as a job begins, whether its output may be
 ///    replaced, and [`Place::put`] moves the files a job has finished, which is the one way a file of the
-///    export's gets there: the journal names each before it moves. So where an earlier file stood, it or the
+///    export's gets there: the journal names each before it moves, and one goes only where the export has listed
+///    it, whatever its output has come to lead to since. So where an earlier file stood, it or the
 ///    whole new one stands at every moment, and stays however the export ends, since nothing keeps the one that
 ///    was replaced. Where nothing stood, the new one goes with an export that does not succeed. Any other file
 ///    that stands at an output as the export asks, or comes there since, is taken for another writer's, and stays

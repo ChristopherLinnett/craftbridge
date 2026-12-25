@@ -668,11 +668,42 @@ fn what_the_core_refuses_is_the_exports_answer() {
     }
 }
 
+/// An output the app may not even look at, in a folder it may not search, ends the whole export, and the answer names the
+/// file: nobody can say what would be replaced there. No item renders, whatever the request allows, and every file is as
+/// it was.
+#[test]
+fn an_output_the_app_may_not_look_at_ends_the_export_before_it_renders() {
+    use std::os::unix::fs::PermissionsExt;
+    for allow_missing in [false, true] {
+        let scratch = Scratch::new().expect("a scratch folder");
+        let at = |name: &str| scratch.path().join(name);
+        std::fs::create_dir(at("shut")).expect("a folder");
+        let earlier = ["open.mp4", "shut/movie.mp4"].map(at);
+        for movie in &earlier {
+            std::fs::write(movie, b"an earlier movie").expect("an earlier movie");
+        }
+        let engine = engine_with_queued(&scratch, 1, &["open.mp4", "shut/movie.mp4", "new.mp4"].map(|output| (at(output), "h264"))).expect("the engine starts");
+        let before = contents_in(&scratch).expect("the container reads");
+        let set = |mode| std::fs::set_permissions(at("shut"), std::fs::Permissions::from_mode(mode)).expect("the folder's permissions");
+        set(0o600);
+        // No folder is shut to a user every permission yields to.
+        let shut = std::fs::metadata(at("shut/movie.mp4")).is_err();
+        let answer = export(&engine, json!({"queue": true, "allowMissing": allow_missing}), &CancelToken::new(), None).answer;
+        set(0o755);
+        if shut {
+            assert!(matches!(&answer, Err(CraftError::Io { message }) if message.contains("shut/movie.mp4: Permission denied")), "{answer:?}");
+            assert_eq!(contents_in(&scratch).expect("the container reads"), before);
+            assert_eq!(earlier.map(|movie| std::fs::read(movie).expect("the earlier movie")), [b"an earlier movie"; 2]);
+        }
+        engine.close().expect("the engine closes");
+    }
+}
+
 /// An export asks for its own folders before it lists a file, so the journal says of each from the first that the
 /// export has left nothing there: what another writer puts at it is never taken for the export's, though a kill comes
-/// before the render. It lists no output in a folder the app may not write in, nor one that is a link into it, since the
-/// export writes neither, and of any other link it lists the file that leads to. Looked at in the journal itself between
-/// two chunks of a listing, where a cancel then leaves nothing, the folders asked for among it.
+/// before the render. So it does of one in a folder the app may put nothing new in, which the export refuses as its item
+/// begins, and of the file a link leads to, in such a folder or another. Looked at in the journal itself between two
+/// chunks of a listing, where a cancel then leaves nothing, the folders asked for among it.
 #[test]
 fn the_journal_never_lists_a_file_as_one_written_in_place() {
     use std::os::unix::fs::PermissionsExt;
@@ -714,7 +745,9 @@ fn the_journal_never_lists_a_file_as_one_written_in_place() {
         files.len(),
         unsaid.first()
     );
-    assert!(files.iter().any(|file| file["path"] == "open.mp4"), "the file a link leads to is not listed");
+    for movie in ["closed/movie.mp4", "open.mp4"] {
+        assert!(files.iter().any(|file| file["path"] == movie), "{movie} is not listed");
+    }
     engine.close().expect("the engine closes");
 }
 
