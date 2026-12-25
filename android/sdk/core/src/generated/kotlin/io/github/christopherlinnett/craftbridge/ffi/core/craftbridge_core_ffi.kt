@@ -4821,7 +4821,8 @@ data class Recovery (
     var `failed`: List<RecoveryNote>
     , 
     /**
-     * What the start found about the journal files themselves.
+     * What the start found about the journal files themselves, and each own folder it removed of an export
+     * that had ended. Neither says that an export was stopped.
      */
     var `journal`: List<kotlin.String>
     
