@@ -470,9 +470,9 @@ impl PooledExporter {
     /// The threads, `cores` at most, that `frame` may render on, how much of `lasting` the export may hold beside its
     /// frames, all or nothing, and its place among the others; or why it may not run at all: the frame must fit the
     /// memory before a pixel of it is painted, since a floor of one thread would otherwise render a frame larger than
-    /// the phone's whole memory, and the system would end the app mid-render — losing the user's work in the app, not just the export. A figure the platform cannot give fails
-    /// the export with the platform's reason. An export that waits is weighed afresh at every look, by this one rule
-    /// whether the caches have made it a room or not.
+    /// the phone's whole memory, and the system would end the app mid-render — losing the user's work in the app, not
+    /// just the export. A figure the platform cannot give fails the export with the platform's reason. An export that
+    /// waits is weighed afresh at every look, by this one rule whether the caches have made it a room or not.
     fn weigh(&self, frame: &Frame, lasting: u64, cores: usize, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(usize, u64, Place), String> {
         let need = frame_need(frame);
         let mut lasting = lasting;

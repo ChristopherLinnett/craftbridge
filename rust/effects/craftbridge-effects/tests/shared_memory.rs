@@ -213,14 +213,16 @@ fn an_engine_that_starts_sets_no_budget_but_its_own() {
 fn a_call_that_begins_as_another_engine_starts_has_its_own_settings_stand() {
     let _alone = alone();
     let (first_folders, second_folders) = (Scratch::new().unwrap(), Scratch::new().unwrap());
-    let (mut first, first_budget) = engine(&first_folders, 1).unwrap();
+    // Nothing kept back, which no engine starts with, so the second's budget is another on every device.
+    let (mut first, first_budget) = engine(&first_folders, 0).unwrap();
     info(&mut first).unwrap();
     let (answers, answered) = std::sync::mpsc::channel();
     let call = move || {
         let (ends, ended) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             info(&mut first).unwrap();
-            let _ = answers.send(budget());
+            // The engine goes with the answer, so that it ends in this test and not beside the next.
+            let _ = answers.send((budget(), first));
             let _ = ends.send(());
         });
         // The start goes on once the call has ended, or is seen to wait for it.
@@ -229,7 +231,8 @@ fn a_call_that_begins_as_another_engine_starts_has_its_own_settings_stand() {
     let budgets = Budgets::noted();
     *budgets.at_another.lock().unwrap() = Some((first_budget, Box::new(call)));
     let _second = second_folders.app().unwrap();
-    let stood = answered.recv_timeout(std::time::Duration::from_secs(60)).expect("the call is answered");
+    assert!(budgets.at_another.lock().unwrap().is_none(), "the second engine started with the first one's budget, so no call began as it did");
+    let (stood, _first) = answered.recv_timeout(std::time::Duration::from_secs(60)).expect("the call is answered");
     assert_eq!(stood, first_budget, "the budget as the first engine's call was answered");
 }
 
