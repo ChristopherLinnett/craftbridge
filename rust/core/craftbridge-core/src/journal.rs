@@ -129,8 +129,8 @@
 //!   also keeps (`taken`) the files each export has written, from when it finishes or ends, whether
 //!   it leaves them or deletes them then, and those it listed where nothing is at that time; where
 //!   an export has a folder of its own, those it found nothing at as it listed them and those a job
-//!   of it is about to move a file to, since no file a set-aside journal lists is there from then
-//!   on; and those a start has dealt with for a set-aside journal. A start hands each set-aside
+//!   of it is about to move a file to, since no file a set-aside journal lists is there once it
+//!   has; and those a start has dealt with for a set-aside journal. A start hands each set-aside
 //!   entry to the same take-over rule, with those exports as the later listing: the entry of such a
 //!   file is the set-aside journal's no more, and the file is never deleted for it. While the
 //!   journal lists the file itself, its own entry says whose it is, and after that it is a finished
@@ -157,9 +157,13 @@
 //!   alone: the one in its own may be that export's, and the entry deletes only the very file the
 //!   export left. The record goes once no journal waits set aside, and only then: a folder the disk
 //!   will not list may hold some. It names at most [`MAX_TAKEN`] files, and none while the journal
-//!   has no room for their names; every set-aside entry of a file yields then. So a journal set
+//!   has no room for their names; every set-aside entry of a file yields then, and goes on to once
+//!   the process that knew the names lets go of the journal, as a killed one does. So a journal set
 //!   aside that never reads again cannot grow the journal without end, and no listing and no job is
-//!   refused for the record.
+//!   refused for the record. All it can cost is a partial file that stays for good. An export with a
+//!   folder of its own leaves one so where a job stops before its move, and where the disk will not
+//!   show the file as the export fails, since what a start finds there later may be the export's
+//!   whole file or another writer's.
 //! * **The journal is bounded** by [`MAX_JOURNAL_BYTES`], so a damaged or hostile file cannot run the
 //!   phone out of memory at start; an export whose list would grow past it is refused, before it renders:
 //!   the names its files get as they are moved count from the first.
@@ -1243,7 +1247,8 @@ impl Listing {
                 entry.left = Some(if own { Left::File(*whole) } else { Left::Nothing });
             }
         }
-        // What a journal set aside lists there has gone by then, or its place has been taken for good.
+        // What a journal set aside lists there goes with the move. Said after it, a kill between the two would have a
+        // start delete the whole file for that entry. Said before, one leaves half a file at most.
         let taken = self.journal.with_taken(&state.taken, places);
         let listed = [&state.held[..], &running, &state.undelivered].concat();
         self.journal.write(&listed, &taken).map_err(|error| self.journal.unlisted(&error))?;
@@ -1991,7 +1996,8 @@ impl Journal {
 
     /// [`Journal::write`], refused where the journal could not grow by `room` bytes more. No write is refused for what
     /// is `taken`: a start and the end of any export add paths to it that no listing could count, so where they have no
-    /// room the journal says that every set-aside entry yields, until a write has room for them again.
+    /// room the journal says that every set-aside entry yields, until this process writes it with room for them again.
+    /// The next one to take the journal knows that word alone.
     fn write_leaving(&self, room: usize, entries: &[Entry], taken: &Taken) -> io::Result<()> {
         if entries.is_empty() && taken.is_empty() {
             return match fs::remove_file(&self.file) {

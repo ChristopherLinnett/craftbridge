@@ -127,10 +127,10 @@ pub fn work_outlives_the_call() -> Outlived {
 ///    however the export ends, by a kill as well: a job that begins later replaces it as an earlier file, and one
 ///    that has begun leaves it. So what an export writes at an output itself stays too, half-written or not. Only
 ///    the half file an older export left there goes, where this one does not succeed. Two things are told wrongly. A
-///    job that stops between the journal's write and a move, by a kill or because it is refused, leaves at the output
-///    what an earlier job of the export had moved there, for good. And the export's file is told by its number, size
-///    and modification time alone, so one that has all three, that very file edited in place or another that was given
-///    its number again, goes as the export's.
+///    job that stops between the journal's write and a move, by a kill or because it is refused, leaves at the output,
+///    for good, what an earlier job of the export had moved there, or half a file of an older export whose journal
+///    waits set aside. And the export's file is told by its number, size and modification time alone, so one that has
+///    all three, that very file edited in place or another that was given its number again, goes as the export's.
 /// 3. While the export runs, no start removes its folders.
 /// 4. As the call ends, whatever its outcome, each goes with all it holds, before the export's caller has the
 ///    answer. One the disk will not let go of stays listed for the next start, and so do all where the journal
