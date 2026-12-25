@@ -233,6 +233,8 @@ struct Sums {
     /// in with none before it whose memory may be missing. This does not come down sooner: what the export under way holds
     /// itself is missing as well, and is there beside the next.
     known: u64,
+    /// How many of its exports have ended.
+    ended: u64,
 }
 
 impl Sums {
@@ -271,6 +273,7 @@ impl Drop for Place {
         let mut sums = self.room.sums();
         sums.claimed = sums.claimed.saturating_sub(self.claim);
         sums.all = sums.all.saturating_sub(self.claim);
+        sums.ended += 1;
     }
 }
 
@@ -477,7 +480,7 @@ impl PooledExporter {
             let threads = pool_size(available.min(for_frames(least.saturating_sub(others), self.caches.budget())), need, asked.as_ref().map_or(cores, |_| 1));
             if refusal(available, frame, threads).is_none() {
                 let claim = need.saturating_mul(u64::try_from(threads).unwrap_or(u64::MAX));
-                return Ok((threads, self.place(&mut rooms, asked, claim, least)));
+                return Ok((threads, self.place(&mut rooms, asked, claim, least, claimed)));
             }
             let on_its_way = self.known_before().is_some();
             // The figure may rise by less than the caches let go of, as something else takes some of it, and a render may
@@ -494,7 +497,7 @@ impl PooledExporter {
                 && let Some(all) = all
             {
                 let again = asked.is_some();
-                let place = self.place(&mut rooms, asked, need, all);
+                let place = self.place(&mut rooms, asked, need, all, claimed);
                 drop(rooms);
                 // Where the figure never shows what the caches let go of, that they have is all there is to go by.
                 if self.made(&place, reading.held.max(reading.holds), progress)? && self.shows_within.is_none() {
@@ -539,22 +542,27 @@ impl PooledExporter {
     /// one has left since: an export may run for minutes. Less than was there says nothing, since what the exports under way
     /// hold is in neither count nor figure.
     fn look_again(&self, room: &Room) {
-        let missing = {
+        let (missing, ended) = {
             let sums = room.sums();
-            sums.all < sums.known
+            (sums.all < sums.known, sums.ended)
         };
         if missing && let Ok(reading) = self.read(|| ()) {
             let mut sums = room.sums();
-            sums.all = reading.least().min(sums.known).max(sums.all);
+            // One that has ended since may have taken its memory after the reading, which then has it as available. The next
+            // report reads again.
+            if sums.ended == ended {
+                sums.all = reading.least().min(sums.known).max(sums.all);
+            }
         }
     }
 
     /// The place among those of `rooms` of an export that may take `claim` bytes, where there are `all` for the exports under
-    /// way and the caches: the one it has already, where they were `asked` for its memory.
-    fn place(&self, rooms: &mut Vec<Weak<Room>>, asked: Option<(Place, bool)>, claim: u64, all: u64) -> Place {
+    /// way and the caches: the one it has already, where they were `asked` for its memory. The exports beside it had `claimed`
+    /// as that was read.
+    fn place(&self, rooms: &mut Vec<Weak<Room>>, asked: Option<(Place, bool)>, claim: u64, all: u64, claimed: u64) -> Place {
         let room = room_beside(rooms, self.caches).unwrap_or_else(|| {
             let known = self.known_before().unwrap_or(all);
-            let room = Arc::new(Room { caches: self.caches, sums: Mutex::new(Sums { claimed: 0, all, known }) });
+            let room = Arc::new(Room { caches: self.caches, sums: Mutex::new(Sums { claimed: 0, all, known, ended: 0 }) });
             let holder: Arc<dyn MemoryHolder> = room.clone();
             self.caches.register(&holder);
             rooms.push(Arc::downgrade(&room));
@@ -563,7 +571,11 @@ impl PooledExporter {
         let more = if asked.is_some() { 0 } else { claim };
         {
             let mut sums = room.sums();
-            *sums = Sums { claimed: sums.claimed.saturating_add(more), all, known: sums.known.max(all) };
+            // None is let in meanwhile, but one may have ended, and have taken its memory after the reading: its claim is not there
+            // until it shows.
+            sums.all = all.saturating_sub(claimed.saturating_sub(sums.claimed));
+            sums.claimed = sums.claimed.saturating_add(more);
+            sums.known = sums.known.max(all);
         }
         asked.map_or_else(|| Place { room, claim, let_in: false }, |(place, _)| place)
     }
@@ -1420,6 +1432,76 @@ pub(crate) mod tests {
         assert_eq!(cache.most(&CACHES), 32, "beside the first again");
     }
 
+    /// An export may take its memory and end just after another has read the figure, as that one is let in or looks again. The
+    /// reading then still has that memory as available, and the caches would have it beside those that are left, one of which
+    /// may have been let in since on as much as the one that ended.
+    #[test]
+    fn a_reading_from_before_another_export_ended_leaves_the_caches_no_more() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        // What the phone of fifty items counts as the exports', whether they hold it or have left it.
+        static TAKEN: AtomicUsize = AtomicUsize::new(0);
+        // What happens once the figure has been read twice, as each look reads it.
+        static THEN: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
+        static READINGS: AtomicUsize = AtomicUsize::new(usize::MAX);
+        fn figure() -> Result<u64, String> {
+            let shown = phone(50 - TAKEN.load(Ordering::SeqCst), &CACHES);
+            if READINGS.fetch_sub(1, Ordering::SeqCst) == 1 {
+                let then = THEN.lock().unwrap().take();
+                then.expect("something happens")();
+            }
+            shown
+        }
+        fn runs(items: u32) -> PooledExporter {
+            let_in(&CACHES, figure, items, &mut |_, _| true).expect("there is memory for it")
+        }
+        fn after_a_look(then: impl FnOnce() + Send + 'static) {
+            *THEN.lock().unwrap() = Some(Box::new(then));
+            READINGS.store(2, Ordering::SeqCst);
+        }
+        // An export takes its eighteen and ends, and the phone counts them for a while yet.
+        fn ends(export: PooledExporter) {
+            TAKEN.store(18, Ordering::SeqCst);
+            drop(export);
+        }
+        static NEXT: Mutex<Option<PooledExporter>> = Mutex::new(None);
+        let cache = Cache::of(0, &CACHES);
+        for (when, most, counted, shown) in
+            [("another is let in", 20, 20, 38), ("another looks", 15, 20, 38), ("another looks, and one like it begins", 15, 15, 20)]
+        {
+            TAKEN.store(0, Ordering::SeqCst);
+            cache.items.store(0, Ordering::SeqCst);
+            settle(&CACHES);
+            let first = runs(18);
+            let stays = if when == "another is let in" {
+                after_a_look(|| ends(first));
+                runs(12)
+            } else {
+                // The one that ends holds five by then, and lets go of them before it takes all it may.
+                TAKEN.store(5, Ordering::SeqCst);
+                let stays = runs(12);
+                TAKEN.store(0, Ordering::SeqCst);
+                let another = when != "another looks";
+                after_a_look(move || {
+                    ends(first);
+                    if another {
+                        // All but five of the eighteen have shown.
+                        TAKEN.store(5, Ordering::SeqCst);
+                        *NEXT.lock().unwrap() = Some(runs(18));
+                    }
+                });
+                looks(&stays);
+                stays
+            };
+            assert_eq!(cache.most(&CACHES), most, "it ended as {when}");
+            looks(&stays);
+            assert_eq!(cache.most(&CACHES), counted, "what it left is still counted, as {when}");
+            TAKEN.store(0, Ordering::SeqCst);
+            looks(&stays);
+            assert_eq!(cache.most(&CACHES), shown, "what it left has shown, as {when}");
+            drop(NEXT.lock().unwrap().take());
+        }
+    }
+
     /// Some other part of the app may let go of memory for a moment, and take it again: an export may run for minutes, and
     /// the caches would have the most that ever showed. Whenever that is, as the export begins or later, and whether or not
     /// an export has ended whose memory may show, they have no more than there was.
@@ -1492,7 +1574,7 @@ pub(crate) mod tests {
     fn as_an_export_is_let_in_beside_others_the_caches_are_never_left_less() {
         static CACHES: Accountant = Accountant::new(usize::MAX);
         let exporter = PooledExporter::beside(&CACHES, recording(1), two_short, Some(SOON));
-        let first = exporter.place(&mut rooms(), None, 4, 10);
+        let first = exporter.place(&mut rooms(), None, 4, 10, 0);
         let goes_on = AtomicBool::new(true);
         std::thread::scope(|together| {
             let least = together.spawn(|| {
@@ -1502,7 +1584,7 @@ pub(crate) mod tests {
                 }
                 least
             });
-            let others: Vec<_> = (1..10_000).map(|others| exporter.place(&mut rooms(), None, 4, 10 + 4 * others)).collect();
+            let others: Vec<_> = (1..10_000).map(|others| exporter.place(&mut rooms(), None, 4, 10 + 4 * others, 4 * others)).collect();
             goes_on.store(false, Ordering::SeqCst);
             assert_eq!((least.join().unwrap(), first.room.sums().left()), (6, 6), "beside {} exports", others.len());
         });
