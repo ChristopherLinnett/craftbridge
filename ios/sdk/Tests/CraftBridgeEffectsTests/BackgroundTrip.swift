@@ -104,8 +104,12 @@ final class BackgroundTrip {
         fflush(stdout)
     }
 
-    /// Asks the runner, with the line it gave and the stay, for the trip to begin.
+    /// Asks the runner, with the line it gave and the stay, for the trip to begin. An app that is not active by then
+    /// fails its test in words that say what that is, since the phone may not bring such an app back in front.
     func ask() {
+        #expect(
+            UIApplication.shared.applicationState == .active,
+            "before the trip something of the system's lay over the app, such as an alert, a call or the lock screen")
         print("\(backgroundRequest ?? "") for \(seconds) seconds")
         fflush(stdout)
     }
@@ -122,14 +126,6 @@ final class BackgroundTrip {
         await within(seconds: seconds + 120) { returned > 0 }
     }
 
-    /// Whether `ending` came after the app left the foreground. It says the export was still running then
-    /// only when the export failed: an answer reaches the main actor some time after the export ends, so the
-    /// answer of one that finished just before the app left can come after it. ``framesCarried(by:)`` says
-    /// it from the export's own reports.
-    func endedAway(_ ending: Ending) -> Bool {
-        enteredAt.map { ending.at > $0 } ?? false
-    }
-
     /// How many frames the export `headway` follows still had to make once the app had left the foreground,
     /// as its first report after leaving says: an export that then finishes made them after the app left.
     /// Zero when no report came after the app left, the export having ended first, or when the app never left.
@@ -144,6 +140,101 @@ final class BackgroundTrip {
         let back = await cameBack()
         return away && back
     }
+}
+
+/// A frame of a composition, one second in, at which its render stands still until ``letGo()``, so an export is still
+/// under way for as long as a test needs it to be. The export's reports can hold no render: the engine's thread makes
+/// them, and the frames are made on others.
+///
+/// The frame is the first to show a layer whose picture is a named pipe, and the open of a pipe waits for its other
+/// end. The engine takes no picture from a pipe and leaves the layer out, so every frame is what it is without it.
+///
+/// While it stands, every other render of the process can stand still with it, another engine's too: they share their
+/// threads, and each thread that comes to this frame or a later one waits here. So nothing may run beside a test that
+/// holds one. The device runner runs one test at a time; anywhere else such a test needs `limitsTheWholeProcess`.
+struct HeldFrame {
+    private let pipe: String
+
+    /// Adds the layer to `comp` of `engine`, the active composition when left out, with its file in `folder`.
+    init(in comp: ItemReference?, of engine: EffectsEngine, folder: URL) async throws {
+        let file = folder.appending(path: "held.png")
+        pipe = file.path(percentEncoded: false)
+        // Imported as a picture, since the engine imports nothing it cannot read.
+        try picture(.clear, to: file)
+        var layer: [JSONKey: JSONValue] = ["item": "held.png", "in": 1]
+        layer["comp"] = comp?.jsonValue
+        _ = try await engine.run([
+            (command: "file.import", params: ["paths": [.string(pipe)]]),
+            (command: "layer.addItem", params: .object(layer)),
+        ])
+        try FileManager.default.removeItem(at: file)
+        try #require(mkfifo(pipe, 0o600) == 0, "no pipe could be made: errno \(errno)")
+    }
+
+    /// Lets the render go on, whether it stands at the frame or has yet to come to it, and every later render of the
+    /// composition, which keeps the layer.
+    func letGo() {
+        // Opened for both, which waits for no one, and never closed, which costs a run one descriptor for each frame it
+        // holds: with no writer left, the next render to open the pipe would wait for good.
+        #expect(open(pipe, O_RDWR) >= 0, "the held frame could not be let go: errno \(errno)")
+    }
+}
+
+/// What came of an export that was rendering as the app left the foreground.
+struct Carried {
+    let job: ExportJob
+    let ending: Ending
+    let headway: Headway
+}
+
+/// Has `start` begin an export of `comp`, the active composition when left out, sends the app to the background for
+/// `seconds` once the export has made frames, and answers how it ended, with the app back in front. However long the
+/// phone takes to send the app away, the export has frames left to make by then: its render stands at a
+/// ``HeldFrame``, whose file is in `folder`, until the app has left.
+@MainActor
+func exportCarriedIntoTheBackground(
+    _ comp: ItemReference? = nil, of engine: EffectsEngine, in folder: URL, for seconds: Int,
+    _ start: (@escaping ProgressHandler) async throws -> ExportJob
+) async throws -> Carried {
+    let held = try await HeldFrame(in: comp, of: engine, folder: folder)
+    let trip = BackgroundTrip(seconds: seconds)
+    let headway = Headway()
+    let job = try await start(headway.handler)
+    #expect(await within(seconds: 60) { headway.done(at: Date()) > 0 }, "the export made a frame in the foreground")
+    trip.ask()
+    let left = await trip.left()
+    held.letGo()
+    let ending = try await Ending(job)
+    #expect(left, "the app never left the foreground, and the export was held for it until the wait was over")
+    if left { #expect(await trip.cameBack(), "the app came back to the foreground") }
+    let carried = trip.framesCarried(by: headway)
+    print("the export across the trip: \(ending), \(carried) frames still to make when the app left")
+    #expect(carried > 0, "the export was still rendering once the app had left the foreground")
+    return Carried(job: job, ending: ending, headway: headway)
+}
+
+/// The export of the active composition as a sequence of PNGs into `folder`, which it makes.
+@MainActor
+func exportingPictures(
+    of engine: EffectsEngine,
+    into folder: URL,
+    progress: @escaping ProgressHandler = { _, _, _ in }
+) async throws -> ExportJob {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return try await engine.export(to: folder.appending(path: "card.png"), format: .png, progress: progress)
+}
+
+/// A composition of `seconds` at 1280 by 720 and 30 frames a second, the engine's active one.
+func addComp(of seconds: Int, to engine: EffectsEngine) async throws {
+    _ = try await engine.run([
+        (
+            command: "comp.new",
+            params: [
+                "name": "Card", "width": 1280, "height": 720, "duration": .number(Double(seconds)), "frameRate": 30,
+            ]
+        ),
+        (command: "layer.newSolid", params: ["comp": "Card", "name": "Background"]),
+    ])
 }
 
 /// An export's progress reports as they came, so a test can say how far the export had come at a given

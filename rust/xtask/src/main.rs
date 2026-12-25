@@ -1928,8 +1928,8 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
     ///   named `unbuilt`. It says in `built` that the build is done, and describes the target once `held` has gone. An
     ///   install keeps the bundle's mark in `installed`.
     /// - The apps on it are the folders of `apps`, by bundle id, each with its Documents folder, which an install over
-    ///   the app keeps. It does not say which there are beside a file named `unlisted`, and keeps those it is asked to
-    ///   take off beside one named `kept`.
+    ///   the app keeps. It refuses to say which there are as often as the number in `unlisted` says, and to take one off
+    ///   as often as `kept` says.
     /// - It notes each launch in `launches`, and each process the runner resumes in `resumed`. A launch's process is
     ///   10 and the launch's number, listed after one with no executable named, as a phone lists some, from when the
     ///   launch begins until it is resumed. The launch then prints `console`, and ends once `busy` has gone. What the
@@ -1944,6 +1944,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
     /// - Beside a file named `unconfirmed`, a resume does what it is asked and is answered as one that failed.
     /// - Beside a file named `drops`, the first launch loses its connection before the phone has started its app, which
     ///   it starts all the same as the next launch begins.
+    /// - What stands in the folder `later` is in the phone's own folder from the first launch on, and not before.
     /// - The ten seconds the runner gives a phone before it asks the same again pass at once.
     const FAKE_PHONE_TOOLS: &str = r#"#!/bin/bash
 set -euo pipefail
@@ -1953,6 +1954,11 @@ after() { local wanted="$1"; shift; while [ "$1" != "$wanted" ]; do shift; done;
 # `within <seconds> <command>…`: waits for the command to hold, that long at most.
 within() { local tenths=$(($1 * 10)); shift; for _ in $(seq "$tenths"); do "$@" && return 0; /bin/sleep 0.1; done; return 1; }
 resumed() { grep -qx "$1" "$phone/resumed" 2>/dev/null; }
+# `answers <file>`: ends this ask as one whose connection was lost, as many times as the number in the file says.
+answers() {
+  local refusals; refusals="$(cat "$phone/$1" 2>/dev/null || echo 0)"
+  [ "$refusals" = 0 ] || { echo $((refusals - 1)) >"$phone/$1"; echo "the connection was lost"; exit 1; }
+}
 # `stopped <grep's choice> <app>`: the stopped processes, those still to start among them, of that app or of any other.
 stopped() { grep "$1" -x "$2" "$phone"/processes/* "$phone"/late.* 2>/dev/null; }
 ends() { local process; for process in $(stopped -l "$1"); do rm "$process"; done; }
@@ -1972,7 +1978,7 @@ case "$said" in
   *" swiftc "*) : >"$(after -o "$@")" ;;
   *" --show-sdk-"*) printf '%s' "$phone" ;;
   *" device info apps "*)
-    [ ! -e "$phone/unlisted" ]
+    answers unlisted
     ls "$phone/apps" | jq -nR '{result: {apps: [inputs | {bundleIdentifier: .}]}}' >"$(after --json-output "$@")" ;;
   *" device info processes "*)
     listed=""
@@ -1984,6 +1990,7 @@ case "$said" in
   *" device process resume "*) after --pid "$@" >>"$phone/resumed"; echo >>"$phone/resumed"; [ ! -e "$phone/unconfirmed" ] ;;
   *" device process launch "*)
     echo launch >>"$phone/launches"
+    [ ! -d "$phone/later" ] || { cp -R "$phone/later/." "$phone"; rm -r "$phone/later"; }
     number="$(grep -c launch "$phone/launches")"
     process=$((10 + number))
     for bundle in "$@"; do case "$bundle" in *.devtest.*) app="${bundle#*.devtest.}"; break ;; esac; done
@@ -2007,8 +2014,7 @@ case "$said" in
     cat "$phone/console"
     within 120 [ ! -e "$phone/busy" ] ;;
   *" device copy from "*)
-    refusals="$(cat "$phone/uncopied" 2>/dev/null || echo 0)"
-    [ "$refusals" = 0 ] || { echo $((refusals - 1)) >"$phone/uncopied"; echo "the connection was lost"; exit 1; }
+    answers uncopied
     cp "$phone/apps/$(after --domain-identifier "$@")/$(after --source "$@")" "$(after --destination "$@")" ;;
   *" device install app "*)
     app="${!#}"
@@ -2016,7 +2022,7 @@ case "$said" in
     ends "$(basename "$app" .app)"
     [ ! -d "$app/PlugIns" ] || cp "$app/PlugIns/SuiteTests.xctest/SuiteTests" "$phone/installed" ;;
   *" device uninstall app "*)
-    [ ! -e "$phone/kept" ]
+    answers kept
     app="${!#}"
     ends "${app#*.devtest.}"
     rm -r "$phone/apps/$app" ;;
@@ -2366,13 +2372,49 @@ esac
                 assert_eq!(apps_on(&phone, PHONE), [NOT_THE_RUNNERS], "{process} {app}: {out}\n{err}");
             }
         }
-        for (file, named) in [("unlisted", String::new()), ("kept", format!(": {RUNNERS}swift-tests"))] {
+        for (file, named) in STAYS {
             let phone = left_there("processes/9", "swift-tests");
-            phone.write(&format!("phone/{file}"), "");
+            phone.write(&format!("phone/{file}"), "1000");
             let (code, _, err) = swift_run(&phone, PASSED, PASSED);
             assert_eq!((code, on_the_phone(&phone, PHONE, "launches").as_str()), (Some(1), ""), "{file}: {err}");
             assert!(!phone.0.join("phone/built").exists(), "{file}: the run stops before it builds: {err}");
-            assert!(err.contains(&format!("the phone is not clear of the apps earlier runs put on it{named}. ")), "{file}: {err}");
+            assert!(err.contains(&format!("may still be on the phone: {named}")), "{file}: {err}");
+            assert!(err.contains("the phone is not clear of what earlier runs put on it. "), "{file}: {err}");
+            assert!(!err.contains("the tests passed"), "{file}: nothing was tested: {err}");
+            assert_eq!(err.matches("may still be on the phone").count(), 1, "{file}: the phone is not asked all over again: {err}");
+        }
+    }
+
+    /// What keeps an app of the runner's on the phone, and what the runner says may still be there: the phone does not
+    /// list its apps, or does not take one off.
+    const STAYS: [(&str, &str); 2] = [
+        ("unlisted", "every app under io.github.christopherlinnett.craftbridge.devtest."),
+        ("kept", "io.github.christopherlinnett.craftbridge.devtest.swift-tests"),
+    ];
+
+    /// A run that leaves an app of its own on the phone ends as a failed one, though every test passed: it names what may
+    /// be there, and says that nothing else failed it. Where a test failed it says that failure as it always does, and
+    /// not that the tests passed. A phone that refuses once and answers when it is asked again costs no run anything.
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "the runner writes the app's property lists with PlistBuddy, which only macOS has")]
+    fn a_run_that_leaves_an_app_on_the_phone_ends_as_a_failed_one() {
+        let run_with = |file: &str, refusals: &str, results: &str| {
+            let phone = swift_phone();
+            phone.write(&format!("phone/later/{file}"), refusals);
+            let (code, out, err) = swift_run(&phone, results, results);
+            (code, out, err, apps_on(&phone, PHONE))
+        };
+        for (file, named) in STAYS {
+            let (code, out, err, apps) = run_with(file, "1", PASSED);
+            assert_eq!((code, err.as_str(), apps.as_slice()), (Some(0), "", [NOT_THE_RUNNERS.to_string()].as_slice()), "{file}, once: {out}");
+
+            for (results, said, passed) in [(PASSED, "swift-tests: 1 passed, 0 failed", true), (FAILED, SAID_OF_FAILED, false)] {
+                let (code, out, err, apps) = run_with(file, "1000", results);
+                assert_eq!((code, apps.len()), (Some(1), 3), "{file}: both apps stay beside the one that is not the runner's: {out}\n{err}");
+                assert!(out.ends_with(said), "{file}: {out}");
+                assert!(err.contains(&format!("may still be on the phone: {named}")), "{file}: {err}");
+                assert_eq!(err.contains("the tests passed, and the run fails for that alone"), passed, "{file}: {err}");
+            }
         }
     }
 

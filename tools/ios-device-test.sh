@@ -63,11 +63,11 @@
 # then brings a second app of its own, the host's executable under another bundle id, to the front for those
 # seconds (a few, by default) and brings the host back.
 #
-# Exit status 0 when every binary passed, 1 when a test failed, a binary could not run or no test ran at all,
-# and 2 when the run refused to start at all, before building anything or taking the device's lock, because a
-# scheme, test plan or package configuration git does not track, or a workspace or project beside the
-# package's manifest, stands where xcodebuild and swift build read the package's schemes and resolve, or the
-# machine's own SwiftPM configuration or the shell names a mirror.
+# Exit status 0 when every binary passed, 1 when a test failed, a binary could not run, no test ran at all or an app
+# of the runner's may still be on the phone, and 2 when the run refused to start at all, before building anything or
+# taking the device's lock, because a scheme, test plan or package configuration git does not track, or a workspace
+# or project beside the package's manifest, stands where xcodebuild and swift build read the package's schemes and
+# resolve, or the machine's own SwiftPM configuration or the shell names a mirror.
 set -euo pipefail
 # shellcheck disable=SC2046 # one variable name per word, split on purpose
 unset $(git rev-parse --local-env-vars 2>/dev/null)
@@ -215,7 +215,6 @@ fi
 profile_plist="$(security cms -D -i "$CRAFTBRIDGE_PROVISIONING_PROFILE")" || die "cannot read the profile $CRAFTBRIDGE_PROVISIONING_PROFILE"
 team="$(plutil -extract TeamIdentifier.0 raw -o - - <<<"$profile_plist")" || die "the profile names no team"
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-device-work.XXXXXX")"
 logs="${CRAFTBRIDGE_DEVICE_LOGS:-$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-device-logs.XXXXXX")}"
 mkdir -p "$logs"
 # The bundle id of the app the launches below start.
@@ -226,31 +225,48 @@ app_ran=no
 # How many launches of the Swift host this run has made, which names each one's results file.
 hosts_launched=0
 
-# The bundle ids of the runner's apps on the phone, a line each, by the phone's own list and the prefix they all
-# have; fails when the phone does not answer.
-runner_apps() {
-  xcrun devicectl device info apps --device "$device" --json-output "$work/apps.json" >"$logs/apps.log" 2>&1 </dev/null &&
-    jq -r --arg prefix "$bundle_prefix" '.result.apps[].bundleIdentifier | select(startswith($prefix))' "$work/apps.json"
-}
-
-# Uninstalls each of them: when the run ends, however it ends, and what earlier runs left before it starts.
-uninstall() {
-  local bundle
-  for bundle in $(runner_apps || echo "ios-device-test: the phone did not say which apps are on it: see $logs/apps.log" >&2); do
-    xcrun devicectl device uninstall app --device "$device" "$bundle" >"$logs/uninstall.log" 2>&1 </dev/null ||
-      echo "ios-device-test: could not uninstall $bundle from the phone: see $logs/uninstall.log" >&2
+# Asks the phone, through devicectl, for what it may refuse at one moment and give at the next: another run is using
+# it, or its connection dropped. It is asked up to four times, ten seconds apart, and the last answer's words are
+# kept in `<log>`. `ask_the_phone <log> <devicectl argument>…`.
+ask_the_phone() {
+  local log="$1" attempt=1
+  shift
+  until xcrun devicectl "$@" >"$log" 2>&1 </dev/null; do
+    [ "$attempt" -lt 4 ] || return 1
+    attempt=$((attempt + 1))
+    sleep 10
   done
 }
-craftbridge_remove_on_exit "$work" uninstall
-trap 'exit 1' INT TERM
+
+# Takes every app of the runner's off the phone, by the phone's own list and the prefix they all have, and answers
+# whether the phone is clear of them. A run asks this before it starts and when it ends, however it ends, where an app
+# that stays fails a run that passed (`craftbridge_remove_on_exit`): the words then say that nothing else did.
+uninstall() {
+  local list="$logs/apps.json" ours bundle left=""
+  if ask_the_phone "$logs/apps.log" device info apps --device "$device" --json-output "$list" &&
+    ours="$(jq -r --arg prefix "$bundle_prefix" '.result.apps[].bundleIdentifier | select(startswith($prefix))' "$list")"; then
+    for bundle in $ours; do
+      ask_the_phone "$logs/${bundle#"$bundle_prefix"}.uninstall.log" device uninstall app --device "$device" "$bundle" || left+=" $bundle"
+    done
+  else
+    left=" every app under $bundle_prefix, which it did not list"
+  fi
+  [ -n "$left" ] || return 0
+  echo "ios-device-test: may still be on the phone:$left. See $logs" >&2
+  if [ "${craftbridge_passed:-}" = 1 ] && [ "$craftbridge_status" = 0 ]; then
+    echo "ios-device-test: the tests passed, and the run fails for that alone" >&2
+  fi
+  return 1
+}
 
 # A run killed outright leaves its apps on the phone, and this run's launches must not meet them: beside one that
 # stands stopped the phone starts no other app, and an install over one keeps its Documents folder, whose results
 # would be read as this run's. The run holds the phone's lock, so none of them is an app another run is testing on.
-uninstall
-if ! left="$(runner_apps)" || [ -n "$left" ]; then
-  die "the phone is not clear of the apps earlier runs put on it${left:+: }${left//$'\n'/, }. $phone_hint"
-fi
+uninstall || die "the phone is not clear of what earlier runs put on it. $phone_hint"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-device-work.XXXXXX")"
+craftbridge_remove_on_exit "$work" uninstall
+trap 'exit 1' INT TERM
 
 # The rows of the table of excluded tests for a package's test binary, as `kind<TAB>test<TAB>child<TAB>environment`.
 excluded_rows() {
@@ -338,19 +354,6 @@ serve_requests() {
 # output; the Swift host's are in the file it keeps for them alone, copied here beside the log.
 results_of() {
   if [ "$swift_mode" = yes ]; then printf '%s.results' "$1"; else printf '%s' "$1"; fi
-}
-
-# Asks the phone, through devicectl, for what it may refuse at one moment and give at the next: another run is using
-# it, or its connection dropped. It is asked up to four times, ten seconds apart, and the last answer's words are
-# kept in `<log>`. `ask_the_phone <log> <devicectl argument>…`.
-ask_the_phone() {
-  local log="$1" attempt=1
-  shift
-  until xcrun devicectl "$@" >"$log" 2>&1 </dev/null; do
-    [ "$attempt" -lt 4 ] || return 1
-    attempt=$((attempt + 1))
-    sleep 10
-  done
 }
 
 # Copies the results file `<name>` the Swift host kept off the phone, whatever ended the launch, to where
@@ -713,7 +716,8 @@ run_binary() {
       failed=$((failed + 1))
     fi
   done
-  uninstall
+  # An app whose tests have ended is in no other's way: one that stays is the run's end to take off, and to answer for.
+  uninstall || true
 }
 
 # Copies into `<folder>` every library the test bundles link through `@rpath` that the iPhone platform ships for

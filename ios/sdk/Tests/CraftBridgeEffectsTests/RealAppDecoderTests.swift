@@ -165,20 +165,15 @@ private struct Playback {
         let playback = try await Playback(seconds: 20)
         defer { removeRunFolder(playback.container) }
         let before = try await Decoding(of: playback.player)
-        let trip = BackgroundTrip(seconds: 10)
         let away = playback.container.appending(path: "background")
-        let headway = Headway()
-        let job = try await playback.footage.export(into: away, progress: headway.handler)
-        trip.ask()
-        let ending = try await Ending(job)
-        #expect(await trip.completed(), "the app left the foreground and came back")
+        let ending = try await exportCarriedIntoTheBackground(
+            .name(playback.footage.comp), of: playback.player, in: playback.container, for: 10
+        ) {
+            try await playback.footage.export(into: away, progress: $0)
+        }.ending
         let after = try await Decoding(of: playback.player)
-        let carried = trip.framesCarried(by: headway)
-        print(
-            "the export across the trip: \(ending), \(carried) frames still to make when the app left, "
-                + "\(before) before, \(after) after")
+        print("the decoders across the trip: \(before) before, \(after) after")
 
-        #expect(carried > 0, "the export was still rendering once the app had left the foreground")
         #expect(ending.failure == nil, "the export finished across the trip")
         #expect(
             try fingerprints(ofFilesIn: away) == playback.exported,
