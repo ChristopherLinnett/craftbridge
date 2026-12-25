@@ -160,7 +160,8 @@ pub fn own_folders(outputs: &[PathBuf]) -> Result<OwnFolders> {
     })
 }
 
-/// [`own_folders`] for no output: one folder in `folder`, for what the export's writer needs and no output takes.
+/// [`own_folders`] for no output: one folder in `folder`, for what the export's writer needs and no output takes. Where
+/// `folder` is not there, it is in the nearest folder above that is, as an output's is, and `folder` is not made.
 /// [`OwnFolders::of`] answers it for `folder` itself, and [`OwnFolders::replaceable`] says why the app has none there.
 ///
 /// # Errors
