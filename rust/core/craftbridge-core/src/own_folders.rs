@@ -52,7 +52,8 @@ impl OwnFolders {
     /// as where it lands: it is there, empty until the export writes in it, and on the volume `output` lands
     /// on, so one rename takes a file from it to where `output` lands ([`Place::put`]). `None` for a path in
     /// none of their folders, and for one in a folder the app could put nothing new in as it asked, of which
-    /// [`OwnFolders::replaceable`] says why.
+    /// [`OwnFolders::replaceable`] says why. The export writes nothing for that one: what it put at the output itself
+    /// would stay, half-written or not.
     #[must_use]
     pub fn of(&self, output: &Path) -> Option<&Path> {
         self.asked(output)?.0.as_deref().ok()
