@@ -7,28 +7,23 @@ import CraftBridgeEffectsConformance
 import Foundation
 import Testing
 
-/// The cases of the table `name` of `runner-rules.toml` beside the corpus, which says what each of its tables holds.
-private func runnerRules<Case: Decodable>(_ name: String) throws -> [Case] {
-    let text = try String(contentsOf: conformanceFile("runner-rules.toml"), encoding: .utf8)
-    let table = try #require(try JSONValue(toml: text, of: "runner-rules.toml").value(at: "/\(name)"))
-    let cases = try JSONDecoder().decode([Case].self, from: Data(try table.jsonText().utf8))
-    try #require(!cases.isEmpty, "the table `\(name)` holds no case")
-    return cases
-}
-
 /// The name this suite's folders are made under and removed under together.
 private let scenarioFoldersName = "runner-rules"
 
 @Suite(Removing(name: scenarioFoldersName)) struct RunnerRulesTests {
     @Test func everyValueIsWrittenAsTheTableSays() throws {
-        struct Case: Decodable { let json, text: String }
+        struct Case: RunnerRow {
+            enum CodingKeys: CodingKey, CaseIterable { case json, text }
+            let json, text: String
+        }
         for one in try runnerRules("value") as [Case] {
             #expect(JSONKey(try JSONValue(jsonText: one.json).shown) == JSONKey(one.text), "\(one.json)")
         }
     }
 
     @Test func everyFolderRuleIsHeldAsTheTableSays() throws {
-        struct Case: Decodable {
+        struct Case: RunnerRow {
+            enum CodingKeys: CodingKey, CaseIterable { case names, rule, fails }
             let names: [String]
             let rule: Folder
             let fails: String?
@@ -40,7 +35,8 @@ private let scenarioFoldersName = "runner-rules"
     }
 
     @Test func everyFigureIsReadAsTheTableSays() throws {
-        struct Case: Decodable {
+        struct Case: RunnerRow {
+            enum CodingKeys: CodingKey, CaseIterable { case figures, expect, equals, length, fails }
             let figures: JSONValue
             let expect: Expect
             let equals: JSONValue?
@@ -58,9 +54,60 @@ private let scenarioFoldersName = "runner-rules"
         }
     }
 
+    @Test func everyPointerOfAComparisonIsReadAsTheTableSays() throws {
+        struct Case: RunnerRow {
+            enum CodingKeys: CodingKey, CaseIterable { case rule, refused }
+            let rule, refused: String
+        }
+        struct Table: RunnerRow {
+            enum CodingKeys: CodingKey, CaseIterable { case corpus, cases }
+            let corpus: String
+            let cases: [StrictRow<Case>]
+        }
+        for table in try runnerRules("same") as [Table] {
+            #expect(throws: Never.self) { try Corpus(toml: table.corpus) }
+            for one in table.cases.map(\.row) {
+                #expect(throws: RunnerFailure(description: one.refused)) { try Corpus(toml: table.corpus + one.rule) }
+            }
+        }
+    }
+
+    @Test func everyAnswerIsJudgedAsTheTableSays() throws {
+        struct Case: RunnerRow {
+            enum CodingKeys: CodingKey, CaseIterable { case prints, says, step, output, own, beside }
+            let prints: [[String]]
+            let says: String?
+            let step, output: Int?
+            let own, beside: [String]?
+        }
+        for one in try runnerRules("answer") as [Case] {
+            let outputs = try one.prints.map { try $0.map { try JSONValue(jsonText: $0) } }
+            let said = one.says.map { [$0] } ?? []
+            func judged(_ pointer: String) throws -> [String] {
+                let expect: JSONValue = [
+                    "step": .number(Double(one.step ?? 0)), "output": .number(Double(one.output ?? 0)),
+                    "pointer": .string(pointer), "length": 1,
+                ]
+                let read = try JSONDecoder().decode(Expect.self, from: Data(try expect.jsonText().utf8))
+                return try ReportedFailure.unstated(by: [read], in: outputs)
+            }
+            #expect(try ReportedFailure.unstated(by: [], in: outputs) == said, "\(one.prints), stated nowhere")
+            for pointer in one.own ?? [] {
+                #expect(try judged(pointer).isEmpty, "\(one.prints), stated at `\(pointer)`")
+            }
+            for pointer in one.beside ?? [] {
+                #expect(try judged(pointer) == said, "\(one.prints): `\(pointer)` states nothing of the failure")
+            }
+        }
+    }
+
     @Test func aPathUnderTheContainerIsReadAndWrittenInTheScenariosFolder() async throws {
-        for one in try runnerRules("container") as [[String: String]] {
-            let corpus = try Corpus(toml: try #require(one["corpus"]))
+        struct Case: RunnerRow {
+            enum CodingKeys: CodingKey, CaseIterable { case corpus }
+            let corpus: String
+        }
+        for one in try runnerRules("container") as [Case] {
+            let corpus = try Corpus(toml: one.corpus)
             let scenario = try #require(corpus.scenarios.first)
             let outcome = await ScenarioRunner(root: runFolder(scenarioFoldersName)).run(scenario)
             #expect(outcome.failures.isEmpty && outcome.steps == 1, "\(outcome.failures)")

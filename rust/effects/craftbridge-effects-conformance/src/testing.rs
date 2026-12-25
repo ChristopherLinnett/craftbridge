@@ -1,5 +1,4 @@
-//! What the tests of this crate share: the table every runner's tests hold theirs to, images to compare and programs
-//! to run.
+//! What the tests of this crate share: corpora to read, images to compare and programs to run.
 
 use crate::corpus::{Corpus, Figures};
 
@@ -11,15 +10,6 @@ pub(crate) fn corpus_of(text: &str) -> Result<Corpus, String> {
 /// The repository's corpus, with the figures the repository holds.
 pub(crate) fn repository_corpus() -> Corpus {
     crate::read_corpus(&crate::default_corpus(), &crate::default_figures()).expect("the corpus reads")
-}
-
-/// The cases of the table `name` of `conformance/effects/runner-rules.toml`, which says what each of its tables holds.
-pub(crate) fn runner_rules<T: serde::de::DeserializeOwned>(name: &str) -> Vec<T> {
-    let file = crate::default_corpus().with_file_name("runner-rules.toml");
-    let mut tables: toml::Table = toml::from_str(&std::fs::read_to_string(file).expect("the file reads")).expect("TOML");
-    let cases: Vec<T> = tables.remove(name).expect("the table is there").try_into().expect("the table reads");
-    assert!(!cases.is_empty(), "the table `{name}` holds no case");
-    cases
 }
 
 /// A PNG of `width` x `height`, each pixel's colour given by `shade`, fully opaque.
