@@ -14,6 +14,7 @@ use crate::encode::{ColourCodes, EncodeError, RateControl, VideoCodec, VideoSpec
 use crate::failover::{Failover, Software, Tally};
 use crate::hardware::{HardwareEncoder, encode_aac};
 use crate::movie::{AudioTrack, Backend, Movie, Packet};
+use crate::own_thread::{OwnThread, PATIENCE};
 use crate::software::SoftwareEncoder;
 
 /// How a phone's checks start its encoder: T23's footage on each, and on Android each check over each way the
@@ -97,18 +98,25 @@ impl<B: Backend> Backend for LosesSession<B> {
     }
 }
 
+/// The encoder `start` makes for `spec`, whose session is lost after twelve pictures, with the software encoder
+/// behind it as an export has it. The movie counts in `tally`.
+pub(crate) fn lost_midway<B: Backend + 'static>(
+    spec: VideoSpec,
+    start: impl FnOnce(VideoSpec) -> Result<B, EncodeError> + Send + 'static,
+    tally: &Arc<Tally>,
+) -> Result<Failover<SoftwareEncoder>, EncodeError> {
+    let hardware = OwnThread::start(PATIENCE, move || Ok(LosesSession::after(12, start(spec)?)))?;
+    Ok(Failover::counting(hardware, spec, tally.clone(), Box::new(SoftwareEncoder::start)))
+}
+
 /// A movie whose hardware session is lost after twelve of its pictures goes on in the software encoder: every
 /// picture is there within D-12 of the one that went in, the stream's record covers both encoders' pictures, a
 /// reader that seeks back over the switch still decodes the pictures before it, and the counters say which
 /// encoder made which pictures. The start may decline the codec, which skips the check.
-pub(crate) fn check_session_lost_midway<B: Backend>(start: impl Fn(VideoSpec) -> Result<B, EncodeError>) {
+pub(crate) fn check_session_lost_midway<B: Backend + 'static>(start: impl Fn(VideoSpec) -> Result<B, EncodeError> + Copy + Send + 'static) {
     let tally = Arc::new(Tally::default());
     let spec = spec(VideoCodec::H264);
-    let losing = |spec| {
-        start(spec)
-            .map(|encoder| Failover::<_, SoftwareEncoder>::counting(LosesSession::after(12, encoder), spec, tally.clone(), Box::new(SoftwareEncoder::start)))
-    };
-    let Some(bytes) = check_movie(spec, losing) else { return };
+    let Some(bytes) = check_movie(spec, |spec| lost_midway(spec, start, &tally)) else { return };
     let stats = tally.read();
     // The encoder held a few pictures when the session went, so the software encoder began where its packets
     // stopped, not where the loss was noticed.
@@ -141,14 +149,19 @@ pub(crate) fn check_session_lost_midway<B: Backend>(start: impl Fn(VideoSpec) ->
     assert!(continued.zip(whole).is_some_and(|(continued, whole)| continued.0 >= whole.0 && continued.1 >= whole.1), "{continued:?} against {whole:?}");
 }
 
-/// The frames of a `spec`'s movie, fed out of order on purpose: the movie puts them back.
+/// The frames of a `spec`'s movie, fed out of order on purpose: the movie puts them back. Nothing where the start
+/// declined the codec; a start that failed in any other way, a panic on the encoder's own thread among them, fails
+/// the check.
 pub(crate) fn movie_of<B: Backend>(
     spec: VideoSpec,
     start: impl Fn(VideoSpec) -> Result<B, EncodeError>,
     frames: u64,
     audio: Option<AudioTrack>,
 ) -> Option<Vec<u8>> {
-    let encoder = start(spec).ok()?;
+    let encoder = match start(spec) {
+        Err(EncodeError::Unavailable(_)) => return None,
+        started => started.unwrap(),
+    };
     let mut movie = Movie::new(encoder, Cursor::new(Vec::new()), spec, frames, audio).unwrap();
     for index in (0..frames).rev() {
         movie.push_frame(index, picture_of(spec.width, spec.height, index)).unwrap();

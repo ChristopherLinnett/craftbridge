@@ -115,8 +115,8 @@ fn place(at: &str) -> &str {
 /// holds case by case, and every runner writes alike. The keys of a `Value`'s object are in the order of their bytes.
 pub(crate) fn canonical(value: &Value) -> String {
     match value {
-        // `f64` prints as the fewest digits that read back, all written out, and adding zero takes a zero's sign off.
-        Value::Number(number) => number.as_f64().map_or_else(|| number.to_string(), |real| (real + 0.0).to_string()),
+        // Adding zero takes a zero's sign off.
+        Value::Number(number) => number.as_f64().map_or_else(|| number.to_string(), |real| fewest_digits(real + 0.0)),
         Value::Array(items) => format!("[{}]", items.iter().map(canonical).collect::<Vec<_>>().join(",")),
         Value::Object(members) => {
             let members = members.iter().map(|(key, value)| format!("{}:{}", Value::from(key.as_str()), canonical(value)));
@@ -124,6 +124,17 @@ pub(crate) fn canonical(value: &Value) -> String {
         }
         _ => value.to_string(),
     }
+}
+
+/// `real` in the fewest digits that read back as it, all of them written out, as `f64` prints it but for one choice: of
+/// two such texts as near to it, `f64` prints the one further from zero, and the phones' own printing the one whose last
+/// digit is even. Printed to a set number of decimals, `f64` rounds to the even one too. Only a number with a fraction
+/// lies half way between two, and the even one may read back as another double, beside a power of two.
+fn fewest_digits(real: f64) -> String {
+    let printed = real.to_string();
+    let Some((_, fraction)) = printed.split_once('.') else { return printed };
+    let even = format!("{real:.*}", fraction.len());
+    if even.parse() == Ok(real) { even } else { printed }
 }
 
 /// JSON equality in which a number is its value: TOML writes `90` where the oracle prints `90.0`.
@@ -159,7 +170,6 @@ fn same_number(a: &Number, b: &Number) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::collections::BTreeMap;
 
     #[test]
     fn values_compare_as_json_with_numbers_by_value() {
@@ -187,9 +197,15 @@ mod tests {
     /// Every value of `runner-rules.toml` is written as it says, which every runner's tests hold theirs to.
     #[test]
     fn every_value_is_written_as_the_table_says() {
-        for case in crate::testing::runner_rules::<BTreeMap<String, String>>("value") {
-            let read = stream(&case["json"]).expect("JSON");
-            assert_eq!(read.iter().map(canonical).collect::<Vec<_>>(), [case["text"].as_str()], "{}", case["json"]);
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            json: String,
+            text: String,
+        }
+        for Case { json, text } in crate::rules::runner_rules("value").expect("the table reads") {
+            let read = stream(&json).expect("JSON");
+            assert_eq!(read.iter().map(canonical).collect::<Vec<_>>(), [text], "{json}");
         }
     }
 
