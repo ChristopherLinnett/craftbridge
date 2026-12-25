@@ -228,7 +228,10 @@ struct Sums {
     /// What an export held as another was let in, or left as it ended, is missing from `all` and not from this: `all` rises
     /// to this as that shows, and no further, since whatever shows beyond it some other part of the app has let go of, and
     /// may take again. Below it the figure cannot tell the two apart: what some other part lets go of while an export's
-    /// memory is missing counts for that memory, and until it shows the caches may keep that much too much.
+    /// memory is missing counts for that memory, and until it shows the caches may keep that much too much. What some other
+    /// part takes for good never shows, so that stays possible along exports that follow one another closely, until one is let
+    /// in with none before it whose memory may be missing. This does not come down sooner: what the export under way holds
+    /// itself is missing as well, and is there beside the next.
     known: u64,
 }
 
@@ -1372,6 +1375,49 @@ pub(crate) mod tests {
             Ok(())
         })
         .expect("there is memory for it");
+    }
+
+    /// What an export holds itself never shows while it runs. That there is less than was known, however long after, is so no
+    /// sign that something else has taken the rest: one that holds much would leave the caches too little beside the next.
+    #[test]
+    fn the_caches_have_what_an_export_held_beside_the_next() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        // What the phone of fifty items counts as the exports', whether they hold it or have left it.
+        static TAKEN: AtomicUsize = AtomicUsize::new(0);
+        let figure = || phone(50 - TAKEN.load(Ordering::SeqCst), &CACHES);
+        let cache = Cache::of(0, &CACHES);
+        let mut before = None;
+        for (left, holds, most) in [(0, 5, 32), (5, 10, 27), (10, 1, 31)] {
+            TAKEN.store(left, Ordering::SeqCst);
+            drop(before.take());
+            cache.items.store(0, Ordering::SeqCst);
+            let export = let_in(&CACHES, figure, 18, &mut |_, _| true).expect("there is memory for it");
+            std::thread::sleep(SOON);
+            TAKEN.store(holds, Ordering::SeqCst);
+            looks(&export);
+            assert_eq!(cache.most(&CACHES), most, "it holds {holds}, after one that left {left}");
+            before = Some(export);
+        }
+    }
+
+    /// More may be there as an export is let in than there was for the one beside it, and the caches have that beside the one
+    /// that is left as well.
+    #[test]
+    fn the_caches_have_the_more_a_second_export_found_once_it_has_ended() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        // What the phone of fifty items counts as something else's.
+        static USED: AtomicUsize = AtomicUsize::new(20);
+        let cache = Cache::of(0, &CACHES);
+        let runs = || let_in(&CACHES, || phone(50 - USED.load(Ordering::SeqCst), &CACHES), 18, &mut |_, _| true).expect("there is memory for it");
+        let first = runs();
+        assert_eq!(cache.most(&CACHES), 12, "beside the first, on thirty");
+        cache.items.store(0, Ordering::SeqCst);
+        USED.store(0, Ordering::SeqCst);
+        let second = runs();
+        assert_eq!(cache.most(&CACHES), 14, "beside both, on fifty");
+        drop(second);
+        looks(&first);
+        assert_eq!(cache.most(&CACHES), 32, "beside the first again");
     }
 
     /// Some other part of the app may let go of memory for a moment, and take it again: an export may run for minutes, and
