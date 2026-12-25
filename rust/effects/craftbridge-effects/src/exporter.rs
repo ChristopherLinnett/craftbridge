@@ -557,8 +557,8 @@ impl PooledExporter {
     }
 
     /// The place among those of `rooms` of an export that may take `claim` bytes, where there are `all` for the exports under
-    /// way and the caches: the one it has already, where they were `asked` for its memory. The exports beside it had `claimed`
-    /// as that was read.
+    /// way and the caches: the one it has already, where they were `asked` for its memory. As that was read, all places
+    /// together had `claimed`, that one among them.
     fn place(&self, rooms: &mut Vec<Weak<Room>>, asked: Option<(Place, bool)>, claim: u64, all: u64, claimed: u64) -> Place {
         let room = room_beside(rooms, self.caches).unwrap_or_else(|| {
             let known = self.known_before().unwrap_or(all);
@@ -1432,13 +1432,13 @@ pub(crate) mod tests {
         assert_eq!(cache.most(&CACHES), 32, "beside the first again");
     }
 
-    /// An export may take its memory and end just after another has read the figure, as that one is let in or looks again. The
-    /// reading then still has that memory as available, and the caches would have it beside those that are left, one of which
-    /// may have been let in since on as much as the one that ended.
+    /// An export may take its memory and end just after another has read the figure, as that one is let in, at once or after it
+    /// waited in its place, or looks again. The reading then still has that memory as available, and the caches would have it
+    /// beside those that are left, one of which may have been let in since on as much as the one that ended.
     #[test]
     fn a_reading_from_before_another_export_ended_leaves_the_caches_no_more() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
-        // What the phone of fifty items counts as the exports', whether they hold it or have left it.
+        // What the phone of fifty items counts as the exports', whether they hold it or have left it, or as something else's.
         static TAKEN: AtomicUsize = AtomicUsize::new(0);
         // What happens once the figure has been read twice, as each look reads it.
         static THEN: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
@@ -1465,17 +1465,38 @@ pub(crate) mod tests {
         }
         static NEXT: Mutex<Option<PooledExporter>> = Mutex::new(None);
         let cache = Cache::of(0, &CACHES);
-        for (when, most, counted, shown) in
-            [("another is let in", 20, 20, 38), ("another looks", 15, 20, 38), ("another looks, and one like it begins", 15, 15, 20)]
-        {
+        for (when, most, counted, shown) in [
+            ("another is let in", 20, 20, 38),
+            ("another that waited is let in", 20, 20, 38),
+            ("another looks", 15, 20, 38),
+            ("another looks, and one like it begins", 15, 15, 20),
+        ] {
             TAKEN.store(0, Ordering::SeqCst);
             cache.items.store(0, Ordering::SeqCst);
             settle(&CACHES);
-            let first = runs(18);
             let stays = if when == "another is let in" {
+                // More is there by then than there was for the one that ends.
+                TAKEN.store(10, Ordering::SeqCst);
+                let first = runs(18);
+                TAKEN.store(0, Ordering::SeqCst);
                 after_a_look(|| ends(first));
                 runs(12)
+            } else if when == "another that waited is let in" {
+                // The caches are asked for its room, and then something else lets go of thirty and the one that ends begins.
+                TAKEN.store(30, Ordering::SeqCst);
+                cache.items.store(20, Ordering::SeqCst);
+                let mut begun = false;
+                let mut hook = |_, _| {
+                    if !std::mem::replace(&mut begun, true) {
+                        TAKEN.store(0, Ordering::SeqCst);
+                        let first = runs(18);
+                        after_a_look(|| ends(first));
+                    }
+                    true
+                };
+                let_in(&CACHES, figure, 12, &mut hook).expect("there is memory for it")
             } else {
+                let first = runs(18);
                 // The one that ends holds five by then, and lets go of them before it takes all it may.
                 TAKEN.store(5, Ordering::SeqCst);
                 let stays = runs(12);
