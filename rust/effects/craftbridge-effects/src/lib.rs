@@ -62,6 +62,7 @@ mod methods;
 mod open_check;
 mod orphans;
 mod outputs;
+mod own_folder;
 mod plugins;
 mod properties;
 mod reference;

@@ -46,7 +46,7 @@ private fun cases(context: Context): List<Case> {
             previewChecks + previewTurnChecks + apiChecks + typedCallChecks + boundarySmokeChecks + cancelRaceChecks + selectionChecks +
             corpusModelChecks + runnerRulesChecks + itemReferenceChecks +
             scenarioRunnerChecks + conformanceChecks(context) + plugInPolicyChecks + memoryGuardChecks +
-            nativeReplyChecks + failedExportChecks + baselineChecks
+            nativeReplyChecks + failedExportChecks + endedAppChecks + baselineChecks
     return checks + scenarioCountCheck(checks)
 }
 

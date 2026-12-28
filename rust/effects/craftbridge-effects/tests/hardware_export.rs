@@ -365,10 +365,9 @@ fn the_option_lasts_for_the_one_export_that_chose_it() {
     assert!(scratch.path().starts_with(scratch.root()));
 }
 
-/// A stopped hardware export leaves no movie. It writes its movie at the output from the start, so it
-/// takes a file an earlier export finished there with it, where an export through EffectCraft's encoders,
-/// stopped before it writes its output, leaves that file as it was (AD7, AD19). With `allowMissing` those
-/// encoders write at the output from the start too.
+/// A stopped hardware export leaves no movie, and a file an earlier export finished as it was, as an export
+/// through EffectCraft's encoders does, with `allowMissing` too: whatever writes the movie, it grows in the
+/// export's own folder (AD19).
 #[test]
 fn a_stopped_hardware_export_leaves_no_movie() {
     let scratch = Scratch::new().unwrap();
@@ -391,13 +390,7 @@ fn a_stopped_hardware_export_leaves_no_movie() {
             json!({"format": "h264", "output": output.display().to_string(), "hardware": hardware, "allowMissing": allowed, "end": 10, "resolution": "full"});
         let answer = app.request_with_progress("export", request, &mut |done, _, _| done < 2, &mut |_| Ok(()));
         assert!(matches!(answer, Err(CraftError::Cancelled)), "{name}: {answer:?}");
-        // A device with no hardware encoder for H.264 declines the option, and the export is EffectCraft's.
-        let expected = if allowed || (hardware && has_hardware(VideoCodec::H264)) { None } else { before };
-        assert_eq!(
-            std::fs::read(&output).ok().as_deref(),
-            expected,
-            "{name}: no half-written movie is left, and an earlier file only where the export never wrote over it"
-        );
+        assert_eq!(std::fs::read(&output).ok().as_deref(), before, "{name}: a half-written movie was left, or an earlier file was not");
     }
 }
 
@@ -511,38 +504,6 @@ fn a_hardware_export_stops_at_a_picture_only_an_expression_samples_where_the_sof
             assert!(error.to_string().contains(&format!("Could not decode {}", file.display())), "{error}");
         }
     }
-}
-
-/// EffectCraft's exporter keeps an output's folder to one export by an exclusive lock on the folder, and a movie the
-/// device encodes is not that exporter's: it goes into a folder another export keeps, and leaves its own folder free
-/// for another (`docs/background-exports.md`). A device with no hardware encoder for H.264 declines the option, so the
-/// same export is refused the first folder and keeps the second.
-#[test]
-fn a_movie_the_device_encodes_neither_meets_nor_takes_the_exporters_lock_on_its_folder() {
-    let scratch = Scratch::new().unwrap();
-    let mut app = started(&scratch).unwrap();
-    let encodes = has_hardware(VideoCodec::H264);
-    let [kept, own] = ["kept", "own"].map(|name| scratch.path().join(name));
-    std::fs::create_dir(&kept).unwrap();
-    let keeper = std::fs::File::open(&kept).unwrap();
-    keeper.try_lock().unwrap();
-    let movie = kept.join("movie.mp4");
-    let answer = export(&mut app, with(small("h264", &movie), "hardware", json!(true)));
-    assert_eq!((answer.is_ok(), movie.is_file()), (encodes, encodes), "into a folder another export keeps: {answer:?}");
-
-    // The whole demo at full size, stopped at the first report that finds the movie begun, as a report may come only
-    // a tenth of a second after the last and a short export's end before it.
-    let movie = own.join("movie.mp4");
-    let request = json!({"format": "h264", "output": movie.display().to_string(), "hardware": true, "end": 10, "resolution": "full"});
-    let mut free = None;
-    let mut look = |_, _, _| {
-        if movie.is_file() {
-            free = Some(std::fs::File::open(&own).unwrap().try_lock().is_ok());
-        }
-        free.is_none()
-    };
-    let answer = app.request_with_progress("export", request, &mut look, &mut |_| Ok(()));
-    assert_eq!(free, Some(encodes), "whether another export could take the folder the movie was going into: {answer:?}");
 }
 
 #[test]
