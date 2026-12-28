@@ -4,7 +4,7 @@ import { diagram } from '../../build/drawio-kit.mjs';
 // Six lanes in call order, left→right: app · Swift package · engine actor · EffectCraft app crate ·
 // CraftBridge's render runner · EffectCraft session. Accent marks the path CraftBridge adds.
 // Drawn from §14 (method table), §15 (AD3), §16 (actor, L3), §19 (the render runner) and the CLI's queue loop
-// (apps/effectcraft-cli/src/main.rs:958-1035 @ 10376058).
+// (`render` and `wait_for_render` in EffectCraft's apps/effectcraft-cli/src/main.rs).
 const id = 'd05-main-flow';
 export default {
   id,

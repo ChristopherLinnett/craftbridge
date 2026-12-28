@@ -106,7 +106,7 @@
       "kind": "evidence",
       "accept": "evidence/07-repository-conventions.md answers: Repository conventions: Swift, Android and Kotlin, Rust, UniFFI SDKs, house rules. Findings are facts with anchors (file:line@SHA, ARN + date); unknowns and business choices are raised as questions, not assumed.",
       "file": "evidence/07-repository-conventions.md",
-      "review": "Read each finding against its URL or command; corrected the three EffectCraft anchors (AGENTS.md 1-90 and 153-154, xtask layers 136-166) after opening them at 10376058; unverified points are marked as such."
+      "review": "Read each finding against its URL or command; corrected the three EffectCraft anchors (two in its AGENTS.md, one in the layers of its xtask) after opening them at 10376058; unverified points are marked as such."
     },
     {
       "status": "done",
@@ -363,7 +363,7 @@
       "heading": "## 18. Native media design",
       "title": "Write §18. Native media design",
       "accept": "For Native media: files changed (NEW/MOD/CHK/NONE table with file:line anchors at the recorded base SHA), behaviour, states, edge cases, tests.",
-      "review": "Encoding: EffectCraft's encoders are crate-private (encode.rs:100-115), so W6 hardware encoding is CraftBridge's exporter fed Targa frames through FileExporter's in-memory sink (out.rs:8-10), traced at the pin."
+      "review": "Encoding: EffectCraft's encoders are crate-private (`VideoEncoder` in encode.rs), so W6 hardware encoding is CraftBridge's exporter fed Targa frames through FileExporter's in-memory sink (`Sink` in out.rs), traced at the pin."
     },
     {
       "status": "done",
@@ -710,7 +710,7 @@
       "kind": "visual",
       "title": "Visual review — Part B in the HTML",
       "accept": "As for Part A, for Part B.",
-      "review": "Read Part B tiles (12, 14 ×3, 15 ×2, 16, 17, 18, 19 ×2, 21, 26 and the remaining sections): diagrams d02–d06 legible at embedded size with captions; code blocks and wide tables wrap without sideways scrolling. Fixed: §14 named an Android handle function and crate that §20 designs differently (aligned to the JNI acquire + attach_window design); an error example's nested backticks rendered as stray characters; seam S4's row omitted render::run, which §19 and d05 rely on; the iOS plug-in policy could be bypassed by a command loading from the container (iOS loader now checks the source against the bundle, tied to PluginLoader's fn-pointer signature at crates/engine/src/lib.rs:294); B6 overclaimed identical output."
+      "review": "Read Part B tiles (12, 14 ×3, 15 ×2, 16, 17, 18, 19 ×2, 21, 26 and the remaining sections): diagrams d02–d06 legible at embedded size with captions; code blocks and wide tables wrap without sideways scrolling. Fixed: §14 named an Android handle function and crate that §20 designs differently (aligned to the JNI acquire + attach_window design); an error example's nested backticks rendered as stray characters; seam S4's row omitted render::run, which §19 and d05 rely on; the iOS plug-in policy could be bypassed by a command loading from the container (iOS loader now checks the source against the bundle, tied to PluginLoader's fn-pointer signature in crates/engine/src/lib.rs); B6 overclaimed identical output."
     },
     {
       "status": "done",

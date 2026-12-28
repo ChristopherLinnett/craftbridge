@@ -5,10 +5,10 @@
 //! an app moved to adopted storage as one that may change. EffectCraft's own footage check finds a
 //! medium again at the same place under the project's folder once the project has moved, and marks
 //! every other medium it cannot find missing, with no undo step and a saved project kept clean
-//! (`crates/engine/src/footage/footage_check.rs`:30-151 at the pin). The engine starts it after an
-//! opening only when the session asks, and then in the background (`crates/engine/src/cmd/file.rs`:78-82),
-//! where its findings are written only when something polls the session's jobs: on a phone the engine's
-//! tick, after the call has answered (AD27). A read after the call must see them, so the session leaves
+//! (`crates/engine/src/footage/footage_check.rs`, `start`). The engine starts it after an opening only
+//! when the session asks, and then in the background (`crates/engine/src/cmd/file.rs`, `open`), where its
+//! findings are written only when something polls the session's jobs: on a phone the engine's tick, after
+//! the call has answered (AD27). A read after the call must see them, so the session leaves
 //! that switch off, and every door that can open a project runs its call through [`watching`], by
 //! [`crate::app::watching`]: `open` and `new`, `exec`, `run`, `replay` and each tool call of `mcp`.
 //!
@@ -24,8 +24,8 @@
 //! It reads only what the session holds for as long as a project is open: how many it has held, the state of
 //! its history, how often it was saved and the file it stands at. How the project came is not told apart, since
 //! nothing the session keeps tells it: the engine's journal drops its oldest entries as it grows
-//! (`crates/engine/src/session/dispatch.rs`:60-63), and one batch can run more than it holds. So a project the
-//! call began is checked as one it opened. Its media may need it as much, when they came in with a template or
+//! (`crates/engine/src/session/dispatch.rs`, `Session::execute`), and one batch can run more than it
+//! holds. So a project the call began is checked as one it opened. Its media may need it as much, when they came in with a template or
 //! another project. Where they do not, the check asks the disk once for each, and reads a 3D model once more,
 //! since a model has no size to be saved with.
 //!
@@ -90,7 +90,7 @@ impl Opened {
 
     /// The command reached last has ended. When it moved the count it put another project in the session, which
     /// stands where the session does. The rollback of a batch is the exception: it takes the project back with
-    /// its history, and so the state from before, but not the file (`crates/engine/src/cmd/batch.rs`:119-121),
+    /// its history, and so the state from before, but not the file (`crates/engine/src/cmd/batch.rs`, `batch`),
     /// so the project open stands where it stood, whatever file the session is left at. A save with the count as
     /// it was stands the open project at the session's file.
     fn ends(&mut self, session: &Session) {
@@ -116,7 +116,7 @@ impl Opened {
 /// its edits left in the history ([`keep_in_history`]). `former` is where the app's roots have been, and a server
 /// no app holds has none. The call answers its own answer whatever the look found: how the check of the project
 /// open ended, done or failed, is written into the session's job log
-/// (`crates/engine/src/background/jobs.rs`:116-192), where `jobs.list` reads it.
+/// (`crates/engine/src/background/jobs.rs`, `finish_task`), where `jobs.list` reads it.
 pub(crate) fn watching<H: OnSession, T>(host: &mut H, former: Option<&FormerRoots>, gate: Option<CommandGate>, call: impl FnOnce(&mut H) -> T) -> T {
     let opened = Arc::new(Mutex::new(Opened::default()));
     let noted = Arc::clone(&opened);
@@ -256,7 +256,7 @@ fn as_found(session: &Session, former: Option<&FormerRoots>, state: &Arc<Project
 }
 
 /// Run EffectCraft's footage check over the whole project, and wait for it. It writes into a project of a new
-/// allocation, one it finds nothing to write in too (`crates/engine/src/footage/footage_check.rs`:280), and the
+/// allocation, one it finds nothing to write in too (`crates/engine/src/footage/footage_check.rs`, `apply`), and the
 /// engine tells by its allocation whether a project is the saved one and which undone steps grew from it. So
 /// what holds of the project before the check is said of the one after it: saved when it was, and with its
 /// branches.

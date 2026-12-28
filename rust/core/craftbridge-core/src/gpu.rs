@@ -144,8 +144,8 @@ impl GpuDevice {
 
     /// What `info.gpu` reports (§14's `info`): `"<adapter> (<backend>)"` with a device, or the
     /// reason the render is on the CPU. The device is named as the compositor names the device it
-    /// renders on, `Apple M5 Max (Metal)` (`effectcraft: crates/gpu/src/context.rs:866`), so
-    /// `info.gpu` and the compositor's own report spell one device alike.
+    /// renders on, `Apple M5 Max (Metal)` (`GpuContext::new` in EffectCraft's
+    /// `crates/gpu/src/context.rs`), so `info.gpu` and the compositor's own report spell one device alike.
     #[must_use]
     pub fn summary(&self) -> String {
         match self {
@@ -217,14 +217,14 @@ pub fn validated<T>(device: &wgpu::Device, what: &str, make: impl FnOnce() -> T)
 }
 
 /// `max_texture_dimension_2d` is never asked above this, as the compositor caps it
-/// (`effectcraft: crates/gpu/src/context.rs:1430-1435`). A comp larger than the device's texture
+/// (`GpuContext::request` in EffectCraft's `crates/gpu/src/context.rs`). A comp larger than the device's texture
 /// limit renders on the CPU for that comp — the compositor's own decline path (§17).
 const MAX_TEXTURE_DIMENSION_2D: u32 = 16_384;
 
 /// The limits the compositor's own device request asks of an adapter, unclamped: the two it takes
 /// from the adapter itself, `max_texture_dimension_2d` capped at [`MAX_TEXTURE_DIMENSION_2D`] and
 /// `max_buffer_size` as the adapter gives it, and `wgpu::Limits::default()` for every other limit,
-/// whatever the adapter offers (`effectcraft: crates/gpu/src/context.rs:1430-1435`). An adapter that
+/// whatever the adapter offers (`GpuContext::request`, as above). An adapter that
 /// offers less than the default refuses this request, which is why the core never makes it.
 fn compositor_limits(adapter_limits: &wgpu::Limits) -> wgpu::Limits {
     wgpu::Limits {
@@ -242,7 +242,7 @@ fn required_limits(adapter_limits: &wgpu::Limits) -> wgpu::Limits {
 }
 
 /// The device descriptor: the clamped limits and the memory-lean buffers, as the compositor's own
-/// request keeps them (`effectcraft: crates/gpu/src/context.rs:816-818`).
+/// request keeps them (`device_descriptor` in EffectCraft's `crates/gpu/src/context.rs`).
 fn device_descriptor(required_limits: wgpu::Limits) -> wgpu::DeviceDescriptor<'static> {
     wgpu::DeviceDescriptor { label: Some("craftbridge core"), required_limits, memory_hints: wgpu::MemoryHints::MemoryUsage, ..Default::default() }
 }
@@ -260,7 +260,8 @@ fn on_backends(backends: wgpu::Backends) -> GpuDevice {
     let instance = instance(backends);
     let adapter = match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         // The compositor's own pick when `WGPU_POWER_PREF` is unset: a discrete GPU, then an
-        // integrated one, above a virtual or a software one (`effectcraft: crates/gpu/src/context.rs:340-347`).
+        // integrated one, above a virtual or a software one (`power_pref_from_env` in EffectCraft's
+        // `crates/gpu/src/context.rs`).
         power_preference: wgpu::PowerPreference::HighPerformance,
         ..Default::default()
     })) {

@@ -136,7 +136,7 @@ impl Unwritten {
 
     /// `report` with each step's files named on it. A step that ran a command names it, a step that ran none
     /// (a line that is no step, an `expect_no_error`) names none, and the session asks its gate once of each
-    /// command a step runs (`crates/engine/src/replay.rs`:363-370, :402-501), so the lists and those steps go in pairs.
+    /// command a step runs (`crates/engine/src/replay.rs`, `run_step`), so the lists and those steps go in pairs.
     fn told_in(&self, mut report: Value) -> Value {
         let lists = std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner));
         let steps = report.get_mut("steps").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut);
@@ -189,7 +189,7 @@ pub fn sent_in_script(method: &str, params: &Value) -> Vec<Value> {
 
 /// Every command a replay of `script` could run, with its line (counted from one, as the report
 /// counts them) and parameters. EffectCraft's replay reads these lines with a parser it keeps to
-/// itself, from the format its own documentation gives (`crates/engine/src/replay.rs`:1-27): a
+/// itself, from the format its own documentation gives (`crates/engine/src/replay.rs`): a
 /// command is a line's `command`, a query assertion's `expect.query` and a `start` object's
 /// `project`, which opens it. This reads every line for all three, whichever position the line
 /// holds, so it names every command a line gives with its parameters and may name one the replay would not

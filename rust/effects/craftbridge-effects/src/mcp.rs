@@ -147,7 +147,7 @@ fn inside_a_batch(server: &mut McpServer, message: &Value) -> Option<Value> {
 
 /// The commands a `tools/call` request runs, in order, as [`commands_in`] reads them, or the opening
 /// `open_project` runs when it is given a `path`, whatever else it is given
-/// (`crates/automation/src/tools.rs`:515-526).
+/// (`crates/automation/src/tools.rs`, `open_project`).
 fn ran(message: &Value) -> Vec<Step> {
     if let Some(commands) = commands_in(message) {
         return commands.steps.into_iter().flatten().collect();
@@ -224,12 +224,12 @@ fn rewrite(message: &mut Value, commands: &Commands) {
 }
 
 /// The commands a `tools/call` request runs, if it is one the server runs. A notification is never
-/// run by the server, so it runs nothing (`crates/automation/src/server.rs`:63-89), and nor does a
-/// call whose arguments the server refuses before it runs the tool (:184-191): the server answers
-/// both itself, as the command line's does. The tools are read as the server's own read them
-/// (`crates/automation/src/tools.rs`:154-174, :202-206, :234-236, :496-503, :1012-1034): a command is
-/// `command`, else `id`; `params` and a batch's `steps` may be given as JSON text; a call that
-/// names no command, or text that is no JSON, runs nothing, and the server refuses it itself.
+/// run by the server, so it runs nothing (`crates/automation/src/server.rs`, `McpServer::handle`), and
+/// nor does a call whose arguments the server refuses before it runs the tool (`McpServer::request`): the
+/// server answers both itself, as the command line's does. The tools are read as the server's own read them
+/// (`crates/automation/src/tools.rs`, `params_of`, `execute_command`, `list_fonts`, `batch_tool` and
+/// `command_batch`): a command is `command`, else `id`; `params` and a batch's `steps` may be given as JSON
+/// text; a call that names no command, or text that is no JSON, runs nothing, and the server refuses it itself.
 fn commands_in(message: &Value) -> Option<Commands> {
     let name = tool_called(message)?;
     let call = message.get("params")?;
@@ -332,7 +332,7 @@ fn listed(message: &Value, mut reply: Value, filter: Filter, backend: &mut Backe
 /// The reply to a refused tool call, in the shape of every other failed tool call: a result
 /// whose `isError` is set and whose text is the refusal. A client that negotiates per request names
 /// its revision in `_meta`, and the server then marks results `resultType: complete`
-/// (`crates/automation/src/server.rs`:281-304), so the refusal is marked the same way.
+/// (`crates/automation/src/server.rs`, `modern_result_fields`), so the refusal is marked the same way.
 fn refusal(message: &Value, words: String) -> Option<Value> {
     let id = message.get("id")?.clone();
     let mut result = call_result(Err(Error::BadArgs(words)));

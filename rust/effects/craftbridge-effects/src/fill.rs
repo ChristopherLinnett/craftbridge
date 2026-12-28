@@ -33,7 +33,7 @@ use crate::services::{StandIn, Writes};
 use crate::shape::{COMP_PARAM, Param};
 
 /// The name of frame `k` of a fill's sequence, which the command numbers from zero whatever the
-/// frame of the composition it fills (`crates/engine/src/cmd/content_fill.rs`:423).
+/// frame of the composition it fills (`crates/engine/src/cmd/content_fill.rs`, `frame_path`).
 fn frame_name(k: usize) -> String {
     format!("fill_{k:05}.png")
 }
@@ -145,10 +145,11 @@ impl Plan {
 /// ([`StandIn`]) stand in the session while the task starts, and the task keeps them for its whole run.
 /// Each frame the runner listed is written straight to its own name, and every other write is the
 /// session's own. The session's own write puts a file down through a temporary file beside it, named for
-/// the process and a count the engine keeps to itself (`crates/engine/src/services.rs`:32-37, :99-101,
-/// `crates/engine/src/settings/config.rs`:196-236), which no listing can name, so a kill that lands
-/// while a frame is written would leave that file, and the folders that hold it, for good. Written in
-/// place, a frame a kill cuts short is one the journal lists. A link at a frame's name is taken away
+/// the process and a count the engine keeps to itself (`Services::store_file` and `FsServices` in
+/// `crates/engine/src/services.rs`, `atomic_write` and `create_temp` in
+/// `crates/engine/src/settings/config.rs`), which no listing can name, so a kill that lands while a
+/// frame is written would leave that file, and the folders that hold it, for good. Written in place, a
+/// frame a kill cuts short is one the journal lists. A link at a frame's name is taken away
 /// first, as the session's own rename over it would replace it, so no frame is written through one.
 /// The writer's end rides along with it, since the task lets go of the services it started with only as
 /// its work ends, by a panic too: `generate`'s closure in `crates/engine/src/cmd/content_fill.rs` owns them,
@@ -190,7 +191,7 @@ fn start(backend: &mut Backend, plan: &Plan, fields: Map<String, Value>, end: &W
 
 /// The frames the command fills between `from` and `to`: the frame the nearest frame boundary to
 /// `from` falls in, through the frame before `to`, none for a range that holds none
-/// (`crates/engine/src/cmd/content_fill.rs`:520-527).
+/// (`crates/engine/src/cmd/content_fill.rs`, `generate`).
 fn frames_between(comp: &Comp, from: Tick, to: Tick) -> usize {
     if to <= from {
         return 0;
@@ -202,7 +203,7 @@ fn frames_between(comp: &Comp, from: Tick, to: Tick) -> usize {
 
 /// Whether the fill covers the layer's whole duration, as the command reads `range`: the call's own
 /// spelling, else the panel's setting, `entire` only when it says so. `None` for a spelling the
-/// command refuses (`crates/engine/src/cmd/content_fill.rs`:69-82).
+/// command refuses (`crates/engine/src/cmd/content_fill.rs`, `set`).
 fn range_of(session: &Session, given: &Value) -> Option<bool> {
     match given.get("range").and_then(Value::as_str) {
         Some("workArea" | "work area") => Some(false),
@@ -212,9 +213,9 @@ fn range_of(session: &Session, given: &Value) -> Option<bool> {
     }
 }
 
-/// The composition the call names, as the command resolves it (`crates/engine/src/cmd/params.rs`:
-/// 91-106): an id, a name, a string of digits that names no composition read as an id, else the
-/// active one.
+/// The composition the call names, as the command resolves it (`comp_id` in
+/// `crates/engine/src/cmd/params.rs`): an id, a name, a string of digits that names no composition
+/// read as an id, else the active one.
 fn comp_of(session: &Session, given: &Value) -> Option<ItemId> {
     let exists = |id: &ItemId| session.project.comp(*id).is_some();
     match given.get("comp") {
@@ -230,7 +231,7 @@ fn comp_of(session: &Session, given: &Value) -> Option<ItemId> {
     }
 }
 
-/// The layer the call names, else the first selected one (`crates/engine/src/cmd/params.rs`:134-147).
+/// The layer the call names, else the first selected one (`crates/engine/src/cmd/params.rs`, `layer_p`).
 fn layer_of(session: &Session, comp: &Comp, given: &Value) -> Option<LayerId> {
     match given.get("layer") {
         Some(named) => resolve_layer(comp, named),
@@ -239,7 +240,9 @@ fn layer_of(session: &Session, comp: &Comp, given: &Value) -> Option<LayerId> {
 }
 
 /// A layer reference: an id, else the one-based index when no layer has that id, `#n` for an index, a
-/// name, or a string of digits read as the number (`crates/engine/src/cmd/params.rs`:117-131).
+/// name, or a string of digits read as the number, as the command's own `resolve_layer` reads them
+/// (`crates/engine/src/cmd/params.rs`). The command also reads `@n`, a layer's id alone, which this does
+/// not, so a call that names its layer so is refused ([`refused`]).
 fn resolve_layer(comp: &Comp, named: &Value) -> Option<LayerId> {
     match named {
         Value::Number(number) => {
@@ -269,7 +272,7 @@ fn digits(text: &str) -> Option<u64> {
 
 /// The folder the command chooses when the call names none: `<layer>_Fill_<k>` for the first `k` that
 /// holds nothing, in the `Fill` folder beside the project, or in the system's temporary folder for a
-/// project with no file (`crates/engine/src/cmd/content_fill.rs`:134-149).
+/// project with no file (`crates/engine/src/cmd/content_fill.rs`, `default_dir`).
 fn default_dir(session: &Session, layer_name: &str) -> PathBuf {
     let base = match session.path.as_deref().and_then(|saved| Path::new(saved).parent()) {
         Some(folder) => folder.join("Fill"),

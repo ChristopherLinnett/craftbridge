@@ -91,7 +91,7 @@ struct Plan {
 /// Why a job stays with EffectCraft's exporter.
 type Decline = &'static str;
 
-/// The colour code points EffectCraft tags a movie with (`effectcraft: crates/export/src/encode.rs:22-58`):
+/// The colour code points EffectCraft tags a movie with (`output_codes` in EffectCraft's `crates/export/src/encode.rs`):
 /// the matrix is BT.709 as every encoder there converts with it, and the primaries and transfer follow the
 /// output space, an alpha matte being no colour at all.
 fn colour_codes(settings: &ProjectSettings, channels: Channels) -> ColourCodes {

@@ -49,7 +49,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 /// The interval a progress loop is measured on: 100 ms, the interval EffectCraft's own command
-/// line waits between progress polls (`apps/effectcraft-cli/src/main.rs:983-1013`), so an export
+/// line waits between progress polls (`apps/effectcraft-cli/src/main.rs`, `wait_for_render`), so an export
 /// made through CraftBridge reports progress and takes a cancel on the beat the desktop one does
 /// (plan §16, §19). An implementation of [`CraftApp::request_with_progress`] reports on this beat
 /// for as long as work remains; that is what bounds a cancel to one interval. It is also the beat the
