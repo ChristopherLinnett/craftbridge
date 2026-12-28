@@ -26,8 +26,13 @@
 //! closes it, and the words after the opening fence name its language. A fence that names no language, or one
 //! in neither list below, a fence never closed, and a block made by indentation alone, which can name none,
 //! are each refused: a block the check skipped would be one nobody promised anything about.
+//!
+//! A command's id is a string, which the compiler takes whatever it says. So every id the compiled files send
+//! is looked up among the commands an app can call at the pin, which the facade model lists, and any other is
+//! refused at its file and line: a block is a run of those files, so it sends no other id either.
 
 use crate::scan;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -39,7 +44,7 @@ use std::process::ExitCode;
 pub(crate) struct Source {
     pub(crate) path: PathBuf,
     pub(crate) lines: Vec<String>,
-    pub(crate) dead: std::collections::BTreeSet<usize>,
+    pub(crate) dead: BTreeSet<usize>,
 }
 
 /// A fenced language whose blocks are code a build compiles: the word its fences name it by, what compiles
@@ -197,6 +202,46 @@ fn no_sources(language: &CodeLanguage) -> String {
     format!("no {} sources found: {} compile none to match {} blocks against", language.fence, language.builds, language.fence)
 }
 
+/// The ids of the commands an app can call: those the facade model of the tree at `root` plans a method for.
+fn callable_commands(root: &Path) -> Result<BTreeSet<String>, String> {
+    let file = crate::effects_api::FACADE_MODEL_FILE;
+    let text = scan::read_text(&root.join(file)).map_err(|problem| format!("cannot read the commands an app can call: {problem}"))?;
+    let model: serde_json::Value = serde_json::from_str(&text).map_err(|error| format!("{file}: {error}"))?;
+    let entries = |of: &serde_json::Value, key: &str| {
+        of.get(key)
+            .and_then(serde_json::Value::as_array)
+            .cloned()
+            .ok_or_else(|| format!("{file}: holds no list `{key}` where the commands an app can call stand"))
+    };
+    let mut ids = BTreeSet::new();
+    for namespace in entries(&model, "namespaces")? {
+        for method in entries(&namespace, "methods")? {
+            ids.insert(method.get("id").and_then(serde_json::Value::as_str).ok_or_else(|| format!("{file}: a method names no command"))?.to_string());
+        }
+    }
+    Ok(ids)
+}
+
+/// The command ids `source` sends in lines a build compiles, each with its line: a string literal that is the
+/// first argument of `exec` or of a step, or the value beside the key `command` of a request's parameters,
+/// however either language quotes that key.
+fn sent_commands(source: &Source) -> Vec<(usize, String)> {
+    let text = source.lines.join("\n");
+    let mut line = 1usize;
+    let mut before = ("", "");
+    let mut sent = Vec::new();
+    for piece in text.split('"') {
+        let (key, opening) = before;
+        let argument = ["exec(", "exec(command =", "RunStep(", "RunStep(command ="].iter().any(|door| opening.trim_end().ends_with(door));
+        if (argument || key.trim_end_matches('\\') == "command") && !source.dead.contains(&line) {
+            sent.push((line, piece.trim_end_matches('\\').to_string()));
+        }
+        line += piece.matches('\n').count();
+        before = (opening, piece);
+    }
+    sent
+}
+
 fn check(root: &Path) -> Result<usize, Vec<String>> {
     let mut guides = Vec::new();
     for guide in guide_files(root).map_err(|problem| vec![problem])? {
@@ -214,14 +259,20 @@ fn check(root: &Path) -> Result<usize, Vec<String>> {
         }
         sources.push((language.fence, files));
     }
-    check_guides(&guides, &sources)
+    let commands = callable_commands(root).map_err(|problem| vec![problem])?;
+    check_guides(&guides, &sources, &commands)
 }
 
-/// Check every block of `guides`, each a guide's path and text, against `sources`, answering how many code
-/// blocks are compiled runs, or every problem found.
-fn check_guides(guides: &[(PathBuf, String)], sources: &Sources) -> Result<usize, Vec<String>> {
+/// Check every block of `guides`, each a guide's path and text, against `sources`, and every command id those
+/// send against `commands`, answering how many code blocks are compiled runs, or every problem found.
+fn check_guides(guides: &[(PathBuf, String)], sources: &Sources, commands: &BTreeSet<String>) -> Result<usize, Vec<String>> {
     let mut problems = Vec::new();
     let mut count = 0usize;
+    for source in sources.iter().flat_map(|(_, files)| files) {
+        for (line, id) in sent_commands(source).into_iter().filter(|(_, id)| !commands.contains(id)) {
+            problems.push(format!("{}:{line}: `{id}` is no command an app can call, so this line compiles and the engine refuses it", source.path.display()));
+        }
+    }
     for (guide, text) in guides {
         let at = |line: usize| format!("{}:{line}", guide.display());
         let (blocks, unread) = blocks(text);
@@ -300,7 +351,12 @@ mod tests {
 
     /// The problems `text`, as `docs/guide.md`, has against [`sources`], or how many blocks it quotes.
     fn checked(text: &str) -> Result<usize, Vec<String>> {
-        check_guides(&[(PathBuf::from("docs/guide.md"), text.to_string())], &sources())
+        quoted(&[(PathBuf::from("docs/guide.md"), text.to_string())], &sources())
+    }
+
+    /// [`check_guides`] over sources that send no command by its id.
+    fn quoted(guides: &[(PathBuf, String)], sources: &Sources) -> Result<usize, Vec<String>> {
+        check_guides(guides, sources, &BTreeSet::new())
     }
 
     #[test]
@@ -359,7 +415,7 @@ mod tests {
     fn a_block_quoted_wholly_from_dead_lines_names_the_file_it_lies_in() {
         let sources: Sources = vec![("kotlin", vec![studio(&[1])])];
         assert_eq!(
-            check_guides(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n```\n".to_string())], &sources),
+            quoted(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n```\n".to_string())], &sources),
             Err(vec![
                 "docs/guide.md:3: this kotlin block quotes only lines that compile to nothing: all of them lie in a comment, a KDoc, a string, or a branch no shipping build compiles, in sdk/core/src/main/kotlin/Studio.kt"
                     .to_string()
@@ -371,7 +427,7 @@ mod tests {
     #[test]
     fn a_block_with_one_live_line_is_no_dead_quotation() {
         let sources: Sources = vec![("kotlin", vec![studio(&[1])])];
-        assert_eq!(check_guides(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n    42\n```\n".to_string())], &sources), Ok(1));
+        assert_eq!(quoted(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n    42\n```\n".to_string())], &sources), Ok(1));
     }
 
     /// A KDoc quoted beside the code it documents stands: the comment's own line is dead, the code's are
@@ -385,10 +441,7 @@ mod tests {
         };
         let sources: Sources = vec![("kotlin", vec![source])];
         assert_eq!(
-            check_guides(
-                &[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\n/** The studio. */\nfun start(): Int =\n    42\n```\n".to_string())],
-                &sources
-            ),
+            quoted(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\n/** The studio. */\nfun start(): Int =\n    42\n```\n".to_string())], &sources),
             Ok(1)
         );
     }
@@ -442,6 +495,53 @@ mod tests {
         assert_eq!(check(&root.0), Err(vec!["no swift sources found: the iOS samples' projects compile none to match swift blocks against".to_string()]));
     }
 
+    /// A guide's reader learns which requests the generic calls answer from its prose alone, which no build
+    /// reads, so a pin that adds one would leave the list behind.
+    #[test]
+    fn both_guides_name_every_request_the_generic_calls_answer() {
+        let root = crate::repo_root();
+        let surface: serde_json::Value = serde_json::from_str(&scan::read_text(&root.join(crate::effects_api::SURFACE_FILE)).unwrap()).unwrap();
+        let methods = surface["methods"].as_array().unwrap().iter().filter(|method| method["progress"] == false);
+        let names: Vec<String> = methods.map(|method| format!("`{}`", method["name"].as_str().unwrap())).collect();
+        let (last, rest) = names.split_last().unwrap();
+        let list = format!("{} and {last}", rest.join(", "));
+        for guide in ["docs/integration-android.md", "docs/integration-ios.md"] {
+            let words = scan::read_text(&root.join(guide)).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(words.contains(&list), "{guide} does not name the requests as the engine answers them: {list}");
+        }
+    }
+
+    /// Every way a sample sends a command by its id, in both languages, over the tree's own list: a command the
+    /// engine never had, and one it has and refuses on a phone, which runs no script, are each named where they
+    /// stand. An id in a line no build compiles is prose, and one a variable holds is the caller's.
+    #[test]
+    fn a_command_no_app_can_call_is_refused_where_the_samples_send_it() {
+        let commands = callable_commands(&crate::repo_root()).unwrap();
+        let ways = [
+            "engine.exec(\"ID\", mapOf())",
+            "engine.exec(\n    \"ID\",\n    mapOf(),\n)",
+            "RunStep(\"ID\")",
+            "RunStep(command = \"ID\")",
+            "engine.core.requestToNative(\"exec\", \"\"\"{\"command\":\"ID\"}\"\"\")",
+            "engine.requestJSON(\"exec\", params: \"{\\\"command\\\": \\\"ID\\\"}\")",
+            "engine.request(\"exec\", [\"command\": \"ID\", \"params\": [:]])",
+        ];
+        for way in ways {
+            let checked = |id: &str, dead: &[usize]| {
+                let text = format!("fun send() =\n{}\n", way.replace("ID", id));
+                let source = Source { path: PathBuf::from("Send.kt"), lines: text.lines().map(str::to_string).collect(), dead: dead.iter().copied().collect() };
+                check_guides(&[], &vec![("kotlin", vec![source])], &commands)
+            };
+            assert_eq!(checked("layer.newText", &[]), Ok(0), "{way}");
+            let line = if way.contains('\n') { 3 } else { 2 };
+            for id in ["essential.addText", "file.runScript"] {
+                let refused = format!("Send.kt:{line}: `{id}` is no command an app can call, so this line compiles and the engine refuses it");
+                assert_eq!(checked(id, &[]), Err(vec![refused]), "{way}");
+                assert_eq!(checked(id, &[line]), Ok(0), "{way}");
+            }
+        }
+    }
+
     /// The empty answer names the language and the builds that should have compiled something, for both
     /// languages alike; the Kotlin one is refused before any build starts, so only its wording can be the pin.
     #[test]
@@ -477,7 +577,7 @@ mod tests {
         let guide = root.0.join("docs/guide.md");
         root.write("docs/guide.md", "# Guide\n\n```swift\nfunc listed() {}\n```\n\n```swift\nfunc unlisted() {}\n```\n");
         assert_eq!(
-            check_guides(&[(guide.clone(), scan::read_text(&guide).unwrap())], &sources),
+            quoted(&[(guide.clone(), scan::read_text(&guide).unwrap())], &sources),
             Err(vec![format!(
                 "{}:7: this swift block is no run of a file the iOS samples' projects compile: its lines must appear in order in one such file, each indented against the others as it is there",
                 guide.display()

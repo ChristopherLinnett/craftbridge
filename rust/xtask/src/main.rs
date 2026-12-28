@@ -68,6 +68,8 @@ mod plist;
 mod proposals;
 mod release_figures;
 mod release_lock;
+#[cfg(test)]
+mod release_staging;
 mod report;
 mod rust_syntax;
 mod samples;

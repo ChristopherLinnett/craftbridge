@@ -277,9 +277,10 @@ mod tests {
     }
 
     /// A staging run of `tools/release.sh` leaves its release in the repository's ignored `release/<version>`,
-    /// and that release is the `ios/sdk` tree — the listed configurations `.swift-format` and `.swiftlint.yml`
-    /// included. Those copies govern no code the repository holds: a name git ignores is no part of the
-    /// repository (AGENTS.md §1), so the gate reads none of it and a release staged does not break the gate.
+    /// where its owner may unpack or try any part of it, a copy of `ios/sdk` with the listed configurations
+    /// `.swift-format` and `.swiftlint.yml` among them. Such copies govern no code the repository holds: a name
+    /// git ignores is no part of the repository (AGENTS.md §1), so the gate reads none of it and a release
+    /// staged does not break the gate.
     #[test]
     fn a_configuration_inside_an_ignored_release_folder_is_no_second_copy() {
         let scratch = crate::scratch::Scratch::new("machinery-release");
@@ -288,17 +289,17 @@ mod tests {
         scratch.write(".gitignore", "/release/\n");
         scratch.write("ios/sdk/.swift-format", "{{}}\n");
         scratch.write("ios/sdk/Package.swift", "// swift-tools-version: 6.0\n");
-        scratch.write("release/0.1.0/ChristopherLinnett/SwiftEffects/.swift-format", "{{}}\n");
-        scratch.write("release/0.1.0/ChristopherLinnett/SwiftEffects/.swiftlint.yml", "disable_rules\n");
+        scratch.write("release/0.1.0/package/.swift-format", "{{}}\n");
+        scratch.write("release/0.1.0/package/.swiftlint.yml", "disable_rules\n");
         scratch.write("release/0.1.0/maven/core-0.1.0.aar", "\u{0}binary\n");
         assert!(check(&scratch.0).unwrap().is_empty(), "a staged release is no part of the repository");
         // A file forced past the ignore rules is the repository's again, and its copy is refused as ever,
         // while the ignored file beside it stays no part of the repository: the exemption is git's answer
         // for each file, not the check's forgetting to look.
-        git(&["add", "-f", "release/0.1.0/ChristopherLinnett/SwiftEffects/.swift-format"]);
+        git(&["add", "-f", "release/0.1.0/package/.swift-format"]);
         let errors = check(&scratch.0).unwrap();
         assert_eq!(errors.len(), 1, "{errors:?}");
-        assert!(errors[0].starts_with("release/0.1.0/ChristopherLinnett/SwiftEffects/.swift-format: a second copy of `ios/sdk/.swift-format`"), "{errors:?}");
+        assert!(errors[0].starts_with("release/0.1.0/package/.swift-format: a second copy of `ios/sdk/.swift-format`"), "{errors:?}");
     }
 
     /// What git ignores is no part of the repository at any depth, by whichever rule ignores it: a
@@ -353,7 +354,7 @@ mod tests {
         for broken in [&dangling, &unindexed] {
             broken.write(".gitignore", "/release/\n");
             broken.write("ios/sdk/.swift-format", "{{}}\n");
-            broken.write("release/0.1.0/ChristopherLinnett/SwiftEffects/.swift-format", "{{}}\n");
+            broken.write("release/0.1.0/package/.swift-format", "{{}}\n");
             let failure = check(&broken.0).unwrap_err();
             assert_eq!(failure, crate::git::said(crate::git::command(&broken.0), crate::git::TRACKED_OR_ADDABLE), "the failure is git's own words");
         }

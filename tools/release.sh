@@ -8,11 +8,11 @@
 #                                     written (the build tools' shared caches are used as any build uses
 #                                     them), and the clone goes when the run ends
 #   tools/release.sh --stage          the owner's run: stage the release in the repository itself, at its
-#                                     fetched main's tip, which tags that commit X.Y.Z there, unpushed,
-#                                     and keeps what it staged — the proof repository, the XCFramework
-#                                     zip, the distribution package, the release's AARs and host command
-#                                     line and the notes of both releases — in the repository's ignored
-#                                     release/X.Y.Z, for its owner to publish from.
+#                                     fetched main's tip, which makes the release's own commit on that one
+#                                     and tags it X.Y.Z there, unpushed, and keeps what it staged — the
+#                                     proof repository, every asset of the GitHub release and its notes —
+#                                     in the repository's ignored release/X.Y.Z, for its owner to publish
+#                                     from with the commands the run's last lines name.
 #                                     A run names one of the two, so no run tags a repository it was not
 #                                     told to. The run holds the machine's release lock on the repository
 #                                     for its whole life: a release stages one version of one tree once,
@@ -28,11 +28,11 @@
 # property every publish task refuses to run without (android/sdk/build-logic), where it outranks every
 # other place Gradle reads a property from, and comes back read from each published AAR's own module
 # metadata. It is the tag as well. A Swift package carries its version in no file: SwiftPM takes it from
-# the tag of the repository it resolves the package from, and it resolves a package only at a repository's
-# root, which ios/sdk is not, so an app takes the Swift package from the distribution repository a release
-# writes from ios/sdk (D-24), at that repository's own tag. What this repository's tag versions is the
-# Swift package's source: it names the commit whose ios/sdk the package is released from, and is read back
-# from git, with the package's manifest in that commit's tree.
+# the tag of the repository it resolves the package from, and reads the manifest at the root of that tag's
+# tree, where main holds nothing of a platform (PD19). So the tag names a commit of the release's own
+# (D-24): its one parent is the released commit of main, and all it adds is a root Package.swift, written
+# from ios/sdk's, whose targets are the sources under ios/sdk and whose binary target is the zip on this
+# repository's release. The commit stands on no branch: main and the work tree stay as they were.
 #
 # What a release may be is settled before anything is built. CHANGELOG.md must still hold the release's
 # rows under [Unreleased] — that section is what becomes the version's — and no section for the version,
@@ -49,20 +49,23 @@
 # that writes, and the run's one write to the repository's history: every step before it reads the
 # repository, or writes only the run's own folder and the build folders git ignores, and a run that does
 # not pass removes the tag it made, so a run that fails, or is stopped, at any step leaves no tag. The
-# release's artifacts stand in that list now: the XCFramework zip with the checksum SwiftPM will verify,
-# and the Swift distribution package written from ios/sdk, which is what an app resolves (D-24); beside
-# them the two release AARs, taken out of the proof repository the run already holds rather than built
-# again, the host command line a binding's tests record the SDKs' answers with, and the notes of the two
-# releases, which say what ships and how large each thing is, what the acceptance phones recorded, and the
-# release's own rows from CHANGELOG.md. Where each of them stands in the run's folder is named once, and the
-# run's last line names them. Every step takes the version from `version`, which one step reads once and no
+# release's artifacts stand in that list now, every one an asset of the one GitHub release: the two release
+# AARs with the metadata and the POM Gradle published beside each, taken out of the proof repository the run
+# already holds rather than built again; the host command line a binding's tests record the SDKs' answers
+# with; the XCFramework zip with the checksum SwiftPM will verify; and the file of places, which says to
+# whatever builds against the release where its Android libraries and its Swift package stand. Beside them
+# stand the release's notes, which say what ships and how large each thing is, what the acceptance phones
+# recorded, and the release's own rows from CHANGELOG.md, or where they stand when they are more than GitHub
+# takes. Where each of them stands in the run's folder is
+# named once, and the run's last lines name them in the commands that publish them. Every step takes the
+# version from `version`, which one step reads once and no
 # step can change, so a release runs this one script start to finish and no step moves for their coming.
 #
 # A release's sizes are recorded in its tag, as the tag's message, which the next release reads back:
 # nothing is published yet, so no release stands anywhere but in the repository's tags, and the tag is
 # what the owner pushes to publish the release, so the sizes travel with it and are kept nowhere else by
 # hand. A release more than 10 % larger in any artifact than the newest release before it flags that
-# artifact in both releases' notes with both sizes (plan §9), the first release says it has no previous
+# artifact in the release's notes with both sizes (plan §9), the first release says it has no previous
 # one, and a previous release whose tag records no readable sizes fails the run before anything is built,
 # so before the tag.
 #
@@ -77,7 +80,7 @@
 # of it, holds it to the line `conformance/effects/baseline.toml` defines and writes it under the commit. The notes
 # then set each phone's runs beside its record, only the runs made in the record's conditions, and flag a figure by
 # that file's own `[comparison]` rule, which `cargo xtask release-figures judge` applies; a release with no such
-# file, one whose file measured another commit, or one whose file holds no run, says in both notes that it was not
+# file, one whose file measured another commit, or one whose file holds no run, says in its notes that it was not
 # measured, and one whose runs were made in other conditions than the record's says part of it was not compared.
 set -euo pipefail
 # Git exports its repository variables (GIT_DIR and the rest) to a hook and to whatever `git rebase --exec`
@@ -196,8 +199,7 @@ fi
 commit="$(git -C "$src" rev-parse -q --verify 'HEAD^{commit}')" || fail "$src has no commit to release"
 
 # Everything a run makes stands in one folder of its own — a rehearsal's clone, the build folders and the
-# proof Maven repository, the XCFramework zip with the written distribution package, the release's AARs
-# and the notes of both releases — which ends as its
+# proof Maven repository, the assets of the release and its notes — which ends as its
 # mode promises: a rehearsal's folder goes however the run ends, since nothing a rehearsal writes stands
 # to be kept, while a staging run's folder is the release it staged, and a passed staging run's moves into
 # the repository's own ignored release folder, `release/<version>`, named at the end, for its owner to
@@ -214,6 +216,7 @@ commit="$(git -C "$src" rev-parse -q --verify 'HEAD^{commit}')" || fail "$src ha
 # something behind, and ends even a 0-status run non-zero; a run already failing has its own status to
 # speak, so this function only fails for a pass that ended wrongly, and a failed run keeps no tag either.
 tag_made=""
+release_commit=""
 staged=""
 # shellcheck disable=SC2329 # tools/env.sh's exit trap calls it by the name handed to craftbridge_remove_on_exit
 removing_a_failed_runs_tag() {
@@ -244,10 +247,10 @@ removing_a_failed_runs_tag() {
 }
 # shellcheck disable=SC2329 # reached through removing_a_failed_runs_tag, which its own trap-call note keeps quiet
 removing_the_tag_if_still_ours() {
-  # Only the tag naming this run's commit is this run's own to take back: a tag of the same name on
+  # Only the tag naming the commit this run made is this run's own to take back: a tag of the same name on
   # another commit is somebody else's release and stays, and a run stopped between naming the tag
   # here and git making it has made no tag to take back.
-  if [ "$(git -C "$repo" rev-parse -q --verify "refs/tags/$tag_made^{commit}")" = "$commit" ]; then
+  if [ "$(git -C "$repo" rev-parse -q --verify "refs/tags/$tag_made^{commit}")" = "$release_commit" ]; then
     git -C "$repo" tag -d "$tag_made" >/dev/null
   fi
 }
@@ -404,23 +407,68 @@ refusing_a_released_version() {
 # there is a release staged before — published or not — and this run refuses rather than mix the two.
 # Named once and fixed, since the clean-up reads it to know what a failed run must not leave behind.
 release_folder="release"
-# Where the folders of the run's artifacts stand, named once here for every later step and for the run's
-# last line. The run's folder is what a staging run keeps, so these names are the release's shape: the
-# proof repository Gradle publishes into, CraftBridge's own release folder — the AARs and the host command
-# line this release ships, beside the distribution tree — and the two releases' notes beside those. The zip
-# takes its name from the framework the package's manifest declares, so it is named once where that is read
-# (building_the_xcframework_zip), and the distribution tree once for the repository it becomes
-# (writing_the_distribution_package).
+# Where the run's artifacts stand, named once here for every later step and for the run's last lines. The
+# run's folder is what a staging run keeps, so these names are the release's shape: the proof repository
+# Gradle publishes into; every asset of the GitHub release in one flat folder, since a release's assets are
+# a flat list; and the release's notes. The zip takes its name from the framework the package's manifest
+# declares, so it is named once where that is read (building_the_xcframework_zip).
 proof_repository="$run/maven"
-craftbridge_release="$run/craftbridge"
-notes_folder="$run/notes"
+assets_folder="$run/assets"
+notes_file="$run/notes.md"
 settling_where_the_release_stands() {
   if [ "$mode" = --stage ]; then
     staged="$repo/$release_folder/$version"
     [ ! -e "$staged" ] ||
       fail "$staged stands already: a version stages once, so publish or move that release before staging $version again"
   fi
-  readonly staged proof_repository craftbridge_release notes_folder
+  mkdir -p "$assets_folder" "$run/$run_temporary" || fail "the folders of the release could not be made in $run"
+  readonly staged proof_repository assets_folder notes_file
+}
+
+# Where a release stands once its owner has published it (PD3): on this repository's own GitHub release of
+# the version's tag, whose assets anybody downloads with no account and no token, and in the tag itself,
+# which is the Swift package. Named once here, and everything that names a place is made of these: the names
+# the Android files are staged under, the zip's address in the root manifest, the notes, the commands the
+# run ends with, and the file of places, so what that file says and what the owner publishes cannot differ.
+release_repository="ChristopherLinnett/craftbridge"
+repository_url="https://github.com/$release_repository"
+releases_at="$repository_url/releases/download"
+# The address of a library's file below that one, as the artifact pattern of a Gradle `ivy` repository says
+# it. GitHub serves a release's assets as one flat list and lists no folder, so Gradle's Maven layout, a
+# folder for each part of a coordinate, cannot stand there. The file part begins with `[artifact]` and not
+# `[module]`, though the two read alike here: Gradle finds the files a module's metadata names beside the
+# metadata only in a pattern whose file part begins so, and refuses every other as a layout it does not know.
+library_pattern="[revision]/[artifact]-[revision](-[classifier]).[ext]"
+readonly release_repository repository_url releases_at library_pattern
+# The asset that pattern asks for: `library_asset <module> <extension>`, of a library's file at the
+# release's version. No file a release ships has a classifier.
+library_asset() {
+  local asked="$library_pattern"
+  asked="${asked//"[revision]"/$version}"
+  asked="${asked//"[artifact]"/$1}"
+  asked="${asked//"[ext]"/$2}"
+  asked="${asked/"(-[classifier])"/}"
+  printf '%s' "${asked#"$version/"}"
+}
+
+# The assets of the release, each staged only here: `staging_an_asset <file> <name>` copies it into the flat
+# folder and reads the copy back against the bytes it was taken of. GitHub renames an asset whose name holds
+# more than letters, digits, dots, dashes and underscores, or that begins or ends with a dot, and nothing
+# would find it under its own name, so such a name is refused; so is a second asset of one name, which would
+# take the first one's place.
+release_assets=()
+staging_an_asset() {
+  # The ranges of the pattern below are ASCII's in this locale alone.
+  local LC_ALL=C
+  case "$2" in
+  "" | .* | *. | *[!A-Za-z0-9._-]*)
+    fail "the release cannot ship an asset named \"$2\": GitHub renames one whose name is not of letters, digits, dots, dashes and underscores alone, or begins or ends with a dot"
+    ;;
+  esac
+  [ ! -e "$assets_folder/$2" ] || fail "$2 is staged already: a second asset of one name would take the first one's place"
+  cp "$1" "$assets_folder/$2" || fail "$2 could not be copied into ${assets_folder#"$run/"}"
+  cmp -s "$1" "$assets_folder/$2" || fail "$2 is not the copy it was taken of"
+  release_assets+=("$2")
 }
 
 # The headings the rows of [Unreleased] stand under, each spelt here once: AGENTS.md §11's own heading
@@ -613,11 +661,10 @@ proving_the_aar_versions() {
   done <<<"$modules"
 }
 
-# One line per artifact this release ships, as its notes read them: its name, where it stands in the run's
-# folder, and where an app asks for it — the Maven coordinate for an AAR, the release address the bytes are
-# served at for the zip, the repository and its version for the Swift package. Both releases' notes are
-# written from this one list, so nothing a note says about what ships is said in two places, and every step
-# that makes an artifact names it here, so nothing ships that the list does not hold.
+# One line per artifact the release's notes weigh: its name, where it stands in the run's folder, and where it
+# is asked for — the coordinate for an AAR, the address its bytes are served at for any other. The notes are
+# written from this one list, so nothing they say about what ships is said in two places. An asset that only
+# says where another stands, an AAR's metadata and POM and the file of places, is no artifact of its own.
 # bash 3.2 writes no tab inside double quotes, and no line break inside the ${x:+…} that grows a list:
 # these two names are what the lists are built with and read with, this one and the lines the checks print
 # for the notes, so no step spells a separator itself.
@@ -645,21 +692,21 @@ naming_an_artifact() {
   release_artifacts="${release_artifacts:+$release_artifacts$line_break}$1$field_break$2$field_break$3"
 }
 
-# CraftBridge's own release, standing beside the distribution tree: the AARs of the version, taken out of
-# the proof repository the run already holds rather than built again. A second build would ship bytes the
-# run never proved, and the release would say of one artifact what another's bytes were, so each AAR is
-# copied and the copy read back against the bytes it was taken of. Where an app asks for an AAR is what
-# Gradle's own module metadata beside it says, the file the step before read its version from, and never a
-# reading of the folders it stands in. Every AAR there is taken through these gates, so one with no
-# metadata, a coordinate of which a part is empty or holds the colon that joins them, published at another
-# version, or not named for its coordinate is refused rather than carried
-# under this release's name — an app gets the file its coordinate names it by — and so is a second AAR of
-# a name already staged, which would take the first one's place and be listed twice.
-staging_the_release_aars() {
-  local aars aar name metadata coordinate module
+# The Android libraries of the release: the AARs of the version, taken out of the proof repository the run
+# already holds rather than built again, each with the metadata Gradle resolves it by and its POM. A second
+# build would ship bytes the run never proved, and the release would say of one artifact what another's
+# bytes were. Where an app asks for an AAR is what Gradle's own module metadata beside it says, the file the
+# step before read its version from, and never a reading of the folders it stands in. Every AAR there is
+# taken through these gates, so one with no metadata, a coordinate of which a part is empty or holds the
+# colon that joins them, or published at another version is refused rather than carried under this
+# release's name. Each file must bear the name the release's one pattern asks for (library_asset): the
+# metadata names the AAR by the name it was published under, and that is the name Gradle downloads. All of
+# them stand in one group, the one the file of places names.
+library_group=""
+staging_the_android_libraries() {
+  local aars aar name metadata coordinate module extension file asked
   aars="$(find "$proof_repository" -name '*.aar' -type f | sort)"
   [ -n "$aars" ] || fail "nothing reached the proof repository: the release has no AAR to stage"
-  mkdir -p "$craftbridge_release" || fail "$craftbridge_release could not be made to stage the release's AARs in"
   while IFS= read -r aar; do
     name="$(basename "$aar")"
     metadata="${aar%.aar}.module"
@@ -669,16 +716,24 @@ staging_the_release_aars() {
       fail "${metadata#"$proof_repository/"} names no group, module and version to ask for $name at"
     [ "${coordinate##*:}" = "$version" ] ||
       fail "${aar#"$proof_repository/"} is published at $coordinate, not at the release's $version: a release ships the AARs at its own version and no other"
+    [ "${library_group:-${coordinate%%:*}}" = "${coordinate%%:*}" ] ||
+      fail "${aar#"$proof_repository/"} is published at $coordinate, not in the group $library_group: an app reads the release's libraries as one group"
+    library_group="${coordinate%%:*}"
     module="${coordinate#*:}"
     module="${module%:*}"
-    [ "$name" = "$module-$version.aar" ] ||
-      fail "${aar#"$proof_repository/"} is not named for $coordinate: an app downloads the AAR its coordinate names it by"
-    [ ! -e "$craftbridge_release/$name" ] ||
-      fail "${aar#"$proof_repository/"} is a second $name: staged beside the first, it would take that one's place"
-    cp "$aar" "$craftbridge_release/$name" || fail "${name} could not be copied into ${craftbridge_release#"$run/"}"
-    cmp -s "$aar" "$craftbridge_release/$name" || fail "$name is not the copy it was taken of"
-    naming_an_artifact "$name" "$craftbridge_release/$name" "$coordinate"
-    say "the release's $name stands in ${craftbridge_release#"$run/"}: the bytes the proof repository holds, as an app asks for them at $coordinate"
+    asked="$(library_asset "$module" aar)"
+    [ "$(jq -r '[.variants[].files[]?.url] | unique | join(" ")' "$metadata")" = "$asked" ] ||
+      fail "${metadata#"$proof_repository/"} names other files than $asked: an app downloads the files the metadata names, and the release ships that one"
+    for extension in aar module pom; do
+      file="${aar%.aar}.$extension"
+      asked="$(library_asset "$module" "$extension")"
+      [ -f "$file" ] || fail "${aar#"$proof_repository/"} stands beside no ${file##*/}: the release ships it with each AAR"
+      [ "${file##*/}" = "$asked" ] ||
+        fail "${file#"$proof_repository/"} is not named $asked, as an app asks for $coordinate"
+      staging_an_asset "$file" "$asked"
+    done
+    naming_an_artifact "$name" "$assets_folder/$name" "$coordinate"
+    say "the release's $name stands in ${assets_folder#"$run/"} with its metadata and POM: the bytes the proof repository holds, as an app asks for them at $coordinate"
   done <<<"$aars"
 }
 
@@ -686,7 +741,7 @@ staging_the_release_aars() {
 # (conformance/effects/README.md), built by the tree's own tools/answers.sh: the one build of it, which a
 # binding runs too, so the release ships no bytes another build made. It runs on the kind of machine it was
 # built on, the one the release is staged on, so its name says that machine's target beside the version, and
-# it stands beside the AARs, the copy read back against the bytes it was taken of.
+# it stands beside the AARs.
 staging_the_host_answers() {
   local built host name
   built="$(with_the_run_temporary bash "$repo/tools/answers.sh")" ||
@@ -694,10 +749,9 @@ staging_the_host_answers() {
   host="$(craftbridge_in "$repo/rust" rustc --print host-tuple)" ||
     fail "rustc could not name the target the host command line was built for"
   name="${built##*/}-$version-$host"
-  cp "$built" "$craftbridge_release/$name" || fail "$name could not be copied into ${craftbridge_release#"$run/"}"
-  cmp -s "$built" "$craftbridge_release/$name" || fail "$name is not the copy it was taken of"
-  naming_an_artifact "$name" "$craftbridge_release/$name" "CraftBridge's release $version, for $host"
-  say "the release's $name stands in ${craftbridge_release#"$run/"}: the host command line tools/answers.sh built, for $host"
+  staging_an_asset "$built" "$name"
+  naming_an_artifact "$name" "$assets_folder/$name" "$releases_at/$version/$name"
+  say "the release's $name stands in ${assets_folder#"$run/"}: the host command line tools/answers.sh built, for $host"
 }
 
 # The run's own temporary folder, for the tools that leave theirs behind: SwiftPM's commands, the
@@ -706,25 +760,11 @@ staging_the_host_answers() {
 # release's included (ending_the_run_folder).
 run_temporary="tmp"
 with_the_run_temporary() {
-  mkdir -p "$run/$run_temporary" && TMPDIR="$run/$run_temporary" "$@"
+  TMPDIR="$run/$run_temporary" "$@"
 }
 swift_package() {
   with_the_run_temporary swift package "$@"
 }
-
-# The distribution repository apps resolve the Swift package from (D-24): its name is the plan's, held
-# here once so the folder it stands in, the address of its release and the words that send its owner to
-# it all say it alike.
-distribution_repository="ChristopherLinnett/SwiftEffects"
-# Where an app adds the package from, at the version's tag.
-distribution_url="https://github.com/$distribution_repository"
-# Where the zip a package names is served: the GitHub release standing on the distribution repository's
-# own tag of the version, as the distribution repositories the plan follows serve theirs
-# (evidence/07-repository-conventions.md Finding 2). The package and the bytes it promises then live,
-# version and stay together, and an app needs no repository but the one it resolves. Naming the place is
-# all a staging run does with it: the release itself is opened by the owner, who publishes nothing less
-# (plan §26, G2).
-releases_at="$distribution_url/releases/download"
 
 # The XCFramework the package's binary target stands for, zipped for the release with the checksum SwiftPM
 # will verify on it. The builder is the tree's own tools/build-xcframework.sh — the gate's and the
@@ -733,123 +773,175 @@ releases_at="$distribution_url/releases/download"
 # (plan §22), so a release that joined the framework some other way would ship bytes no gate ever
 # compiled. --keep-bindings because the committed bindings are part of the tree the tag versions: a
 # release that regenerated them would be editing the very tree it stages.
-binary_path="" binary_name="" zip_name="" zip_path="" zip_url="" zip_checksum="" distribution_tree=""
+swift_package_folder="ios/sdk"
+binary_path="" zip_name="" zip_path="" zip_url="" zip_checksum=""
 building_the_xcframework_zip() {
-  local binaries manifest
-  # dump-package is the official reader: the release parses no manifest text itself, and what it
-  # rewrites later is anchored on what this read says, not on what it hopes a manifest looks like.
-  manifest="$(swift_package dump-package --package-path "$repo/ios/sdk")" ||
-    fail "swift package dump-package could not read $repo/ios/sdk"
+  local binaries manifest built
+  # dump-package is the official reader: the release parses no manifest text itself.
+  manifest="$(swift_package dump-package --package-path "$repo/$swift_package_folder")" ||
+    fail "swift package dump-package could not read $repo/$swift_package_folder"
   binaries="[$(printf '%s' "$manifest" | jq -c '.targets[] | select(.type == "binary")')]"
   # One binary target holds the release's framework: two would leave the release guessing which of
   # two the app is to download, and a source manifest already in the url form is a package released
   # before anything was built to release.
   [ "$(printf '%s' "$binaries" | jq 'length')" = 1 ] ||
-    fail "$repo/ios/sdk declares no single binary target for the release's XCFramework: the release cannot say which bytes its checksum is taken of"
-  binary_name="$(printf '%s' "$binaries" | jq -r '.[0].name')"
+    fail "$repo/$swift_package_folder declares no single binary target for the release's XCFramework: the release cannot say which bytes its checksum is taken of"
   binary_path="$(printf '%s' "$binaries" | jq -r '.[0].path // ""')"
   [ -n "$binary_path" ] ||
-    fail "$repo/ios/sdk declares its binary target as a url: the source declares the framework the build joins, in the folder it joins it; the url and its checksum belong to the copy a release writes (D-24)"
+    fail "$repo/$swift_package_folder declares its binary target as a url: the source declares the framework the build joins, in the folder it joins it; the url and its checksum belong to the manifest a release writes (D-24)"
   with_the_run_temporary bash "$repo/tools/build-xcframework.sh" --keep-bindings ||
     fail "the XCFramework could not be built from the tree being released"
-  [ -d "$repo/ios/sdk/$binary_path" ] ||
+  [ -d "$repo/$swift_package_folder/$binary_path" ] ||
     fail "tools/build-xcframework.sh left no $binary_path where the package's binary target reads it"
   # Named for the framework it holds and the release it belongs to, so a download, a note and a
   # checksum can all quote one name.
   zip_name="$(basename "$binary_path" .xcframework)-$version.xcframework.zip"
-  zip_path="$run/$zip_name"
+  built="$run/$run_temporary/$zip_name"
   # Zipped from the folder that holds the framework, so the archive opens straight to the
   # .xcframework bundle at its root, which is the shape SwiftPM unpacks; -X keeps Mac metadata out of
   # the bytes every app will one day verify one checksum against.
-  (cd "$repo/ios/sdk/$(dirname "$binary_path")" && zip -q -X -r "$zip_path" "$(basename "$binary_path")") ||
-    fail "the XCFramework could not be zipped into $zip_path"
+  (cd "$repo/$swift_package_folder/$(dirname "$binary_path")" && zip -q -X -r "$built" "$(basename "$binary_path")") ||
+    fail "the XCFramework could not be zipped into $built"
+  staging_an_asset "$built" "$zip_name"
+  zip_path="$assets_folder/$zip_name"
   zip_checksum="$(swift_package compute-checksum "$zip_path")" ||
     fail "the checksum of $zip_path could not be computed"
   zip_url="$releases_at/$version/$zip_name"
   # The bytes, their checksum and their one address are settled here, and no later step can move them:
-  # the package written next can only be written of what stands here.
-  readonly binary_name binary_path zip_name zip_path zip_url zip_checksum
+  # the manifest written next can only be written of what stands here.
+  readonly zip_name zip_path zip_url zip_checksum
   naming_an_artifact "$zip_name" "$zip_path" "$zip_url"
   say "the release's XCFramework is zipped as $zip_name with the checksum $zip_checksum"
 }
 
-# The distribution package a release writes (D-24): the tree's own ios/sdk exactly as the tagged commit
-# holds it, and one difference a release must make — the binary target's local path, which points into a
-# checkout, becomes the released XCFramework's url and its checksum, which is the only form an app can
-# resolve: SwiftPM takes a package by URL only from a repository root, and ios/sdk is no repository root.
-# It stands in the run's folder as a git tree ready to become ChristopherLinnett/SwiftEffects, whose
-# first commits these very files are the owner's to push at publishing (plan §26, G2).
-writing_the_distribution_package() {
-  local committed files from_package manifest_without_binary products source_read to_package written written_read
+# What the root manifest says (D-24), as SwiftPM reads a manifest: ios/sdk's own, read by `dump-package` and
+# taken in whole, bar what a release must change. The targets are those a product reaches, each with its
+# sources named from the repository's root; the binary target names the zip the release serves and its
+# checksum in place of the folder a checkout builds the framework in; and there is no package dependency.
+# So the tests, the module they share and the package that reads their corpus are left out, and an app
+# fetches nothing it does not use. A target of a product that took a package, or a product of one, would need
+# that dependency here: `dependencies_of` refuses it by name, for the change that brings it to say how.
+# shellcheck disable=SC2016 # jq's own variables
+released_manifest='
+  def dependencies_of: .name as $target | .dependencies[]
+    | .byName[0]? // error("the target \($target) depends on more than targets of the package by their names, which the root manifest does not write");
+  . as $source
+  | def reached: . as $names
+      | ($names + [$source.targets[] | select(.name | IN($names[])) | dependencies_of] | unique)
+      | if . == $names then . else reached end;
+    ([.products[].targets[]] | unique | reached) as $shipped
+  | del(.packageKind)
+  | .dependencies = []
+  | .targets = [.targets[] | select(.name | IN($shipped[]))
+      | if .type == "binary" then del(.path) + {url: $url, checksum: $checksum}
+        else .path = $folder + "/" + (.path // "Sources/" + .name) end]'
+# The text of that manifest. It writes the fields ios/sdk's manifest uses and no more: the text is read back
+# by the same `dump-package` and must answer what is above to the byte, so a field that manifest gains and
+# this does not write stops the release instead of being lost.
+# shellcheck disable=SC2016 # jq's own variables
+manifest_text='
+  def listed: map(tojson) | join(", ");
+  "// swift-tools-version: \(.toolsVersion._version)
+
+// Written by tools/release.sh for the release \($version) from \($folder)/Package.swift, where a change to it belongs.
+// Swift Package Manager reads the manifest at the root of the tag it resolves, so it stands in the commit the tag
+// names and in no other: the package is under \($folder), and main holds nothing of a platform at its root.
+
+import PackageDescription
+
+let package = Package(
+    name: \(.name | tojson),
+    platforms: [\(.platforms | map({ios: ".iOS"}[.platformName] + "(\(.version | tojson))") | join(", "))],
+    products: [
+\(.products | map("        .library(name: \(.name | tojson), targets: [\(.targets | listed)]),\n") | add)    ],
+    targets: [
+\(.targets | map(if .type == "binary"
+      then "        .binaryTarget(\n            name: \(.name | tojson),\n            url: \(.url | tojson),\n            checksum: \(.checksum | tojson)),\n"
+      else "        .target(\n            name: \(.name | tojson),\n            dependencies: [\([.dependencies[].byName[0]] | listed)],\n            path: \(.path | tojson)),\n"
+      end) | add)    ],
+    swiftLanguageModes: [\(.swiftLanguageVersions | map(".v" + .) | join(", "))]
+)"'
+readonly swift_package_folder released_manifest manifest_text
+
+# What the release adds to the repository's history bears one name, the script's own fixed one, given in the
+# variables git takes a name from before any setting, since the push makes it public: a `committer.name` or
+# `committer.email` of the owner's outranks `user.name` and `user.email`, and a `GIT_COMMITTER_*` variable
+# outranks both, so either would put the owner's own name there.
+as_the_release() {
+  GIT_AUTHOR_NAME="CraftBridge release" GIT_AUTHOR_EMAIL="release@invalid" \
+    GIT_COMMITTER_NAME="CraftBridge release" GIT_COMMITTER_EMAIL="release@invalid" git -C "$repo" "$@"
+}
+
+# The root manifest, written beside the ios/sdk of the released commit, as an app's checkout of the tag will
+# hold the two, and read there as an app's SwiftPM reads it.
+root_manifest="Package.swift"
+checkout="$run/$run_temporary/checkout"
+writing_the_root_manifest() {
+  local source released
   # The checksum is taken of the bytes again at the moment they are promised to the manifest: a zip that
   # changed since — by a hand, a step, a failing disk — fails here, rather than a package shipping a
   # checksum that stands for bytes no run ever read.
   [ "$(swift_package compute-checksum "$zip_path")" = "$zip_checksum" ] ||
     fail "$zip_path is no longer the bytes its checksum $zip_checksum was taken of: nothing is written that promises checksums no longer standing for them"
-  distribution_tree="$run/$distribution_repository"
-  mkdir -p "$distribution_tree" || fail "$distribution_tree could not be made to write the package into"
-  # git's own archive writes the tagged commit's tracked files under ios/sdk — every source, manifest
-  # and dotfile it ships — so the package carries the tree's Swift sources with no second list of them
-  # and nothing hand-copied; what this tree holds is precisely what the tag versions. The archive's paths
-  # begin ios/sdk/, and the package's manifest lies at its root (D-24), so two folders are stripped.
-  git -C "$repo" archive "$commit" -- ios/sdk | tar -x --strip-components=2 -C "$distribution_tree" ||
-    fail "the commit $commit could not be written out from its ios/sdk"
-  from_package="$(swift_package dump-package --package-path "$repo/ios/sdk")" ||
-    fail "swift package dump-package could not read $repo/ios/sdk"
-  # The one edit, and only where a release must make one: the path the build joins becomes the url the
-  # release serves and the checksum those bytes answer to. The line is found by the exact declaration
-  # the reader reported — a manifest whose declaration this is not, in no line or in more than one, is
-  # refused rather than half-written.
-  if ! awk -v name="$binary_name" -v old="path: \"$binary_path\"" -v new="url: \"$zip_url\", checksum: \"$zip_checksum\"" '
-    BEGIN { want = ".binaryTarget(name: \"" name "\"" }
-    index($0, want) != 0 && index($0, old) != 0 {
-      if (done++) { bad = 1 }
-      at = index($0, old)
-      print substr($0, 1, at - 1) new substr($0, at + length(old))
-      next
-    }
-    { print }
-    END { exit done == 1 && !bad ? 0 : 1 }
-  ' "$distribution_tree/Package.swift" >"$distribution_tree/Package.swift.new"; then
-    rm -f "$distribution_tree/Package.swift.new"
-    fail "$binary_name's declaration is not the one line the manifest reader read it as: the release rewrites only that line, and writes nothing it cannot find it in"
-  fi
-  mv "$distribution_tree/Package.swift.new" "$distribution_tree/Package.swift" ||
-    fail "the rewritten manifest could not be put in place of the source one"
-  # The tree written is the commit's ios/sdk, file for file and byte for byte, the manifest's one line
-  # aside: git archive answers the repository's export attributes, which can leave a file out or rewrite
-  # one, so what was written is read back against the commit's own tree, through git's blob ids, before
-  # any app is promised it.
-  committed="$(git -C "$repo" ls-tree -r --format='%(objectname) %(path)' "$commit" -- ios/sdk | sed 's#^\([0-9a-f]*\) ios/sdk/#\1 #' | grep -v ' Package.swift$' | sort -k 2)"
-  files="$(cd "$distribution_tree" && find . -type f ! -path ./Package.swift | sed 's#^\./##' | LC_ALL=C sort)"
-  written="$(paste -d ' ' <(cd "$distribution_tree" && printf '%s\n' "$files" | git hash-object --no-filters --stdin-paths) <(printf '%s\n' "$files") | sort -k 2)"
-  # The first three differing lines are kept from the whole difference: `head -n 3` reading the pipe
-  # would end it there, and grep and diff would die of SIGPIPE with the rest unwritten.
-  [ "$written" = "$committed" ] ||
-    fail "the written package's files are not the ones $commit holds under ios/sdk: $(head -n 3 <<<"$(diff <(printf '%s\n' "$committed") <(printf '%s\n' "$written") | grep '^[<>]')" | tr '\n' ' ')"
-  [ "$(diff <(git -C "$repo" show "$commit:ios/sdk/Package.swift") "$distribution_tree/Package.swift" | grep -c '^[<>]')" = 2 ] ||
-    fail "the written Package.swift differs from the one $commit holds in more than the binary target's line"
-  to_package="$(swift_package dump-package --package-path "$distribution_tree")" ||
-    fail "the written Package.swift is no manifest the release reader can read"
-  # Read back what was written, twice over: the binary target must answer exactly the release's url and
-  # checksum and keep no path, and nothing else the manifest says may differ from the tree's own —
-  # products, targets, dependencies, platforms: all of it crosses from the source with no second list,
-  # and the comparison is what proves it.
-  printf '%s' "$to_package" |
-    jq -e --arg url "$zip_url" --arg sum "$zip_checksum" '
-      [.targets[] | select(.type == "binary")] |
-      length == 1 and (.[0].url == $url) and (.[0].checksum == $sum) and (.[0] | has("path") | not)' >/dev/null ||
-    fail "the written package answers its binary target no release url and checksum: $(basename "$distribution_repository") would resolve nothing to download"
-  manifest_without_binary='del(.packageKind) | .targets = [.targets[] | if .type == "binary" then {name, type} else . end]'
-  source_read="$(printf '%s' "$from_package" | jq -S "$manifest_without_binary")" ||
-    fail "jq could not reduce the source manifest to the shape the release copies"
-  written_read="$(printf '%s' "$to_package" | jq -S "$manifest_without_binary")" ||
-    fail "jq could not reduce the written manifest to the shape the release copies"
-  [ "$source_read" = "$written_read" ] ||
-    fail "the written package differs from $repo/ios/sdk beyond the binary target: it ships the tree's manifest entire, and only what a release must move, moves"
-  products="$(printf '%s' "$to_package" | jq -r '[.products[].name] | join(", ")')"
-  naming_an_artifact "${distribution_repository##*/}" "$distribution_tree" "$distribution_url at $version"
-  say "the ${distribution_repository##*/} package is written, ios/sdk at $commit file for file: its binary target now reads $zip_url at that checksum, and its products crossed as they stand — $products"
+  mkdir -p "$checkout" || fail "$checkout could not be made to write the root manifest in"
+  git -C "$repo" archive "$commit" -- "$swift_package_folder" | tar -x -C "$checkout" ||
+    fail "the commit $commit could not be written out from its $swift_package_folder"
+  source="$(swift_package dump-package --package-path "$checkout/$swift_package_folder")" ||
+    fail "swift package dump-package could not read the $swift_package_folder of $commit"
+  released="$(jq -S --arg folder "$swift_package_folder" --arg url "$zip_url" --arg checksum "$zip_checksum" "$released_manifest" <<<"$source")" ||
+    fail "the root manifest could not be made of $swift_package_folder/Package.swift"
+  jq -r --arg folder "$swift_package_folder" --arg version "$version" "$manifest_text" <<<"$released" >"$checkout/$root_manifest" ||
+    fail "the root $root_manifest could not be written"
+  [ "$(swift_package dump-package --package-path "$checkout" | jq -S 'del(.packageKind)')" = "$released" ] ||
+    fail "the root $root_manifest does not read as $swift_package_folder/Package.swift does, bar what a release changes: that manifest says something the release does not write"
+  # `describe` looks for each target's sources at the path the manifest names, where dump-package reads the text alone.
+  swift_package --package-path "$checkout" describe >/dev/null ||
+    fail "SwiftPM does not find the package's sources from the root $root_manifest"
+  say "the root $root_manifest is written from $swift_package_folder/Package.swift: its products are $(jq -r '[.products[].name] | join(", ")' <<<"$released"), its sources those under $swift_package_folder, and its binary target $zip_url at that checksum"
+}
+
+# The release's own commit, which its tag names and an app's SwiftPM checks out (D-24): the released commit
+# with one file more, the root manifest. It is made of git's plumbing, which moves no branch and touches
+# neither the index nor the work tree, so the repository stands as it did but for objects no name reaches
+# until the tag does.
+making_the_release_commit() {
+  local manifest tree
+  [ -z "$(git -C "$repo" ls-tree --name-only "$commit" -- "$root_manifest")" ] ||
+    fail "the commit $commit holds a $root_manifest at its root already: nothing of a platform stands there but in a release's own commit"
+  manifest="$(git -C "$repo" hash-object -w --no-filters "$checkout/$root_manifest")" ||
+    fail "git could not take the root $root_manifest"
+  tree="$(
+    {
+      git -C "$repo" ls-tree "$commit"
+      printf '100644 blob %s\t%s\n' "$manifest" "$root_manifest"
+    } | git -C "$repo" mktree
+  )" || fail "git could not add the root $root_manifest to the tree of $commit"
+  release_commit="$(as_the_release commit-tree -p "$commit" -m "CraftBridge $version" \
+    -m "The commit $commit with the Swift package's manifest at the root, where Swift Package Manager reads it. Written by tools/release.sh; no branch holds it." "$tree")" ||
+    fail "git could not make the release's commit on $commit"
+  readonly release_commit
+  [ "$(git -C "$repo" rev-parse "$release_commit^@")" = "$commit" ] ||
+    fail "the release's commit $release_commit is no child of $commit alone"
+  [ "$(git -C "$repo" diff-tree -r --name-status "$commit" "$release_commit")" = "A$field_break$root_manifest" ] ||
+    fail "the release's commit $release_commit changes more of $commit than the root $root_manifest it adds"
+  say "the release's commit $release_commit adds the root $root_manifest to $commit, and stands on no branch"
+}
+
+# The file of places: what whatever builds against a release reads to find it, so nobody copies a place out
+# of this script. It ships with the release, and each value in it is the one the release was staged by.
+# `commit` is the commit of main that was released, which the tag's own commit has for its one parent.
+places_name="craftbridge-release.json"
+writing_the_places() {
+  jq -n --arg version "$version" --arg commit "$commit" --arg group "$library_group" \
+    --arg releases "$releases_at" --arg pattern "$library_pattern" --arg package "$repository_url" '{
+      schema: 1,
+      version: $version,
+      commit: $commit,
+      android: {group: $group, repository: $releases, layout: "github-release", pattern: $pattern},
+      swift: {package: $package}
+    }' >"$run/$run_temporary/$places_name" || fail "$places_name could not be written"
+  staging_an_asset "$run/$run_temporary/$places_name" "$places_name"
+  say "$places_name says where the release stands: its Android libraries on the release of $repository_url, its Swift package in the tag there"
 }
 
 # What a release records of its sizes, and how a growth is judged: the one definition, which the reader
@@ -929,7 +1021,7 @@ comparing_with_the_previous() {
     growth_lines="${growth_lines:+$growth_lines$line_break}- \`$name\` grew $(awk -v before="$before" -v now="$2" 'BEGIN { printf "%.1f", (now - before) * 100 / before }') % over $previous_version: $(size_in_words "$before") in $previous_version, $(size_in_words "$2") in $version"
   fi
 }
-# The notes' own section on growth, said in both releases' notes alike.
+# The notes' own section on growth.
 growth_section() {
   local key dropped=""
   if [ -z "$previous_version" ]; then
@@ -986,8 +1078,8 @@ saying_a_figure() {
   esac
   figure_line="$(printf -- "  - \`%s\`: median %s (fastest %s) against the record's median %s (slowest %s), %s %%: %s" "$name" "$median" "$fastest" "$record" "$slowest" "$percent" "$said")"
 }
-# What the notes say of the release's own figures, in both releases' notes alike. The commit the file measured
-# must be the one the release tags, or the figures are another build's.
+# What the notes say of the release's own figures. The commit the file measured must be the one the release is
+# of, or the figures are another build's.
 release_figures_section() {
   local measured entry kind fields id platform runs compared figure left_out asked lines="" phones_measured=0
   figures_flagged=0 figures_unjudged=0 figures_left_out=0 figures_said=""
@@ -1066,34 +1158,21 @@ release_figures_section() {
   figures_text="$figures_text$line_break${line_break}Each phone's median and fastest run of this release, beside the record's median and slowest run:$line_break${line_break}$lines"
 }
 
-# One release's notes: the one reading of what the release ships, said for whichever release the file
-# stands for. The title and the lead differ; the reading is shared bytes, so no size, figure or row can say
-# one thing in one release's notes and another in the other's. The notes are what the owner publishes the
-# release with, so they say what the release is, and nothing of where it was staged.
-a_note_in() {
-  local file title carries
-  file="$1" title="$2" carries="$3"
-  {
-    printf '# %s\n\n' "$title"
-    printf '%s\n\n' "$carries"
-    printf "Built by \`tools/release.sh\` from CraftBridge's commit \`%s\`, which its tag \`%s\` names.\n\n" "$commit" "$version"
-    printf '%s\n' "$notes_body"
-  } >"$file" || fail "$file could not be written"
-}
-
-# The notes of the two releases, from one reading of what the release ships: every artifact and the bytes it
-# stands at as the notes are written, the record of each acceptance phone, the release's own rows from
-# CHANGELOG.md, and the zip's address with the checksum SwiftPM verifies on it. Nothing is measured twice or
-# said twice: the sizes are the bytes already staged, the baseline comes through the checks' one reader of
-# that file for what reports it (`cargo xtask baseline`), and the rows are those the changelog step read —
-# so a note can say nothing the run did not prove, and a figure no reader can read stops the run rather than
-# reaching a release. Both notes carry that one reading; what differs is the release each stands for and
-# what that release carries (plan §9, §23, §29).
-notes_craftbridge="$notes_folder/craftbridge.md"
-notes_distribution="$notes_folder/${distribution_repository##*/}.md"
-notes_body=""
+# The release's notes, from one reading of what it ships: every artifact and the bytes it stands at as the
+# notes are written, the record of each acceptance phone, the release's own rows from CHANGELOG.md, and the
+# zip's address with the checksum SwiftPM verifies on it. Nothing is measured twice or said twice: the sizes
+# are the bytes already staged, the baseline comes through the checks' one reader of that file for what
+# reports it (`cargo xtask baseline`), and the rows are those the changelog step read — so the notes can say
+# nothing the run did not prove, and a figure no reader can read stops the run rather than reaching a
+# release. They are what the owner publishes the release with, so they say what the release is, and nothing
+# of where it was staged (plan §9, §23, §29).
+#
+# GitHub refuses a release whose notes are longer than this many characters. The rows are what makes them long,
+# and the tag's CHANGELOG.md holds them too, so notes that would pass the limit say where the rows stand
+# instead of quoting them, rather than fail the owner's command when the tag is already pushed.
+notes_limit=125000
 writing_the_release_notes() {
-  local baseline entry kind fields allowance allowance_runs records artifacts runs id platform phone system recorded line row name path asked bytes growth said
+  local baseline entry kind fields allowance allowance_runs records artifacts runs id platform phone system recorded line row name path asked bytes growth said changed rows
   the_checks_are_built
   baseline="$(cd "$repo" && env -u CRAFTBRIDGE_ROOT "$checks_tool" baseline)" ||
     fail "the baseline the release's notes quote could not be read from $repo"
@@ -1120,8 +1199,7 @@ writing_the_release_notes() {
   [ -n "$records" ] || fail "the baseline command for $repo printed no device record for the notes to quote"
   artifacts=""
   while IFS="$field_break" read -r name path asked; do
-    # The bytes of every file the artifact is: the file itself, or each file of a tree.
-    bytes="$(find "$path" -type f -exec cat {} + | wc -c | tr -d '[:space:]')" ||
+    bytes="$(wc -c <"$path" | tr -d '[:space:]')" ||
       fail "$path could not be weighed for the release's notes"
     [ -n "$bytes" ] || fail "$path could not be weighed for the release's notes"
     recording_a_size "$name" "$bytes"
@@ -1131,7 +1209,10 @@ writing_the_release_notes() {
   done <<<"$release_artifacts"
   growth="$(growth_section)"
   release_figures_section
-  notes_body="$(
+  {
+    printf '# CraftBridge %s\n\n' "$version"
+    printf "This release carries CraftBridge's Android libraries, the AARs below, each at the coordinate it is asked for and with the metadata Gradle resolves it by; the zip the Swift package's binary target downloads; and the host command line a binding's tests record the SDKs' answers with, for the target its name says. The Swift package is the tag \`%s\` itself. %s/blob/%s/README.md says what an app adds to take either, and \`%s\` says the same places to a tool.\n\n" "$version" "$repository_url" "$version" "$places_name"
+    printf "Built by \`tools/release.sh\` from CraftBridge's commit \`%s\`. The tag names that commit's one child, which adds the Swift package's manifest at the root.\n\n" "$commit"
     printf 'Every artifact here reads %s.\n\n' "$version"
     printf '## What ships, and how large each is\n\n'
     printf '| Artifact | Size | Where it is asked for |\n| --- | --- | --- |\n'
@@ -1144,14 +1225,19 @@ writing_the_release_notes() {
     printf "The running example as \`conformance/effects/baseline.toml\` defines it, one bullet per phone: what the phone is and ran, and its record's figures as a run on it prints them, each at the decimals the file gives it. A release is held to these records as that file says: each figure it marks \`flagged\` is flagged, on every platform its \`unheld_on\` does not name, when the median of at least %s fresh runs of the release, made in the conditions listed under the phone, is more than %s%% above the record's median and the fastest of those runs is slower than the record's slowest.\n\n" "$allowance_runs" "$allowance"
     printf '%s\n' "$records"
     printf '\n## This release'"'"'s own figures\n\n%s\n' "$figures_text"
-    printf '\n## What changed\n\n%s\n' "$unreleased"
-  )"
-  mkdir -p "$notes_folder" || fail "$notes_folder could not be made to write the releases' notes in"
-  a_note_in "$notes_craftbridge" "CraftBridge $version" \
-    "This release carries CraftBridge's Android libraries, the AARs below, each at the coordinate it is asked for, and the host command line a binding's tests record the SDKs' answers with, for the target its name says."
-  a_note_in "$notes_distribution" "${distribution_repository##*/} $version" \
-    "This release carries the Swift package written from CraftBridge's ios/sdk, and the zip its binary target downloads, at the address and with the checksum below."
-  say "the notes of the two releases are written in ${notes_folder#"$run/"}: ${notes_craftbridge#"$run/"} and ${notes_distribution#"$run/"}, each artifact weighed, the baseline of both phones read, and CHANGELOG.md's $changelog_rows rows quoted"
+    printf '\n## What changed\n\n'
+  } >"$notes_file" || fail "$notes_file could not be written"
+  changed="$unreleased" rows="quoted"
+  # Weighed in bytes, of which no text holds fewer than characters.
+  if [ "$(cat "$notes_file" - <<<"$changed" | wc -c)" -gt "$notes_limit" ]; then
+    changed="This release has $changelog_rows changes, more than these notes can hold: they stand in its [CHANGELOG.md]($repository_url/blob/$version/CHANGELOG.md)."
+    rows="pointed at, being more than a GitHub release's notes can hold"
+  fi
+  printf '%s\n' "$changed" >>"$notes_file" || fail "$notes_file could not be written"
+  bytes="$(wc -c <"$notes_file" | tr -d '[:space:]')"
+  [ "$bytes" -le "$notes_limit" ] ||
+    fail "the notes of the release are $bytes bytes with none of CHANGELOG.md's rows in them: GitHub refuses a release whose notes are longer than $notes_limit characters"
+  say "the notes of the release are written in ${notes_file#"$run/"}: each artifact weighed, the baseline of both phones read, and CHANGELOG.md's $changelog_rows rows $rows"
   # What the notes say of growth the run says too, in the notes' own words: a rehearsal's notes go with its
   # folder, so its own lines are all it leaves to read a flag in.
   while IFS= read -r said; do
@@ -1172,14 +1258,10 @@ removing_the_checks_build() {
   checks_tool=""
 }
 
-# The tag versions the Swift package's source, the commit whose ios/sdk the package is released from, so
-# that commit must hold the package's manifest before it is tagged; the tag is then read back from git,
-# and must name the commit that was proved.
-swift_manifest="ios/sdk/Package.swift"
+# The tag is the release: what an app's SwiftPM resolves, and what the GitHub release stands on. It names the
+# release's own commit and is read back from git.
 tagging_the_release() {
   local tagged
-  [ "$(git -C "$repo" ls-tree --name-only "$commit" -- "$swift_manifest")" = "$swift_manifest" ] ||
-    fail "the commit $commit holds no $swift_manifest: the tag names the commit the Swift package is released from, so it must hold the package"
   # Name the tag before making it, so a run stopped in the moment between the two still has a cleanup
   # that knows which tag to take back: bash hands a pending signal to the exit trap between commands,
   # and there the tag would exist while the cleanup still read none.
@@ -1188,32 +1270,52 @@ tagging_the_release() {
   # its commit: the run holds the repository's release lock whole, so a tag standing here was made beside
   # it — by a hand, or left by a run killed outright — and is no tag of this run's to take back.
   # An annotated tag, whose message is the record of this release's sizes (recording_a_size): the next
-  # release reads it back, and pushing the tag publishes it with the release. Its tagger is the script's
-  # own fixed one, given in the variables git takes a tagger from before any setting, since the push makes
-  # it public: a `committer.name` or `committer.email` of the owner's outranks `user.name` and `user.email`,
-  # and a `GIT_COMMITTER_*` variable outranks both, so either would put the owner's own name on the tag. It
-  # is never signed, like the rehearsal's commit: the run asks nothing of the owner's configuration,
+  # release reads it back, and pushing the tag publishes it with the release. It is never signed, like the
+  # rehearsal's commit: the run asks nothing of the owner's configuration,
   # and a signing key would stop it for a passphrase. Its message is kept verbatim, because git's own
   # cleanup drops every line that begins with the comment character, which a setting can make any letter:
   # the record's header and the zip's name both begin with a C.
-  GIT_COMMITTER_NAME="CraftBridge release" GIT_COMMITTER_EMAIL="release@invalid" \
-    git -C "$repo" -c tag.gpgSign=false tag -a --cleanup=verbatim -m "$sizes_header$line_break$sizes_now" "$version" "$commit" || {
+  as_the_release -c tag.gpgSign=false tag -a --cleanup=verbatim -m "$sizes_header$line_break$sizes_now" "$version" "$release_commit" || {
     tag_made=""
-    fail "git could not tag $commit $version"
+    fail "git could not tag $release_commit $version"
   }
   tagged="$(git -C "$repo" rev-parse -q --verify "refs/tags/$version^{commit}")" || fail "git holds no tag $version"
-  [ "$tagged" = "$commit" ] || fail "the tag $version names $tagged, not the commit $commit the run proved"
-  say "tagged $version, read back from git: the commit $commit, whose tree holds the Swift package's source, $swift_manifest"
+  [ "$tagged" = "$release_commit" ] || fail "the tag $version names $tagged, not the release's commit $release_commit"
+  say "tagged $version, read back from git: the release's commit $release_commit, on $commit"
 }
 
 saying_what_was_staged() {
-  say "every artifact this stage makes reads $version: the crates of rust/Cargo.toml, the AARs the proof repository holds and stand in ${craftbridge_release#"$run/"} beside the host command line, the XCFramework zip and the release url the ${distribution_repository##*/} package names it by, the notes of the two releases, and the tag on the Swift package's source"
+  say "every artifact this stage makes reads $version: the crates of rust/Cargo.toml, the AARs the proof repository holds and the release ships, the host command line, the XCFramework zip and the address the root manifest names it by, $places_name, the notes and the tag"
   if [ "$mode" = --dry-run ]; then
-    say "the rehearsal wrote only its own folder, which goes now with its clone, its tag, its zip, its written package, its staged AARs and host command line and its notes: nothing of $src was written"
+    say "the rehearsal wrote only its own folder, which goes now with its clone, its tag, its assets and its notes: nothing of $src was written"
   else
-    say "the tag $version stands in $src, unpushed: nothing was pushed, no release was made and no package was uploaded, which the owner decides"
-    say "the release stands staged in $staged as the run ends, for its owner to publish from: the ${distribution_repository##*/} tree in ${distribution_tree#"$run/"}, the zip ${zip_name} its release serves at $zip_url, the release's AARs and host command line in ${craftbridge_release#"$run/"}, the notes of the two releases in ${notes_craftbridge#"$run/"} and ${notes_distribution#"$run/"}, and the proof repository in ${proof_repository#"$run/"}"
+    say "the tag $version stands in $src, unpushed: nothing was pushed, no release was made and nothing was uploaded, which the owner decides"
+    say "the release stands staged in $staged as the run ends, for its owner to publish from: its assets in ${assets_folder#"$run/"}, its notes in ${notes_file#"$run/"}, and the proof repository in ${proof_repository#"$run/"}"
   fi
+}
+
+# How the owner publishes the release, as the commands themselves, printed and never run (plan §26, G2): the
+# tag first, since the GitHub release stands on it and `--verify-tag` refuses one the repository does not
+# hold, then the release with every asset, which `gh` shows to nobody until the last is uploaded. Each names
+# the account it acts as, since a machine's active login may be another (AGENTS.md §7). They are printed as
+# they are run, without the run's own words before them.
+saying_how_to_publish() {
+  local folder name account
+  folder="$src/$release_folder/$version"
+  # shellcheck disable=SC2016 # the owner's shell runs it, not this one
+  account='GH_TOKEN="$(gh auth token --user '"${release_repository%%/*}"')"'
+  if [ "$mode" = --dry-run ]; then
+    say "a staging run of this tree ends with the two commands that publish it, run in this order:"
+  else
+    say "these two commands publish it, run in this order:"
+  fi
+  printf '%s git -C %q push origin refs/tags/%s\n' "$account" "$src" "$version"
+  printf '%s gh release create %s --repo %s --verify-tag --title %q --notes-file %q' \
+    "$account" "$version" "$release_repository" "CraftBridge $version" "$folder/${notes_file#"$run/"}"
+  for name in "${release_assets[@]}"; do
+    printf ' %q' "$folder/${assets_folder#"$run/"}/$name"
+  done
+  printf '\n'
 }
 
 # The release, step by step. A later stage joins this list before the tag, which stays the last write.
@@ -1226,14 +1328,17 @@ checking_the_version_against_the_releases
 reading_the_previous_sizes
 building_the_android_native_libraries
 proving_the_aar_versions
-staging_the_release_aars
+staging_the_android_libraries
 staging_the_host_answers
 building_the_xcframework_zip
-writing_the_distribution_package
+writing_the_root_manifest
+making_the_release_commit
+writing_the_places
 writing_the_release_notes
 removing_the_checks_build
 tagging_the_release
 saying_what_was_staged
+saying_how_to_publish
 # The run passes here and ends here, with nothing between: bash 3.2 hands the exit trap a 0 for a
 # statement that meets an unset variable, and a signal hands it the status of the command before, so a
 # statement after the pass mark could fail, or be stopped, and the trap still read a pass and keep the tag.

@@ -224,6 +224,9 @@ pub(crate) const SURFACE_FILE_NAME: &str = "api-surface.json";
 /// The surface file inside [`OUTPUT_DIR`].
 pub(crate) const SURFACE_FILE: &str = "rust/effects/craftbridge-effects-codegen/generated/api-surface.json";
 
+/// The facade model inside [`OUTPUT_DIR`], whose namespaces hold the commands an app can call and no other.
+pub(crate) const FACADE_MODEL_FILE: &str = "rust/effects/craftbridge-effects-codegen/generated/facade-model.json";
+
 /// What the codegen's `diff` found between two surfaces.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SurfaceDiff {
@@ -317,6 +320,7 @@ mod tests {
     #[test]
     fn the_surface_file_is_where_the_generator_writes_it() {
         assert_eq!(SURFACE_FILE, format!("{OUTPUT_DIR}/{SURFACE_FILE_NAME}"));
+        assert_eq!(FACADE_MODEL_FILE, format!("{OUTPUT_DIR}/facade-model.json"));
     }
 
     #[test]

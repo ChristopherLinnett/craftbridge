@@ -1,5 +1,6 @@
 //! The command reference the docs carry: every command of a surface with its keys and their types, as
-//! one section per namespace, written to `commands.md` for `docs/generated/`. `cargo xtask generate`
+//! one section per namespace, and after them the requests an app sends by name, `exec` among them, which
+//! runs a command, written to `commands.md` for `docs/generated/`. `cargo xtask generate`
 //! runs it through xtask, which hands it the surface file the `surface` command writes — the file is
 //! read by [`Surface::parse`], the surface's one reader, so the reference, the two facades and the diff
 //! describe the same commands the one way, and no second reader can drift from any of them.
@@ -41,7 +42,31 @@ pub(crate) fn render(surface: &Surface) -> String {
             render_command(&mut text, command);
         }
     }
+    render_requests(&mut text, surface);
     text
+}
+
+/// The requests: the methods the plugin's generic calls answer by name, then those a call of its own answers,
+/// each with its keys. No command is among them, which the refusal of a command's id sent as one would
+/// otherwise be the first to say.
+fn render_requests(text: &mut String, surface: &Surface) {
+    text.push_str("# Engine requests\n\n");
+    text.push_str(
+        "What an app sends by name through an SDK's generic calls, as the `method` of `request` and the calls beside it, with the keys its `params` take. A command is no request, and its id sent as one is refused: the request `exec` runs a command, its id under `command` and its own keys under `params`.\n\n",
+    );
+    for method in &surface.methods {
+        let mark = if method.progress { "*Reports progress: the call that takes a progress handler answers it, and `request` does not.*\n\n" } else { "" };
+        render_request(text, &method.name, mark, &method.keys);
+    }
+    for door in &surface.doors {
+        render_request(text, &door.name, &format!("*Answered by the `{}` call, and not by `request`.*\n\n", door.call), &door.keys);
+    }
+}
+
+/// One request: its title line, which call answers it where that is not the plain one, and its keys.
+fn render_request(text: &mut String, name: &str, mark: &str, keys: &[Key]) {
+    text.push_str(&format!("## `{name}`\n\n{mark}"));
+    render_keys(text, keys);
 }
 
 /// The commands in id order, grouped by the part of the id before the first dot — the namespace the
@@ -58,7 +83,7 @@ fn namespaces(surface: &Surface) -> Vec<(String, Vec<&Command>)> {
 }
 
 /// One command: its title line, the engine's own parameter line, why an app cannot call it when it
-/// cannot, whether it acts in the active composition whatever `comp` names, and one table row per key.
+/// cannot, whether it acts in the active composition whatever `comp` names, and its keys.
 fn render_command(text: &mut String, command: &Command) {
     text.push_str(&format!("### `{}` — {}\n\n", command.id, escape(&command.label)));
     if !command.params.is_empty() {
@@ -72,12 +97,17 @@ fn render_command(text: &mut String, command: &Command) {
     if command.ignores_comp {
         text.push_str("*Acts in the active composition, whatever `comp` names.*\n\n");
     }
-    if command.keys.is_empty() {
+    render_keys(text, &command.keys);
+}
+
+/// The keys a command or a request takes: one table row per key.
+fn render_keys(text: &mut String, keys: &[Key]) {
+    if keys.is_empty() {
         text.push_str("Takes no keys.\n\n");
         return;
     }
     text.push_str("| key | type | required | what it is |\n|---|---|---|---|\n");
-    for key in &command.keys {
+    for key in keys {
         text.push_str(&format!("| `{}` | {} | {} | {} |\n", key.name, key_type(key), if key.required { "yes" } else { "no" }, escape(&key.doc),));
     }
     text.push('\n');
@@ -127,10 +157,36 @@ mod tests {
                  ]},
                 {"id": "render.add", "label": "Add to queue", "params": "", "journal": true, "withheldByPlugin": true, "ignoresComp": true, "keys": []}
               ],
-              "tools": []
+              "tools": [],
+              "methods": [
+                {"name": "exec", "progress": false, "changesDocument": true,
+                 "keys": [{"name": "command", "required": true, "type": "string"}]},
+                {"name": "export", "progress": true, "changesDocument": true, "keys": []}
+              ],
+              "doors": [
+                {"name": "template.frame", "call": "frame", "changesDocument": true,
+                 "keys": [{"name": "template", "required": true, "type": "string"}]}
+              ]
             }"#,
         )
         .unwrap()
+    }
+
+    /// An app that sends a request by name has only this list to learn the names from, bar a refusal.
+    #[test]
+    fn the_requests_follow_the_commands_each_with_its_keys_and_the_call_that_answers_it() {
+        let text = render(&fixture());
+        let requests = text.split_once("\n# Engine requests\n").expect("the requests have a section").1;
+        assert!(requests.contains("## `exec`\n\n| key | type | required | what it is |\n|---|---|---|---|\n| `command` | `string` | yes |  |\n"), "{requests}");
+        assert!(
+            requests
+                .contains("## `export`\n\n*Reports progress: the call that takes a progress handler answers it, and `request` does not.*\n\nTakes no keys.\n"),
+            "{requests}"
+        );
+        assert!(
+            requests.contains("## `template.frame`\n\n*Answered by the `frame` call, and not by `request`.*\n\n| key |") && requests.contains("| `template` |"),
+            "{requests}"
+        );
     }
 
     #[test]
