@@ -1,9 +1,9 @@
 //! Hardware H.264 and HEVC encoding in CraftBridge's exporter (AD7, plan §18).
 //!
 //! EffectCraft's encoders are internal to its export crate, so for an H.264 or HEVC job whose request chose
-//! hardware encoding the exporter runs the same queue item through EffectCraft's own file exporter twice, as a
-//! Targa sequence and as a WAV, each handed to an in-memory sink and never written to disk. Every frame is
-//! therefore still rendered by EffectCraft's pipeline, with its timing, colour and size rules. The sink
+//! hardware encoding the exporter runs the same queue item through EffectCraft's own file exporter, as a WAV for
+//! each piece of its sound and then as a Targa sequence, each file handed to an in-memory sink and never written to
+//! disk. Every frame is therefore still rendered by EffectCraft's pipeline, with its timing, colour and size rules. The sink
 //! receives the frames from the render threads in any order; they are turned into the planes EffectCraft's
 //! own encoders are fed, put back in order and encoded by the device's hardware encoder, the sound is encoded
 //! as AAC by the platform's encoder, and `craftbridge-media` writes the MP4, tagged as EffectCraft tags its own.
@@ -17,7 +17,8 @@
 //! movie's ([`movie_timing`]).
 //!
 //! A job the hardware path cannot reproduce faithfully, or a device without the encoder, is declined before
-//! anything renders, and goes to EffectCraft's exporter unchanged.
+//! anything renders, and goes to EffectCraft's exporter unchanged. So is one whose sound has no room, neither while it is
+//! made nor, encoded, beside a frame until the movie is written: EffectCraft's exporter makes its sound along with the frames.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -26,13 +27,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use craftbridge_media::{AacSpec, AudioTrack, Backend, ColourCodes, EncodeError, Movie, RateControl, Resilient, VideoCodec, VideoSpec, Yuv420};
+use craftbridge_media::{AacEncoder, AacSpec, AudioTrack, Backend, ColourCodes, EncodeError, Movie, RateControl, Resilient, VideoCodec, VideoSpec, Yuv420};
 use effectcraft_engine::project::render_queue::{
-    AudioOutput, Channels, CodecProfile, OutputFormat, OutputModule, RateControlMode, RenderLog, RenderQueueItem, RenderSettings, RenderTiming, sequence_path,
+    AudioOutput, Channels, CodecProfile, OutputFormat, OutputModule, RateControlMode, RenderLog, RenderQueueItem, RenderSettings, RenderTiming, TimeSpan,
+    sequence_path,
 };
 use effectcraft_engine::project::{ColorSpace, ProjectSettings};
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture};
 use effectcraft_host::FileExporter;
+use effectcraft_time::{TICKS_PER_SECOND, Tick};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::errors::Error as MediaError;
@@ -41,7 +44,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-use crate::exporter::PooledExporter;
+use crate::exporter::{PooledExporter, need_of_a_frame};
 use crate::strict_footage::{StrictFootage, vectors_apart};
 
 /// Whether the request being answered chose hardware encoding: set for the length of one export, and false
@@ -75,6 +78,20 @@ impl Drop for ChoiceScope<'_> {
 const FRAMES: &str = "craftbridge-frames-[#####].tga";
 const SOUND: &str = "craftbridge-sound.wav";
 
+/// How much of the sound is mixed and encoded at a time. An hour of its samples is over half a gigabyte, more than
+/// many a phone has for the whole export, and these are a few megabytes. It is whole seconds because EffectCraft mixes
+/// each second of a span by itself, counted from the span's start: a sound in such pieces is the sound of one pass,
+/// sample for sample.
+const PIECE: Tick = Tick(10 * TICKS_PER_SECOND);
+
+/// The bytes that making the sound takes, for each sample frame of a second of it: what EffectCraft holds to mix a second,
+/// the file of a [`PIECE`] and its samples. The most a piece was measured to hold is 157 for a tone or a file's sound, 767
+/// where a layer plays a file's sound backwards through effects that look as far back as EffectCraft lets them, 30 seconds,
+/// and 1437 where such a layer is in a composition played in that way itself. Compositions further inside each other may
+/// take more yet, so the count is a floor, as that of a frame's copies is. No shorter piece would do in its place: one of a
+/// second, the shortest there can be, still holds 25, which at 48 kHz is more than a frame of 128 by 128 needs.
+const MAKING_SOUND: u64 = 1536;
+
 /// What the hardware path does for one job, worked out from the queue item before anything renders.
 #[derive(Debug, PartialEq)]
 struct Plan {
@@ -82,6 +99,8 @@ struct Plan {
     frames: u64,
     /// The comp frame number of output frame 0, which the sequence's file names follow.
     first_frame: i64,
+    /// The comp time the movie shows, and its sound with it.
+    span: (Tick, Tick),
     /// The sound, when the job has one.
     audio: Option<AacSpec>,
     /// The channels EffectCraft renders the movie's frames in.
@@ -165,7 +184,7 @@ impl Plan {
         if let Some(audio) = &audio {
             audio.check().map_err(|_| "the sound is one the AAC encoder cannot take")?;
         }
-        Ok(Self { spec, frames, first_frame: item.settings.first_frame(comp), audio, channels })
+        Ok(Self { spec, frames, first_frame: item.settings.first_frame(comp), span: item.settings.span(comp), audio, channels })
     }
 
     /// The item as a Targa sequence of the movie's frames, with no sound.
@@ -178,14 +197,33 @@ impl Plan {
         frames
     }
 
-    /// The item as a WAV of the movie's sound, in the movie's rate and channels, as 16-bit samples.
-    fn sound_item(&self, item: &RenderQueueItem) -> RenderQueueItem {
+    /// The item as a WAV of each [`PIECE`] of the movie's sound, one after the other, in the movie's rate and channels,
+    /// as 16-bit samples.
+    fn sound_items(&self, item: &RenderQueueItem) -> impl Iterator<Item = RenderQueueItem> {
         let mut sound = item.clone();
         sound.output.format = OutputFormat::Wav;
         sound.output.audio = AudioOutput::On;
         sound.output.audio_format = effectcraft_engine::project::render_queue::AudioFormat::S16;
         sound.extra_outputs.clear();
-        sound
+        let (first, end) = self.span;
+        let after = |start: Tick| Tick(start.0.saturating_add(PIECE.0));
+        let starts = std::iter::successors(Some(first), move |start| Some(after(*start))).take_while(move |start| *start < end);
+        starts.map(move |start| {
+            let mut piece = sound.clone();
+            piece.settings.time_span = TimeSpan::Custom { start, end: after(start).min(end) };
+            piece
+        })
+    }
+
+    /// The most the movie takes for its sound past the `frame` bytes one frame needs: the sound, encoded, which it holds
+    /// until its end, and what making it takes past those bytes, since there is no frame until it is made.
+    fn sound_beside(&self, frame: u64) -> u64 {
+        self.audio.map_or(0, |audio| {
+            let sample = |at: Tick| at.to_units_floor(i64::from(audio.sample_rate));
+            let (start, end) = self.span;
+            let track = audio.track_bytes(u64::try_from(sample(end).saturating_sub(sample(start))).unwrap_or(0));
+            track.saturating_add((MAKING_SOUND * u64::from(audio.sample_rate)).saturating_sub(frame))
+        })
     }
 
     /// The encoder that made the movie's `frames`, the ones from `taken_over_at` on being the software encoder's:
@@ -387,27 +425,26 @@ impl HardwareExporter {
         Self::over(PooledExporter::new(), choice)
     }
 
-    fn over(pooled: PooledExporter, choice: HardwareChoice) -> Self {
+    pub(crate) fn over(pooled: PooledExporter, choice: HardwareChoice) -> Self {
         Self { pooled, choice }
     }
 
-    /// The job through the hardware encoder; `None` when it stays with EffectCraft's exporter, in which case
-    /// nothing was written and nothing rendered for it.
-    fn hardware(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Option<Result<ExportResult, String>> {
-        let plan = Plan::of(job).ok()?;
+    /// The job through the hardware encoder, as `plan` has it; `None` when it stays with EffectCraft's exporter, in which
+    /// case nothing was written and no frame rendered for it.
+    fn hardware(&self, plan: &Plan, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Option<Result<ExportResult, String>> {
         let started = Instant::now();
         let encoder = Resilient::start(plan.spec).ok()?;
         // The sound first, which is cheap beside the frames: a sound the platform cannot encode declines the
         // job before any frame has rendered.
         let sound = match &plan.audio {
-            Some(audio) => match self.sound(&plan, audio, job, progress) {
+            Some(audio) => match self.sound(plan, audio, job, progress) {
                 Ok(Some(sound)) => Some(sound),
                 Ok(None) => return None,
                 Err(stopped) => return Some(Err(stopped)),
             },
             None => None,
         };
-        Some(self.movie(&plan, encoder, sound, job, progress, started))
+        Some(self.movie(plan, encoder, sound, job, progress, started))
     }
 
     /// The movie's sound, encoded; `Ok(None)` where the sound cannot be had here (the platform has no AAC
@@ -415,22 +452,37 @@ impl HardwareExporter {
     /// the job is declined; an error only for a stop, which ends the job.
     fn sound(&self, plan: &Plan, audio: &AacSpec, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Option<Sound>, String> {
         let started = Instant::now();
+        let encoded = AacEncoder::start(*audio).map_err(describe).and_then(|mut encoder| {
+            self.each_piece(plan, audio, job, progress, |samples| encoder.push(samples).map_err(describe))?;
+            encoder.finish().map_err(describe)
+        });
+        match encoded {
+            Ok(track) => Ok(Some(Sound { track, seconds: started.elapsed().as_secs_f64() })),
+            Err(stopped) if stopped == CANCELLED => Err(stopped),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// Hands `take` the samples of the movie's sound, a [`PIECE`] at a time, each let go of before the next is mixed.
+    fn each_piece(
+        &self,
+        plan: &Plan,
+        audio: &AacSpec,
+        job: &ExportJob,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+        mut take: impl FnMut(&[i16]) -> Result<(), String>,
+    ) -> Result<(), String> {
         let wav = Arc::new(Mutex::new(None));
         let held = wav.clone();
         let exporter = into_memory(Arc::new(move |_, bytes| *held.lock().unwrap_or_else(PoisonError::into_inner) = Some(bytes)));
-        let item = plan.sound_item(job.item);
-        let frames = plan.frames;
-        // The sound renders in one pass reporting frames; the movie's progress is its pictures', so this only
-        // asks the caller whether to go on.
-        let rendered = self.pooled.run(&exporter, &variant(job, &item, SOUND), &mut |_, _| progress(0, frames));
-        match rendered {
-            Err(stopped) if stopped == CANCELLED => return Err(stopped),
-            Err(_) => return Ok(None),
-            Ok(_) => {}
+        for item in plan.sound_items(job.item) {
+            // The sound's job reports frames of its own; the movie's progress is its pictures', so this only asks the
+            // caller whether to go on.
+            self.pooled.run(&exporter, &variant(job, &item, SOUND), &mut |_, _| progress(0, plan.frames))?;
+            let bytes = wav.lock().unwrap_or_else(PoisonError::into_inner).take().ok_or("the rendered sound came with no file")?;
+            take(&samples_of(bytes, audio)?)?;
         }
-        let bytes = wav.lock().unwrap_or_else(PoisonError::into_inner).take();
-        let track = bytes.and_then(|bytes| samples_of(bytes, audio).ok()).and_then(|samples| craftbridge_media::encode_aac(*audio, &samples).ok());
-        Ok(track.map(|track| Sound { track, seconds: started.elapsed().as_secs_f64() }))
+        Ok(())
     }
 
     /// Renders the movie's frames into `sink`, each as it is ready, until `failure` holds one: `sink` is then
@@ -533,10 +585,14 @@ impl Exporter for HardwareExporter {
     fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
         // The memory is asked before either path starts anything: the hardware path starts the device's
         // encoder, encodes the sound and makes the movie's file and folder before its frames reach the
-        // pool, so a frame the memory refuses is refused here, before any of that.
-        let admitted = Self::over(self.pooled.admit(job, progress)?, self.choice.clone());
-        if admitted.choice.chosen()
-            && let Some(done) = admitted.hardware(job, progress)
+        // pool, so a frame the memory refuses is refused here, before any of that. What its sound takes is asked for
+        // with the frames, since nothing is weighed again after this: an export the device declines keeps that part
+        // until it ends, unused.
+        let plan = self.choice.chosen().then(|| Plan::of(job).ok()).flatten();
+        let sound = plan.as_ref().map_or(0, |plan| plan.sound_beside(need_of_a_frame(job)));
+        let admitted = Self::over(self.pooled.admit(job, sound, progress)?, self.choice.clone());
+        if let Some(plan) = plan.filter(|_| admitted.pooled.may_hold(sound))
+            && let Some(done) = admitted.hardware(&plan, job, progress)
         {
             return done;
         }
@@ -553,7 +609,6 @@ impl Exporter for HardwareExporter {
 mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::sync::mpsc::Receiver;
-    use std::time::Duration;
 
     use craftbridge_media::{Failover, Packet, Software, SoftwareEncoder};
     use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse};
@@ -564,7 +619,8 @@ mod tests {
     use image::ImageEncoder;
 
     use super::*;
-    use crate::exporter::tests::{Cache, ITEM, WITHIN, phone, project_with_comp, with_job, with_job_at};
+    use crate::exporter::tests::{Cache, ITEM, WITHIN, claimed, ending, phone, project_with_comp, recording, with_job, with_job_at};
+    use crate::session::tests::backend_running;
 
     /// The plan the job for `item` over a `width` by `height` composition gets.
     fn plan_of(width: u32, height: u32, change: impl FnOnce(&mut RenderQueueItem)) -> Result<Plan, Decline> {
@@ -790,9 +846,118 @@ mod tests {
         item.output.audio_sample_rate = 44_100;
         item.output.audio_channels = 1;
         item.output.audio = AudioOutput::Off;
-        let sound = plan_of(64, 64, |_| {}).unwrap().sound_item(&item);
+        let sounds: Vec<_> = plan_of(64, 64, |_| {}).unwrap().sound_items(&item).collect();
+        let [sound] = sounds.as_slice() else { panic!("a second of sound is one piece, not {}", sounds.len()) };
         assert_eq!((sound.output.format, sound.output.audio_format, sound.output.audio), (OutputFormat::Wav, AudioFormat::S16, AudioOutput::On));
         assert_eq!((sound.output.audio_sample_rate, sound.output.audio_channels), (44_100, 1));
+        assert_eq!(sound.settings.time_span, TimeSpan::Custom { start: Tick::ZERO, end: Tick(TICKS_PER_SECOND) });
+    }
+
+    /// The samples of the movie `job` asks for, each piece of them apart.
+    fn pieces_of(job: &ExportJob) -> Vec<Vec<i16>> {
+        let plan = Plan::of(job).unwrap();
+        let mut pieces = Vec::new();
+        let exporter = HardwareExporter::new(HardwareChoice::default());
+        exporter
+            .each_piece(&plan, plan.audio.as_ref().unwrap(), job, &mut |_, _| true, |samples| {
+                pieces.push(samples.to_vec());
+                Ok(())
+            })
+            .unwrap();
+        pieces
+    }
+
+    /// The samples of `job`, a WAV, as EffectCraft makes them in one pass.
+    fn samples_in_one_pass(job: &ExportJob, audio: &AacSpec) -> Vec<i16> {
+        let wav = Arc::new(Mutex::new(Vec::new()));
+        let held = wav.clone();
+        into_memory(Arc::new(move |_, bytes| *held.lock().unwrap() = bytes)).export(job, &mut |_, _| true).unwrap();
+        let bytes = std::mem::take(&mut *wav.lock().unwrap());
+        samples_of(bytes, audio).unwrap()
+    }
+
+    /// The sound is a tone through a delay whose echoes go on for longer than EffectCraft follows them back, so each
+    /// sample hangs on where the second it is mixed in begins; from a time that is no whole sample to the middle of a
+    /// third piece.
+    #[test]
+    fn a_sound_made_in_pieces_is_the_sound_of_one_pass() {
+        let mut backend = backend_running([
+            ("comp.new", serde_json::json!({"name": "A", "width": 16, "height": 16, "duration": 30, "frameRate": 10})),
+            ("layer.newSolid", serde_json::json!({"name": "S", "color": "#336699"})),
+            ("effect.apply", serde_json::json!({"comp": 1, "layers": ["S"], "effect": "ec.audio.tone"})),
+            ("prop.set", serde_json::json!({"comp": 1, "layer": "S", "path": "effects/#1/level", "value": 5})),
+            ("effect.apply", serde_json::json!({"comp": 1, "layers": ["S"], "effect": "ec.audio.delay"})),
+            ("prop.set", serde_json::json!({"comp": 1, "layer": "S", "path": "effects/#2/feedback", "value": 90})),
+        ]);
+        let project = backend.session().unwrap().project.clone();
+        let (start, end) = (Tick(TICKS_PER_SECOND / 3), Tick(24 * TICKS_PER_SECOND + 12_345));
+        let mut item = RenderQueueItem::new(1, ItemId(1));
+        item.settings.time_span = TimeSpan::Custom { start, end };
+        item.output.audio_sample_rate = 44_100;
+        let pieces = with_job(&project, &item, pieces_of);
+        item.output.format = OutputFormat::Wav;
+        item.output.audio_format = AudioFormat::S16;
+        let once = with_job(&project, &item, |job| samples_in_one_pass(job, &AacSpec { sample_rate: 44_100, channels: 2 }));
+        assert!(once.iter().any(|sample| sample.unsigned_abs() > 1000), "the sound is silent, so its pieces show nothing");
+        assert!(pieces.concat() == once, "the pieces are not the sound of one pass");
+        assert_eq!(pieces.iter().map(Vec::len).collect::<Vec<_>>(), [882_000, 882_000, once.len() - 2 * 882_000]);
+    }
+
+    #[test]
+    fn a_stop_between_two_pieces_of_the_sound_ends_the_movie() {
+        let (project, mut item) = project_with_comp(16, 16);
+        item.output.audio = AudioOutput::On;
+        let stopped = with_job(&project, &item, |job| {
+            let plan = Plan::of(job).unwrap();
+            HardwareExporter::new(HardwareChoice::default()).sound(&plan, &plan.audio.unwrap(), job, &mut |_, _| false).map(|sound| sound.is_some())
+        });
+        // Where the platform encodes no sound there is none to stop.
+        let encodes = AacEncoder::start(AacSpec { sample_rate: 48_000, channels: 2 }).is_ok();
+        assert_eq!(stopped, if encodes { Err(CANCELLED.to_string()) } else { Ok(false) });
+    }
+
+    /// A movie of a second of sound, which is made before its first frame, and whose track stays until its last. A small
+    /// frame needs less than making the sound does, and a large one more, and the two are never there together. At the byte
+    /// where the greater of them fits beside the track the device encodes the movie, and all of it is claimed, so that no
+    /// other export counts on any of it. Below that byte the export goes to EffectCraft's exporter.
+    #[test]
+    fn a_movie_is_let_in_with_its_sound_or_goes_to_effectcrafts_exporter() {
+        const MAKING: u64 = MAKING_SOUND * 48_000;
+        // A frame of 1280 by 1280 holds 16 bytes a pixel four times.
+        const LARGE: u64 = 1280 * 1280 * 16 * 4;
+        const { assert!(MAKING < LARGE, "the large frame needs more than making the sound takes") };
+        // 47 units of 1,024 samples hold a second at 48 kHz, and the encoder's priming is within three more.
+        const TRACK: u64 = 50 * (854 + 427 + 64);
+        type Figure = fn() -> Result<u64, String>;
+        let figures: [(u32, Figure, bool); 4] = [
+            (64, || Ok(MAKING + TRACK), true),
+            (64, || Ok(MAKING + TRACK - 1), false),
+            (1280, || Ok(LARGE + TRACK), true),
+            (1280, || Ok(LARGE + TRACK - 1), false),
+        ];
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        for (side, figure, fits) in figures {
+            let (project, mut item) = project_with_comp(side, side);
+            item.output.audio = AudioOutput::On;
+            let plan = with_job(&project, &item, Plan::of).unwrap();
+            let encodes = Resilient::start(plan.spec).is_ok() && AacEncoder::start(plan.audio.unwrap()).is_ok();
+            let (inner, choice) = (recording(1), HardwareChoice::default());
+            let exporter = HardwareExporter::over(PooledExporter::over(inner.clone(), figure), choice.clone());
+            if fits {
+                let sound = with_job(&project, &item, |job| plan.sound_beside(need_of_a_frame(job)));
+                let admitted = with_job(&project, &item, |job| exporter.pooled.admit(job, sound, &mut |_, _| true)).expect("it fits");
+                assert_eq!(claimed(&admitted) as u64, figure().unwrap(), "what another export finds claimed, for frames of {side}");
+            }
+            let _chosen = choice.scope(true);
+            let path = scratch.path().join(format!("{side}-{fits}.mp4"));
+            with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut |_, _| true))
+                .expect("a movie whose frame fits is not refused");
+            let by_the_device = fits && encodes;
+            assert_eq!((path.exists(), inner.exports()), (by_the_device, usize::from(!by_the_device)), "frames of {side}, where the sound fits: {fits}");
+        }
+        let beside = |audio, rate| plan_of(64, 64, |item| (item.output.audio, item.output.audio_sample_rate) = (audio, rate)).unwrap().sound_beside(0);
+        assert_eq!(beside(AudioOutput::Off, 48_000), 0, "a movie without sound asks for none");
+        assert!(beside(AudioOutput::On, 96_000) > 2 * MAKING, "a second at twice the rate takes twice as much to make");
     }
 
     #[test]
@@ -1672,10 +1837,9 @@ mod tests {
             let exporter = HardwareExporter::over(PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), figure, WITHIN), choice.clone());
             let _chosen = choice.scope(hardware);
             let path = scratch.path().join(format!("{hardware}.mp4"));
-            let begun = Instant::now();
             // Weighed again beside itself, it would wait for its own end.
-            let mut hook = |_, _| begun.elapsed() < Duration::from_secs(20);
-            let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut hook));
+            let done =
+                with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut ending(&mut |_, _| true)));
             assert_eq!(done.expect("the export runs").frames, 10, "hardware chosen: {hardware}");
         }
     }
