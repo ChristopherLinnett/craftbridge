@@ -618,7 +618,7 @@ mod tests {
     use image::ImageEncoder;
 
     use super::*;
-    use crate::exporter::tests::{Cache, ITEM, WITHIN, claimed, phone, project_with_comp, recording, with_job, with_job_at};
+    use crate::exporter::tests::{Cache, ITEM, WITHIN, claimed, ending, phone, project_with_comp, recording, with_job, with_job_at};
     use crate::session::tests::backend_running;
 
     /// The plan the job for `item` over a `width` by `height` composition gets.
@@ -1835,10 +1835,10 @@ mod tests {
             let exporter = HardwareExporter::over(PooledExporter::beside(&CACHES, Arc::new(FileExporter::default()), figure, WITHIN), choice.clone());
             let _chosen = choice.scope(hardware);
             let path = scratch.path().join(format!("{hardware}.mp4"));
-            let begun = Instant::now();
             // Weighed again beside itself, it would wait for its own end.
-            let mut hook = |_, _| begun.elapsed() < Duration::from_secs(20);
-            let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut hook));
+            let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| {
+                exporter.export(job, &mut ending(&mut |_, _| true))
+            });
             assert_eq!(done.expect("the export runs").frames, 10, "hardware chosen: {hardware}");
         }
     }

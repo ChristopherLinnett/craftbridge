@@ -394,7 +394,8 @@ impl Reading {
 struct Admitted {
     /// The pool its frames render on, or `None` where they render on its caller's own threads.
     pool: Option<Arc<rayon::ThreadPool>>,
-    /// The bytes it may hold beside its frames until it ends.
+    /// What it was let in to hold beside its frames ([`PooledExporter::admit`]): the most it may hold, at any
+    /// moment from before the first until it ends.
     lasting: u64,
     place: Place,
 }
@@ -996,11 +997,14 @@ pub(crate) mod tests {
     /// The time a phone of these tests has to show what its caches let go of: far more than any of them takes.
     pub(crate) const WITHIN: Option<Duration> = Some(Duration::from_secs(10));
 
-    /// `progress`, which also stops an export that waits far longer than any of these tests has one wait, so that a wait
-    /// with no end fails its test.
-    fn ending(progress: &mut dyn FnMut(u64, u64) -> bool) -> impl FnMut(u64, u64) -> bool {
+    /// How long a wait goes on before a test takes it for one with no end. Seconds would do on a machine at rest, and
+    /// one shared by several builds takes many times as long for the same export, so only a wait that hangs meets it.
+    const HANGS_AFTER: Duration = Duration::from_secs(300);
+
+    /// `progress`, which also stops an export that waits for [`HANGS_AFTER`], so that a wait with no end fails its test.
+    pub(crate) fn ending(progress: &mut dyn FnMut(u64, u64) -> bool) -> impl FnMut(u64, u64) -> bool {
         let begun = Instant::now();
-        move |done, total| begun.elapsed() < Duration::from_secs(20) && progress(done, total)
+        move |done, total| begun.elapsed() < HANGS_AFTER && progress(done, total)
     }
 
     /// The export of a `width` by `height` frame beside `caches`, on the memory `memory` reports, whose render is
@@ -2128,7 +2132,7 @@ pub(crate) mod tests {
         // end would never begin, and the wait for it would not end.
         fn say_and_wait(says: mpsc::Sender<()>, hears: mpsc::Receiver<()>) -> Result<(), String> {
             says.send(()).map_err(|_| "the other export ended before it began".to_string())?;
-            hears.recv_timeout(Duration::from_secs(10)).map_err(|_| "the other export was never let in beside this one".to_string())
+            hears.recv_timeout(HANGS_AFTER).map_err(|_| "the other export was never let in beside this one".to_string())
         }
         let (hd_begun, hd_heard) = mpsc::channel();
         let (uhd_begun, uhd_heard) = mpsc::channel();
