@@ -607,7 +607,6 @@ impl Exporter for HardwareExporter {
 mod tests {
     use std::sync::atomic::AtomicUsize;
     use std::sync::mpsc::Receiver;
-    use std::time::Duration;
 
     use craftbridge_media::{Failover, Packet, Software, SoftwareEncoder};
     use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse};
@@ -1836,9 +1835,8 @@ mod tests {
             let _chosen = choice.scope(hardware);
             let path = scratch.path().join(format!("{hardware}.mp4"));
             // Weighed again beside itself, it would wait for its own end.
-            let done = with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| {
-                exporter.export(job, &mut ending(&mut |_, _| true))
-            });
+            let done =
+                with_job_at(&project, &item, None, path.to_str().expect("a scratch path is text"), |job| exporter.export(job, &mut ending(&mut |_, _| true)));
             assert_eq!(done.expect("the export runs").frames, 10, "hardware chosen: {hardware}");
         }
     }
