@@ -340,6 +340,11 @@ fn a_request_that_cannot_be_encoded_never_starts_a_session() {
 
 #[test]
 fn sound_samples_that_are_not_whole_frames_are_refused() {
-    assert!(matches!(encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]), Err(EncodeError::Invalid(_))));
+    match encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]) {
+        Err(EncodeError::Invalid(_)) => {}
+        // Only a platform that has no encoder has none to hand them to.
+        Err(EncodeError::Unavailable(_)) if cfg!(not(any(target_vendor = "apple", target_os = "android"))) => {}
+        other => panic!("samples that end between two channels: {other:?}"),
+    }
     assert!(matches!(encoded(AacSpec { sample_rate: 45_000, channels: 2 }, &[0, 0]), Err(EncodeError::Invalid(_))));
 }

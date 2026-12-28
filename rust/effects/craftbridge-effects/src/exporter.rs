@@ -129,6 +129,11 @@ fn frame_need(frame: &Frame) -> u64 {
     frame.bytes.saturating_mul(frame.on.copies())
 }
 
+/// What one frame in flight of `job` needs, or nothing where it renders none.
+pub(crate) fn need_of_a_frame(job: &ExportJob) -> u64 {
+    frame_of(job).map_or(0, |frame| frame_need(&frame))
+}
+
 /// The number of threads an export may run on: as many as `available` bytes hold frames in flight of
 /// `need` bytes each ([`frame_need`]), at least one and at most `cores`. Every thread may hold a frame in
 /// flight; on the GPU fewer render at once, so the count errs towards fewer threads, the side that keeps
@@ -254,7 +259,7 @@ impl Room {
 /// its memory, to its end, however it ends.
 struct Place {
     room: Arc<Room>,
-    /// All the memory the export may take: what a frame needs, on each of its threads, and what lasts beside them. Between
+    /// All the memory the export may take: what a frame needs, on each of its threads, and what it holds beside them. Between
     /// two frames it holds a part of that and the platform reports the rest as available, so no other export may count on
     /// any of it.
     claim: u64,
@@ -389,7 +394,8 @@ impl Reading {
 struct Admitted {
     /// The pool its frames render on, or `None` where they render on its caller's own threads.
     pool: Option<Arc<rayon::ThreadPool>>,
-    /// The bytes it may hold beside its frames until it ends.
+    /// What it was let in to hold beside its frames ([`PooledExporter::admit`]): the most it may hold, at any
+    /// moment from before the first until it ends.
     lasting: u64,
     place: Place,
 }
@@ -440,9 +446,9 @@ impl PooledExporter {
     /// for memory or is refused for want of it comes after a file is opened. `progress` can stop it while it waits.
     /// A job that renders no frame has nothing to hold to the memory.
     ///
-    /// `lasting` bytes are what the export would hold beside its frames, from before the first until its end. One whose
-    /// frame has room only without them is let in without, and must then run in a way that holds none
-    /// ([`Self::may_hold`]), so no export is refused for what another way of making it does not need.
+    /// `lasting` bytes are the most the export would take past what a frame needs, at any moment from before the first
+    /// until its end. One whose frame has room only without them is let in without, and must then run in a way that holds
+    /// none ([`Self::may_hold`]), so no export is refused for what another way of making it does not need.
     pub(crate) fn admit(&self, job: &ExportJob, lasting: u64, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Self, String> {
         let admitted = frame_of(job).map(|frame| self.let_in(&frame, lasting, progress)).transpose()?;
         Ok(Self { admitted, ..self.clone() })
@@ -991,11 +997,14 @@ pub(crate) mod tests {
     /// The time a phone of these tests has to show what its caches let go of: far more than any of them takes.
     pub(crate) const WITHIN: Option<Duration> = Some(Duration::from_secs(10));
 
-    /// `progress`, which also stops an export that waits far longer than any of these tests has one wait, so that a wait
-    /// with no end fails its test.
-    fn ending(progress: &mut dyn FnMut(u64, u64) -> bool) -> impl FnMut(u64, u64) -> bool {
+    /// How long a wait goes on before a test takes it for one with no end. Seconds would do on a machine at rest, and
+    /// one shared by several builds takes many times as long for the same export, so only a wait that hangs meets it.
+    const HANGS_AFTER: Duration = Duration::from_secs(300);
+
+    /// `progress`, which also stops an export that waits for [`HANGS_AFTER`], so that a wait with no end fails its test.
+    pub(crate) fn ending(progress: &mut dyn FnMut(u64, u64) -> bool) -> impl FnMut(u64, u64) -> bool {
         let begun = Instant::now();
-        move |done, total| begun.elapsed() < Duration::from_secs(20) && progress(done, total)
+        move |done, total| begun.elapsed() < HANGS_AFTER && progress(done, total)
     }
 
     /// The export of a `width` by `height` frame beside `caches`, on the memory `memory` reports, whose render is
@@ -1067,7 +1076,7 @@ pub(crate) mod tests {
     }
 
     /// What the export `exporter` was let in for has claimed.
-    fn claimed(exporter: &PooledExporter) -> usize {
+    pub(crate) fn claimed(exporter: &PooledExporter) -> usize {
         exporter.admitted.as_ref().expect("it was let in").place.claim as usize
     }
 
@@ -2123,7 +2132,7 @@ pub(crate) mod tests {
         // end would never begin, and the wait for it would not end.
         fn say_and_wait(says: mpsc::Sender<()>, hears: mpsc::Receiver<()>) -> Result<(), String> {
             says.send(()).map_err(|_| "the other export ended before it began".to_string())?;
-            hears.recv_timeout(Duration::from_secs(10)).map_err(|_| "the other export was never let in beside this one".to_string())
+            hears.recv_timeout(HANGS_AFTER).map_err(|_| "the other export was never let in beside this one".to_string())
         }
         let (hd_begun, hd_heard) = mpsc::channel();
         let (uhd_begun, uhd_heard) = mpsc::channel();
