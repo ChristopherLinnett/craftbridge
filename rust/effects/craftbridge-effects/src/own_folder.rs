@@ -190,7 +190,10 @@ fn empty_file(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outputs::tests::{EARLIER, earlier_file, files_below, watch};
+    use crate::exporter::PooledExporter;
+    use crate::exporter::tests::ITEM;
+    use crate::hardware::{HardwareChoice, HardwareExporter};
+    use crate::outputs::tests::{EARLIER, earlier_file, files_below, held_in, watch};
     use crate::runner::export;
     use crate::session;
     use effectcraft_automation::Backend;
@@ -199,7 +202,7 @@ mod tests {
     use serde_json::{Value, json};
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::PathBuf;
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
     /// A project of one composition of five frames in a scratch folder, exported by EffectCraft's own exporter,
@@ -597,6 +600,47 @@ mod tests {
         let log = log_path(job.path);
         fs::write(job.path, b"the movie").and_then(|()| fs::write(&log, b"its log")).map_err(|error| error.to_string())?;
         Ok(ExportResult { path: job.path.to_string(), log: Some(log), ..Default::default() })
+    }
+
+    /// A movie to be encoded in hardware whose sound has no room beside its frame goes to EffectCraft's exporter, which
+    /// writes in the call's folder too: the earlier file is as it was until the whole movie takes its place, and for good
+    /// where the export fails or is stopped with the movie made.
+    #[test]
+    fn a_movie_whose_sound_has_no_room_takes_an_earlier_files_place_whole_or_not_at_all() {
+        type Render = fn(&ExportJob) -> Result<ExportResult, String>;
+        let renders: Render = |job| effectcraft_host::FileExporter::default().export(job, &mut |_, _| true);
+        let fails: Render = |job| finishes(job).and_then(|_| Err("cannot encode".into()));
+        for (render, fails_for) in [(renders, None), (fails, Some("cannot encode")), (finishes_stopped, Some("User Stopped"))] {
+            let mut rig = rig();
+            rig.backend.exec("comp.new", json!({"name": "B", "width": 64, "height": 64, "duration": 1, "frameRate": 10})).expect("the composition");
+            let output = rig.earlier("movie.mp4");
+            let before = held_in(rig.dir.path());
+            let (earlier, as_it_ends) = (output.clone(), Arc::new(Mutex::new(Vec::new())));
+            let seen = as_it_ends.clone();
+            let effectcrafts = Does(move |job| {
+                let rendered = render(job);
+                let whole = fs::read(job.path).is_ok_and(|movie| !movie.is_empty());
+                seen.lock().unwrap().push((job.item.output.format, whole, fs::read(&earlier).expect("the earlier file") == EARLIER));
+                rendered
+            });
+            let choice = HardwareChoice::default();
+            // The memory for a frame of 64 by 64, and none beside it.
+            let pooled = PooledExporter::over(Arc::new(effectcrafts), || Ok(64 * ITEM as u64));
+            rig.backend.session().expect("a session").exporter = Some(Arc::new(HardwareExporter::over(pooled, choice.clone())));
+            let _chosen = choice.scope(true);
+            let answer = rig.export(&[json!({"comp": "B", "output": "movie.mp4", "format": "h264", "audio": "on"})], false);
+            assert_eq!(
+                *as_it_ends.lock().unwrap(),
+                [(OutputFormat::H264, true, true)],
+                "EffectCraft's exporter makes the movie, once, beside the earlier file: {answer:?}"
+            );
+            let refused = answer.map(drop).map_err(|error| error.to_string());
+            let as_expected = fails_for.map_or(refused.is_ok(), |why| refused.as_ref().is_err_and(|error| error.contains(why)));
+            assert!(as_expected, "{refused:?} where {fails_for:?} was to come");
+            assert_eq!(fs::read(&output).expect("the movie") == EARLIER, fails_for.is_some(), "{refused:?}");
+            // A render log is not among these either: the two that move nothing left one in the call's folder.
+            assert_eq!(held_in(rig.dir.path()), before, "the export's own folder is left, or something else: {refused:?}");
+        }
     }
 
     /// The folder the outputs of `job` go to.

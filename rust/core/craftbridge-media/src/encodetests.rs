@@ -12,7 +12,7 @@ use filmcraft_isobmff::{CodecConfig, ColorInfo, TrackKind};
 use crate::aac::AacSpec;
 use crate::encode::{ColourCodes, EncodeError, RateControl, VideoCodec, VideoSpec, Yuv420};
 use crate::failover::{Failover, Software, Tally};
-use crate::hardware::{HardwareEncoder, encode_aac};
+use crate::hardware::{AacEncoder, HardwareEncoder};
 use crate::movie::{AudioTrack, Backend, Movie, Packet};
 use crate::own_thread::{OwnThread, PATIENCE};
 use crate::software::SoftwareEncoder;
@@ -228,6 +228,13 @@ pub(crate) fn tone(seconds: usize) -> Vec<i16> {
         .collect()
 }
 
+/// The platform's track of `samples`, handed over at once.
+pub(crate) fn encoded(spec: AacSpec, samples: &[i16]) -> Result<AudioTrack, EncodeError> {
+    let mut encoder = AacEncoder::start(spec)?;
+    encoder.push(samples)?;
+    encoder.finish()
+}
+
 /// The sound a platform's encoder made of a second of tone: AAC-LC at 160 kbit/s a channel, as the movie
 /// export spends it, with its priming before the first sample. `tolerance` is the run's own bit-rate slack:
 /// a constant-rate converter lands within a percent of what it asked for, a codec asked in bits per second
@@ -243,6 +250,44 @@ pub(crate) fn check_aac(track: &AudioTrack, tolerance: f64) {
     let seconds = track.units.len() as f64 * f64::from(crate::movie::AAC_FRAME) / 48_000.0;
     let rate = track.units.iter().map(Vec::len).sum::<usize>() as f64 * 8.0 / seconds;
     assert!((rate - 320_000.0).abs() < 320_000.0 * tolerance, "{rate:.0} bit/s");
+    let (held, counted) = (held_by(track), AacSpec { sample_rate: 48_000, channels: 2 }.track_bytes(48_000));
+    assert!((counted / 2..=counted).contains(&held), "the track holds {held} bytes, where an export counts {counted} for it");
+}
+
+/// The memory the units of `track` are kept in.
+fn held_by(track: &AudioTrack) -> u64 {
+    track.units.iter().map(|unit| (std::mem::size_of_val(unit) + unit.capacity()) as u64).sum()
+}
+
+/// The platform's track of `samples`, handed over in pieces of `frames` frames, each gone once it is handed over. Units are
+/// compared between tracks made here alone: Apple's encoder rounds by where on the stack its caller stands.
+#[inline(never)]
+fn encoded_in_pieces(spec: AacSpec, samples: &[i16], frames: usize) -> AudioTrack {
+    let mut encoder = AacEncoder::start(spec).unwrap();
+    // A piece of no samples ends nothing.
+    encoder.push(&[]).unwrap();
+    for piece in samples.chunks(spec.channels as usize * frames) {
+        let mut piece = piece.to_vec();
+        encoder.push(&piece).unwrap();
+        piece.fill(i16::MAX);
+    }
+    encoder.finish().unwrap()
+}
+
+/// A sound handed over in pieces that end in the middle of an encoder's frame makes the track the whole of it makes at
+/// once, unit for unit, so no cut is heard.
+pub(crate) fn check_aac_in_pieces() {
+    let counts = |track: &AudioTrack| (track.priming, track.frames, track.units.len());
+    for (sample_rate, channels, sizes) in [(48_000, 2, [1, 1000, 1024, 5000].as_slice()), (44_100, 1, &[5000])] {
+        let (spec, sound) = (AacSpec { sample_rate, channels }, tone(1));
+        let whole = encoded_in_pieces(spec, &sound, sound.len());
+        assert_eq!(counts(&whole), counts(&encoded(spec, &sound).unwrap()));
+        for &frames in sizes {
+            let pieces = encoded_in_pieces(spec, &sound, frames);
+            assert_eq!(counts(&pieces), counts(&whole), "in pieces of {frames}");
+            assert!(pieces.units == whole.units, "the units of a sound in pieces of {frames} frames are others than those of the whole");
+        }
+    }
 }
 
 /// Where the burst of [`burst`] first passes [`HEARD`]: its second sample.
@@ -265,7 +310,7 @@ fn burst() -> Vec<i16> {
 /// in: an edit that skipped more or less than the encoder primed would put the sound early or late against
 /// the pictures, and an encoder that kept the sound's end would show in its units.
 pub(crate) fn check_movie_with_sound<B: Backend>(start: impl Fn(VideoSpec) -> Result<B, EncodeError>) {
-    let sound = encode_aac(AacSpec { sample_rate: 48_000, channels: 2 }, &burst()).unwrap();
+    let sound = encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &burst()).unwrap();
     let units = sound.units.len();
     let Some(movie) = movie_of(spec(VideoCodec::H264), start, FRAMES, Some(sound)) else { return };
     let file = filmcraft_isobmff::open(movie.clone()).unwrap();
@@ -295,6 +340,6 @@ fn a_request_that_cannot_be_encoded_never_starts_a_session() {
 
 #[test]
 fn sound_samples_that_are_not_whole_frames_are_refused() {
-    assert!(matches!(encode_aac(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]), Err(EncodeError::Invalid(_))));
-    assert!(matches!(encode_aac(AacSpec { sample_rate: 45_000, channels: 2 }, &[0, 0]), Err(EncodeError::Invalid(_))));
+    assert!(matches!(encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]), Err(EncodeError::Invalid(_))));
+    assert!(matches!(encoded(AacSpec { sample_rate: 45_000, channels: 2 }, &[0, 0]), Err(EncodeError::Invalid(_))));
 }

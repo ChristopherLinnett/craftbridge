@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The refusal of a render request that sets both `queue` and `hardware`, for an `export` and for a
@@ -155,8 +156,14 @@ fn rendering_in(dir: &Path) -> Vec<String> {
 }
 
 /// Run `export`; with `stop_at`, cancel it once that percent of its frames are done, noting the files
-/// it is rendering below the folder at that moment, which the stop must remove.
+/// it is rendering below the folder at that moment, which the stop must remove. It has [`ANSWER_WITHIN`] to answer: an
+/// export waits for the memory of one that is under way, which a test may hold until this one has answered, and then
+/// neither would ever end.
 fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option<(&Path, u64)>) -> Exported {
+    let begun = std::time::Instant::now();
+    let asked = request.to_string();
+    let waited_out = Arc::new(AtomicBool::new(false));
+    let waits_out = waited_out.clone();
     let reports = Arc::new(Mutex::new(Vec::new()));
     let at_cancel = Arc::new(Mutex::new(Vec::new()));
     let (heard, seen) = (reports.clone(), at_cancel.clone());
@@ -168,6 +175,10 @@ fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option
         move |done, total, _| {
             if let Ok(mut heard) = heard.lock() {
                 heard.push((done, total));
+            }
+            if begun.elapsed() > ANSWER_WITHIN {
+                waits_out.store(true, Ordering::SeqCst);
+                token.cancel();
             }
             if let Some((dir, percent)) = &watched
                 && total > 0
@@ -182,6 +193,7 @@ fn export(engine: &Engine, request: Value, cancel: &CancelToken, stop_at: Option
         },
         cancel,
     );
+    assert!(!waited_out.load(Ordering::SeqCst), "the export of {asked} had no answer within {ANSWER_WITHIN:?}: does it wait for one this test holds?");
     let reports = reports.lock().map(|r| r.clone()).unwrap_or_default();
     let at_cancel = at_cancel.lock().map(|r| r.clone()).unwrap_or_default();
     Exported { answer, reports, at_cancel }
@@ -559,8 +571,8 @@ fn a_cancelled_export_answers_cancelled_and_leaves_no_output() {
 
 /// An app with two documents open has two engines, whose exports may run at the same time, into one folder too, as
 /// these small ones do: each renders in a folder of its own, and there is memory for both, without which the second
-/// would wait for the first to end. Only an export to the very file the other writes is refused, as the
-/// journal words it, naming the file (`docs/background-exports.md`), and one into the other's own folder, which
+/// would wait for the first to end, and fail this test. Only an export to the very file the other writes is refused, as
+/// the journal words it, naming the file (`docs/background-exports.md`), and one into the other's own folder, which
 /// would go with it. The first export is hours of frames, so it is
 /// still rendering when the second engine's exports have answered, and only its cancel ends it.
 #[test]
@@ -782,9 +794,9 @@ const CANCEL_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 /// that went on past the cancel would report again. What the test reads is what the export did, which no such slowness moves.
 const REPORT_PAUSE: std::time::Duration = CANCEL_AFTER;
 
-/// The one bound that stays: how long the wait for the export's answer may take, from its start, before
-/// the wait itself is failed by name. An export stopped in its start answers within seconds on any
-/// runner, and so does every fault this test exists for — one that reports on despite a cancel, or
+/// How long the wait for an export's answer may take, from its start, before
+/// the wait itself is failed by name. The exports of these tests take seconds on any runner. One of [`MANY_FILES`]
+/// stopped in its start does, and so does every fault its test exists for — one that reports on despite a cancel, or
 /// finishes despite it; none of them takes the ten minutes this allows, even slowed many times over
 /// through [`REPORT_PAUSE`]. What passes this is an export that would sit the whole suite out in
 /// silence, and this turns that into a failing test that names the wait. A ceiling on hangs, never a
