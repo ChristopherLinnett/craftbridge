@@ -442,9 +442,10 @@ impl PooledExporter {
     }
 
     /// The exporter that runs `job`, and whatever jobs are made of it, or why it may not run at all, decided before
-    /// anything of it renders or is written. Nothing of the export is weighed again after this, so nothing that waits
-    /// for memory or is refused for want of it comes after a file is opened. `progress` can stop it while it waits.
-    /// A job that renders no frame has nothing to hold to the memory.
+    /// anything of it renders or is written at an output. Nothing of the export is weighed again after this, so nothing
+    /// that waits for memory or is refused for want of it leaves an output half written. All there can be of it by then
+    /// is its own folder, with the empty files that stand for the frames a sequence keeps. `progress` can stop it while
+    /// it waits. A job that renders no frame has nothing to hold to the memory.
     ///
     /// `lasting` bytes are the most the export would take past what a frame needs, at any moment from before the first
     /// until its end. One whose frame has room only without them is let in without, and must then run in a way that holds
