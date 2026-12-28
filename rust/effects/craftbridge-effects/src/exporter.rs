@@ -129,6 +129,11 @@ fn frame_need(frame: &Frame) -> u64 {
     frame.bytes.saturating_mul(frame.on.copies())
 }
 
+/// What one frame in flight of `job` needs, or nothing where it renders none.
+pub(crate) fn need_of_a_frame(job: &ExportJob) -> u64 {
+    frame_of(job).map_or(0, |frame| frame_need(&frame))
+}
+
 /// The number of threads an export may run on: as many as `available` bytes hold frames in flight of
 /// `need` bytes each ([`frame_need`]), at least one and at most `cores`. Every thread may hold a frame in
 /// flight; on the GPU fewer render at once, so the count errs towards fewer threads, the side that keeps
@@ -254,7 +259,7 @@ impl Room {
 /// its memory, to its end, however it ends.
 struct Place {
     room: Arc<Room>,
-    /// All the memory the export may take: what a frame needs, on each of its threads, and what lasts beside them. Between
+    /// All the memory the export may take: what a frame needs, on each of its threads, and what it holds beside them. Between
     /// two frames it holds a part of that and the platform reports the rest as available, so no other export may count on
     /// any of it.
     claim: u64,
@@ -440,9 +445,9 @@ impl PooledExporter {
     /// for memory or is refused for want of it comes after a file is opened. `progress` can stop it while it waits.
     /// A job that renders no frame has nothing to hold to the memory.
     ///
-    /// `lasting` bytes are what the export would hold beside its frames, from before the first until its end. One whose
-    /// frame has room only without them is let in without, and must then run in a way that holds none
-    /// ([`Self::may_hold`]), so no export is refused for what another way of making it does not need.
+    /// `lasting` bytes are the most the export would take past what a frame needs, at any moment from before the first
+    /// until its end. One whose frame has room only without them is let in without, and must then run in a way that holds
+    /// none ([`Self::may_hold`]), so no export is refused for what another way of making it does not need.
     pub(crate) fn admit(&self, job: &ExportJob, lasting: u64, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Self, String> {
         let admitted = frame_of(job).map(|frame| self.let_in(&frame, lasting, progress)).transpose()?;
         Ok(Self { admitted, ..self.clone() })
@@ -1067,7 +1072,7 @@ pub(crate) mod tests {
     }
 
     /// What the export `exporter` was let in for has claimed.
-    fn claimed(exporter: &PooledExporter) -> usize {
+    pub(crate) fn claimed(exporter: &PooledExporter) -> usize {
         exporter.admitted.as_ref().expect("it was let in").place.claim as usize
     }
 
