@@ -52,5 +52,5 @@ fn file_command(backend: &mut Backend, kept: &Kept, params: &Value, method: &str
     let obj = object_params(params, method)?;
     reject_unknown(&obj, method, &names(known))?;
     let arguments = string_param(&obj, "path", method)?.map_or_else(empty_params, |path| object([("path", Value::from(path))]));
-    crate::open_check::watching(backend, Some(&kept.former), None, |backend| execute(backend, None, command, arguments, None))
+    crate::app::watching(backend, Some(kept), None, |backend| execute(backend, None, command, arguments, None))
 }

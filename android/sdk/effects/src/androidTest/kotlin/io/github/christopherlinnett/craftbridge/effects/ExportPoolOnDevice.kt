@@ -6,6 +6,7 @@ import android.content.Context
 import android.util.Log
 import io.github.christopherlinnett.craftbridge.core.CraftColor
 import io.github.christopherlinnett.craftbridge.core.Folders
+import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.jsonValue
 import java.io.File
 import kotlin.math.sqrt
@@ -18,6 +19,18 @@ private val frameSizes = listOf("1080p" to (1920 to 1080), "4K" to (3840 to 2160
  * fifteen characters a thread's name holds.
  */
 private const val POOL_THREAD_NAME = "craftbridge-exp"
+
+/**
+ * What is the caches' beside an export of more than one thread, where their budget is no less: one part in so many of
+ * the memory there is for both.
+ */
+private const val CACHES_PART = 3L
+
+/**
+ * The settings under which the caches' budget is four fifths of all the phone's memory but one gigabyte, which is no less
+ * than their part of what a phone of 2 GB or more has available. By the engine's own settings a small phone's is.
+ */
+private val amplyBudgeted = mapOf("memory.ramReservedGb" to 1.0.jsonValue, "memory.reduceCacheWhenLow" to JSONValue.Bool(false))
 
 /** How long a check waits for the threads of an earlier engine's pool to end. */
 private const val WAIT_FOR_THREADS_MS = 10_000L
@@ -52,10 +65,13 @@ private fun allowedProcessors(): Int =
             ends.last() - ends.first() + 1
         }
 
+/** What an export's frames in flight may take of [available] bytes beside caches that hold nothing. */
+private fun forFrames(available: Long): Long = available - available / CACHES_PART
+
 /**
- * The size of the export pool for [available] bytes: as many threads as they hold frames in flight of
- * `width` by `height` pixels at [perPixel] bytes a pixel — the need the exporter divides the memory by — at
- * least one and at most [cores]. Written here from the plan's rule in the plan's words, not from the
+ * The size of the export pool for [available] bytes beside the empty caches of a fresh engine: as many threads as
+ * what the caches leave of them ([forFrames]) holds frames in flight of `width` by `height` pixels at [perPixel]
+ * bytes a pixel — the need the exporter divides the memory by — at least one and at most [cores]. Written here from the plan's rule in the plan's words, not from the
  * exporter's code, so a device compares the exporter with the rule; only the bytes a pixel come from the
  * engine, read from its own refusal ([bytesAPixelInFlight]).
  */
@@ -65,7 +81,7 @@ internal fun expectedPool(
     height: Int,
     cores: Int,
     perPixel: Long,
-): Int = minOf(cores.toLong(), maxOf(1L, available / (width.toLong() * height * perPixel))).toInt()
+): Int = minOf(cores.toLong(), maxOf(1L, forFrames(available) / (width.toLong() * height * perPixel))).toInt()
 
 /** How many threads of this process carry the pool's name. */
 private fun poolThreads(): Int =
@@ -120,6 +136,7 @@ private suspend fun poolOfOneExport(
                 "comp",
             )
         engine.layer.newSolid(color = CraftColor.Hex("#336699"))
+        engine.exec("prefs.set", mapOf("values" to JSONValue.Object(amplyBudgeted)))
         val before = memAvailable()
         engine.export(
             request = mapOf("comp" to comp, "output" to output.path.jsonValue, "format" to "png".jsonValue),
@@ -156,7 +173,7 @@ private fun sizeBelowTheCores(
     cores: Int,
     perPixel: Long,
 ): Pair<Int, Int> {
-    val need = available / maxOf(1, cores / 2)
+    val need = forFrames(available) / maxOf(1, cores / 2)
     val side = sqrt((need / perPixel).toDouble()).toInt()
     return side to side
 }
@@ -202,8 +219,8 @@ internal val exportPoolChecks: List<Case> =
             require(available in 1 until total) { "MemAvailable $available is not a figure below MemTotal $total" }
         },
         Case(
-            "at 1080p, 4K, 5K and 8K the export's pool is min(cores, max(1, MemAvailable / (width x height x the bytes a pixel " +
-                "in flight the exporter's refusal counts)))",
+            "beside caches with the budget for a third of MemAvailable, the export's pool at 1080p, 4K, 5K and 8K is " +
+                "min(cores, max(1, the rest / (width x height x the bytes a pixel in flight the exporter's refusal counts)))",
         ) { context ->
             val cores = allowedProcessors()
             val probe = startOn(context)
