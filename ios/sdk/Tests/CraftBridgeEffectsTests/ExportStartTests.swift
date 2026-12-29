@@ -1,11 +1,11 @@
-// The export's start on the acceptance iPhone: the listing of every file an export may write, which for
-// a sequence of thousands of files is its longest step before the first frame. A start that reports
-// nothing through it cannot be reached by a cancel, neither an app's nor the system's when a background
-// task's time runs out, and the system ends the export instead; so the start is held to reporting at
-// once, before the journal looks at a single file, and to a cancel that stops the export's work and
-// leaves none of its files behind. What the cancel owes is that work, not a number of seconds: seconds
-// are what a loaded runner spends however it likes, and a test bound on them fails on the runner, not
-// on the code.
+// The export's start on the acceptance iPhone: going through every file an export may write, for the
+// folders it needs and then to list them, which for a sequence of thousands of files is its longest step
+// before the first frame. A start that reports nothing through it cannot be reached by a cancel, neither
+// an app's nor the system's when a background task's time runs out, and the system ends the export
+// instead; so the start is held to reporting at once, before anything looks at a single file, and to a
+// cancel that stops the export's work and leaves none of its files behind. What the cancel owes is that
+// work, not a number of seconds: seconds are what a loaded runner spends however it likes, and a test
+// bound on them fails on the runner, not on the code.
 
 import CraftBridge
 import CraftBridgeEffects
@@ -17,10 +17,10 @@ import Testing
 private let files: UInt64 = 18_000
 
 /// The seconds into the export from which its reports ask the cancel: the first report at or after them
-/// asks it. The seam's pause holds the listing's own beats a pause apart at the least, and the acceptance's
-/// files make three of the listing's chunks, a beat before each: at the pause as it stands the third beat
-/// comes a second or more after the start on any machine, so the cancel a second in asks on one of the
-/// listing's beats — the third on a fast machine and an earlier one on a slower.
+/// asks it. The seam's pause holds the start's own beats a pause apart at the least, and the acceptance's
+/// files make three chunks each time the start goes through them, a beat before each: at the pause as it
+/// stands the third beat comes a second or more after the start on any machine, so the cancel a second in
+/// asks on one of the start's beats — the third on a fast machine and an earlier one on a slower.
 private let askAfter: TimeInterval = 1
 
 @Suite(.serialized) @MainActor struct ExportStartTests {
@@ -61,8 +61,8 @@ private let askAfter: TimeInterval = 1
         }
         // The first report counts nothing: the export spoke before its render had counted a frame. A
         // render's own first reports, before its first frame, count nothing too, so whether the export
-        // spoke from its start, the listing, which reports before the journal looks at a single file, is
-        // told by the report that asked the cancel, below.
+        // spoke from its start, which reports before anything looks at a single file, is told by the
+        // report that asked the cancel, below.
         #expect(
             first.done == 0 && first.total == 0,
             "the first report came from the render, \(first.done) of \(first.total), not from the export's start")
@@ -72,7 +72,7 @@ private let askAfter: TimeInterval = 1
             return
         }
         // The cancel reached the export inside its start: the report that asked it counted no frames to
-        // draw, as the listing's do. A render counts its item's from its first frame, which on a
+        // draw, as the start's do. A render counts its item's from its first frame, which on a
         // developer's Mac it has drawn well inside a second, so there a start that cannot be reached is
         // asked from the render and fails here. An export that cannot be stopped until its render is under
         // way is what an app's cancel, and the system's when a background task's time runs out, must never

@@ -138,9 +138,10 @@ public class Engine internal constructor(
      * it answers all the same is thrown away. Only a failure of the engine's own stands, as the cause the
      * cancel carries. One that comes in the instant after, with the engine's answer on its way to the
      * coroutine, ends the call as cancelled too, and the call deletes the finished file before it ends: its
-     * own alone, never one another export has finished at the same path since, and an earlier file the
-     * work replaced does not come back. A finished content fill's layer and frames stay then. A cancel that
-     * comes once the call has returned changes nothing, and what the work wrote is the caller's.
+     * own alone, never one another export has finished at the same path since. Either way a finished file
+     * that took an earlier one's place stays, since the earlier one does not come back. A finished content
+     * fill's layer and frames stay then. A cancel that comes once the call has returned changes nothing, and
+     * what the work wrote is the caller's.
      *
      * @param method the method to ask for, one the app answers with progress.
      * @param params its parameters as JSON text, `{}` when it takes none.

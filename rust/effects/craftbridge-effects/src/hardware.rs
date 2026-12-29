@@ -269,8 +269,14 @@ fn movie_timing(frames_job: RenderTiming, frames: u64, seconds: f64, audio_secon
 /// hand the encoder none until the last had rendered, where the encoder takes each as it renders. What a
 /// strict job would stop at, the frames' sub-job is watched for ([`HardwareExporter::frames`]).
 fn variant<'a>(job: &'a ExportJob, item: &'a RenderQueueItem, path: &'a str) -> ExportJob<'a> {
+    ExportJob { strict_footage: false, ..derived(job, item, path) }
+}
+
+/// `job` in everything but its item and its path: the one place a job is made of another, so a field
+/// EffectCraft adds to its jobs is carried over in every one.
+pub(crate) fn derived<'a>(job: &'a ExportJob, item: &'a RenderQueueItem, path: &'a str) -> ExportJob<'a> {
     ExportJob {
-        strict_footage: false,
+        strict_footage: job.strict_footage,
         stop: job.stop,
         project: job.project,
         footage: job.footage,
@@ -419,7 +425,7 @@ impl HardwareExporter {
         Self::over(PooledExporter::new(), choice)
     }
 
-    fn over(pooled: PooledExporter, choice: HardwareChoice) -> Self {
+    pub(crate) fn over(pooled: PooledExporter, choice: HardwareChoice) -> Self {
         Self { pooled, choice }
     }
 
@@ -559,11 +565,7 @@ impl HardwareExporter {
                 })
             }
             Err(why) => {
-                // This path removes its own half-written movie when it stops or fails. EffectCraft's exporter
-                // removes what a stopped or failed export wrote the same way (crates/export/src/lib.rs,
-                // `cleanup_outputs`), and an export that was replacing a file leaves the earlier one as it
-                // was. This movie is written at the output from its start, so this removal takes a file that
-                // stood there before the export with it (AD7).
+                // The `Exporter` contract: a job that stops or fails removes the file it opened.
                 let _ = std::fs::remove_file(job.path);
                 Err(if why == CANCELLED { CANCELLED.to_string() } else { why })
             }
@@ -583,9 +585,9 @@ impl Exporter for HardwareExporter {
     fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
         // The memory is asked before either path starts anything: the hardware path starts the device's
         // encoder, encodes the sound and makes the movie's file and folder before its frames reach the
-        // pool, so a frame the memory refuses is refused here, while nothing of the export exists. What its sound
-        // takes is asked for with the frames, since nothing is weighed again after this: an export the device
-        // declines keeps that part until it ends, unused.
+        // pool, so a frame the memory refuses is refused here, before any of that. What its sound takes is asked for
+        // with the frames, since nothing is weighed again after this: an export the device declines keeps that part
+        // until it ends, unused.
         let plan = self.choice.chosen().then(|| Plan::of(job).ok()).flatten();
         let sound = plan.as_ref().map_or(0, |plan| plan.sound_beside(need_of_a_frame(job)));
         let admitted = Self::over(self.pooled.admit(job, sound, progress)?, self.choice.clone());
@@ -1813,9 +1815,10 @@ mod tests {
         assert!(!folder.exists(), "the refused export made its movie's folder, so something of it was written first");
     }
 
-    /// By the time its frames render an export has opened its movie, and one there before is gone. An export weighed
-    /// again then would be refused, or would wait where its caller can stop it: what the caches let go of is the room of
-    /// the export under way, and of the memory that was there as it was let in another app may have taken any part.
+    /// By the time its frames render an export on the hardware path has encoded its sound and opened its movie. An
+    /// export weighed again then would be refused, or would wait where its caller can stop it, and that work be lost: what
+    /// the caches let go of is the room of the export under way, and of the memory that was there as it was let in another
+    /// app may have taken any part.
     #[test]
     fn an_export_let_in_runs_on_either_path_on_that_one_weighing() {
         // A frame of 64 by 64 needs 64 items.

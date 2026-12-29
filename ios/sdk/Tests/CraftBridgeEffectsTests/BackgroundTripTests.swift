@@ -22,11 +22,14 @@ import Testing
         let export = try await exportingPictures(of: engine, into: pictures)
         // Longer than the export takes with nothing to hold it.
         try await Task.sleep(for: .seconds(2 * whole + 1))
-        // The engine keeps a hidden folder of its own beside the pictures until the export ends.
-        let made = try FileManager.default.contentsOfDirectory(
+        // The export draws each picture in a folder of its own beside the output and moves them only when the
+        // whole sequence is whole, so what it has made so far is there, and nothing has reached the output yet.
+        let made = rendering(in: pictures).count
+        let waiting = try FileManager.default.contentsOfDirectory(
             at: pictures, includingPropertiesForKeys: nil, options: .skipsHiddenFiles
-        ).count
+        )
         #expect((1...30).contains(made), "while it stands, only frames of the first second are made: \(made) of 60")
+        #expect(waiting.isEmpty, "nothing of the sequence stands at its output while the render stands: \(waiting)")
 
         held.letGo()
         // The second begins once the frame was let go, and comes to it too: the composition keeps the layer.

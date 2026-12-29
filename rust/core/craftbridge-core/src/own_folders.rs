@@ -6,11 +6,12 @@
 //! asks for itself that the folder has a name an export draws and lies below the root it is given, and it
 //! reaches the folder, and everything in it, by one name at a time from the folder above, which it holds
 //! open. No name on that way is followed as a link, so nothing put in a folder's place meanwhile leads it
-//! anywhere else.
+//! anywhere else. An own folder is looked for where it was made alone: moved away with the folder it lies in, it
+//! stays there, hidden, with what the export had written.
 
 use crate::Result;
 use crate::error::CraftError;
-use crate::folders::Confined;
+use crate::folders::{Confined, resolved};
 use crate::journal::{Listing, Move, Refusal, Settled, Stamp};
 use rustix::fd::{AsFd, OwnedFd};
 use rustix::fs::{Access, AtFlags, CWD, Dir, Mode, OFlags, accessat, mkdirat, openat, renameat, statat, unlinkat};
@@ -68,14 +69,40 @@ impl OwnFolders {
         Some((own, landed.join(output.file_name()?)))
     }
 
+    /// [`OwnFolders::replaceable`] for a writer that writes through a link: of a link among the outputs handed over, the
+    /// place of the file it led to as these folders were asked for, which leaves the link where it is. The link must
+    /// lead there still, now and as the file moves, since the file would not be at the output otherwise. Of any other
+    /// output it is that output's own place.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`OwnFolders::replaceable`], and [`CraftError::Io`] for a link that leads elsewhere by now, and for one to
+    /// nothing or into a folder with no own folder, each by the name its caller knows.
+    pub fn replaceable_through(&self, output: &Path) -> Result<Place> {
+        let file = self.leads_to(output);
+        let mut place = self.replaceable(&file)?;
+        place.link = (file != output).then(|| output.to_path_buf());
+        place.still_led_to()?;
+        Ok(place)
+    }
+
+    /// The file `output` leads to: where the link there landed as these folders were asked for, when it is one of the
+    /// outputs handed over, and otherwise `output` itself. A link that reaches nothing is told with itself, and so is one
+    /// that has no own folder.
+    fn leads_to(&self, output: &Path) -> PathBuf {
+        let root = self.listing.as_ref().map_or(Path::new("/"), Listing::container);
+        let landed = self.beside.get(output).filter(|(own, _)| own.is_ok()).map(|(_, landed)| root.join(landed));
+        landed.filter(|file| !file.is_symlink()).unwrap_or_else(|| output.to_path_buf())
+    }
+
     /// Whether a finished file may take the place of `output`, one these folders are for and the export has
     /// listed: where nothing stands, and where a regular file does that the app may write, in a folder it may put
     /// a new file in. Where folders are missing, the deepest one that is there is asked. Asked as a job of the
     /// export begins, before it renders, so an output that cannot be replaced costs no render, and answered with
     /// the place as it is then, which [`Place::put`] looks for again.
     ///
-    /// `output` is looked at as itself, so a link there is refused: to replace the file it leads to, ask of
-    /// that file.
+    /// `output` is looked at as itself, so a link there is refused: [`OwnFolders::replaceable_through`] answers the
+    /// place of the file it leads to.
     ///
     /// # Errors
     ///
@@ -92,7 +119,7 @@ impl OwnFolders {
         // Nothing was rendered for it, even where the folder takes a file by now.
         own.as_ref().map_err(|denied| refused(output, &io::Error::from(*denied)))?;
         let listed = self.listing.as_ref().map(|listing| listing.lies(output).map(|at| (listing.clone(), at))).transpose()?;
-        let mut place = Place { output: output.to_path_buf(), listed, stood: None };
+        let mut place = Place { output: output.to_path_buf(), link: None, listed, stood: None };
         place.stood = place.standing()?.as_ref().map(told);
         if let Some((listing, at)) = &mut place.listed {
             *at = listing.entry_at(output, at, &landed)?;
@@ -164,6 +191,8 @@ impl Drop for OwnFolders {
 #[derive(Debug)]
 pub struct Place {
     output: PathBuf,
+    /// The link that led to `output`, which is the output its caller knows ([`OwnFolders::replaceable_through`]).
+    link: Option<PathBuf>,
     /// The listing of the export, and where below the container it lists the output, which is where the file goes
     /// whatever the output's path leads to by then. None where no journal lists it.
     listed: Option<(Listing, String)>,
@@ -180,11 +209,16 @@ impl Place {
     /// The journal is told of all of them in one write before the first moves, so hand over together what a job
     /// finishes together: each call writes the whole journal once.
     ///
+    /// `last_look` is the caller's own, for what its files depend on and no place tells, such as a stop. It is asked
+    /// once, with all the above done and nothing left before the first move, and nothing moves where it refuses. What it
+    /// would refuse for in the instant after, or while the files move, holds none of them back.
+    ///
     /// Every place is looked at again before that, and once more just before its own move, and left as it is when
     /// it is no longer what it was. The system has no call for the look and the rename at once, so a file another
     /// writer puts there between the two is replaced. A file goes only where the export has listed it: its folder is
-    /// reached from the container down, no link on the way followed, and held open while the file moves into it. The
-    /// move does not wait until the disk holds the new file, so a power cut just after may leave neither whole.
+    /// reached from the container down, no link on the way followed, and held open while the file moves into it, so
+    /// that a folder moved away at that moment takes the file with it. The move does not wait until the disk holds the
+    /// new file, so a power cut just after may leave neither whole.
     ///
     /// # Errors
     ///
@@ -193,9 +227,11 @@ impl Place {
     /// [`CraftError::Io`] where another file stands at an output by now, or none does any more, where one may no
     /// longer be replaced or leads elsewhere, where what is to be moved is no regular file, where the journal cannot
     /// be written, and for a disk that refuses. Nothing has moved then, unless what is wrong came up between the
-    /// moves: the files before that one have gone to their outputs, and it and the rest are where they were, as their
-    /// outputs are.
-    pub fn put(moves: impl IntoIterator<Item = (Self, PathBuf)>) -> Result<()> {
+    /// moves: the files before that one, in the order given, have gone to their outputs, and it and the rest are where
+    /// they were, as their outputs are. The error names the output of that one.
+    ///
+    /// The error of `last_look`, with nothing moved.
+    pub fn put(moves: impl IntoIterator<Item = (Self, PathBuf)>, last_look: impl FnOnce() -> Result<()>) -> Result<()> {
         let moves: Vec<(Self, PathBuf)> = moves.into_iter().collect();
         let listing = moves.first().and_then(|(place, _)| place.listing());
         // The names go to one export's entries, so another's file would stay however that one ends.
@@ -209,6 +245,7 @@ impl Place {
         if let Some(listing) = listing {
             listing.names(&named)?;
         }
+        last_look()?;
         for (place, finished) in &moves {
             place.stands()?;
             place.taken_by(finished).map_err(|error| place.unmoved(&error))?;
@@ -291,8 +328,16 @@ impl Place {
         Ok(found)
     }
 
+    /// Refuse a link that led here and leads elsewhere by now, the file it leads to being no more the one here.
+    fn still_led_to(&self) -> Result<()> {
+        let Some(link) = &self.link else { return Ok(()) };
+        let now = resolved("output file", link)?;
+        if now == self.output { Ok(()) } else { Err(leads_elsewhere(link, &now, &self.output)) }
+    }
+
     /// The file here, or none, refused where that is no longer what it was as the job began.
     fn stands(&self) -> Result<Option<fs::Metadata>> {
+        self.still_led_to()?;
         let standing = self.standing()?;
         if standing.as_ref().map(told) != self.stood {
             return Err(CraftError::io(format!("cannot replace {}: it has changed since the export began, so it is left as it is", self.output.display())));
@@ -310,6 +355,11 @@ fn refused(output: &Path, why: &dyn Display) -> CraftError {
     CraftError::io(format!("{}: {why}", output.display()))
 }
 
+/// Why no file goes to `output`, which led to `at` as the export asked for its folders and leads to `now` by now.
+pub(crate) fn leads_elsewhere(output: &Path, now: &Path, at: &Path) -> CraftError {
+    CraftError::io(format!("cannot replace {}: it leads to {} by now, and no longer to {}", output.display(), now.display(), at.display()))
+}
+
 /// What tells a file that stands at an output from another put there since, and from itself once written to:
 /// its number, size and modification time. A change of its attributes alone changes nothing the export would
 /// destroy, and is no reason to lose a render.
@@ -318,7 +368,7 @@ fn told(file: &fs::Metadata) -> (u64, Stamp) {
 }
 
 /// A name nothing has: std keys each hasher apart from the others, from the system's random numbers.
-fn drawn() -> String {
+pub(crate) fn drawn() -> String {
     format!("{PREFIX}{:0DRAWN$x}", RandomState::new().hash_one(()))
 }
 

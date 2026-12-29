@@ -382,13 +382,19 @@ struct BoundarySmokeTests {
             "a progress beat counted a different comp than the \(smokeFrames) frames exported"
         )
         #expect(reports.allSatisfy { $0.done <= $0.total }, "a progress beat counted done past total")
-        let written = try FileManager.default.contentsOfDirectory(atPath: folders.cache).filter {
-            $0.hasPrefix("swift-boundary-smoke_") && $0.hasSuffix(".png")
+        let exported = {
+            try FileManager.default.contentsOfDirectory(atPath: folders.cache).filter {
+                $0.hasPrefix("swift-boundary-smoke_") && $0.hasSuffix(".png")
+            }
         }
+        let removeExports = {
+            for name in try exported() {
+                try FileManager.default.removeItem(atPath: "\(folders.cache)/\(name)")
+            }
+        }
+        let written = try exported()
         #expect(written.count == smokeFrames, "the export wrote \(written.count) of \(smokeFrames) frames")
-        for name in written {
-            try? FileManager.default.removeItem(atPath: "\(folders.cache)/\(name)")
-        }
+        try removeExports()
 
         // A token that holds a finished call's files: kept once, and then taken back.
         let short = """
@@ -400,11 +406,11 @@ struct BoundarySmokeTests {
         #expect(
             FileManager.default.fileExists(atPath: first.path(percentEncoded: false)),
             "the files a token kept are gone")
+        // A file that takes an earlier one's place is not taken back, so nothing stands where the next go.
+        try removeExports()
         _ = try await engine.requestWithProgress(method: "export", params: short, listener: hearing, cancel: filesToken)
         try await calls.made("CancelToken.take_back_files") { try await filesToken.takeBackFiles() }
-        #expect(
-            !FileManager.default.fileExists(atPath: first.path(percentEncoded: false)),
-            "the files a token took back are still there")
+        #expect(try exported() == [], "the files a token took back are still there")
 
         // Ending is not an error twice, every call after it is refused in the core's words, and recovery
         // is what the start already did: it answers the same once the engine is ended, because the ending

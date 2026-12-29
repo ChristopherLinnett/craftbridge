@@ -1,6 +1,6 @@
 // A failed or stopped export leaves no output but the renders that finished: a file at an output path always
-// means a finished render. The render fails part way, after it wrote pictures of its own, over the engine's
-// real exporter, and what is left at the output is only what stood there before the export began, and the
+// means a finished render. The export fails part way, as it is to move the pictures it rendered to their outputs, over
+// the engine's real exporter, and what is left at the output is only what stood there before, and the
 // movie of an item of its queue that finished before the one that failed or was stopped.
 
 import CraftBridge
@@ -9,24 +9,23 @@ import Foundation
 import Testing
 import os
 
-/// The picture of the sequence the render cannot write: a read-only file stands at its name, so creating
-/// the picture fails there, after the pictures before it were written.
+/// The picture of the sequence the export cannot replace: an earlier one stands at its name, which another writer
+/// changes while the export renders. The export looks at every output before it moves a picture, so it moves none.
 private let blockedPicture = "frame_00150.png"
 
-/// What stood at ``blockedPicture`` before the export, which a failed export must leave as it was.
-private let earlierPicture = Data("an earlier picture".utf8)
+/// What the other writer puts at ``blockedPicture``, which a failed export must leave as it was.
+private let othersPicture = Data("another writer's picture".utf8)
 
 /// The scene a failing export renders: ten pictures a second for twenty seconds, big enough that the render
-/// is still writing when the export reports, so the pictures it wrote are there to be seen as it fails, and
-/// the folder `into` holding the read-only file at ``blockedPicture``.
+/// is still writing when the export reports, and the folder `into` holding the earlier file at
+/// ``blockedPicture``.
 private struct Failing {
     let into: URL
     let blocked: URL
 
-    /// The scene on `engine`, or nil when the permissions do not hold (a user they do not hold back, root,
-    /// can write the picture, and no render fails). A scene that is `blocking` no picture has a sequence
-    /// that renders for `seconds` seconds and never fails, so a stop has time to reach it.
-    init?(on engine: EffectsEngine, in container: URL, seconds: Int = 20, blocking: Bool = true) async throws {
+    /// The scene on `engine`. A scene that is `blocking` no picture has a sequence of `seconds` seconds, which
+    /// never fails, so a stop has time to reach it.
+    init(on engine: EffectsEngine, in container: URL, seconds: Int = 20, blocking: Bool = true) async throws {
         _ = try await engine.run([
             (
                 command: "comp.new",
@@ -39,11 +38,9 @@ private struct Failing {
         into = container.appending(path: "failing", directoryHint: .isDirectory)
         blocked = into.appending(path: blockedPicture)
         try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
-        guard blocking else { return }
-        try earlierPicture.write(to: blocked)
-        try FileManager.default.setAttributes(
-            [.posixPermissions: 0o444], ofItemAtPath: blocked.path(percentEncoded: false))
-        guard !FileManager.default.isWritableFile(atPath: blocked.path(percentEncoded: false)) else { return nil }
+        if blocking {
+            try Data("an earlier picture".utf8).write(to: blocked)
+        }
     }
 
     /// The names in the folder now.
@@ -51,10 +48,16 @@ private struct Failing {
         (try? FileManager.default.contentsOfDirectory(atPath: into.path(percentEncoded: false))) ?? []
     }
 
-    /// Makes the blocked picture writable again, so the container can be removed.
-    func release() {
-        try? FileManager.default.setAttributes(
-            [.posixPermissions: 0o644], ofItemAtPath: blocked.path(percentEncoded: false))
+    /// Whether a picture of the sequence is being rendered.
+    var isRendering: Bool {
+        rendering(in: into).contains { $0.lastPathComponent.hasPrefix("frame_") }
+    }
+
+    /// Changes the blocked picture, as another writer, once the export renders the sequence.
+    func change() {
+        if isRendering {
+            try? othersPicture.write(to: blocked)
+        }
     }
 
     /// Queues a movie of one second, then the sequence the render cannot finish.
@@ -116,19 +119,9 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     func anExportThatFailsPartWayLeavesNothingButWhatWasAlreadyThere() async throws {
         let (engine, container, shutDown) = try await startedEngine()
         defer { removeRunFolder(container) }
-        guard let failing = try await Failing(on: engine, in: container) else {
-            try await shutDown()
-            return
-        }
-        defer { failing.release() }
-
-        let seen = OSAllocatedUnfairLock(initialState: Set<String>())
-        let names: @Sendable () -> [String] = {
-            (try? FileManager.default.contentsOfDirectory(atPath: failing.into.path(percentEncoded: false))) ?? []
-        }
+        let failing = try await Failing(on: engine, in: container)
         let export = try await engine.export(
-            to: failing.into.appending(path: "frame.png"), format: .png,
-            progress: { _, _, _ in seen.withLock { $0.formUnion(names()) } })
+            to: failing.into.appending(path: "frame.png"), format: .png, progress: { _, _, _ in failing.change() })
         let ending = try await Ending(export)
 
         guard case .CommandFailed? = ending.failure else {
@@ -136,11 +129,8 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
             try await shutDown()
             return
         }
-        #expect(
-            seen.withLock { $0 }.contains { $0 != blockedPicture },
-            "the render had written nothing before it failed, so it proves nothing about what a failure leaves")
         #expect(failing.names == [blockedPicture], "the failed export left a file of its own: \(failing.names)")
-        #expect(try Data(contentsOf: failing.blocked) == earlierPicture, "the file that was there changed")
+        #expect(try Data(contentsOf: failing.blocked) == othersPicture, "the other writer's file changed")
         #expect(
             try await engine.request("info", [:]).value(at: "/engine") == "effectcraft",
             "the engine answers after the failed export")
@@ -153,14 +143,11 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     func aQueueThatFailsKeepsTheMovieOfTheItemThatFinished() async throws {
         let (engine, container, shutDown) = try await startedEngine()
         defer { removeRunFolder(container) }
-        guard let failing = try await Failing(on: engine, in: container) else {
-            try await shutDown()
-            return
-        }
-        defer { failing.release() }
+        let failing = try await Failing(on: engine, in: container)
         let movie = try await failing.queueMovieThenSequence(on: engine)
 
-        let ending = try await Ending(try await engine.job("export", ["queue": true]))
+        let export = try await engine.job("export", ["queue": true], progress: { _, _, _ in failing.change() })
+        let ending = try await Ending(export)
 
         guard case .CommandFailed? = ending.failure else {
             Issue.record("the render's own failure was expected at the blocked picture, not \(ending)")
@@ -172,7 +159,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
             "a failed queue lost the movie that finished, or left a file of the item that failed: \(failing.names)")
         #expect(
             try Data(contentsOf: movie).count > 0, "the finished item's movie is empty")
-        #expect(try Data(contentsOf: failing.blocked) == earlierPicture, "the file that was there changed")
+        #expect(try Data(contentsOf: failing.blocked) == othersPicture, "the other writer's file changed")
         try await shutDown()
     }
 
@@ -182,19 +169,14 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     func aQueueThatIsStoppedKeepsTheMovieOfTheItemThatFinished() async throws {
         let (engine, container, shutDown) = try await startedEngine()
         defer { removeRunFolder(container) }
-        guard let failing = try await Failing(on: engine, in: container, seconds: 600, blocking: false) else {
-            try await shutDown()
-            return
-        }
+        let failing = try await Failing(on: engine, in: container, seconds: 600, blocking: false)
         let movie = try await failing.queueMovieThenSequence(on: engine)
 
         let running = OSAllocatedUnfairLock<ExportJob?>(initialState: nil)
-        let folder = failing.into.path(percentEncoded: false)
         let job = try await engine.job(
             "export", ["queue": true],
             progress: { _, _, _ in
-                let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
-                if names.contains(where: { $0.hasPrefix("frame_") }) {
+                if failing.isRendering {
                     running.withLock { $0 }?.cancel()
                 }
             })
@@ -228,12 +210,12 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
         ])
         let movie = container.appending(path: "stopped.mp4")
         let written = OSAllocatedUnfairLock(initialState: 0)
-        let path = movie.path(percentEncoded: false)
         let ending = try await underFileSizeLimit(of: 16 * 1024) {
             let job = try await engine.export(
                 to: movie, format: .h264,
                 progress: { _, _, _ in
-                    let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+                    let growing = rendering(in: container).first { $0.lastPathComponent == movie.lastPathComponent }
+                    let size = (try? growing?.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
                     written.withLock { $0 = max($0, size) }
                 },
                 extra: ["hardware": true])
@@ -242,7 +224,9 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
 
         #expect(ending.failure != nil, "the movie finished although the disk stopped it: \(ending)")
         #expect(written.withLock { $0 } > 0, "the render had written nothing before it failed, so it proves nothing")
-        #expect(!FileManager.default.fileExists(atPath: path), "the failed export left its movie")
+        #expect(
+            !FileManager.default.fileExists(atPath: movie.path(percentEncoded: false)),
+            "the failed export left its movie")
         let encoding = try await Encoding(of: engine)
         print("movie stopped: \(encoding), wrote \(written.withLock { $0 }) bytes, ended \(ending)")
         try await shutDown()

@@ -13,9 +13,10 @@ import CraftBridgeFFI
 /// answers all the same is thrown away. Only a failure of the engine's own stands, and is thrown as it
 /// would have been. One that comes in the instant after, with the engine's answer on its way to the job,
 /// ends the job as cancelled too, and the job deletes the finished file before it ends: its own alone,
-/// never one another export has finished at the same path since, and an earlier file the work replaced
-/// does not come back. A finished content fill's layer and frames stay then. A cancel that comes once the
-/// job has its answer changes nothing, and what the work wrote is the caller's.
+/// never one another export has finished at the same path since. Either way a finished file that took an
+/// earlier one's place stays, since the earlier one does not come back. A finished content fill's layer and
+/// frames stay then. A cancel that comes once the job has its answer changes nothing, and what the work
+/// wrote is the caller's.
 ///
 /// The job's call is made from a task of its own, so a call made on the same engine just after the job
 /// may reach the engine before it; one that must follow the job is made once its answer has come.

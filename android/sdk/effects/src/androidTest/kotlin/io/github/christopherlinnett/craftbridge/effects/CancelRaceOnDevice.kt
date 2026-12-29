@@ -177,6 +177,8 @@ internal val cancelRaceChecks: List<Case> =
                 val journal = File(Folders.appDefault(context).config, "pending-exports.json")
                 require(!journal.exists()) { "the app has its files, and a kill would still have them deleted: ${journal.readText()}" }
                 for (later in listOf(false, true)) {
+                    // A file that takes an earlier one's place is not taken back, so nothing stands where these go.
+                    removeExports(output, HELD)
                     val ended =
                         callWhere(GatedBoundary(boundary), exportRequest(output)) { call ->
                             require(left() == HELD_FRAMES) { "the export had not finished when its answer was held" }
