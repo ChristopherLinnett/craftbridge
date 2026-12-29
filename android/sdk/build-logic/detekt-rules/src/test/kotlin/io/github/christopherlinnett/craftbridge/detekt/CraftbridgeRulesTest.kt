@@ -949,11 +949,13 @@ class SentCommandTest {
         for (code in listOf(
             "engine.exec(\"layer.newText\", mapOf(\"text\" to \"command\".jsonValue, \"name\" to \"Title\".jsonValue))",
             "engine.exec(\"layer.newText\", mapOf(\"text\" to \"command\", \"name\" to \"Title\"))",
+            "engine.exec(\"layer.newText\", mapOf(Pair(\"text\", \"command\"), Pair(\"name\", \"Title\")))",
         )) {
             assertEquals(listOf(2 to "layer.newText"), sent(code), code)
         }
         for (code in listOf(
             "Text(\"command\")",
+            "mapOf(Pair(second = \"command\", first = \"text\"))",
             "engine.exec(command, mapOf())",
             "engine.exec(ids[\"title\"])",
             "engine.exec(idOf(\"title\"))",

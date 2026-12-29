@@ -923,10 +923,10 @@ class CompilesToNothing(
  * reads a body as JSON, so this rule hands one on whole.
  *
  * An id is the first argument of `exec` or of a [step][STEPS_AND_CALLS], or what stands beside the name or
- * the key `command`: an argument so named, or a pair of a map. A body is any string that holds that key, on
- * one line or many, wherever it stands. The finding's message is the string's value, on one line, with
- * [FILLED_IN] where the app fills a value in as it runs. A finding sits on the file, as [CompilesToNothing]'s
- * do and for the same reason.
+ * the key `command`: an argument so named, or a pair of a map, written with `to` or as a [Pair][PAIR] whose
+ * arguments carry no names. A body is any string that holds that key, on one line or many, wherever it
+ * stands. The finding's message is the string's value, on one line, with [FILLED_IN] where the app fills a
+ * value in as it runs. A finding sits on the file, as [CompilesToNothing]'s do and for the same reason.
  */
 class SentCommand(
     config: Config,
