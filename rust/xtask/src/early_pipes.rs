@@ -237,7 +237,7 @@ struct Script {
 
 /// `cargo xtask early-pipes`: the shell stage's own list, every script parsed and judged even after one is
 /// named (a run that reports one problem per run would make a clean-up three runs deep). No script to check
-/// is a failure, as [`crate::elf_alignment`] refuses a run that would read nothing.
+/// is a failure, as [`crate::android_library`] refuses a run that would read nothing.
 pub(crate) fn run(root: &Path) -> ExitCode {
     let listed = match crate::files::listed(root, "shell") {
         Ok(listed) => listed,

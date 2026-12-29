@@ -746,9 +746,15 @@ craftbridge_android_targets() {
 # the `fp16` target feature, Rust's name for LLVM's `fullfp16`, which gemm-f16's half-precision assembly
 # assembles only with; rustc passes LLVM's own spelling through only as an unknown feature it warns may be
 # unsound. A target-specific flag, never `target-cpu=native`, which is the host's, and none for the other
-# target, whose code takes no such feature. Must run in the shell that starts cargo.
+# target, whose code takes no such feature. Every Android target links with its relative relocations packed
+# (RELR), which the loader reads as a bitmap in place of 24 bytes each, and packed under Android's own tags:
+# those are the ones the minSdk's loader knows (API 28 and later), while the ELF standard's, which the
+# linker writes unless it is told otherwise, are read from API 30, so on an API 29 phone a library linked
+# with them loads with none of its pointers relocated and crashes at the first one used. `cargo xtask
+# android-library` reads the packing and its tags back from each library built. Must run in the shell that
+# starts cargo.
 craftbridge_android_env() {
-  local ndk
+  local ndk target flags
   if ! ndk="$(craftbridge_ndk_home)"; then
     echo "$(basename "$0" .sh): no Android NDK r$CRAFTBRIDGE_NDK_MAJOR under $ANDROID_HOME/ndk: run tools/doctor.sh for the fix" >&2
     return 1
@@ -758,7 +764,15 @@ craftbridge_android_env() {
     return 1
   fi
   export ANDROID_NDK_HOME="$ndk" CARGO_NDK_PLATFORM="$CRAFTBRIDGE_ANDROID_MIN_SDK"
-  export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C target-feature=+fp16"
+  for target in $CRAFTBRIDGE_ANDROID_TARGETS; do
+    flags="-C link-arg=-Wl,--pack-dyn-relocs=relr,--use-android-relr-tags"
+    case "$target" in aarch64-linux-android) flags="$flags -C target-feature=+fp16" ;; esac
+    export "CARGO_TARGET_$(craftbridge_target_in_capitals "$target")_RUSTFLAGS=$flags"
+  done
+}
+# A target as Cargo writes it in the names of the variables it reads for that target alone.
+craftbridge_target_in_capitals() {
+  printf '%s' "$1" | tr '[:lower:]-' '[:upper:]_'
 }
 # cargo-ndk, the official tool, names the NDK's compilers and archiver for a target, and only it links: the
 # linker it names is cargo-ndk itself, which links with the NDK when `cargo ndk` started the build and not
@@ -771,7 +785,7 @@ craftbridge_android_env() {
 craftbridge_android_target_env() {
   local exports line name value value_unreadable u U
   u="${1//-/_}"
-  U="$(printf '%s' "$u" | tr '[:lower:]' '[:upper:]')"
+  U="$(craftbridge_target_in_capitals "$1")"
   exports="$(craftbridge_cargo ndk-env -t "$1")" || return 1
   # The answer is imported as data, never run as commands: an `eval` of it would run whatever the tool ever
   # prints, and this script's pipes — read under `pipefail` by every script that sources it — could answer by
