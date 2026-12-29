@@ -833,6 +833,45 @@ mod tests {
         });
     }
 
+    /// A failed atomic batch puts back what the project was last saved as, so a saved project reads as saved, unless
+    /// a step set that anew: a save of what the batch had made, a project put in the session, or a check or a reload
+    /// that marked its media. An app is told so in both integration guides, which say what such a batch leaves.
+    #[test]
+    fn a_rolled_back_batch_leaves_a_saved_project_saved_unless_a_step_set_that_anew() {
+        let calls = |[a, b, c]: &[String; 3]| {
+            let comp = ("comp.new", json!({}));
+            let alone = |command| vec![(command, json!({}))];
+            [
+                (true, vec![comp.clone()]),
+                (true, vec![import_project(b)]),
+                (true, alone("file.save")),
+                (false, vec![comp.clone(), save_as(a)]),
+                (false, vec![comp, save_as(c)]),
+                (false, vec![open(a)]),
+                (false, vec![open(b)]),
+                (false, alone("file.revert")),
+                (false, alone("file.newProject")),
+                (false, alone("file.closeProject")),
+                (false, vec![("footage.check", json!({"wait": true}))]),
+                (false, alone("footage.reloadChanged")),
+            ]
+        };
+        let [_, fails] = steps();
+        for index in 0..calls(&two_projects().1).len() {
+            let (_folder, files, mut session) = two_projects();
+            session.execute(OPEN, json!({"path": files[0]})).expect("the first opens");
+            let (project, saved) = (Arc::clone(&session.project), Arc::clone(&session.saved_project));
+            let (stays, mut steps) = calls(&files)[index].clone();
+            steps.push(fails.clone());
+            let (command, params) = batch(true, &steps);
+            session.execute(command, params).expect_err("the last step fails");
+            assert!(Arc::ptr_eq(&project, &session.project), "{steps:?}: the project is put back");
+            assert_eq!(Arc::ptr_eq(&saved, &session.saved_project), stays, "{steps:?}: what it was last saved as is put back");
+            let summary = session.execute("project.summary", json!({})).expect("a summary");
+            assert_eq!(summary["dirty"], json!(!stays), "{steps:?}: whether it reads as one with unsaved edits");
+        }
+    }
+
     /// A project an earlier call put in the session is no later call's to check, one that saves it, there or
     /// elsewhere, among them.
     #[test]

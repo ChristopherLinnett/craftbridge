@@ -88,7 +88,8 @@ extension Step {
 /// among them. EffectCraft answers an instance's identity under `instance`: a number drawn from a count its
 /// process keeps, for every instance an edit makes and every instance of a project it opens, and never drawn
 /// twice in a process (`InstanceIds::mint` and `assign_instance_ids` in `crates/project/src/essential.rs`
-/// of the pinned EffectCraft, called for an opened project by `Session::replace_project`).
+/// of the pinned EffectCraft, called for an opened project by `Session::replace_project` in
+/// `crates/engine/src/session/edit.rs`).
 /// Every step here opens its project on an engine of its own, and the two makings of a scenario run in one
 /// process, so the later making names each instance by a later number than the earlier one did. An identity
 /// says which instance an answer means and nothing more: two makings answer alike when each names its
