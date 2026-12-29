@@ -13,8 +13,8 @@ use crate::scratch::Scratch;
 use crate::window;
 
 /// The corpus's own script, which builds the composition `R` every call below names as comp 1.
-pub fn corpus_script() -> Result<String, String> {
-    std::fs::read_to_string(corpus::fixture("pass.jsonl")).map_err(|error| format!("the corpus script: {error}"))
+pub fn corpus_script() -> Result<&'static str, String> {
+    std::str::from_utf8(corpus::fixture("pass.jsonl")?).map_err(|error| format!("the corpus script: {error}"))
 }
 
 fn exec(app: &mut EffectCraftApp, command: &str, params: Value) -> Result<Value, String> {

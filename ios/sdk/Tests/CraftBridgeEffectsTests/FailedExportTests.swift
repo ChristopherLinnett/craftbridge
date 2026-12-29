@@ -198,6 +198,10 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
     /// A movie the disk stops part way, by a limit on the size of a file the process may write, which makes
     /// the write that crosses it fail as a full disk does: the render fails after it wrote part of the
     /// movie, and nothing is left at its path.
+    ///
+    /// What the movie shows is what takes it past the limit: colour noise over the whole frame, new in every
+    /// picture, which no encoder can foresee from the pixels beside it or the picture before. Of a movie that
+    /// stands still an encoder may make less than any limit, and nothing would stop it.
     @Test(.limitsTheWholeProcess)
     func aMovieTheDiskStopsPartWayLeavesNoFile() async throws {
         let (engine, container, shutDown) = try await startedEngine()
@@ -206,11 +210,17 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
             (
                 command: "comp.new",
                 params: ["name": "Stopped", "width": 1280, "height": 720, "duration": 20, "frameRate": 10]
-            )
+            ),
+            (command: "layer.newSolid", params: ["name": "Noise", "color": "#808080"]),
+            (command: "effect.apply", params: ["layers": ["Noise"], "effect": "Noise"]),
+            (command: "prop.set", params: ["layer": "Noise", "path": "effects/#1/amount", "value": 100]),
         ])
         let movie = container.appending(path: "stopped.mp4")
+        // Room for several pictures, so some are written whole before the one that crosses it, and still a small
+        // part of the movie.
+        let limit = 4 * 1024 * 1024
         let written = OSAllocatedUnfairLock(initialState: 0)
-        let ending = try await underFileSizeLimit(of: 16 * 1024) {
+        let ending = try await underFileSizeLimit(of: rlim_t(limit)) {
             let job = try await engine.export(
                 to: movie, format: .h264,
                 progress: { _, _, _ in
@@ -221,14 +231,23 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
                 extra: ["hardware": true])
             return try await Ending(job)
         }
+        let encoding = try await Encoding(of: engine)
+        print("movie stopped: \(encoding), wrote \(written.withLock { $0 }) bytes, ended \(ending)")
+        try await shutDown()
 
-        #expect(ending.failure != nil, "the movie finished although the disk stopped it: \(ending)")
+        guard let failure = ending.failure else {
+            let size = try movie.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            Issue.record(
+                "the whole movie, \(size) bytes, fitted under the limit of \(limit), so nothing stopped it: \(encoding)"
+            )
+            return
+        }
+        #expect(
+            "\(failure)".contains(String(cString: strerror(EFBIG))),
+            "the movie failed, and not at the write that crossed the limit: \(failure)")
         #expect(written.withLock { $0 } > 0, "the render had written nothing before it failed, so it proves nothing")
         #expect(
             !FileManager.default.fileExists(atPath: movie.path(percentEncoded: false)),
             "the failed export left its movie")
-        let encoding = try await Encoding(of: engine)
-        print("movie stopped: \(encoding), wrote \(written.withLock { $0 }) bytes, ended \(ending)")
-        try await shutDown()
     }
 }

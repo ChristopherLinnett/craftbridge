@@ -45,6 +45,9 @@ mod app;
 #[cfg(test)]
 #[path = "../tests/before_export/mod.rs"]
 mod before_export;
+#[cfg(test)]
+#[path = "../tests/corpus/mod.rs"]
+mod corpus;
 mod exporter;
 mod files;
 mod fill;

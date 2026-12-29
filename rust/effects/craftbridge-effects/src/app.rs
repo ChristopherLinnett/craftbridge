@@ -768,10 +768,10 @@ mod tests {
         }
     }
 
-    /// The fixture photo copied into the container under `name`, as an app's picker would hand it over.
+    /// The fixture photo written into the container under `name`, as an app's picker would hand it over.
     fn photo(scratch: &Scratch, name: &str) -> PathBuf {
         let photo = scratch.folders.container.join(name);
-        std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures/photo.png"), &photo).expect("the fixture is copied");
+        std::fs::write(&photo, crate::corpus::fixture("photo.png").expect("the corpus holds it")).expect("the fixture is written");
         photo
     }
 

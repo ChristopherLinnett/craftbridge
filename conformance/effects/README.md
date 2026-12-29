@@ -18,6 +18,8 @@ tools/ci.sh conformance
 
 `figures/generated/pin-figures.json` holds the figures of the pinned EffectCraft the corpus names instead of writing them: `version`, the engine's, `commands`, how many it has, and `tools`, how many an MCP client is listed. An expectation names one with `equals_figure` or `length_figure`, and each runner puts its value in place of the name as it reads the corpus, so a pin move that changes a figure edits no line of `corpus.toml`. `cargo xtask generate` writes the file (`craftbridge-effects-codegen figures`) from the engine's registry, the one the API surface is built from, before anything runs the corpus. T1's effect count is still a number in the corpus, which a pin move that changes it edits: no generated file holds it.
 
+The plugin's own Rust tests carry the fixtures in their binaries, since a phone that runs one holds none of the repository's files. `cargo xtask generate` writes the bytes of every file of `fixtures/` but its `SOURCES.md` into `rust/effects/craftbridge-effects/tests/corpus/generated/fixtures.rs`, so a fixture changed, added or taken away fails the gate's `generated` stage until `cargo xtask generate` has written that file again.
+
 ## Answering a call as the SDKs do
 
 `craftbridge-effects-conformance --answers` answers engine calls on the host as the SDKs answer them, so a binding's tests can hold its code to what the SDKs answer, refusals in their kinds, with no device. `tools/answers.sh` builds it and prints its path, and a release carries that build beside the libraries.

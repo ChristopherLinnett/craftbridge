@@ -176,7 +176,7 @@ impl Unshowable {
         let at = |name: &str| scratch.path().join(name);
         std::fs::write(at("note.txt"), "no picture").map_err(|error| format!("a text file: {error}"))?;
         std::fs::create_dir(at("empty")).map_err(|error| format!("an empty folder: {error}"))?;
-        std::fs::copy(corpus::fixture("tone.wav"), at("tone.wav")).map_err(|error| format!("a sound with no picture: {error}"))?;
+        std::fs::write(at("tone.wav"), corpus::fixture("tone.wav")?).map_err(|error| format!("a sound with no picture: {error}"))?;
         let mut saver = scratch.app().map_err(|error| format!("the app starts: {error}"))?;
         exec(&mut saver, "comp.new", json!({"name": "Other", "width": 8, "height": 8, "duration": 1, "frameRate": 10}))
             .map_err(|error| format!("a comp: {error}"))?;

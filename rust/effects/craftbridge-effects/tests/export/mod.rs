@@ -1251,12 +1251,23 @@ fn a_link_at_the_render_log_stays_and_no_log_is_written() {
 /// run the movie that limit stops.
 const MOVIE_CHILD: &str = "CRAFTBRIDGE_MOVIE_THE_DISK_STOPS";
 
-/// The largest file the child may write, in the shell's blocks: far smaller than the movie, and far
+/// The largest file the child may write, in the shell's blocks: a small part of the movie, and far
 /// larger than the journal it has to keep.
 const MOVIE_LIMIT_BLOCKS: u32 = 256;
 
 /// A file an earlier export finished at the output of the movie the limit stops.
 const EARLIER_MOVIE: &[u8] = b"a movie an earlier export finished";
+
+/// A composition of colour noise, new in every pixel of every frame, which no encoder can foresee and so none can make
+/// small: what a movie of it shows is what takes it past the limit, whatever encodes it.
+fn noise() -> [(&'static str, Value); 4] {
+    [
+        ("comp.new", json!({"name": "Noise", "width": 320, "height": 240, "frameRate": 10, "duration": 4})),
+        ("layer.newSolid", json!({"name": "Noise", "color": "#808080"})),
+        ("effect.apply", json!({"layers": ["Noise"], "effect": "Noise"})),
+        ("prop.set", json!({"layer": "Noise", "path": "effects/#1/amount", "value": 100})),
+    ]
+}
 
 /// The child of the test below: a real H.264 export the file-size limit stops part way, with and
 /// without a file at its output, which it leaves as it found it. Passes at once unless the parent
@@ -1269,14 +1280,26 @@ fn the_movie_the_disk_stops() {
     for earlier in [false, true] {
         let scratch = Scratch::new().expect("a scratch folder");
         let engine = start_engine(&scratch).expect("the engine starts");
+        for (command, params) in noise() {
+            engine.request("exec", json!({"command": command, "params": params})).expect("the noise is made");
+        }
         let output = scratch.path().join("movie.mp4");
         if earlier {
             std::fs::write(&output, EARLIER_MOVIE).expect("the earlier movie");
         }
         let before = contents_in(&scratch).expect("the container reads");
-        let request = json!({"output": output.display().to_string(), "format": "h264", "end": 4, "resolution": "half"});
+        let request = json!({"comp": "Noise", "output": output.display().to_string(), "format": "h264"});
         let answer = engine.request_with_progress("export", request, |_, _, _| {}, &CancelToken::new());
-        assert!(matches!(answer, Err(CraftError::CommandFailed { .. })), "earlier {earlier}: the limit did not fail the movie: {answer:?}");
+        // The system says these words of a file that stands at the limit, so the movie had grown to it.
+        let too_large = io::Error::from(rustix::io::Errno::FBIG).to_string();
+        match &answer {
+            Ok(_) => {
+                let whole = std::fs::metadata(&output).expect("the whole movie").len();
+                panic!("earlier {earlier}: the whole movie, {whole} bytes, fitted under the limit, so no disk stopped it");
+            }
+            Err(CraftError::CommandFailed { message, .. }) if message.contains(&too_large) => {}
+            Err(error) => panic!("earlier {earlier}: the movie failed, and not at the write that crossed the limit: {error:?}"),
+        }
         let left = std::fs::read(&output).ok();
         assert_eq!(left.as_deref(), earlier.then_some(EARLIER_MOVIE), "earlier {earlier}: the output is not as the movie found it");
         let (files, folders) = contents_in(&scratch).expect("the container reads");
