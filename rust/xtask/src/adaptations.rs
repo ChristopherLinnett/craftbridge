@@ -639,8 +639,10 @@ depends = [
     #[test]
     fn an_item_written_as_one_sentence_is_refused_by_name() {
         let probe = "{ item = \"probe\", at = [{ file = \"crates/media/src/probe.rs\", lines = [\"5\", \"30-31\"] }] }";
-        let old_form = LIST_TEXT.replace(probe, "\"probe (crates/media/src/probe.rs:5, :30-31)\"");
-        assert!(parse(&old_form).is_err_and(|error| error.contains("AD1") && error.contains("probe (crates/media/src/probe.rs:5, :30-31)")));
+        // The lines are put in apart: written beside the path, they would be a citation the `citations` check refuses.
+        let sentence = format!("probe (crates/media/src/probe.rs{})", ":5, :30-31");
+        let old_form = LIST_TEXT.replace(probe, &format!("\"{sentence}\""));
+        assert!(parse(&old_form).is_err_and(|error| error.contains("AD1") && error.contains(&sentence)));
         let one_file = LIST_TEXT.replace(probe, "{ item = \"probe\", file = \"crates/media/src/probe.rs\", lines = [\"5\"] }");
         assert!(
             parse(&one_file).is_err_and(|error| error.contains("AD1") && error.contains("`file`") && error.contains("at = [")),
@@ -781,7 +783,7 @@ depends = [
         }
         let kept = retired("AD2", "0d1e2f3a4b5c")
             + "crate = \"craftbridge-effects\"\nfile = \"src/gone.rs\"\nimplements = \"FX-1a\"\nrepository = \"storytold/nowhere\"\n"
-            + "summary = \"what the adaptation did while it lived\"\nreplaces = \"what it stood in for (crates/host/src/lib.rs:96-147)\"\n";
+            + "summary = \"what the adaptation did while it lived\"\nreplaces = \"what it stood in for (`session` in crates/host/src/lib.rs)\"\n";
         assert!(parse(&kept).is_ok_and(|list| list.first().is_some_and(|ad| ad.retired.is_some())), "the reader reads nothing else of a retired entry");
     }
 

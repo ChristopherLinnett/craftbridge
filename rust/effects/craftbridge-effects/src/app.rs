@@ -24,7 +24,7 @@ use crate::shape::{Contract, Described, Door, Shape, Takes};
 use crate::{files, fill, info, mcp, methods, open_check, orphans, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
-/// (`crates/engine/src/background/jobs.rs`:206-209 at the pin).
+/// (`crates/engine/src/background/jobs.rs`).
 const JOB_LOG_KEEPS: usize = 50;
 
 /// A hosted EffectCraft session: the MCP server built at construction, which owns the headless
@@ -333,12 +333,12 @@ impl CraftApp for EffectCraftApp {
     /// Both of wgpu's failure callbacks are then installed on the device — the device-lost callback
     /// wgpu calls when the driver retires it, and the uncaptured-error callback wgpu calls for an
     /// error no call claimed — and both call one failure path, as the compositor's own installer
-    /// does (`crates/gpu/src/readback.rs`:348-362), in the words it and EffectCraft's desktop app
+    /// does (`crates/gpu/src/readback.rs`, `install`), in the words it and EffectCraft's desktop app
     /// give each. That path reports to the core's notice for this device and to the compositor's
     /// shared-device notifier, which a borrowed device's owner must forward to so pending readbacks
-    /// settle the moment the device is gone (`crates/gpu/src/context.rs`:826-830, :1070-1078). The
-    /// first report is the one the notice keeps, and the engine drops the GPU before the next call
-    /// (§17).
+    /// settle the moment the device is gone (`crates/gpu/src/context.rs`, `GpuContext::new` and
+    /// `GpuContext::device_failure_notifier`). The first report is the one the notice keeps, and the engine
+    /// drops the GPU before the next call (§17).
     fn attach_gpu(&mut self, gpu: &GpuDevice) -> Result<()> {
         let Some((adapter, device, queue)) = gpu.parts() else {
             let Some(session) = self.server.backend().session() else {
@@ -374,7 +374,7 @@ impl CraftApp for EffectCraftApp {
 
     /// Put the session back on the CPU: the device goes out of the session, and the note takes the
     /// first failure's words when a failure is why (§17), as EffectCraft's desktop app notes a
-    /// retired device (`crates/ui-egui/src/app/gpu.rs`:69-70), so `info.gpu` names it afterwards.
+    /// retired device (`crates/ui-egui/src/app/gpu.rs`, `apply_gpu_failure`), so `info.gpu` names it afterwards.
     /// Nothing was attached: nothing to drop — the app keeps answering what it answered before.
     fn drop_gpu(&mut self) {
         self.display = None;
@@ -832,8 +832,8 @@ mod tests {
     }
 
     /// A failed task is told with its message, and a cancelled one as cancelled, each once. One poll applies the
-    /// tasks it finds finished in the order they started (`poll_jobs`, `crates/engine/src/background/jobs.rs`:214-221
-    /// at the pin), but these two may finish in different polls, so their records are compared by task.
+    /// tasks it finds finished in the order they started (`poll_jobs`, `crates/engine/src/background/jobs.rs`),
+    /// but these two may finish in different polls, so their records are compared by task.
     #[test]
     fn a_failed_and_a_cancelled_task_are_each_told_once() {
         let scratch = Scratch::new(false, None);

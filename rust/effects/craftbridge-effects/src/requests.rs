@@ -616,8 +616,9 @@ impl FrameRequest {
             (None, Some(factor)) => Size::Scale(factor),
             (None, None) => Size::Full,
         };
-        // `render-frame` hands its render `None` for the active comp (`main.rs:797`), so the render is
-        // called as it calls it; `get_comp` is given null, as the command line gives it.
+        // `render-frame` hands its render `None` for the active comp (`run` in
+        // `apps/effectcraft-cli/src/main.rs`), so the render is called as it calls it; `get_comp` is
+        // given null, as the command line gives it.
         let comp = Some(reference(&obj, "comp", METHOD)?).filter(|comp| !comp.is_null());
         Ok(Self { comp, moment, size, transparent: bool_param(&obj, "transparent", METHOD)?.unwrap_or(false) })
     }

@@ -162,7 +162,7 @@ mod tests {
     }
 
     /// The iOS refusal through the door, as `effect.plugins.load` reports a refused file: the path,
-    /// then the gate's words (`crates/engine/src/cmd/effect.rs`:63-66), on the `Unsupported` row.
+    /// then the gate's words (`crates/engine/src/cmd/effect.rs`, `plugins_load`), on the `Unsupported` row.
     fn refused_by_the_gate(app: &mut EffectCraftApp, path: &str) {
         match load(app, path) {
             Err(CraftError::Unsupported { message }) => assert_eq!(message, format!("{path}: {OUTSIDE_THE_BUNDLE}")),
@@ -308,7 +308,7 @@ mod tests {
     }
 
     /// The switch through the door, on every platform: with no plug-in folder named, a load
-    /// answers the engine's own no-loader refusal (`crates/engine/src/cmd/effect.rs`:39) on the
+    /// answers the engine's own no-loader refusal (`crates/engine/src/cmd/effect.rs`, `plugins_load`) on the
     /// `Unsupported` row, even for a module inside the container.
     #[test]
     fn no_folder_loads_nothing_on_any_platform() {

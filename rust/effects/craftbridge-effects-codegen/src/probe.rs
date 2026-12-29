@@ -1,7 +1,7 @@
 //! Which composition each command of the pinned registry acts in, which commands fold their steps under
 //! one `merge` key, and which keys a command reads as references, read by running each command on a
 //! confined headless session. EffectCraft accepts `comp` and `merge` on every command whose params text is
-//! a key list (`crates/engine/src/cmd/schema.rs`:101-119), and whether a command reads them, and how it
+//! a key list (`crates/engine/src/cmd/schema.rs`, `check_params`), and whether a command reads them, and how it
 //! reads a key its params text says nothing of the type of, is decided inside the command's own code, so
 //! the probe asks the command, as [`crate::refused`] asks the confinement.
 //!
@@ -88,9 +88,9 @@
 //! - **The bound.** Every send goes through the confined backend, as an app's call does, confined to no
 //!   folder: a command the confinement refuses outright is never sent, and one given a path, or writing
 //!   where the confinement looks it up, fails in every send. The confinement checks the writes
-//!   EffectCraft lists (`crates/automation/src/confine.rs`:133-162), so a command that writes where it
+//!   EffectCraft lists (`crates/automation/src/confine.rs`, `WRITES`), so a command that writes where it
 //!   names no path still writes there: Enable Logging opens its log in the system's temporary folder
-//!   (`crates/engine/src/cmd/app_more.rs`:384-395), and a content-aware fill makes its output folder
+//!   (`crates/engine/src/cmd/app_more.rs`, `enable_logging`), and a content-aware fill makes its output folder
 //!   there when it runs (`crates/engine/src/cmd/content_fill.rs`, `default_dir`), which one handed to the
 //!   probe's worker never does (Background work, above). So the codegen reads the registry in a
 //!   child process of its own ([`contained`]), whose temporary folder lies in a run folder of its own,
@@ -115,7 +115,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 /// The key that names the composition a command acts in, which EffectCraft accepts on every command
-/// (`crates/engine/src/cmd/schema.rs`:101-119).
+/// (`crates/engine/src/cmd/schema.rs`, `check_params`).
 pub(crate) const COMP: &str = "comp";
 
 /// The key a command folds its step under, which EffectCraft accepts on every command as it does [`COMP`].

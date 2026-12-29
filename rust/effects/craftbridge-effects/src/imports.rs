@@ -101,13 +101,13 @@ use crate::session::{beside, restate};
 use crate::staging;
 use crate::templates;
 
-/// The Lottie import (`crates/engine/src/cmd/lottie.rs`:30-53 at the pin), and the parameter that
+/// The Lottie import (`crates/engine/src/cmd/lottie.rs`, `import_lottie`), and the parameter that
 /// names the file it reads and writes beside.
 const LOTTIE: &str = "file.importLottie";
 const LOTTIE_PATH: &str = "path";
 
-/// The layer conversion (`crates/engine/src/cmd/create.rs`:98-176, :250-267), the parameter that
-/// names what it makes, and the one it makes from vector footage, the only one that writes.
+/// The layer conversion (`crates/engine/src/cmd/create.rs`, `create`), the parameter that names what it
+/// makes, and the one it makes from vector footage, the only one that writes (`image_footage` there).
 const CONVERT: &str = "layer.create";
 const CONVERT_OP: &str = "op";
 const FROM_VECTOR: &str = "shapesFromVector";
@@ -115,11 +115,11 @@ const FROM_VECTOR: &str = "shapesFromVector";
 /// How the session runs a command it is given, so one tried on a scratch session ends there as it will on the
 /// session: `exec`, a tool of `mcp` and a batch's steps with `Session::execute_checked`, which refuses a
 /// parameter the command does not know, and a `replay` its lines with `Session::execute`, which passes over
-/// one (`crates/engine/src/session/dispatch.rs`:11-74, `crates/engine/src/replay.rs`:365-370).
+/// one (`crates/engine/src/session/dispatch.rs`, and `exec` in `crates/engine/src/replay.rs`).
 pub(crate) type Runs = fn(&mut Session, &str, Value) -> effectcraft_engine::Result<Value>;
 
 /// How the commands `command` reaches run, where the session runs `command` itself as `runs`: a batch checks
-/// each of its steps, whoever runs the batch (`crates/engine/src/cmd/batch.rs`:93).
+/// each of its steps, whoever runs the batch (`crates/engine/src/cmd/batch.rs`, `batch`).
 fn runs_steps(command: &str, runs: Runs) -> Runs {
     if command == BATCH { Session::execute_checked } else { runs }
 }
@@ -631,7 +631,7 @@ fn hand_footage(session: &mut Session, confinement: &Confinement, folder: &Path,
 /// The vector files a conversion with `params`, run as `runs`, reads on `session` as it stands, found by running
 /// it on a scratch session ([`scratch`]) over files that note what they are asked for ([`Asked`]). The conversion
 /// finds its layers itself, by an id, a place, a name or the selection, and reads every file they show before it
-/// converts any (`crates/engine/src/cmd/create.rs`:134-152), so what it asks for is what it targets. `None` when
+/// converts any (`crates/engine/src/cmd/create.rs`, `create`), so what it asks for is what it targets. `None` when
 /// it fails there, as it then does on the session, whose run gives the words.
 fn read_by(session: &Session, confinement: &Confinement, params: &Value, runs: Runs) -> Option<Vec<String>> {
     let asked = Arc::new(Asked { own: Arc::clone(&session.services), files: Mutex::default() });
@@ -642,7 +642,7 @@ fn read_by(session: &Session, confinement: &Confinement, params: &Value, runs: R
 
 /// The files of a conversion run only to learn what it reads: each file it asks for that `own`, the session's
 /// service, reads is noted and answered with a vector document that draws nothing, which the engine tells by its
-/// bytes whatever the file is called (`crates/engine/src/interchange/vector.rs`:335-354). So no file is
+/// bytes whatever the file is called (`crates/engine/src/interchange/vector.rs`, `vector_doc`). So no file is
 /// converted, however large, and one the session may not or cannot read stops the conversion before it has asked
 /// for the last, as it stops it on the session. Each is read to tell, since a file can be there and the disk not
 /// let it be read. One that holds no vector document is told by the session's run alone, after the copies are

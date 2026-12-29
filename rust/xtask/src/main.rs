@@ -34,6 +34,7 @@ mod baseline;
 mod bindings;
 mod boundary_surface;
 mod buildfiles;
+mod citations;
 mod clock;
 mod compiled;
 mod device_lock;
@@ -396,9 +397,10 @@ mod rules {
     type Check = (&'static str, fn(&Path) -> Result<Vec<String>, String>);
 
     pub(super) fn run(root: &Path) -> ExitCode {
-        let checks: [Check; 14] = [
+        let checks: [Check; 15] = [
             ("hygiene", crate::hygiene::check),
             ("home", crate::home::check),
+            ("citations", crate::citations::check),
             ("layout", crate::layout::check),
             ("machinery", crate::machinery::check),
             ("buildfiles", crate::buildfiles::check),
