@@ -710,9 +710,10 @@ export CRAFTBRIDGE_XCODE="26.6"
 #
 # A folder whose path holds a space, tab or line break is left out, and the run says so once
 # (craftbridge_say_unnamed_folders): cargo splits the variable at each whitespace character, whatever
-# quotes stand around it, and half a flag stops the compiler. It takes a flag whole from a configuration
-# alone, and no build here is handed one, by
-# `--config` or in rust/.cargo/config.toml, since a configuration can also replace the pinned engine
+# quotes stand around it, and half a flag stops the compiler. CARGO_ENCODED_RUSTFLAGS takes a flag whole,
+# but it stands for every target's variable at once and in place of each, so the host tools a script builds
+# would be compiled with a phone's flags. A configuration takes one whole too, and no build here is handed
+# one, by `--config` or in rust/.cargo/config.toml, since it can also replace the pinned engine
 # (rust/xtask/src/upstream.rs). Such a build is the build without the flag, and holds the folder's path.
 #
 # The iOS device: gemm-f16 (through candle-core, from EffectCraft) assembles fp16 instructions, which rustc's
