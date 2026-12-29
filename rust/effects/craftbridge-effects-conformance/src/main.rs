@@ -12,8 +12,9 @@
 //!
 //! Every form that reads the corpus takes `--figures <pin-figures.json>`: the figures of the pin the corpus names,
 //! in place of the ones the repository holds. No flag names `runner-rules.toml`, whose table `failure` judges every
-//! step: it is read from the checkout the runner was built in, so a run of scenarios needs that checkout, whichever
-//! corpus it is given. `--answers` reads none of these files.
+//! step: it is read from the checkout the runner is started in, as the corpus and the figures are where no flag names
+//! them, so a run of scenarios starts inside a checkout, whichever corpus it is given. `--answers` reads none of these
+//! files.
 //!
 //! `tools/oracle.sh` builds the oracle from the pinned official revision. The plug-in runs as this runner
 //! started again for each step (`--plugin-step`, which is not for a person), so both sides are processes
@@ -109,13 +110,14 @@ struct Options {
     hold: Option<PathBuf>,
 }
 
-/// The corpus beside the repository's other platform-independent data: this crate is at
-/// `<root>/rust/effects/<name>`, found from the manifest folder so the runner finds the same file wherever
-/// it is started.
+/// The corpus beside the repository's other platform-independent data, in the checkout the runner is started in: the
+/// nearest folder up from the working one that holds it. The folder this crate was built in would find it from
+/// anywhere, but that path, compiled in, is one of the machine that built the runner, which a release ships
+/// (AGENTS.md §1). Outside a checkout it is the name alone, so what cannot be read is named by it.
 fn default_corpus() -> PathBuf {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let root = folder.ancestors().nth(3).unwrap_or(folder);
-    root.join("conformance/effects/corpus.toml")
+    let file = Path::new("conformance/effects/corpus.toml");
+    let here = std::env::current_dir().unwrap_or_default();
+    here.ancestors().map(|folder| folder.join(file)).find(|corpus| corpus.is_file()).unwrap_or_else(|| file.to_path_buf())
 }
 
 /// The figures of the pin the corpus names, as the repository holds them beside it.

@@ -74,14 +74,15 @@ pub(crate) fn output(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
 /// Run `git`, a [`command`] its caller has set up further, with `args`, and return what it printed, or
 /// git's own words when it fails.
 pub(crate) fn run(git: Command, args: &[&str]) -> Result<Vec<u8>, String> {
-    run_judged(git, args, |output| output.status.success())
+    run_judged(git, args, &args.join(" "), |output| output.status.success())
 }
 
 /// Run `git` as [`run`] does, for a command whose exit alone does not tell whether it answered: return what
-/// it printed when `answered` says it did, or git's own words when it did not.
-pub(crate) fn run_judged(mut git: Command, args: &[&str], answered: impl Fn(&Output) -> bool) -> Result<Vec<u8>, String> {
+/// it printed when `answered` says it did, or git's own words when it did not, after the command as `shown`
+/// says it: an argument may hold what no output is to repeat.
+pub(crate) fn run_judged(mut git: Command, args: &[&str], shown: &str, answered: impl Fn(&Output) -> bool) -> Result<Vec<u8>, String> {
     let output = git.args(args).output().map_err(|error| format!("could not run git: {error}"))?;
-    if answered(&output) { Ok(output.stdout) } else { Err(format!("`git {}` failed: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim())) }
+    if answered(&output) { Ok(output.stdout) } else { Err(format!("`git {shown}` failed: {}", String::from_utf8_lossy(&output.stderr).trim())) }
 }
 
 /// The failure a check reports when `git` (a [`command`] its caller has set up) is run with `args`: the

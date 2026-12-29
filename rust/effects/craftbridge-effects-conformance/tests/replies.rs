@@ -1,7 +1,8 @@
 //! `--replies` as `cargo xtask generate` runs it: the whole corpus, each step a process of its own, written into a
 //! folder of the test's, holds every reply to the descriptions the repository holds and writes them byte for byte,
 //! bound by the largest enum the repository's file was written with. Run as a process, because a step that loads a
-//! plug-in leaves it registered in the process that ran it.
+//! plug-in leaves it registered in the process that ran it. Which checkout's corpus the runner reads, for this and
+//! every form of it that names none, is held here too, by the folder that process is started in.
 
 use craftbridge_read_replies::FILE_NAME;
 use std::path::Path;
@@ -27,6 +28,31 @@ fn the_runner_holds_every_reply_to_the_repositorys_descriptions_and_writes_them_
     assert!(said.contains(&format!("fits the descriptions in {}", file.display())), "every reply of the whole corpus is held: {said}");
     let written = std::fs::read_to_string(scratch.path().join(FILE_NAME)).expect("the file it wrote");
     assert!(written == committed, "the runner describes the replies apart from the repository's file");
+}
+
+/// The runner reads the corpus of the checkout it is started in, from any folder of it, and not of the one it was
+/// built in, whose path a release that ships the runner would carry; started in none, it names the file it lacks.
+#[test]
+fn the_corpus_is_the_one_of_the_checkout_the_runner_is_started_in() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let listed = |folder: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_craftbridge-effects-conformance")).arg("--list").current_dir(folder).output().expect("start the runner")
+    };
+    // The one folder with none above it: the temporary one may stand inside a checkout.
+    let none = listed(Path::new("/"));
+    let said = String::from_utf8_lossy(&none.stderr);
+    assert_eq!(none.status.code(), Some(2), "{said}");
+    assert!(said.contains("conformance/effects/figures/generated/pin-figures.json"), "{said}");
+    let data = scratch.path().join("checkout/conformance/effects");
+    std::fs::create_dir_all(data.join("figures/generated")).expect("the data's folder");
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/figures/generated/pin-figures.json");
+    std::fs::copy(repository, data.join("figures/generated/pin-figures.json")).expect("the figures");
+    let step = "[[scenario.step]]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n";
+    std::fs::write(data.join("corpus.toml"), format!("[[scenario]]\nid = \"R\"\ntitle = \"its own\"\nsides = \"plugin\"\n{step}")).expect("the corpus");
+    let inside = scratch.path().join("checkout/rust/effects");
+    std::fs::create_dir_all(&inside).expect("a folder to start in");
+    let own = listed(&inside);
+    assert_eq!(String::from_utf8_lossy(&own.stdout), "R  its own\n", "{}", String::from_utf8_lossy(&own.stderr));
 }
 
 /// A reply that parts from the descriptions `--hold` names stops the run before anything is written, naming the

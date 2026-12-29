@@ -7,7 +7,7 @@
 #                                           bindings
 #   tools/build-android.sh --keep-bindings  build and check, leaving the committed bindings as they are
 #
-# The NDK, cargo-ndk and the target feature are set once in tools/env.sh, as they are for the gate's
+# The NDK, cargo-ndk and each target's flags are set once in tools/env.sh, as they are for the gate's
 # rust_mobile stage and for a test run on a device. The Kotlin bindings are written by `cargo xtask
 # generate`, whose registered generators run the workspace's uniffi-bindgen over a host build of the same
 # library, so they always describe the library built here. tools/release.sh passes --keep-bindings, for the
@@ -18,8 +18,7 @@ unset $(git rev-parse --local-env-vars 2>/dev/null)
 # shellcheck source=tools/env.sh
 source "$(dirname "$0")/env.sh"
 cd "$CRAFTBRIDGE_ROOT"
-# What ships is built as the gate builds: a `RUSTFLAGS` or a profile in the shell's environment, which cargo
-# reads over the target feature tools/env.sh sets, would change the library without a word.
+# What ships is built as the gate builds it, for the reason tools/env.sh gives with the refusal.
 craftbridge_refuse_switches || exit 1
 regenerate="$(craftbridge_regenerates_bindings "$@")" || exit 64
 
