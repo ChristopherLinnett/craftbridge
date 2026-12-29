@@ -5,7 +5,7 @@
 //! leaves behind is held here too.
 
 use std::cell::Cell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use craftbridge_core::{CraftApp, CraftError, PixelFormat, Result};
@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::EffectCraftApp;
 use crate::before_export::before_export;
+use crate::corpus::fixture;
 use crate::runner::tests::{of_the_document, refused_without};
 use crate::session::tests::Scratch;
 
@@ -56,11 +57,11 @@ impl Rig {
         Self { app, strictness, scratch }
     }
 
-    /// The corpus's fixture `name`, copied into the container.
+    /// The corpus's fixture `name`, written into the container.
     fn fixture(&self, name: &str) -> PathBuf {
-        let copy = self.path(name);
-        std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures").join(name), &copy).expect("the fixture is copied");
-        copy
+        let file = self.path(name);
+        std::fs::write(&file, fixture(name).expect("the corpus holds it")).expect("the fixture is written");
+        file
     }
 
     fn exec(&mut self, command: &str, params: Value) -> Value {

@@ -200,7 +200,7 @@ fn plugin(scratch: &Scratch, fixture: &str, (_, edits, asked, _): &Case, allow: 
 fn compared(case: &Case, allow: bool) -> Result<(), String> {
     let scratch = Scratch::new().map_err(|e| e.to_string())?;
     let fixture = scratch.path().join("missing-effect.ecproj");
-    std::fs::copy(corpus::fixture("missing-effect.ecproj"), &fixture).map_err(|e| format!("the fixture is copied: {e}"))?;
+    std::fs::write(&fixture, corpus::fixture("missing-effect.ecproj")?).map_err(|e| format!("the fixture is written: {e}"))?;
     let fixture = fixture.display().to_string();
     let (cli_out, plugin_out) = (scratch.root().join("cli-out"), scratch.path().join("plugin-out"));
     for dir in [&cli_out, &plugin_out] {

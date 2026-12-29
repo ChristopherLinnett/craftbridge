@@ -119,6 +119,7 @@ pub(crate) fn generators() -> Vec<Generator> {
             generate: crate::kotlin_bindings::generate_effects,
         },
         Generator { name: "boundary-surface", output_dir: crate::boundary_surface::OUTPUT_DIR, generate: crate::boundary_surface::generate },
+        Generator { name: crate::corpus_fixtures::GENERATOR, output_dir: crate::corpus_fixtures::OUTPUT_DIR, generate: crate::corpus_fixtures::generate },
     ]
 }
 
@@ -1132,6 +1133,12 @@ mod tests {
         // The surface the device smoke checks call is written from the library's metadata, into the
         // corpus's folder, which is where the instrumented checks already find their assets.
         assert!(registry.iter().any(|generator| generator.name == "boundary-surface" && generator.output_dir == crate::boundary_surface::OUTPUT_DIR));
+        // The corpus's fixtures are compiled into the plugin's tests, so their module lies in that crate's `tests`.
+        assert!(
+            registry
+                .iter()
+                .any(|generator| generator.name == "effects-corpus-fixtures" && generator.output_dir.starts_with("rust/effects/craftbridge-effects/tests/"))
+        );
         // The corpus's item references are typed by the surface this run writes, so they are written after it,
         // and live in the corpus's folder, where the instrumented checks find them as they find the corpus.
         let place = |name: &str| registry.iter().position(|generator| generator.name == name);

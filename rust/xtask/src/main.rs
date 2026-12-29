@@ -38,6 +38,7 @@ mod buildfiles;
 mod citations;
 mod clock;
 mod compiled;
+mod corpus_fixtures;
 mod device_lock;
 mod direction;
 mod duplicates;
