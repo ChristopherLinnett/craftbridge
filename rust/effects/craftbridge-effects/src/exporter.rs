@@ -1000,7 +1000,7 @@ pub(crate) mod tests {
 
     /// How long a wait goes on before a test takes it for one with no end. Seconds would do on a machine at rest, and
     /// one shared by several builds takes many times as long for the same export, so only a wait that hangs meets it.
-    const HANGS_AFTER: Duration = Duration::from_secs(300);
+    pub(crate) const HANGS_AFTER: Duration = Duration::from_secs(300);
 
     /// `progress`, which also stops an export that waits for [`HANGS_AFTER`], so that a wait with no end fails its test.
     pub(crate) fn ending(progress: &mut dyn FnMut(u64, u64) -> bool) -> impl FnMut(u64, u64) -> bool {
@@ -1047,7 +1047,7 @@ pub(crate) mod tests {
     pub(crate) fn until(what: &str, so: impl Fn() -> bool) {
         let begun = Instant::now();
         while !so() {
-            assert!(begun.elapsed() < Duration::from_secs(5), "it never came to be that {what}");
+            assert!(begun.elapsed() < HANGS_AFTER, "it never came to be that {what}");
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -1093,7 +1093,8 @@ pub(crate) mod tests {
     fn while_one_waits(caches: &'static Accountant, body: impl FnOnce()) {
         let goes_on = AtomicBool::new(true);
         std::thread::scope(|together| {
-            let first = together.spawn(|| export_within(WITHIN, caches, two_short, (16, 16), &mut |_, _| goes_on.load(Ordering::SeqCst), |_| Ok(())));
+            let first =
+                together.spawn(|| export_within(Some(HANGS_AFTER), caches, two_short, (16, 16), &mut |_, _| goes_on.load(Ordering::SeqCst), |_| Ok(())));
             until("an export waits for its memory", || one_waits(caches));
             body();
             goes_on.store(false, Ordering::SeqCst);
@@ -2363,9 +2364,9 @@ pub(crate) mod tests {
                 assert_eq!((done, total), (0, 0));
                 asked < look
             };
-            let stopped = export_within(WITHIN, &CACHES, two_short, (16, 16), &mut hook, |_| panic!("a stopped export renders nothing"));
+            let stopped = export_within(Some(HANGS_AFTER), &CACHES, two_short, (16, 16), &mut hook, |_| panic!("a stopped export renders nothing"));
             assert_eq!((stopped.expect_err("the hook stops it"), asked), (CANCELLED.to_string(), look));
-            assert!(begun.elapsed() < Duration::from_secs(5), "the stop was answered after {:?}", begun.elapsed());
+            assert!(begun.elapsed() < HANGS_AFTER / 2, "the stop was answered after {:?}", begun.elapsed());
         };
         let in_use = Cache::with(36, 36, false, &CACHES);
         for look in 1..=LOOKS.len() {

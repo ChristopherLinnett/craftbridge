@@ -682,6 +682,7 @@ fn test_jobs(table: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lock_run::tests::PATIENCE;
     use crate::scratch::Scratch;
     use serde_json::json;
     use std::collections::VecDeque;
@@ -689,10 +690,9 @@ mod tests {
     use std::sync::Mutex;
     use std::time::{Duration, SystemTime};
 
-    /// How long a test gives a run that must not have done something to have done it anyway, and a run
-    /// waiting on a released lock to take its turn: seconds, where the waits under test are held or moved
-    /// on the millisecond.
-    const PATIENCE: Duration = Duration::from_secs(10);
+    /// How long a test watches a run that must not go on: seconds, where one that goes on does so on the
+    /// millisecond.
+    const WATCHED: Duration = Duration::from_secs(10);
 
     /// A machine with two iOS runtimes and one it cannot run, an iPad and a watch beside the iPhones, and a
     /// device whose runtime is gone: what `xcrun simctl list --json` holds, cut to what is read. A running
@@ -787,7 +787,7 @@ mod tests {
         a_test_starts_as_readiness_boots_it: Mutex<bool>,
         /// The readiness call cannot start, and a hand boots the simulator in the second it was asked.
         readiness_cannot_start_as_a_hand_boots_it: Mutex<bool>,
-        /// The lock file whose hold marks the run's look under its lock: once the simulator's launchd has
+        /// The lock file of the run whose look under its lock is scripted: once the simulator's launchd has
         /// answered that look, the boot the run found ends.
         ends_once_asked_under: Mutex<Option<PathBuf>>,
         /// After the program: the boot ends once the launchd has answered clean-up's question.
@@ -1086,12 +1086,14 @@ mod tests {
                         return answer(1, "", &format!("No such domain: the simulator {udid} runs no launchd"));
                     }
                     let jobs = self.jobs.lock().unwrap().clone();
-                    let under = self.ends_once_asked_under.lock().unwrap().clone();
-                    if let Some(marker) = under
-                        && crate::filelock::held(&marker).unwrap()
+                    // The run lists the machine as it chooses, and again once it holds the lock. The lock standing
+                    // held tells no look under it from the choosing one: a program another test starts keeps a copy
+                    // of the lock the choosing look tried, until that program's own start, and it stands held as long.
+                    if self.started_naming(&["simctl", "--json"]) == 2
+                        && let Some(marker) = self.ends_once_asked_under.lock().unwrap().take()
                     {
-                        // The run asks from under its own lock: the launchd has answered, and the boot ends.
-                        *self.ends_once_asked_under.lock().unwrap() = None;
+                        assert!(crate::filelock::held(&marker).unwrap(), "the run looked again at what it chose, and held no lock on it");
+                        // The launchd has answered, and the boot ends.
                         self.set(udid, "Shutdown", None);
                     }
                     if after_the_program && once(&self.ends_once_asked_after_the_program) {
@@ -1426,7 +1428,7 @@ mod tests {
             turns.spawn(move || {
                 let _ = done.send(on_simulator(waiting_run, locks, PROGRAM, &ARGS));
             });
-            let too_early = arrived.recv_timeout(PATIENCE);
+            let too_early = arrived.recv_timeout(WATCHED);
             assert!(too_early.is_err(), "a run finished its turn while another run held the lock: {too_early:?}");
             let waiting = stand.started();
             assert!(

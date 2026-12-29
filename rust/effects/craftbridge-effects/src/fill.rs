@@ -355,6 +355,7 @@ fn outcome(session: &Session, task: &str, params: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exporter::tests::HANGS_AFTER;
     use crate::runner::tests::{folders_in, journal_of, removed_by_a_start, removed_once_released};
     use crate::services::tests::passes_every_call_on;
     use crate::session;
@@ -366,10 +367,6 @@ mod tests {
     use std::sync::{Condvar, Mutex};
     use std::thread::ThreadId;
     use std::time::Duration;
-
-    /// How long a test waits for a gate before it fails instead of hanging: a bound on a failure, never a
-    /// timing the passing test depends on.
-    const DEADLINE: Duration = Duration::from_secs(30);
 
     /// What the fill's file writes wait at: each write arrives and waits until the gate is open, so a test
     /// holds the task at a point it can name, whatever the machine's speed.
@@ -384,12 +381,12 @@ mod tests {
             let mut state = self.state.lock().expect("the gate's lock");
             state.0 += 1;
             self.changed.notify_all();
-            let _ = self.changed.wait_timeout_while(state, DEADLINE, |state| !state.1).expect("the gate's lock");
+            let _ = self.changed.wait_timeout_while(state, HANGS_AFTER, |state| !state.1).expect("the gate's lock");
         }
 
         fn wait_until_arrived(&self, writes: usize) {
             let state = self.state.lock().expect("the gate's lock");
-            let (state, _) = self.changed.wait_timeout_while(state, DEADLINE, |state| state.0 < writes).expect("the gate's lock");
+            let (state, _) = self.changed.wait_timeout_while(state, HANGS_AFTER, |state| state.0 < writes).expect("the gate's lock");
             assert!(state.0 >= writes, "the fill never reached its write");
         }
 
@@ -524,7 +521,7 @@ mod tests {
     fn within_the_deadline<T: Send + 'static>(scenario: impl FnOnce() -> T + Send + 'static) -> T {
         let (answering, answered) = channel();
         let running = std::thread::spawn(move || answering.send(scenario()));
-        match answered.recv_timeout(DEADLINE) {
+        match answered.recv_timeout(HANGS_AFTER) {
             Ok(answer) => answer,
             Err(RecvTimeoutError::Timeout) => panic!("the fill, or a call after it, never ended"),
             // The scenario's own assertion failed, and has said why.
@@ -1144,7 +1141,7 @@ mod tests {
         let session = rig.backend.session().expect("a session");
         assert!(!session.jobs().is_empty(), "the call waited for a task that does not end");
         gate.open();
-        wait_for_end(Some(DEADLINE), || {
+        wait_for_end(Some(HANGS_AFTER), || {
             session.poll_jobs();
             session.jobs().is_empty()
         });
@@ -1224,9 +1221,9 @@ mod tests {
         let (mut waiting, stop) = (Some(rig.panic_at_the_third_frame()), cancel.clone());
         let beat = Box::new(move || {
             let Some(panicked) = waiting.take() else { return };
-            let thread = panicked.recv_timeout(DEADLINE).expect("the fill came to its third frame");
+            let thread = panicked.recv_timeout(HANGS_AFTER).expect("the fill came to its third frame");
             assert_ne!(thread, std::thread::current().id(), "the fill ran on the engine's thread");
-            assert_eq!(panicked.recv_timeout(DEADLINE), Err(RecvTimeoutError::Disconnected), "the fill's thread did not panic");
+            assert_eq!(panicked.recv_timeout(HANGS_AFTER), Err(RecvTimeoutError::Disconnected), "the fill's thread did not panic");
             if stopped {
                 stop.cancel();
             }
@@ -1297,7 +1294,7 @@ mod tests {
             let session = rig.backend.session().expect("a session");
             assert!(!stop_and_wait(session, &task, Some(Duration::from_millis(200))), "the stop answered that a task held at its write had ended");
             gate.open();
-            assert!(stop_and_wait(session, &task, Some(DEADLINE)), "the stop answered that a task let go had not ended: {status}");
+            assert!(stop_and_wait(session, &task, Some(HANGS_AFTER)), "the stop answered that a task let go had not ended: {status}");
             assert_eq!(session.job_log.last().map(|record| record.status.as_str()), Some(status), "the task ended another way");
         }
     }
