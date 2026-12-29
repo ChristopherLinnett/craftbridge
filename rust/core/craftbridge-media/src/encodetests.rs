@@ -14,7 +14,8 @@ use crate::encode::{ColourCodes, EncodeError, RateControl, VideoCodec, VideoSpec
 use crate::failover::{Failover, Software, Tally};
 use crate::hardware::{AacEncoder, HardwareEncoder};
 use crate::movie::{AudioTrack, Backend, Movie, Packet};
-use crate::own_thread::{OwnThread, PATIENCE};
+use crate::own_thread::OwnThread;
+use crate::own_thread::tests::HANGS_AFTER;
 use crate::software::SoftwareEncoder;
 
 /// How a phone's checks start its encoder: T23's footage on each, and on Android each check over each way the
@@ -98,14 +99,15 @@ impl<B: Backend> Backend for LosesSession<B> {
     }
 }
 
-/// The encoder `start` makes for `spec`, whose session is lost after twelve pictures, with the software encoder
-/// behind it as an export has it. The movie counts in `tally`.
+/// The encoder `start` makes for `spec`, whose session is lost after twelve pictures and by nothing else, however
+/// long the device's encoder takes, with the software encoder behind it as an export has it. The movie counts in
+/// `tally`.
 pub(crate) fn lost_midway<B: Backend + 'static>(
     spec: VideoSpec,
     start: impl FnOnce(VideoSpec) -> Result<B, EncodeError> + Send + 'static,
     tally: &Arc<Tally>,
 ) -> Result<Failover<SoftwareEncoder>, EncodeError> {
-    let hardware = OwnThread::start(PATIENCE, move || Ok(LosesSession::after(12, start(spec)?)))?;
+    let hardware = OwnThread::start(HANGS_AFTER, move || Ok(LosesSession::after(12, start(spec)?)))?;
     Ok(Failover::counting(hardware, spec, tally.clone(), Box::new(SoftwareEncoder::start)))
 }
 

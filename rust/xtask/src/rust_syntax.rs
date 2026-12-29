@@ -657,10 +657,10 @@ mod tests {
     fn a_file_nested_deeper_than_syn_reads_is_an_error_naming_it_not_a_crash() {
         // `syn` overflows any stack on each of these, which aborts the gate naming no file.
         let parens = format!("fn f() -> u8 {{\n    {}1{}\n}}\n", "(".repeat(5_000), ")".repeat(5_000));
-        let error = read(&parens, "deep.rs").unwrap_err();
-        assert!(error.starts_with("deep.rs:2: brackets nest more than 64 levels deep"), "{error}");
+        let error = read(&parens, "too_deep.rs").unwrap_err();
+        assert!(error.starts_with("too_deep.rs:2: brackets nest more than 64 levels deep"), "{error}");
         let tokens = format!("fn f() {{ m!({}{}); }}\n", "[".repeat(100_000), "]".repeat(100_000));
-        assert!(read(&tokens, "deep.rs").unwrap_err().contains("brackets nest more than 64 levels deep"));
+        assert!(read(&tokens, "too_deep.rs").unwrap_err().contains("brackets nest more than 64 levels deep"));
         let references = format!("type T = {}u8;\n", "& ".repeat(MAX_PATH + 1));
         let error = read(&references, "long.rs").unwrap_err();
         assert!(error.starts_with("long.rs:1: more than 8192 tokens sit on one path"), "{error}");

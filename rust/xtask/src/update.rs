@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 /// Where the record of updates is kept.
-const RECORD: &str = "docs/upstream-updates.md";
+pub(crate) const RECORD: &str = "docs/upstream-updates.md";
 
 /// The marker of an update from before its step 1 until its regeneration has ended well, in the checkout's git
 /// folder: the commit it started from, then each path steps 1 to 4 may write, a line each, all [`PUT_BACK`] reads.
@@ -1541,16 +1541,17 @@ mod tests {
         fake.versions = Ok(vec![newer_agp()]);
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::Recheck, 0), "the update merges once each is rechecked: the run itself succeeds");
-        let named = "upstream: RECHECK AD1 (craftbridge-effects) against upstream's new code\n  Session (crates/engine/src/lib.rs, lines 104-269, 301)\n    lines 104-269: now 110-280, to confirm, with `fn stop` new among them\n    lines 301: none to propose: the change rewrote line 301\n    `fn start` is no longer in the file, and the item may now live in another: no file the change added names it\n@@ -110 +110 @@\n-a\n+b\n";
-        assert!(outcome.report.contains(named), "the adaptation, what is proposed for each of its lines and the diff: {}", outcome.report);
+        // The lines are put in apart: written beside the path, they would be a citation the `citations` check refuses.
+        let place = format!("Session (crates/engine/src/lib.rs, {})", "lines 104-269, 301");
+        let named = format!(
+            "upstream: RECHECK AD1 (craftbridge-effects) against upstream's new code\n  {place}\n    lines 104-269: now 110-280, to confirm, with `fn stop` new among them\n    lines 301: none to propose: the change rewrote line 301\n    `fn start` is no longer in the file, and the item may now live in another: no file the change added names it\n@@ -110 +110 @@\n-a\n+b\n"
+        );
+        assert!(outcome.report.contains(&named), "the adaptation, what is proposed for each of its lines and the diff: {}", outcome.report);
         assert!(outcome.report.contains("agp 9.5.1") && outcome.report.contains("9.5.2"), "the version and its newer release: {}", outcome.report);
         assert!(outcome.report.contains("AD6: LayerCache (crates/render/src/cache.rs) moved from lines 39 to 41"), "{}", outcome.report);
         let recorded = fake.recorded.borrow().join("");
         assert!(recorded.contains("- AD1 (craftbridge-effects): resolved by:"), "the record names it for the recheck to resolve: {recorded}");
-        assert!(
-            recorded.contains("  - Session (crates/engine/src/lib.rs, lines 104-269, 301)\n"),
-            "with each touched place, and no line proposed for it: {recorded}"
-        );
+        assert!(recorded.contains(&format!("  - {place}\n")), "with each touched place, and no line proposed for it: {recorded}");
         assert!(recorded.contains("- AD6: LayerCache (crates/render/src/cache.rs): listed at 39, now at 41"), "and the lines to refresh: {recorded}");
     }
 

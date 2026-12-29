@@ -66,7 +66,7 @@ None: this file describes conventions and tools, which the plan follows rather t
 
 ## Consequences for the design
 
-- One folder per platform, each a complete build, with `Package.swift` at the top of `ios/sdk/` (Findings 1, 15, 29; PD19). Because SwiftPM takes packages by URL only from a repository root, each release writes the distribution repository `ChristopherLinnett/SwiftEffects` (Findings 1–3) → D-1, D-24.
+- One folder per platform, each a complete build, with `Package.swift` at the top of `ios/sdk/` (Findings 1, 15, 29; PD19). Because SwiftPM takes packages by URL only from a repository root, a release's tag names a commit that adds a root `Package.swift` pointing into `ios/sdk/Sources`, as Ferrostar's does into `apple/Sources` (Findings 1–3) → D-1, D-24.
 - Rules are checked by code: `cargo xtask rules` in EffectCraft's shape plus cargo-deny (Findings 25, 30) → D-25.
 - One lint table inherited by every crate, `unsafe_code = "deny"` so the UniFFI and platform crates can `allow` it where the checker permits (Findings 23, 32) → D-20, D-25.
 - Formatters and linters: rustfmt and clippy, `swift format` with its "never" rules, Spotless with ktlint plus Android Lint, explicit API mode and warnings as errors (Findings 7, 17, 19) → D-25.

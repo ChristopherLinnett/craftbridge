@@ -77,8 +77,8 @@ impl WriterEnd {
 }
 
 /// The session's exporter while a render starts, which the render's thread keeps for the whole run and
-/// lets go of only once the run has ended (`crates/engine/src/render_queue.rs`:597, :649, :667-671, :353
-/// at the pin): every call is the session's own exporter's, made in a folder of the call's own
+/// lets go of only once the run has ended (`crates/engine/src/render_queue.rs`, `Session::start_render_with`
+/// and `run_work`): every call is the session's own exporter's, made in a folder of the call's own
 /// ([`own_folder::export`]), and the writer's end rides along with it.
 struct Rendering {
     exporter: Arc<dyn Exporter>,
@@ -498,7 +498,7 @@ pub(crate) mod tests {
     use effectcraft_render::memory::Accountant;
 
     use crate::exporter::PooledExporter;
-    use crate::exporter::tests::{Cache, ITEM, WITHIN, let_in, until};
+    use crate::exporter::tests::{Cache, HANGS_AFTER, ITEM, WITHIN, let_in, until};
     use crate::outputs::tests::{EARLIER, OWN_FOLDER, earlier_file, files_below, held_in};
 
     /// How long the fake exporter takes over a frame: the code under test is slowed, never the
@@ -793,7 +793,7 @@ pub(crate) mod tests {
         for beside_another in [false, true] {
             let _other = beside_another.then(|| let_in(&CACHES, || Ok(4 * ITEM as u64), 4, &mut |_, _| true).expect("there is memory for one"));
             LOOKS.store(0, Ordering::SeqCst);
-            let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), figure, WITHIN)));
+            let mut rig = rig_on(1, |slow| Arc::new(PooledExporter::beside(&CACHES, Arc::new(slow), figure, Some(HANGS_AFTER))));
             let (output, earlier) = (out(&rig, "card.png"), earlier_file(rig.dir.path().join("card_00000.png")));
             let (mut asked, mut meanwhile) = (None, Vec::new());
             let answer = export(
@@ -808,7 +808,7 @@ pub(crate) mod tests {
             );
             assert_eq!(answer, Err(CraftError::Cancelled));
             let took = asked.expect("the export waited as it was cancelled").elapsed();
-            assert!(took < Duration::from_secs(5), "the cancel was answered after {took:?}");
+            assert!(took < HANGS_AFTER / 2, "the cancel was answered after {took:?}");
             assert_eq!(rig.started.load(Ordering::SeqCst), 0, "the cancelled export reached the exporter that writes");
             assert_eq!(meanwhile, [OWN_FOLDER, "card_00000.png"], "an export that waits has its own folder already");
             assert_eq!(held_in(rig.dir.path()), ["card_00000.png"], "a cancelled export leaves nothing, its own folder neither");
@@ -859,7 +859,7 @@ pub(crate) mod tests {
         let mut listener = |_, _, _| {
             if inside.is_none() && started.load(Ordering::SeqCst) == 1 {
                 let begun = Instant::now();
-                inside = Some(export(&mut second.backend, &two, &mut |_, _, _| begun.elapsed() < Duration::from_secs(10), &mut unlisted));
+                inside = Some(export(&mut second.backend, &two, &mut |_, _, _| begun.elapsed() < HANGS_AFTER, &mut unlisted));
             }
             true
         };
@@ -945,7 +945,7 @@ pub(crate) mod tests {
             std::fs::write(job.path, b"the start of the movie").map_err(|error| error.to_string())?;
             let _ = progress(1, 2);
             let held = Instant::now();
-            while !(self.let_go)(progress) && held.elapsed() < Duration::from_secs(30) {
+            while !(self.let_go)(progress) && held.elapsed() < HANGS_AFTER {
                 std::thread::sleep(FRAME);
             }
             if self.looks && !progress(2, 2) {
@@ -982,7 +982,7 @@ pub(crate) mod tests {
                 return true;
             }
             released.store(true, Ordering::SeqCst);
-            assert!(wait_for_end(Some(Duration::from_secs(30)), || Path::new(&outputs[0]).exists()), "the first item's movie never reached its output");
+            assert!(wait_for_end(Some(HANGS_AFTER), || Path::new(&outputs[0]).exists()), "the first item's movie never reached its output");
             false
         };
         let stopped = export(&mut rig.backend, &request, &mut stop_once_moved, &mut |paths: &[PathBuf]| {
@@ -1073,7 +1073,7 @@ pub(crate) mod tests {
         let session = rig.backend.session().expect("a session");
         assert!(session.is_rendering(), "the call waited for a render that does not end");
         released.store(true, Ordering::SeqCst);
-        wait_for_end(Some(Duration::from_secs(30)), || {
+        wait_for_end(Some(HANGS_AFTER), || {
             session.poll_render();
             !session.is_rendering()
         });
@@ -1193,7 +1193,7 @@ pub(crate) mod tests {
     /// waits out.
     pub(crate) fn removed_once_released(folders: &Folders) -> Vec<PathBuf> {
         let mut removed = Vec::new();
-        let released = wait_for_end(Some(Duration::from_secs(30)), || {
+        let released = wait_for_end(Some(HANGS_AFTER), || {
             removed = removed_by_a_start(folders);
             journal_of(folders).is_empty()
         });
@@ -1232,7 +1232,7 @@ pub(crate) mod tests {
     /// test's, and the end it waits for is the render's own report, not a pause in place of one.
     fn release_and_wait(released: &AtomicBool, engine: &Engine) {
         released.store(true, Ordering::SeqCst);
-        assert!(wait_for_end(Some(Duration::from_secs(30)), || !rendering(engine)), "the render never ended");
+        assert!(wait_for_end(Some(HANGS_AFTER), || !rendering(engine)), "the render never ended");
     }
 
     /// A render that does not end inside the bound a panic's stop waits for, and then finishes its file,
@@ -1318,7 +1318,7 @@ pub(crate) mod tests {
         assert!(why.contains("has not ended"), "{why}");
         assert_eq!(own_folder_of(&folders), own, "the refused export deleted what its writer is still writing");
         released.store(true, Ordering::SeqCst);
-        assert!(wait_for_end(Some(Duration::from_secs(30)), || export_again().is_ok()), "the export was still refused once its writer had ended");
+        assert!(wait_for_end(Some(HANGS_AFTER), || export_again().is_ok()), "the export was still refused once its writer had ended");
         assert_eq!(std::fs::read(&output).ok().as_deref(), Some(&b"partial"[..]), "the bytes at the path are not the second export's own");
         assert!(!journal_of(&folders).contains("same"), "the export that took over left entries behind: {}", journal_of(&folders));
         engine.close().expect("the engine closes");

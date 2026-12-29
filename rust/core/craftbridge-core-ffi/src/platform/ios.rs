@@ -221,7 +221,7 @@ mod tests {
     use crate::platform::foreign_futures::{free, future_of, poll_until_ready};
     use crate::platform::{attach_metal_layer, attach_metal_layer_slot, attach_pixel_buffer, attach_pixel_buffer_slot, attach_pixel_buffer_with_turn};
     use crate::surface_tests::{
-        Claimed, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, busy_exporting, claimed, empty_preview_keeps_the_session, engine,
+        Claimed, HANGS_AFTER, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, busy_exporting, claimed, empty_preview_keeps_the_session, engine,
         engine_exporting_held, engine_on_a_device, export_inside, first_poll, held_in, holds, present_into,
     };
     use crate::{CancelToken, ProgressListener, SlotClaim};
@@ -237,6 +237,7 @@ mod tests {
     use objc2_io_surface::{kIOSurfaceBytesPerElement, kIOSurfaceBytesPerRow, kIOSurfaceHeight, kIOSurfacePixelFormat, kIOSurfaceWidth};
     use std::cell::Cell;
     use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     /// A layer the size the test asks for, at a contents scale where points and pixels differ: that way
     /// a change of the layer is visible only through a fresh read of it, which is exactly what the
@@ -246,6 +247,17 @@ mod tests {
         layer.setContentsScale(2.0);
         layer.setBounds(CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: points, height: points } });
         layer
+    }
+
+    /// Whether `layer`'s retains come back to `before`, those it had before its attach. The thread a surface is
+    /// configured on keeps a hold of the layer until it has ended, a moment after the engine has the surface back,
+    /// and an engine that kept one for good keeps the count above `before` for as long as it is waited for.
+    fn given_back(layer: &CAMetalLayer, before: usize) -> bool {
+        let begun = Instant::now();
+        while layer.retainCount() > before && begun.elapsed() < HANGS_AFTER {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        layer.retainCount() == before
     }
 
     /// The iOS attach test (plan §20), against a real Metal device and a real layer: the attached layer
@@ -307,7 +319,7 @@ mod tests {
         assert!(layer.retainCount() > before, "the attached layer is held by the engine, not only by the app");
         pollster::block_on(engine.detach_preview()).expect("the detach answers");
         pollster::block_on(engine.shut_down()).expect("the engine stops");
-        assert_eq!(layer.retainCount(), before, "the preview gave back every retain it took, and none of the app's");
+        assert!(given_back(&layer, before), "the preview gave back every retain it took, and none of the app's: {before}, {}", layer.retainCount());
     }
 
     /// A holder that notes, as it lets go of its layer, how many surfaces its instance still holds.
@@ -636,7 +648,9 @@ mod tests {
     #[test]
     fn an_object_another_slot_holds_is_refused_naming_that_slot() {
         let engine = engine_on_a_device();
-        let (handled, default) = (layer_of_side(16.0), layer_of_side(16.0));
+        // Layers of no size: their surfaces are not configured, so no thread that configures one holds a layer as its
+        // retains are read.
+        let (handled, default) = (layer_of_side(0.0), layer_of_side(0.0));
         let first = layer_slot(&engine, &handled).expect("the layer attaches in a slot of its own");
         assert_eq!(pollster::block_on(attach_metal_layer(engine.clone(), Retained::as_ptr(&default) as u64)), Ok(()));
         let retains = || [handled.retainCount(), default.retainCount()];
@@ -659,8 +673,7 @@ mod tests {
     fn after_a_suspend_both_handles_answer_not_held_each_retain_is_back_and_a_new_attach_draws() {
         let engine = engine_on_a_device();
         let (layer, buffer) = (layer_of_side(16.0), pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true));
-        let retains = || (layer.retainCount(), buffer.retain_count());
-        let before = retains();
+        let before = (layer.retainCount(), buffer.retain_count());
         let attach = || [layer_slot(&engine, &layer), buffer_slot(&engine, &buffer)].map(|handle| handle.expect("each attaches in a slot of its own"));
         let drawn = |handles: &[Claimed; 2]| handles.each_ref().map(|slot| present_into(&engine, slot.handle(), "null"));
         let held = |handles: &[Claimed; 2]| handles.each_ref().map(|slot| holds(&engine, slot.handle()));
@@ -669,7 +682,8 @@ mod tests {
         assert_eq!(held(&handles), [Ok(true), Ok(true)]);
         assert_eq!(pollster::block_on(engine.suspend_gpu()), Ok(()));
         assert_eq!(held(&handles), [Ok(false), Ok(false)], "both handles answer not held");
-        assert_eq!(retains(), before, "every retain the attaches took is back");
+        assert_eq!(buffer.retain_count(), before.1, "the buffer's retain is back");
+        assert!(given_back(&layer, before.0), "every retain of the layer's is back: {}, {}", before.0, layer.retainCount());
         assert_eq!(pollster::block_on(engine.resume_gpu()), Ok(None));
         locked(&buffer, CVPixelBufferLockFlags(0), |bytes, _, _| bytes.fill(9));
         assert_eq!(drawn(&attach()), [Ok(Presented::Shown), Ok(Presented::Shown)], "a new attach of each draws");

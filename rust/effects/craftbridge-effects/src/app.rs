@@ -24,7 +24,7 @@ use crate::shape::{Contract, Described, Door, Shape, Takes};
 use crate::{files, fill, info, mcp, methods, open_check, orphans, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
-/// (`crates/engine/src/background/jobs.rs`:206-209 at the pin).
+/// (`crates/engine/src/background/jobs.rs`).
 const JOB_LOG_KEEPS: usize = 50;
 
 /// A hosted EffectCraft session: the MCP server built at construction, which owns the headless
@@ -333,12 +333,12 @@ impl CraftApp for EffectCraftApp {
     /// Both of wgpu's failure callbacks are then installed on the device — the device-lost callback
     /// wgpu calls when the driver retires it, and the uncaptured-error callback wgpu calls for an
     /// error no call claimed — and both call one failure path, as the compositor's own installer
-    /// does (`crates/gpu/src/readback.rs`:348-362), in the words it and EffectCraft's desktop app
+    /// does (`crates/gpu/src/readback.rs`, `install`), in the words it and EffectCraft's desktop app
     /// give each. That path reports to the core's notice for this device and to the compositor's
     /// shared-device notifier, which a borrowed device's owner must forward to so pending readbacks
-    /// settle the moment the device is gone (`crates/gpu/src/context.rs`:826-830, :1070-1078). The
-    /// first report is the one the notice keeps, and the engine drops the GPU before the next call
-    /// (§17).
+    /// settle the moment the device is gone (`crates/gpu/src/context.rs`, `GpuContext::new` and
+    /// `GpuContext::device_failure_notifier`). The first report is the one the notice keeps, and the engine
+    /// drops the GPU before the next call (§17).
     fn attach_gpu(&mut self, gpu: &GpuDevice) -> Result<()> {
         let Some((adapter, device, queue)) = gpu.parts() else {
             let Some(session) = self.server.backend().session() else {
@@ -374,7 +374,7 @@ impl CraftApp for EffectCraftApp {
 
     /// Put the session back on the CPU: the device goes out of the session, and the note takes the
     /// first failure's words when a failure is why (§17), as EffectCraft's desktop app notes a
-    /// retired device (`crates/ui-egui/src/app/gpu.rs`:69-70), so `info.gpu` names it afterwards.
+    /// retired device (`crates/ui-egui/src/app/gpu.rs`, `apply_gpu_failure`), so `info.gpu` names it afterwards.
     /// Nothing was attached: nothing to drop — the app keeps answering what it answered before.
     fn drop_gpu(&mut self) {
         self.display = None;
@@ -433,6 +433,7 @@ fn not_answered<'a>(method: &str, entry: &str, answered: impl Iterator<Item = &'
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exporter::tests::HANGS_AFTER;
     use crate::session::tests::Scratch;
     use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
@@ -441,10 +442,6 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
-
-    /// How long a test waits for what must come before it fails rather than hangs: a bound on a failure,
-    /// never a timing a passing test depends on.
-    const DEADLINE: Duration = Duration::from_secs(30);
 
     /// Every progress method's render request is found where the method reads it, so the hardware choice
     /// is read from the request the method renders and from nothing else in its parameters.
@@ -755,7 +752,7 @@ mod tests {
                 let _ = end.send(());
                 let ended = Instant::now();
                 while !self.work_ended() {
-                    assert!(ended.elapsed() < DEADLINE, "the task's work never ended once the test ended it");
+                    assert!(ended.elapsed() < HANGS_AFTER, "the task's work never ended once the test ended it");
                     std::thread::sleep(Duration::from_millis(1));
                 }
             }
@@ -793,7 +790,7 @@ mod tests {
         let photo = photo(&scratch, "photo.png");
         let (engine, heard) = telling(app, || ());
         let started = engine.request("exec", import_in_the_background(&photo)).expect("the import starts");
-        let record = record_of(heard.recv_timeout(DEADLINE).expect("the import was never told").1);
+        let record = record_of(heard.recv_timeout(HANGS_AFTER).expect("the import was never told").1);
         assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
         let get_project = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_project", "arguments": {}}});
         let project = engine.mcp(&get_project.to_string()).expect("get_project answers").unwrap_or_default();
@@ -826,7 +823,7 @@ mod tests {
         let beats = Arc::new(Beats::default());
         let read = beats.clone();
         let (_engine, heard) = telling(Counted { app, task, beats: beats.clone(), end_work: Some(end_work) }, move || read.now());
-        let ((tick, while_it_ran), event) = heard.recv_timeout(DEADLINE).expect("the task was never told");
+        let ((tick, while_it_ran), event) = heard.recv_timeout(HANGS_AFTER).expect("the task was never told");
         let first = beats.first_finished.load(Ordering::SeqCst);
         assert!(tick <= first, "the task had finished when tick {first} began and was told at tick {tick}");
         assert!(while_it_ran, "the task was told once tick {tick}, which landed it, had ended");
@@ -835,8 +832,8 @@ mod tests {
     }
 
     /// A failed task is told with its message, and a cancelled one as cancelled, each once. One poll applies the
-    /// tasks it finds finished in the order they started (`poll_jobs`, `crates/engine/src/background/jobs.rs`:214-221
-    /// at the pin), but these two may finish in different polls, so their records are compared by task.
+    /// tasks it finds finished in the order they started (`poll_jobs`, `crates/engine/src/background/jobs.rs`),
+    /// but these two may finish in different polls, so their records are compared by task.
     #[test]
     fn a_failed_and_a_cancelled_task_are_each_told_once() {
         let scratch = Scratch::new(false, None);
@@ -854,7 +851,7 @@ mod tests {
         engine.request("exec", json!({"command": "jobs.cancel", "params": {"job": cancelled["job"]}})).expect("jobs.cancel answers");
         let ends: BTreeMap<String, (Value, Value)> = (0..2)
             .map(|_| {
-                let record = record_of(heard.recv_timeout(DEADLINE).expect("a task was never told").1);
+                let record = record_of(heard.recv_timeout(HANGS_AFTER).expect("a task was never told").1);
                 (record["id"].to_string(), (record["status"].clone(), record["message"].clone()))
             })
             .collect();

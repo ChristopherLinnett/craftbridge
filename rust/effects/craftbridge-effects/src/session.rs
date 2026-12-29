@@ -333,7 +333,7 @@ pub(crate) fn beside(session: &Session, services: Arc<dyn Services>) -> Session 
 
 /// Put `project`, the one `session` holds with another path here and there, in its place, as EffectCraft's
 /// own edits outside the undo history are made (`Session::edit_without_undo`,
-/// `crates/engine/src/session/edit.rs`:168-176, which it keeps to its crate): no undo step, and the steps
+/// `crates/engine/src/session/edit.rs`, which it keeps to its crate): no undo step, and the steps
 /// undone from this state stay on their branches ([`keep_branches`]).
 pub(crate) fn restate(session: &mut Session, project: Arc<Project>) {
     let before = std::mem::replace(&mut session.project, project);
@@ -551,8 +551,8 @@ fn build_with_memory(platform: Platform, folders: &Folders, choice: &HardwareCho
 
 /// The key every read of the document's state answers the project's identity under: `projectEpoch`,
 /// the engine's own word for it — its `timeline.revealMask` event carries the same value under
-/// this key (`cmd/mask.rs:179` at the pin), and the one counter it reads from is
-/// `script_ui.project_epoch` (`scriptui.rs:486`). One key serves every read, so a caller
+/// this key (`crates/engine/src/cmd/mask.rs`, `new_mask`), and the one counter it reads from is
+/// `script_ui.project_epoch` (`crates/engine/src/scriptui.rs`, `ScriptUi`). One key serves every read, so a caller
 /// that holds state by id compares one value and needs no inference.
 pub const PROJECT_EPOCH_KEY: &str = "projectEpoch";
 

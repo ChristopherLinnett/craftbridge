@@ -39,9 +39,10 @@ impl Probe {
     }
 }
 
-/// How long a held export waits for the test's word before it reports anyway, so that a test that never
-/// sends it fails on its own assertions rather than hanging the run.
-const HELD_BOUND: Duration = Duration::from_secs(10);
+/// How long a wait goes on before a test takes it for one with no end: a held export then reports without
+/// the test's word, and every other wait fails its test rather than hanging the run. A machine shared by
+/// several builds takes many times as long for the same call, so only a wait that hangs meets it.
+pub(crate) const HANGS_AFTER: Duration = Duration::from_secs(300);
 
 impl Drop for Probe {
     fn drop(&mut self) {
@@ -91,7 +92,7 @@ impl CraftApp for Probe {
         }
         if let Some((started, go)) = &self.held {
             let _ = started.send(());
-            let _ = go.recv_timeout(HELD_BOUND);
+            let _ = go.recv_timeout(HANGS_AFTER);
         }
         if let Some(output) = params.get("output").and_then(Value::as_str) {
             list_outputs(&[PathBuf::from(output)])?;
@@ -193,7 +194,7 @@ fn started_on(probe: Probe, gpu: GpuChoice) -> Arc<Engine> {
 
 /// An engine as [`engine`], or on the host's device as [`engine_on_a_device`] when `on_a_device`, whose every
 /// export is held at its start: it says so on the first channel answered, and makes its first report only
-/// once the test sends on the second, or [`HELD_BOUND`] has passed.
+/// once the test sends on the second, or [`HANGS_AFTER`] has passed.
 pub(crate) fn engine_exporting_held(on_a_device: bool) -> (Arc<Engine>, Receiver<()>, Sender<()>) {
     let ((started, has_started), (let_go, go)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel());
     let mut probe = Probe::new(on_a_device);
@@ -206,7 +207,7 @@ pub(crate) fn engine_exporting_held(on_a_device: bool) -> (Arc<Engine>, Receiver
 pub(crate) fn export_inside<'a>(engine: &'a Engine, has_started: &Receiver<()>) -> impl Future<Output = Result<String, CraftError>> + Unpin + 'a {
     let export = first_poll(Box::pin(engine.request_with_progress("export".into(), "{}".into(), Arc::new(Heard::default()), CancelToken::new())))
         .expect_err("the export runs until its first report");
-    has_started.recv_timeout(HELD_BOUND).expect("the engine is inside the export");
+    has_started.recv_timeout(HANGS_AFTER).expect("the engine is inside the export");
     export
 }
 
@@ -535,7 +536,7 @@ fn export_heard_by_a_listener_that_calls_back<T: Send + Clone + 'static>(engine:
     let exporting = Arc::clone(engine);
     let hearing = Arc::clone(&listener);
     std::thread::spawn(move || answer.send(pollster::block_on(exporting.request_with_progress("export".into(), "{}".into(), hearing, CancelToken::new()))));
-    let export = answered.recv_timeout(std::time::Duration::from_secs(10)).expect("the export and its listener waited for each other");
+    let export = answered.recv_timeout(HANGS_AFTER).expect("the export and its listener waited for each other");
     let heard = listener.answered.lock().expect("the list is not poisoned").clone();
     (export, heard)
 }

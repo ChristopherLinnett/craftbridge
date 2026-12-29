@@ -516,7 +516,7 @@ type Way = fn(&mut EffectCraftApp, &[Value]) -> Result<Value, String>;
 /// undo. A batch does on a session that had no step to undo: it folds its steps from the last project it saw with
 /// the undo line as it was, which is then the one it opened. On a session that had one, the opening has emptied the
 /// line, the project it folds from is gone, and each edit stays a step of its own
-/// (`crates/engine/src/cmd/batch.rs`:72-101 and :141-148 at the pin).
+/// (`crates/engine/src/cmd/batch.rs`, `batch` and `fold`).
 const WAYS: [(&str, bool, Way); 5] = [
     ("a `run`", false, |app, steps| call(app, "run", &json!({"steps": steps}))),
     ("a `replay`", false, replayed),
@@ -680,7 +680,7 @@ fn the_states_an_opening_call_left_keep_their_ids_their_branches_and_the_saved_o
 }
 
 /// EffectCraft's journal of the commands it ran holds ten thousand and drops its oldest thousand past that
-/// (`crates/engine/src/session/dispatch.rs`:60-63 at the pin), so a batch can open a project and run enough
+/// (`crates/engine/src/session/dispatch.rs`, `Session::execute`), so a batch can open a project and run enough
 /// after it that no entry of the opening is left. The project it leaves open is one it opened all the same.
 #[test]
 fn an_opening_its_batch_pushed_out_of_the_engines_journal_is_checked() -> Result<(), String> {
@@ -807,7 +807,7 @@ fn a_neighbour(moved: &Moved) -> Result<PathBuf, String> {
 
 /// The engine's fault, held as a statement: an atomic batch that opened another project and then
 /// failed restores the project, but leaves the session at the other project's file
-/// (`crates/engine/src/cmd/batch.rs`:102-109 at the pin). The project open does not stand at the file the
+/// (`crates/engine/src/cmd/batch.rs`, `batch`). The project open does not stand at the file the
 /// session is left at, so the call runs no check, and the restored project's media are not looked for in
 /// the other project's folder.
 #[test]
@@ -833,7 +833,7 @@ fn a_failed_batch_that_opened_another_project_runs_no_check() -> Result<(), Stri
 }
 
 /// A replay line that expects an error reports a met expectation as it reports a command that
-/// succeeded (`crates/engine/src/replay.rs`:471 at the pin), so a batch that opened another project and
+/// succeeded (`crates/engine/src/replay.rs`, `run_step`), so a batch that opened another project and
 /// rolled back is reported ok. The session tells what the report hides: it stands at the other project's
 /// file, with the project the replay opened first, which is not checked there.
 #[test]

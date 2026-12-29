@@ -191,13 +191,16 @@ pub(crate) fn placement_errors(targets: &[SwiftTarget]) -> Vec<String> {
 /// scratch tree). The one way every check asks a Swift package what it holds — its targets, their types
 /// and paths, and the packages it takes — so a manifest spelling SwiftPM still accepts (a deprecated
 /// `.package(name:url:…)`, a target moved by `path:`) cannot be read one way by one check and another way,
-/// or not at all, by the next. `shown` is how a message names the manifest.
+/// or not at all, by the next. `shown` is how a message names the manifest. SwiftPM asks git about the
+/// checkout the package is in, so it starts without the caller's repository, as [`describe_package`]'s does.
 pub(crate) fn dump_package(package_dir: &Path, shown: &str) -> Result<Option<serde_json::Value>, String> {
     if !package_dir.join("Package.swift").is_file() {
         return Ok(None);
     }
-    let output = craftbridge_process::guarded_output_of(Command::new("xcrun").args(["swift", "package", "dump-package"]).current_dir(package_dir))
-        .map_err(|error| format!("{shown}: cannot ask SwiftPM for its manifest: {error}"))?;
+    let output = craftbridge_process::guarded_output_of(
+        crate::git::without_callers_repository(Command::new("xcrun")).args(["swift", "package", "dump-package"]).current_dir(package_dir),
+    )
+    .map_err(|error| format!("{shown}: cannot ask SwiftPM for its manifest: {error}"))?;
     if !output.status.success() {
         let text = String::from_utf8_lossy(&output.stderr);
         return Err(format!("{shown}: `swift package dump-package` failed: {}", text.trim()));
@@ -229,7 +232,7 @@ pub(crate) fn describe_package(package_dir: &Path, shown: &str) -> Result<Option
     if !package_dir.join("Package.swift").is_file() {
         return Ok(None);
     }
-    let output = Command::new("xcrun")
+    let output = crate::git::without_callers_repository(Command::new("xcrun"))
         .args(["swift", "package", "describe", "--type", "json"])
         .current_dir(package_dir)
         .output()
@@ -633,5 +636,62 @@ mod tests {
         for name in ["CraftBridge", "CraftBridgeEffects"] {
             assert!(errors.iter().any(|e| e.starts_with(&format!("ios/sdk/Package.swift: target `{name}` sits in `src/{name}`"))), "{errors:?}");
         }
+    }
+
+    /// The two reads of a Swift package start SwiftPM without the caller's repository, so the git SwiftPM
+    /// asks sees the checkout the package stands in, never a repository a hook exported. The child of the
+    /// rerun below runs both with a hook's variables set and an `xcrun` stand-in first on `PATH`: the
+    /// stand-in records the repository variables it was started with and answers with the least JSON each
+    /// read can read, so a read that kept a variable is named by what the stand-in saw, not by whether
+    /// SwiftPM happened to fail.
+    #[test]
+    fn the_two_reads_of_a_swift_package_start_without_the_callers_repository() {
+        let standin = Scratch::new("direction-xcrun");
+        let record = standin.0.join("variables");
+        standin.program(
+            "xcrun",
+            "#!/bin/sh
+{\n    for name in GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT; do
+        eval \"held=\\${$name:-}\"
+        printf '%s=%s\\n' \"$name\" \"${held:-none}\"
+    done
+} >\"$XTASK_STANDIN_RECORD\"
+printf '{\"targets\": []}\\n'\n",
+        );
+        let another = Scratch::new("direction-other-repository");
+        crate::git::output(&another.0, &["init", "-q"]).unwrap();
+        let path = format!("{}:{}", standin.0.display(), std::env::var("PATH").unwrap());
+        craftbridge_process::rerun(
+            "direction::tests::child_records_how_swiftpm_was_started",
+            &[
+                ("PATH", std::ffi::OsStr::new(&path)),
+                ("XTASK_STANDIN_RECORD", record.as_os_str()),
+                ("GIT_DIR", another.0.join(".git").as_os_str()),
+                ("GIT_WORK_TREE", another.0.as_os_str()),
+            ],
+            "SwiftPM was started with the caller's repository",
+        )
+        .unwrap();
+    }
+
+    /// The child half of the test above: run only when that rerun starts it, with a hook's variables set
+    /// and the stand-in `xcrun` first on `PATH`. Each read's own record must say the stand-in saw no
+    /// repository of the caller's.
+    #[test]
+    #[ignore = "run by the_two_reads_of_a_swift_package_start_without_the_callers_repository, in a hook's environment"]
+    fn child_records_how_swiftpm_was_started() {
+        let record = std::env::var_os("XTASK_STANDIN_RECORD").unwrap();
+        assert!(std::env::var_os("GIT_DIR").is_some(), "the parent sets the hook's GIT_DIR");
+        let package = Scratch::new("direction-package");
+        package.write("Package.swift", "// swift-tools-version: 6.2\n");
+        let said_nothing_of_the_caller = |read: &str| {
+            let seen = std::fs::read_to_string(&record).unwrap();
+            assert!(!seen.lines().next().unwrap_or_default().is_empty(), "{read}: the stand-in recorded nothing: {seen:?}");
+            assert!(seen.lines().all(|line| line.ends_with("=none")), "{read}: SwiftPM was started with the caller's repository:\n{seen}");
+        };
+        dump_package(&package.0, "the scratch manifest").unwrap().unwrap();
+        said_nothing_of_the_caller("`dump-package`");
+        describe_package(&package.0, "the scratch manifest").unwrap().unwrap();
+        said_nothing_of_the_caller("`describe`");
     }
 }

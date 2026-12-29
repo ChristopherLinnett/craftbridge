@@ -16,8 +16,9 @@ let package = Package(
     targets: [
         // The framework is named for its target, never for a crate: which crate is the native library is
         // the layer table's to say (rust/xtask/src/layers.rs), and `cargo xtask xcframework` builds the one
-        // it gives. A checkout names the folder it is built into; a release's copy of this manifest names
-        // the zip its release serves, and that zip's checksum, in its place.
+        // it gives. A checkout names the folder it is built into; the manifest tools/release.sh writes of
+        // this one, at the root of the commit a release's tag names, names the zip on that tag's GitHub
+        // release, and its checksum, in its place.
         .binaryTarget(name: "CraftBridgeFFIBinary", path: "Frameworks/CraftBridgeFFIBinary.xcframework"),
         .target(name: "CraftBridgeFFI", dependencies: ["CraftBridgeFFIBinary"]),
         .target(name: "CraftBridge", dependencies: ["CraftBridgeFFI"]),

@@ -21,9 +21,14 @@
 // it, and every clause after it, may compile: refusing a guide block over a maybe would
 // punish real code.
 //
+// It also answers which strings of the code those builds compile name a command the file sends
+// the engine, a command's id or a request's body, since the compiler takes an id whatever it
+// says; the check looks each one up.
+//
 // The answer is stdout, one line each: `S` and the file for a file read, then `I`, the file
-// and the line for each of its lines that compile to nothing; `E`, the file and a reason
-// for a file that could not be read.
+// and the line for each of its lines that compile to nothing, and `C`, the file, the line and
+// the string for each one that names a command; `E`, the file and a reason for a file that
+// could not be read.
 
 import Foundation
 import SwiftDiagnostics
@@ -160,11 +165,58 @@ final class StringBodies: SyntaxVisitor {
     }
 }
 
+// The one string an expression is, as an argument or as the JSON value made of it; none for any
+// other expression.
+func string(_ expression: ExprSyntax) -> StringLiteralExprSyntax? {
+    if let member = expression.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "jsonValue" {
+        return member.base.flatMap(string)
+    }
+    if let call = expression.as(FunctionCallExprSyntax.self), name(of: call) == "string", call.arguments.count == 1 {
+        return call.arguments.first.flatMap { string($0.expression) }
+    }
+    if let tuple = expression.as(TupleExprSyntax.self), tuple.elements.count == 1 {
+        return tuple.elements.first.flatMap { string($0.expression) }
+    }
+    return expression.as(StringLiteralExprSyntax.self)
+}
+
+// The name a call calls, whatever it is called on.
+func name(of call: FunctionCallExprSyntax) -> String? {
+    call.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text
+        ?? call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text
+}
+
+// What a string says, `filledIn` standing for each value the app fills in as it runs; none for
+// one the compiler refuses.
+func value(of string: StringLiteralExprSyntax) -> String? {
+    let segments = string.segments.map { segment -> StringLiteralSegmentListSyntax.Element in
+        guard segment.is(ExpressionSegmentSyntax.self) else {
+            return segment
+        }
+        return .stringSegment(StringSegmentSyntax(content: .stringSegment(filledIn)))
+    }
+    return string.with(\.segments, StringLiteralSegmentListSyntax(segments)).representedLiteralValue
+}
+
+// The key a request's body, a step's envelope and an argument name a command's id by.
+let command = "command"
+
+// The calls whose first argument is a command's id.
+let stepsAndCalls = ["exec", "RunStep"]
+
+// A number, which JSON reads inside a string and as a value of its own, and which no id holds:
+// `FILLED_IN` of rust/xtask/src/guide_samples.rs, which looks up no id that holds it.
+let filledIn = "8080808080"
+
 // The `#if` branches no ship compiles, each as the set of ships it compiles on: a clause
-// compiles on a ship where the clause enclosing it does and the compiler would take it.
+// compiles on a ship where the clause enclosing it does and the compiler would take it. And, of
+// the code some ship compiles, each string that names a command: the first argument of `exec` or
+// of a step, what stands beside the label or the key `command`, and a request's body, a string
+// that holds that key, on one line or many, wherever it stands.
 final class DeadBranches: SyntaxVisitor {
     var marks: Marks
     let ships: [Ship]
+    private(set) var sent: [StringLiteralExprSyntax] = []
     private var enclosing: [Set<Int>]
 
     init(marks: Marks, ships: [Ship]) {
@@ -215,6 +267,40 @@ final class DeadBranches: SyntaxVisitor {
             }
         }
         return .skipChildren
+    }
+
+    override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+        if let first = node.arguments.first, first.label == nil, stepsAndCalls.contains(name(of: node) ?? "") {
+            send(first.expression)
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: LabeledExprSyntax) -> SyntaxVisitorContinueKind {
+        if node.label?.text == command {
+            send(node.expression)
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: DictionaryElementSyntax) -> SyntaxVisitorContinueKind {
+        if string(node.key).flatMap(value(of:)) == command {
+            send(node.value)
+        }
+        return .visitChildren
+    }
+
+    override func visit(_ node: StringLiteralExprSyntax) -> SyntaxVisitorContinueKind {
+        if value(of: node)?.contains("\"\(command)\"") == true {
+            send(ExprSyntax(node))
+        }
+        return .visitChildren
+    }
+
+    private func send(_ expression: ExprSyntax) {
+        if let string = string(expression), enclosing.last?.isEmpty == false {
+            sent.append(string)
+        }
     }
 }
 
@@ -279,6 +365,13 @@ func answer(file: String, ships: [Ship]) {
     }
     if lineStart < text.count, marks.lineIsInert(text, from: lineStart, to: text.count) {
         print("I\t\(file)\t\(line)")
+    }
+    let lines = SourceLocationConverter(fileName: file, tree: tree)
+    for string in branches.sent {
+        let line = lines.location(for: string.positionAfterSkippingLeadingTrivia).line
+        // On one line, as every answer is: JSON reads a space where the string breaks its line.
+        let said = (value(of: string) ?? "").map { $0.isNewline || $0 == "\t" ? " " : $0 }
+        print("C\t\(file)\t\(line)\t\(String(said))")
     }
 }
 

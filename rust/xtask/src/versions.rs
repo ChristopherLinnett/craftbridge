@@ -544,4 +544,37 @@ guava = { group = "com.google.guava", name = "guava", version = "33.0.0" }
         let wrapper = std::fs::read_to_string(root.join(WRAPPER_PROPERTIES)).unwrap();
         assert!(wrapper_version(&wrapper).is_ok());
     }
+
+    /// An app's author copies these versions out of prose and out of blocks no build reads, so a newer pin would
+    /// leave them behind. Kotlin reads the classes of the release line after its own, and of none later.
+    #[test]
+    fn the_readme_and_the_android_guide_print_the_versions_the_build_pins() {
+        let root = crate::repo_root();
+        let read = |file: &str| crate::scan::read_text(&root.join(file)).unwrap();
+        let catalog = crate::pins::catalog(&root).unwrap().expect("the repository has an Android build");
+        let pin = |key: &str| catalog["versions"][key].as_str().unwrap().to_string();
+        let (plugin, kotlin, jdk) = (pin("agp"), pin("kotlin"), pin("jdk"));
+        let (oldest, newest) = (pin("android-minSdk"), pin("android-compileSdk"));
+        let gradle = wrapper_version(&read(WRAPPER_PROPERTIES)).unwrap();
+        let line = numbers(&kotlin);
+        let reads = format!("a Kotlin compiler of {}.{} or later", line[0], line[1] - 1);
+        let guide = [
+            format!("`minSdk` {oldest} "),
+            format!("compile against SDK {newest}."),
+            reads.replacen('a', "A", 1),
+            format!("built and tested with the Android Gradle plugin {plugin}, Kotlin {kotlin}, Gradle {gradle} and JDK {jdk}."),
+        ];
+        let readme = [
+            format!("`minSdk` {oldest}, `compileSdk` {newest},"),
+            reads,
+            format!("id(\"com.android.application\") version \"{plugin}\" apply false"),
+            format!("id(\"org.jetbrains.kotlin.android\") version \"{kotlin}\" apply false"),
+        ];
+        for (file, lines) in [("docs/integration-android.md", guide), ("README.md", readme)] {
+            let text = read(file);
+            for line in lines {
+                assert!(text.contains(&line), "{file} does not say `{line}`, which the build pins");
+            }
+        }
+    }
 }

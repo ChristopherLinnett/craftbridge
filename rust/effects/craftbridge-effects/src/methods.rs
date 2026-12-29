@@ -143,10 +143,10 @@ fn exec_on_engine(backend: &mut Backend, command: &str, params: &Value, step: Op
 }
 
 /// The model downloads fetch their weights by starting the system's `curl`
-/// (`crates/engine/src/analysis/models.rs`:639-660 at the pin, which is why the engine's own command
-/// specs mark both commands "desktop; uses the system curl":718,:747). A phone has no `curl` to
+/// (`crates/engine/src/analysis/models.rs`, `download_with`, which is why the engine's own command
+/// specs there mark both commands "desktop; uses the system curl"). A phone has no `curl` to
 /// start, and a phone's session starts no process (plan §29); so the plug-in withholds both ids at
-/// its own door, as the confinement withholds its own commands (`crates/automation/src/confine.rs`:285).
+/// its own door, as the confinement withholds its own commands (`crates/automation/src/confine.rs`, `REFUSED`).
 /// Install from File — `roto.model.install` and `face.model.install` reading a file inside the
 /// container — is the phone's way to get weights, and stays open.
 const NO_PROCESS: [&str; 2] = ["roto.model.download", "face.model.download"];
@@ -185,13 +185,14 @@ pub fn withheld_outright(command: &str) -> bool {
 pub(crate) const RENDER: &str = "renderQueue.render";
 
 /// Every command that has the session's exporter write a render: those that start a render of the
-/// queue — [`RENDER`] (`crates/engine/src/cmd/render_queue.rs`:718) and the watch folder's two, which
-/// render the projects they find (`crates/engine/src/cmd/watch_folder.rs`:74, :138-155), as
-/// `start_render` has no other caller — and the two that hand the exporter a job of their own: Save
-/// Current Preview, which renders the work area straight to a movie (`crates/engine/src/cmd/render_queue.rs`:842-874), and
-/// Export Timeline, which by default renders each layer a timeline cannot hold to a ProRes movie in a
-/// staging folder of a random name (`crates/engine/src/cmd/timeline.rs`:113-155, :157-215,
-/// `crates/engine/src/cmd/timeline/staging.rs`:17-36). `Exporter::export` has no other caller. The
+/// queue — [`RENDER`] (`crates/engine/src/cmd/render_queue.rs`, `render`) and the watch folder's two, which
+/// render the projects they find (`crates/engine/src/cmd/watch_folder.rs`, `render_project`), as nothing
+/// else calls `Session::start_render` or `Session::start_render_with` — and the two that hand the exporter
+/// a job of their own: Save Current Preview, which renders the work area straight to a movie
+/// (`crates/engine/src/cmd/render_queue.rs`, `save_current_preview`), and Export Timeline, which by default
+/// renders each layer a timeline cannot hold to a ProRes movie in a staging folder of a random name
+/// (`crates/engine/src/cmd/timeline.rs`, `export_timeline_work` and `prerender`,
+/// `crates/engine/src/cmd/timeline/staging.rs`, `Movie`). `Exporter::export` has no other caller. The
 /// pending-export journal learns a render's files only from the render runner, which lists them
 /// before the render starts, so a call that reaches one of these any other way would write files no
 /// restart could delete, and the door refuses it. Export Timeline is the one of these the call
@@ -206,14 +207,14 @@ const UNLISTED_RENDERS: [&str; 5] = [RENDER, "file.watchFolder", "file.watchFold
 const EXPORT_TIMELINE: &str = "file.exportTimeline";
 
 /// The command that generates a Content-Aware Fill: it writes a sequence of frames into a folder on a
-/// background task (`crates/engine/src/cmd/content_fill.rs`:495-598 at the pin), outside the exporter,
+/// background task (`crates/engine/src/cmd/content_fill.rs`, `generate`), outside the exporter,
 /// so the pending-export journal learns the frames only from the fill runner, which lists them before
 /// the task starts.
 pub(crate) const FILL: &str = "contentFill.generate";
 
 /// Every command that has a fill's frames written: [`FILL`] itself and Content-Aware Fill Layer, which
 /// generates when it is given any parameter and otherwise only opens the panel
-/// (`crates/engine/src/cmd/content_fill.rs`:659-665). A headless session has no panel to open, so the
+/// (`crates/engine/src/cmd/content_fill.rs`, `open_panel`). A headless session has no panel to open, so the
 /// door refuses it whatever it is given, and only the fill runner generates, after it has listed.
 const UNLISTED_FILLS: [&str; 2] = [FILL, "layer.newContentAwareFill"];
 
@@ -243,10 +244,10 @@ pub(crate) const BATCH: &str = "engine.batch";
 /// Every command one call reaches, each with the parameters it is reached with: the command itself,
 /// then, for an `engine.batch`, each of its steps, whose ids the plug-in must read here because the
 /// engine runs them itself and never brings them back through this door. It reads them as the engine
-/// does — `command`, else `id` (`crates/engine/src/cmd/batch.rs`:77-81), and never as a `$N`, which
-/// the engine substitutes only in the parameters (:85) — with each step's own `params`, and only one
+/// does — `command`, else `id` (`crates/engine/src/cmd/batch.rs`, `batch`), and never as a `$N`, which
+/// the engine substitutes only in the parameters — with each step's own `params`, and only one
 /// level deep, because a `batch` inside a batch runs no steps at all: the engine refuses the nested
-/// one before it runs (`NOT_IN_BATCH`, `crates/engine/src/cmd/batch.rs`:14,:82). It is the one reader
+/// one before it runs (`NOT_IN_BATCH` there). It is the one reader
 /// of the commands a call reaches, for every rule the door holds them to, the copies it hands the
 /// commands that write beside their source among them ([`crate::imports`]), and each rule is asked of
 /// every command it yields: a step a rule lets through must never stand in for the batch's later steps.
@@ -274,13 +275,13 @@ fn unlisted_write<'a>(command: &'a str, params: &'a Value) -> Option<&'a str> {
 
 /// The one withheld render a call can be read to start nothing: Export Timeline's `prerender`
 /// parameter, which at the pin reads as the mode that renders nothing when it is the bool `false`
-/// (`crates/engine/src/cmd/timeline.rs`:169-174; absent, `true` or any other kind reads as
+/// (`crates/engine/src/cmd/timeline.rs`, `export_timeline`; absent, `true` or any other kind reads as
 /// `Unsupported`, the rendering default) or a spelling `PrerenderMode::parse` maps there —
 /// `none`, `off`, `false` or `no`, after lower-casing and dropping spaces, underscores and hyphens
-/// (`crates/interchange/src/export.rs`:32-40). In that mode no layer plans as a pre-render
-/// (`crates/interchange/src/export.rs`:192-197 answers `Plan::Render` under no mode but `All` and
+/// (`crates/interchange/src/export.rs`). In that mode no layer plans as a pre-render
+/// (`plan` there answers `Plan::Render` under no mode but `All` and
 /// `Unsupported`), and only a plan of `Render` has Export Timeline's work call the exporter
-/// (`crates/engine/src/cmd/timeline.rs`:232-249), so such a call renders nothing: it writes the one
+/// (`crates/engine/src/cmd/timeline.rs`, `export_timeline_work`), so such a call renders nothing: it writes the one
 /// file its own `path` names, where a call that does render also fills staging folders no listing
 /// could name. The door may read the parameter as the engine will only where nothing changes it
 /// between the two readings: `exec`'s and `run`'s parameters pass to the engine untouched, and a

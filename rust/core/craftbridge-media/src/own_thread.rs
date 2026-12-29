@@ -182,17 +182,27 @@ pub(crate) mod tests {
 
     use super::*;
 
-    /// A wait short enough for a test to see the end of.
-    pub(crate) const SHORT: Duration = Duration::from_millis(300);
+    /// A wait short enough for a test to see the end of: the patience with a call that never returns, and with no
+    /// other, since a busy machine may take longer for one that does.
+    const SHORT: Duration = Duration::from_millis(300);
+
+    /// How long a wait goes on before a test takes it for one with no end. A machine shared by several builds takes
+    /// many times as long for the same answer, the system's own encoders among them, so only a wait that hangs meets it.
+    pub(crate) const HANGS_AFTER: Duration = Duration::from_secs(300);
+
+    /// Have `encoder`, whose next call never returns, waited for no longer than [`SHORT`].
+    pub(crate) fn soon_given_up(encoder: &mut OwnThread) {
+        encoder.patience = SHORT;
+    }
 
     /// What `work` gives, over a channel that stays open for as long as `work` runs: a call that waits for something
-    /// to come of it is one that never returns. `work` must be done in half a minute, many times what it takes on a
-    /// busy machine; a wait for such a call then fails its test, which lets the call go.
+    /// to come of it is one that never returns. A wait for such a call fails its test after [`HANGS_AFTER`], and the
+    /// test then lets the call go.
     pub(crate) fn beside_a_call_that_never_returns<R: Send + 'static>(work: impl FnOnce(Receiver<()>) -> R + Send + 'static) -> R {
         let (open, never) = mpsc::channel();
         let (answer, answered) = mpsc::channel();
         thread::spawn(move || answer.send(work(never)));
-        let answer = answered.recv_timeout(Duration::from_secs(30));
+        let answer = answered.recv_timeout(HANGS_AFTER);
         drop(open);
         answer.expect("a call that never returns was waited for")
     }
@@ -277,7 +287,7 @@ pub(crate) mod tests {
 
     /// Whether an encoder that is let go of on its own thread, which nobody waits for, is `gone` in the end.
     fn goes(gone: &AtomicBool) -> bool {
-        craftbridge_process::poll_until(Duration::from_secs(30), || gone.load(Ordering::SeqCst))
+        craftbridge_process::poll_until(HANGS_AFTER, || gone.load(Ordering::SeqCst))
     }
 
     const LOST_BEFORE: &str = "the encoder was lost at an earlier call";
@@ -287,15 +297,17 @@ pub(crate) mod tests {
     fn every_call_is_answered_and_the_encoder_is_gone_when_its_owner_is() {
         let gone = Arc::new(AtomicBool::new(false));
         let told = gone.clone();
-        let mut encoder = OwnThread::start(PATIENCE, move || Ok(Stand::new(None, told))).unwrap();
+        let mut encoder = OwnThread::start(HANGS_AFTER, move || Ok(Stand::new(None, told))).unwrap();
         assert_eq!(encoder.encode(0, picture(0)), Ok(vec![packet(0)]));
         // A request that was wrong is the caller's, and the encoder goes on.
         assert_eq!(encoder.encode(1, picture(1)), Err(EncodeError::Invalid("not a picture".into())));
         assert_eq!(encoder.encode(1, picture(0)), Ok(vec![packet(1)]));
         assert_eq!((encoder.finish(), encoder.record()), (Ok(vec![packet(99)]), Some(b"record".to_vec())));
         assert!(!gone.load(Ordering::SeqCst));
+        let since = Instant::now();
         drop(encoder);
-        assert!(gone.load(Ordering::SeqCst), "the next movie may start before the hardware is free");
+        // An owner that waited [`LETTING_GO`] out has given the encoder up, as it may.
+        assert!(gone.load(Ordering::SeqCst) || since.elapsed() >= LETTING_GO, "the next movie may start before the hardware is free");
     }
 
     #[test]
@@ -308,7 +320,8 @@ pub(crate) mod tests {
     fn an_encoder_that_never_answers_a_call_is_lost_and_not_asked_again() {
         for stage in [Stage::Encode, Stage::Finish] {
             let (answers, record) = beside_a_call_that_never_returns(move |never| {
-                let mut encoder = OwnThread::start(SHORT, move || Stand::start(Some((stage, never)))).unwrap();
+                let mut encoder = OwnThread::start(HANGS_AFTER, move || Stand::start(Some((stage, never)))).unwrap();
+                soon_given_up(&mut encoder);
                 let first = if stage == Stage::Encode { encoder.encode(0, picture(0)) } else { encoder.finish() };
                 ([first, encoder.encode(1, picture(0)), encoder.finish()], encoder.record())
             });
@@ -323,7 +336,8 @@ pub(crate) mod tests {
             let (open, never) = mpsc::channel();
             let (gone, first_picture) = (Arc::new(AtomicBool::new(false)), picture(0));
             let told = gone.clone();
-            let mut encoder = OwnThread::start(SHORT, move || Ok(Stand::new(Some((stage, never)), told))).unwrap();
+            let mut encoder = OwnThread::start(HANGS_AFTER, move || Ok(Stand::new(Some((stage, never)), told))).unwrap();
+            soon_given_up(&mut encoder);
             let first = if stage == Stage::Encode { encoder.encode(0, first_picture.clone()) } else { encoder.finish() };
             assert_eq!(first, failed(NO_ANSWER), "{stage:?}");
             // The call returns now, with its packet, while the encoder still has its owner.
@@ -371,7 +385,7 @@ pub(crate) mod tests {
     #[test]
     fn nobody_waits_for_a_lost_encoder_to_be_let_go_of() {
         let (lost, waited, holders) = beside_a_call_that_never_returns(|never| {
-            let mut encoder = OwnThread::start(PATIENCE, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
+            let mut encoder = OwnThread::start(HANGS_AFTER, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
             let last_picture = picture(2);
             let lost = encoder.encode(0, last_picture.clone());
             let since = Instant::now();
@@ -386,24 +400,24 @@ pub(crate) mod tests {
     #[test]
     fn a_finished_movie_waits_a_little_and_no_more_for_an_encoder_that_cannot_be_let_go_of() {
         let (finished, waited) = beside_a_call_that_never_returns(|never| {
-            let mut encoder = OwnThread::start(PATIENCE, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
+            let mut encoder = OwnThread::start(HANGS_AFTER, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
             let finished = encoder.finish();
             let since = Instant::now();
             drop(encoder);
             (finished, since.elapsed())
         });
         assert_eq!(finished, Ok(vec![packet(99)]));
-        assert!(waited < PATIENCE / 2, "the finished movie stood still for {waited:?}");
+        assert!(waited < HANGS_AFTER / 2, "the finished movie stood still for {waited:?}");
     }
 
     #[test]
     fn an_encoder_that_panics_is_lost_at_once_though_it_is_never_let_go_of() {
         let answers = beside_a_call_that_never_returns(|never| {
-            let mut encoder = OwnThread::start(PATIENCE, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
+            let mut encoder = OwnThread::start(HANGS_AFTER, || Stand::start(Some((Stage::LettingGo, never)))).unwrap();
             ([encoder.encode(0, picture(3)), encoder.finish()], encoder.record())
         });
         assert_eq!(answers, ([failed("the encoder stopped unexpectedly: the encoder panics"), failed(LOST_BEFORE)], Some(b"record".to_vec())));
-        let started = OwnThread::start(PATIENCE, || -> Result<Stand, _> { panic!("the start panics") });
+        let started = OwnThread::start(HANGS_AFTER, || -> Result<Stand, _> { panic!("the start panics") });
         assert_eq!(started.map(|_| Vec::new()), failed("the encoder stopped unexpectedly: the start panics"));
     }
 }

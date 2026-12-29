@@ -33,7 +33,7 @@ use crate::services::{StandIn, Writes};
 use crate::shape::{COMP_PARAM, Param};
 
 /// The name of frame `k` of a fill's sequence, which the command numbers from zero whatever the
-/// frame of the composition it fills (`crates/engine/src/cmd/content_fill.rs`:423).
+/// frame of the composition it fills (`crates/engine/src/cmd/content_fill.rs`, `frame_path`).
 fn frame_name(k: usize) -> String {
     format!("fill_{k:05}.png")
 }
@@ -144,10 +144,11 @@ impl Plan {
 /// ([`StandIn`]) stand in the session while the task starts, and the task keeps them for its whole run.
 /// Each frame the runner listed is written straight to its own name, and every other write is the
 /// session's own. The session's own write puts a file down through a temporary file beside it, named for
-/// the process and a count the engine keeps to itself (`crates/engine/src/services.rs`:32-37, :99-101,
-/// `crates/engine/src/settings/config.rs`:196-236), which no listing can name, so a kill that lands
-/// while a frame is written would leave that file, and the folders that hold it, for good. Written in
-/// place, a frame a kill cuts short is one the journal lists. A link at a frame's name is taken away
+/// the process and a count the engine keeps to itself (`Services::store_file` and `FsServices` in
+/// `crates/engine/src/services.rs`, `atomic_write` and `create_temp` in
+/// `crates/engine/src/settings/config.rs`), which no listing can name, so a kill that lands while a
+/// frame is written would leave that file, and the folders that hold it, for good. Written in place, a
+/// frame a kill cuts short is one the journal lists. A link at a frame's name is taken away
 /// first, as the session's own rename over it would replace it, so no frame is written through one.
 /// The writer's end rides along with it, since the task lets go of the services it started with only as
 /// its work ends, by a panic too: `generate`'s closure in `crates/engine/src/cmd/content_fill.rs` owns them,
@@ -189,7 +190,7 @@ fn start(backend: &mut Backend, plan: &Plan, fields: Map<String, Value>, end: &W
 
 /// The frames the command fills between `from` and `to`: the frame the nearest frame boundary to
 /// `from` falls in, through the frame before `to`, none for a range that holds none
-/// (`crates/engine/src/cmd/content_fill.rs`:520-527).
+/// (`crates/engine/src/cmd/content_fill.rs`, `generate`).
 fn frames_between(comp: &Comp, from: Tick, to: Tick) -> usize {
     if to <= from {
         return 0;
@@ -201,7 +202,7 @@ fn frames_between(comp: &Comp, from: Tick, to: Tick) -> usize {
 
 /// Whether the fill covers the layer's whole duration, as the command reads `range`: the call's own
 /// spelling, else the panel's setting, `entire` only when it says so. `None` for a spelling the
-/// command refuses (`crates/engine/src/cmd/content_fill.rs`:69-82).
+/// command refuses (`crates/engine/src/cmd/content_fill.rs`, `set`).
 fn range_of(session: &Session, given: &Value) -> Option<bool> {
     match given.get("range").and_then(Value::as_str) {
         Some("workArea" | "work area") => Some(false),
@@ -230,7 +231,7 @@ fn named(session: &mut Session, fields: &Map<String, Value>) -> Option<(ItemId, 
 
 /// The folder the command chooses when the call names none: `<layer>_Fill_<k>` for the first `k` that
 /// holds nothing, in the `Fill` folder beside the project, or in the system's temporary folder for a
-/// project with no file (`crates/engine/src/cmd/content_fill.rs`:134-149).
+/// project with no file (`crates/engine/src/cmd/content_fill.rs`, `default_dir`).
 fn default_dir(session: &Session, layer_name: &str) -> PathBuf {
     let base = match session.path.as_deref().and_then(|saved| Path::new(saved).parent()) {
         Some(folder) => folder.join("Fill"),
@@ -355,6 +356,7 @@ fn outcome(session: &Session, task: &str, params: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exporter::tests::HANGS_AFTER;
     use crate::runner::tests::{folders_in, journal_of, removed_by_a_start, removed_once_released};
     use crate::services::tests::passes_every_call_on;
     use crate::session;
@@ -366,10 +368,6 @@ mod tests {
     use std::sync::{Condvar, Mutex};
     use std::thread::ThreadId;
     use std::time::Duration;
-
-    /// How long a test waits for a gate before it fails instead of hanging: a bound on a failure, never a
-    /// timing the passing test depends on.
-    const DEADLINE: Duration = Duration::from_secs(30);
 
     /// What the fill's file writes wait at: each write arrives and waits until the gate is open, so a test
     /// holds the task at a point it can name, whatever the machine's speed.
@@ -384,12 +382,12 @@ mod tests {
             let mut state = self.state.lock().expect("the gate's lock");
             state.0 += 1;
             self.changed.notify_all();
-            let _ = self.changed.wait_timeout_while(state, DEADLINE, |state| !state.1).expect("the gate's lock");
+            let _ = self.changed.wait_timeout_while(state, HANGS_AFTER, |state| !state.1).expect("the gate's lock");
         }
 
         fn wait_until_arrived(&self, writes: usize) {
             let state = self.state.lock().expect("the gate's lock");
-            let (state, _) = self.changed.wait_timeout_while(state, DEADLINE, |state| state.0 < writes).expect("the gate's lock");
+            let (state, _) = self.changed.wait_timeout_while(state, HANGS_AFTER, |state| state.0 < writes).expect("the gate's lock");
             assert!(state.0 >= writes, "the fill never reached its write");
         }
 
@@ -524,7 +522,7 @@ mod tests {
     fn within_the_deadline<T: Send + 'static>(scenario: impl FnOnce() -> T + Send + 'static) -> T {
         let (answering, answered) = channel();
         let running = std::thread::spawn(move || answering.send(scenario()));
-        match answered.recv_timeout(DEADLINE) {
+        match answered.recv_timeout(HANGS_AFTER) {
             Ok(answer) => answer,
             Err(RecvTimeoutError::Timeout) => panic!("the fill, or a call after it, never ended"),
             // The scenario's own assertion failed, and has said why.
@@ -1144,7 +1142,7 @@ mod tests {
         let session = rig.backend.session().expect("a session");
         assert!(!session.jobs().is_empty(), "the call waited for a task that does not end");
         gate.open();
-        wait_for_end(Some(DEADLINE), || {
+        wait_for_end(Some(HANGS_AFTER), || {
             session.poll_jobs();
             session.jobs().is_empty()
         });
@@ -1224,9 +1222,9 @@ mod tests {
         let (mut waiting, stop) = (Some(rig.panic_at_the_third_frame()), cancel.clone());
         let beat = Box::new(move || {
             let Some(panicked) = waiting.take() else { return };
-            let thread = panicked.recv_timeout(DEADLINE).expect("the fill came to its third frame");
+            let thread = panicked.recv_timeout(HANGS_AFTER).expect("the fill came to its third frame");
             assert_ne!(thread, std::thread::current().id(), "the fill ran on the engine's thread");
-            assert_eq!(panicked.recv_timeout(DEADLINE), Err(RecvTimeoutError::Disconnected), "the fill's thread did not panic");
+            assert_eq!(panicked.recv_timeout(HANGS_AFTER), Err(RecvTimeoutError::Disconnected), "the fill's thread did not panic");
             if stopped {
                 stop.cancel();
             }
@@ -1297,7 +1295,7 @@ mod tests {
             let session = rig.backend.session().expect("a session");
             assert!(!stop_and_wait(session, &task, Some(Duration::from_millis(200))), "the stop answered that a task held at its write had ended");
             gate.open();
-            assert!(stop_and_wait(session, &task, Some(DEADLINE)), "the stop answered that a task let go had not ended: {status}");
+            assert!(stop_and_wait(session, &task, Some(HANGS_AFTER)), "the stop answered that a task let go had not ended: {status}");
             assert_eq!(session.job_log.last().map(|record| record.status.as_str()), Some(status), "the task ended another way");
         }
     }
