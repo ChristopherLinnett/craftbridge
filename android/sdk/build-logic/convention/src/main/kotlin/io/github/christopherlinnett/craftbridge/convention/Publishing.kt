@@ -1,5 +1,5 @@
 // The publishing machinery of the two Maven artifacts (plan §23): the version the release script hands
-// in, the repository it publishes to, what each artifact is, and which ABIs an artifact's native libraries
+// in, the folder it publishes into, what each artifact is, and which ABIs an artifact's native libraries
 // are built for, which a consumer must be told from the metadata alone; that JNA's AAR, not its jar, is the
 // file to take is said by the dependency's own selection, which the convention plugin makes. Like every
 // shared build setup it is configured once, here, and no module file names it.
@@ -29,8 +29,10 @@ private const val MAVEN_GROUP = "io.github.christopherlinnett.craftbridge"
  * nothing is written down here, and without the property every publish task refuses to run. */
 private const val VERSION_PROPERTY = "craftbridge.version"
 
-/** The repository §23 names: GitHub Packages, which the release runs to ChristopherLinnett's token. */
-private const val GITHUB_PACKAGES_URL = "https://maven.pkg.github.com/ChristopherLinnett/craftbridge"
+/** The property that names the folder a publish writes into, the one repository this build publishes to:
+ * nothing here reaches a server. The release script stages what lands there as the assets of its GitHub
+ * release, which is where an app reads them (PD3). */
+private const val LOCAL_REPOSITORY_PROPERTY = "craftbridge.localRepo"
 
 /** The home page of the source both artifacts come from. */
 private const val PROJECT_URL = "https://github.com/ChristopherLinnett/craftbridge"
@@ -96,17 +98,7 @@ internal fun Project.configurePublishing() {
                 describePom(project.name, abis)
             }
             repositories {
-                maven {
-                    name = "GitHubPackages"
-                    url = uri(GITHUB_PACKAGES_URL)
-                    credentials {
-                        username = providers.gradleProperty("gpr.user").orElse(providers.environmentVariable("GITHUB_ACTOR")).orNull
-                        password = providers.gradleProperty("gpr.key").orElse(providers.environmentVariable("GITHUB_TOKEN")).orNull
-                    }
-                }
-                // A folder named by this property takes a copy of the publication beside GitHub, which is
-                // how a release run proves its own metadata before it publishes for real.
-                providers.gradleProperty("craftbridge.localRepo").orNull?.let { folder ->
+                providers.gradleProperty(LOCAL_REPOSITORY_PROPERTY).orNull?.let { folder ->
                     maven {
                         name = "LocalProof"
                         url = uri(folder)

@@ -8052,3 +8052,225 @@ Takes no keys.
 |---|---|---|---|
 | `name` | `json` | yes | name: Default\|Standard\|Small Screen\|Animation\|Effects\|Motion Tracking\|Paint\|Text\|Minimal\|All Panels |
 
+# Engine requests
+
+What an app sends by name through an SDK's generic calls, as the `method` of `request` and the calls beside it, with the keys its `params` take. A command is no request, and its id sent as one is refused: the request `exec` runs a command, its id under `command` and its own keys under `params`.
+
+## `commands`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `filter` | `string` | no |  |
+| `enabledOnly` | `bool` | no |  |
+| `schemas` | `bool` | no |  |
+
+## `contentFill.generate`
+
+*Reports progress: the call that takes a progress handler answers it, and `request` does not.*
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `layer` | `ref` | no | layer? |
+| `method` | `enum`: object, surface, edgeBlend | no | method?: object\|surface\|edgeBlend |
+| `range` | `enum`: workArea, entire | no | range?: workArea\|entire |
+| `alphaExpansion` | `number` | no | alphaExpansion? (px) |
+| `lightingCorrection` | `enum`: none, subtle, moderate, strong | no | lightingCorrection?: none\|subtle\|moderate\|strong |
+| `referenceLayer` | `ref` | no | referenceLayer? |
+| `referenceTime` | `number` | no | referenceTime? (s) |
+| `outputDir` | `json` | no | outputDir? |
+| `wait` | `bool` | no | wait?: bool |
+
+## `exec`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `command` | `string` | yes |  |
+| `params` | `json` | no |  |
+
+## `export`
+
+*Reports progress: the call that takes a progress handler answers it, and `request` does not.*
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `output` | `string` | no |  |
+| `format` | `string` | no |  |
+| `start` | `number` | no |  |
+| `end` | `number` | no |  |
+| `workArea` | `bool` | no |  |
+| `fps` | `number` | no |  |
+| `resolution` | `json` | no |  |
+| `scale` | `json` | no |  |
+| `quality` | `string` | no |  |
+| `channels` | `string` | no |  |
+| `jpegQuality` | `number` | no |  |
+| `bitrate` | `number` | no |  |
+| `prores` | `string` | no |  |
+| `audio` | `string` | no |  |
+| `profile` | `string` | no |  |
+| `level` | `string` | no |  |
+| `rateControl` | `string` | no |  |
+| `videoQuality` | `number` | no |  |
+| `keyint` | `number` | no |  |
+| `webmCodec` | `string` | no |  |
+| `audioBitrate` | `number` | no |  |
+| `opusApp` | `string` | no |  |
+| `exrCompression` | `string` | no |  |
+| `exrDepth` | `string` | no |  |
+| `queue` | `bool` | no |  |
+| `allowMissing` | `bool` | no | Render although footage is missing, or a movie or a vector gives no picture part way, without those pictures; left out, missing footage refuses the export, and a picture missing part way fails it. |
+| `allowMissingEffects` | `bool` | no | Render although nothing provides an effect the export would run, without that effect; left out, the export is refused, naming the effects. |
+| `hardware` | `bool` | no |  |
+
+## `get`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `layer` | `ref` | yes |  |
+| `path` | `string` | yes |  |
+| `time` | `number` | no |  |
+
+## `info`
+
+Takes no keys.
+
+## `new`
+
+Takes no keys.
+
+## `open`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `path` | `string` | yes |  |
+
+## `previewRequest`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no |  |
+| `time` | `number` | no |  |
+| `width` | `number` | yes |  |
+| `height` | `number` | yes |  |
+
+## `props`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `layer` | `ref` | yes |  |
+| `flat` | `bool` | no |  |
+| `time` | `number` | no |  |
+| `depth` | `number` | no |  |
+
+## `replay`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `script` | `string` | yes |  |
+| `keepGoing` | `bool` | no |  |
+
+## `run`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `steps` | `json` | yes |  |
+
+## `save`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `path` | `string` | no |  |
+
+## `saveAs`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `path` | `string` | yes |  |
+
+## `set`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `layer` | `ref` | yes |  |
+| `path` | `string` | yes |  |
+| `value` | `json` | no |  |
+| `time` | `number` | no |  |
+| `expression` | `string` | no |  |
+
+## `template.open`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `template` | `string` | yes | The path of the template's file. |
+| `values` | `json` | no | An object that gives the template's controls their values, by the control's name; a control left out keeps the template's own. |
+
+## `template.render`
+
+*Reports progress: the call that takes a progress handler answers it, and `request` does not.*
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `template` | `string` | yes | The path of the template's file. |
+| `values` | `json` | no | An object that gives the template's controls their values, by the control's name; a control left out keeps the template's own. |
+| `output` | `json` | yes |  |
+
+## `template.setMedia`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `instance` | `number` | yes |  |
+| `control` | `string` | yes |  |
+| `path` | `string` | yes |  |
+
+## `timings`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `time` | `number` | no |  |
+| `scale` | `number` | no |  |
+| `runs` | `number` | no |  |
+| `play` | `number` | no |  |
+| `gpu` | `bool` | no |  |
+
+## `frame`
+
+*Answered by the `frame` call, and not by `request`.*
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `time` | `number` | no | The moment to render, in seconds, not given beside `frame`; with neither, the active composition's current time, whichever composition `comp` names. |
+| `frame` | `number` | no | The moment to render, as a frame number, which the composition's frame rate turns into seconds; not given beside `time`. |
+| `maxSide` | `number` | no | The longest side of the picture, in pixels, not given beside `scale`; with neither, or for 0 or a side longer than the composition's, the composition's own size. A `present` ignores it, since it scales the picture to its surface. |
+| `scale` | `number` | no | The size of the picture as a factor of the composition's, not given beside `maxSide`; a factor above 1 renders the composition's own size. A `present` ignores it, since it scales the picture to its surface. |
+| `transparent` | `bool` | no | Keep the composition's own alpha; left out, the picture is laid over the composition's background colour. A `present` ignores it and keeps the alpha. |
+
+## `present`
+
+*Answered by the `present` call, and not by `request`.*
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | The composition, by id or name; left out, the active composition. |
+| `time` | `number` | no | The moment to render, in seconds, not given beside `frame`; with neither, the active composition's current time, whichever composition `comp` names. |
+| `frame` | `number` | no | The moment to render, as a frame number, which the composition's frame rate turns into seconds; not given beside `time`. |
+| `maxSide` | `number` | no | The longest side of the picture, in pixels, not given beside `scale`; with neither, or for 0 or a side longer than the composition's, the composition's own size. A `present` ignores it, since it scales the picture to its surface. |
+| `scale` | `number` | no | The size of the picture as a factor of the composition's, not given beside `maxSide`; a factor above 1 renders the composition's own size. A `present` ignores it, since it scales the picture to its surface. |
+| `transparent` | `bool` | no | Keep the composition's own alpha; left out, the picture is laid over the composition's background colour. A `present` ignores it and keeps the alpha. |
+
+## `template.frame`
+
+*Answered by the `frame` call, and not by `request`.*
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `template` | `string` | yes | The path of the template's file. |
+| `values` | `json` | no | An object that gives the template's controls their values, by the control's name; a control left out keeps the template's own. |
+| `frame` | `json` | no | What to render of the template, as an object of the keys of a plain `frame` request, bar `comp`; left out, a request that gives none of them. |
+

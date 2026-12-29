@@ -274,11 +274,13 @@ if [ "$mode" = full ]; then
     scopes="$(GH_TOKEN="$token" gh api -i user 2>/dev/null | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: //p' | tr -d '\r ' | tr ',' '\n' || true)"
     # `gh auth refresh` acts on the active account only (it has no --user), so the fix switches to the
     # owner's account first and back afterwards.
-    refresh() { printf 'gh auth switch --user %s && gh auth refresh -s %s, then gh auth switch back to the account you use' "$owner" "$1"; }
     for scope in repo workflow; do
-      if grep -qx "$scope" <<<"$scopes"; then ok "GitHub token for $owner: $scope"; else gap "GitHub token for $owner: $scope scope" "$(refresh "$scope")"; fi
+      if grep -qx "$scope" <<<"$scopes"; then
+        ok "GitHub token for $owner: $scope"
+      else
+        gap "GitHub token for $owner: $scope scope" "gh auth switch --user $owner && gh auth refresh -s $scope, then gh auth switch back to the account you use"
+      fi
     done
-    if grep -qx "write:packages" <<<"$scopes"; then ok "GitHub token for $owner: write:packages"; else note "GitHub token for $owner lacks write:packages, which only publishing the Android libraries needs: $(refresh write:packages)"; fi
   fi
 fi
 

@@ -26,8 +26,16 @@
 //! closes it, and the words after the opening fence name its language. A fence that names no language, or one
 //! in neither list below, a fence never closed, and a block made by indentation alone, which can name none,
 //! are each refused: a block the check skipped would be one nobody promised anything about.
+//!
+//! A command's id is a string, which the compiler takes whatever it says. So the same two readers also answer
+//! each string that names a command where the compiled files send it, an id or a request's JSON body, and every
+//! id is looked up among the commands an app can call at the pin, which the facade model lists. Any other is
+//! refused at its file and line: a block is a run of those files, so it sends no other id either. AGENTS §10
+//! says what neither reader sees.
 
 use crate::scan;
+use serde_json::Value;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -35,12 +43,20 @@ use std::process::ExitCode;
 /// whose every non-blank character sits in a comment, a KDoc, a string body, or an `#if` branch no
 /// shipping build compiles. Kotlin answers those from the gate's own detekt rule over the folders AGP's
 /// variant API lists, Swift from `tools/guide-swift-lines.swift` over the files the projects' build
-/// phases list, each language read by its own parser (AGENTS §10).
+/// phases list, each language read by its own parser (AGENTS §10). `sent` holds, from the same two, each
+/// string that names a command the file sends, with its line: the command's id, or a request's body.
+#[derive(Default)]
 pub(crate) struct Source {
     pub(crate) path: PathBuf,
     pub(crate) lines: Vec<String>,
-    pub(crate) dead: std::collections::BTreeSet<usize>,
+    pub(crate) dead: BTreeSet<usize>,
+    pub(crate) sent: BTreeSet<(usize, String)>,
 }
+
+/// What both readers put in a string for a value the app fills in as it runs: a number, which JSON reads inside
+/// a string and as a value of its own, and which no command's id holds. An id that holds it is one no reader of
+/// the source can tell. `SentCommand` and `tools/guide-swift-lines.swift` each hold it too, in their language.
+pub(crate) const FILLED_IN: &str = "8080808080";
 
 /// A fenced language whose blocks are code a build compiles: the word its fences name it by, what compiles
 /// it, and where that build's files and their dead lines are answered.
@@ -197,6 +213,49 @@ fn no_sources(language: &CodeLanguage) -> String {
     format!("no {} sources found: {} compile none to match {} blocks against", language.fence, language.builds, language.fence)
 }
 
+/// The ids of the commands an app can call: those the facade model of the tree at `root` plans a method for.
+fn callable_commands(root: &Path) -> Result<BTreeSet<String>, String> {
+    let file = crate::effects_api::FACADE_MODEL_FILE;
+    let text = scan::read_text(&root.join(file)).map_err(|problem| format!("cannot read the commands an app can call: {problem}"))?;
+    let model: Value = serde_json::from_str(&text).map_err(|error| format!("{file}: {error}"))?;
+    let entries = |of: &Value, key: &str| {
+        of.get(key).and_then(Value::as_array).cloned().ok_or_else(|| format!("{file}: holds no list `{key}` where the commands an app can call stand"))
+    };
+    let mut ids = BTreeSet::new();
+    for namespace in entries(&model, "namespaces")? {
+        for method in entries(&namespace, "methods")? {
+            ids.insert(method.get("id").and_then(Value::as_str).ok_or_else(|| format!("{file}: a method names no command"))?.to_string());
+        }
+    }
+    Ok(ids)
+}
+
+/// The command ids in `sent`, a string that names one: the string itself, or, of a request's body, each
+/// `command` its JSON holds, however deep it stands, in a script's lines too.
+fn command_ids(sent: &str) -> Vec<String> {
+    if !sent.contains('"') {
+        return vec![sent.to_string()];
+    }
+    let mut ids = Vec::new();
+    let mut values: Vec<Value> = serde_json::Deserializer::from_str(sent).into_iter().map_while(Result::ok).collect();
+    while let Some(value) = values.pop() {
+        match value {
+            Value::Array(items) => values.extend(items),
+            Value::Object(fields) => {
+                for (key, value) in fields {
+                    match value {
+                        Value::String(id) if key == "command" => ids.push(id),
+                        value => values.push(value),
+                    }
+                }
+            }
+            Value::String(text) if text.contains('"') => ids.extend(command_ids(&text)),
+            _ => {}
+        }
+    }
+    ids
+}
+
 fn check(root: &Path) -> Result<usize, Vec<String>> {
     let mut guides = Vec::new();
     for guide in guide_files(root).map_err(|problem| vec![problem])? {
@@ -214,14 +273,21 @@ fn check(root: &Path) -> Result<usize, Vec<String>> {
         }
         sources.push((language.fence, files));
     }
-    check_guides(&guides, &sources)
+    let commands = callable_commands(root).map_err(|problem| vec![problem])?;
+    check_guides(&guides, &sources, &commands)
 }
 
-/// Check every block of `guides`, each a guide's path and text, against `sources`, answering how many code
-/// blocks are compiled runs, or every problem found.
-fn check_guides(guides: &[(PathBuf, String)], sources: &Sources) -> Result<usize, Vec<String>> {
+/// Check every block of `guides`, each a guide's path and text, against `sources`, and every command id those
+/// send against `commands`, answering how many code blocks are compiled runs, or every problem found.
+fn check_guides(guides: &[(PathBuf, String)], sources: &Sources, commands: &BTreeSet<String>) -> Result<usize, Vec<String>> {
     let mut problems = Vec::new();
     let mut count = 0usize;
+    for source in sources.iter().flat_map(|(_, files)| files) {
+        let sent = source.sent.iter().flat_map(|(line, sent)| command_ids(sent).into_iter().map(move |id| (line, id)));
+        for (line, id) in sent.filter(|(_, id)| !commands.contains(id) && !id.contains(FILLED_IN)) {
+            problems.push(format!("{}:{line}: `{id}` is no command an app can call, so this line compiles and the engine refuses it", source.path.display()));
+        }
+    }
     for (guide, text) in guides {
         let at = |line: usize| format!("{}:{line}", guide.display());
         let (blocks, unread) = blocks(text);
@@ -291,6 +357,7 @@ mod tests {
             path: PathBuf::from(path),
             lines: text.lines().map(str::to_string).collect(),
             dead: dead.iter().copied().collect(),
+            ..Source::default()
         };
         vec![
             ("swift", vec![source("App/Studio.swift", "// The studio.\nstruct Studio {\n    func start() -> Int {\n        42\n    }\n}\n", &[1])]),
@@ -300,7 +367,12 @@ mod tests {
 
     /// The problems `text`, as `docs/guide.md`, has against [`sources`], or how many blocks it quotes.
     fn checked(text: &str) -> Result<usize, Vec<String>> {
-        check_guides(&[(PathBuf::from("docs/guide.md"), text.to_string())], &sources())
+        quoted(&[(PathBuf::from("docs/guide.md"), text.to_string())], &sources())
+    }
+
+    /// [`check_guides`] over sources that send no command by its id.
+    fn quoted(guides: &[(PathBuf, String)], sources: &Sources) -> Result<usize, Vec<String>> {
+        check_guides(guides, sources, &BTreeSet::new())
     }
 
     #[test]
@@ -348,6 +420,7 @@ mod tests {
             path: PathBuf::from("sdk/core/src/main/kotlin/Studio.kt"),
             lines: vec!["fun start(): Int =".to_string(), "    42".to_string()],
             dead: dead.iter().copied().collect(),
+            ..Source::default()
         }
     }
 
@@ -359,7 +432,7 @@ mod tests {
     fn a_block_quoted_wholly_from_dead_lines_names_the_file_it_lies_in() {
         let sources: Sources = vec![("kotlin", vec![studio(&[1])])];
         assert_eq!(
-            check_guides(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n```\n".to_string())], &sources),
+            quoted(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n```\n".to_string())], &sources),
             Err(vec![
                 "docs/guide.md:3: this kotlin block quotes only lines that compile to nothing: all of them lie in a comment, a KDoc, a string, or a branch no shipping build compiles, in sdk/core/src/main/kotlin/Studio.kt"
                     .to_string()
@@ -371,7 +444,7 @@ mod tests {
     #[test]
     fn a_block_with_one_live_line_is_no_dead_quotation() {
         let sources: Sources = vec![("kotlin", vec![studio(&[1])])];
-        assert_eq!(check_guides(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n    42\n```\n".to_string())], &sources), Ok(1));
+        assert_eq!(quoted(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\nfun start(): Int =\n    42\n```\n".to_string())], &sources), Ok(1));
     }
 
     /// A KDoc quoted beside the code it documents stands: the comment's own line is dead, the code's are
@@ -382,13 +455,11 @@ mod tests {
             path: PathBuf::from("sdk/core/src/main/kotlin/Studio.kt"),
             lines: vec!["/** The studio. */".to_string(), "fun start(): Int =".to_string(), "    42".to_string()],
             dead: [1usize].into(),
+            ..Source::default()
         };
         let sources: Sources = vec![("kotlin", vec![source])];
         assert_eq!(
-            check_guides(
-                &[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\n/** The studio. */\nfun start(): Int =\n    42\n```\n".to_string())],
-                &sources
-            ),
+            quoted(&[(PathBuf::from("docs/guide.md"), "# Guide\n\n```kotlin\n/** The studio. */\nfun start(): Int =\n    42\n```\n".to_string())], &sources),
             Ok(1)
         );
     }
@@ -442,6 +513,53 @@ mod tests {
         assert_eq!(check(&root.0), Err(vec!["no swift sources found: the iOS samples' projects compile none to match swift blocks against".to_string()]));
     }
 
+    /// A guide's reader learns which requests the generic calls answer from its prose alone, which no build
+    /// reads, so a pin that adds one would leave the list behind.
+    #[test]
+    fn both_guides_name_every_request_the_generic_calls_answer() {
+        let root = crate::repo_root();
+        let surface: serde_json::Value = serde_json::from_str(&scan::read_text(&root.join(crate::effects_api::SURFACE_FILE)).unwrap()).unwrap();
+        let methods = surface["methods"].as_array().unwrap().iter().filter(|method| method["progress"] == false);
+        let names: Vec<String> = methods.map(|method| format!("`{}`", method["name"].as_str().unwrap())).collect();
+        let (last, rest) = names.split_last().unwrap();
+        let list = format!("{} and {last}", rest.join(", "));
+        for guide in ["docs/integration-android.md", "docs/integration-ios.md"] {
+            let words = scan::read_text(&root.join(guide)).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+            assert!(words.contains(&list), "{guide} does not name the requests as the engine answers them: {list}");
+        }
+    }
+
+    /// A command no app can call is refused by name where a file sends it, over the tree's own list: one the
+    /// engine never had, and one it has and refuses on a phone, which runs no script. It is found as an id of its
+    /// own and wherever a request's body names it: at its top, in a step, in a command's own keys, and in a
+    /// script's lines. A value that reads `command` names none, and an id the app fills in is the app's to know.
+    #[test]
+    fn a_command_no_app_can_call_is_refused_where_the_samples_send_it() {
+        let commands = callable_commands(&crate::repo_root()).unwrap();
+        let checked = |sent: &str| {
+            let sent = [(7, sent.to_string())].into();
+            check_guides(&[], &vec![("kotlin", vec![Source { path: PathBuf::from("Send.kt"), sent, ..Source::default() }])], &commands)
+        };
+        for sent in [
+            "ID",
+            r#"{"command":"ID"}"#,
+            r#" { "command" : "ID", "params": {"text": "command", "name": "Title"} } "#,
+            r#"{"steps":[{"command":"layer.newText"},{"command":"ID","params":{"count":8080808080}}]}"#,
+            r#"{"command":"engine.batch","params":{"steps":[{"command":"ID"}]}}"#,
+            r#"{"command":"layer.newText"} {"command":"ID"}"#,
+            r#"{"script":"{\"command\":\"ID\"}\n{\"command\":\"layer.newText\"}"}"#,
+        ] {
+            assert_eq!(checked(&sent.replace("ID", "layer.newText")), Ok(0), "{sent}");
+            for id in ["essential.addText", "file.runScript"] {
+                let refused = format!("Send.kt:7: `{id}` is no command an app can call, so this line compiles and the engine refuses it");
+                assert_eq!(checked(&sent.replace("ID", id)), Err(vec![refused]), "{sent}");
+            }
+        }
+        for unread in [&format!("layer.{FILLED_IN}"), &format!(r#"{{"command":"{FILLED_IN}"}}"#), r#"the key "command" in words"#] {
+            assert_eq!(checked(unread), Ok(0), "{unread}");
+        }
+    }
+
     /// The empty answer names the language and the builds that should have compiled something, for both
     /// languages alike; the Kotlin one is refused before any build starts, so only its wording can be the pin.
     #[test]
@@ -471,13 +589,13 @@ mod tests {
             crate::samples::project_build(&root.0.join("ios/samples/App/App.xcodeproj")).unwrap().sources,
             [root.0.join("ios/samples/App/App/Listed.swift")]
         );
-        let listed = Source { path: root.0.join("ios/samples/App/App/Listed.swift"), lines: vec!["func listed() {}".to_string()], dead: Default::default() };
-        let kotlin = Source { path: PathBuf::from("App.kt"), lines: vec!["fun app() {}".to_string()], dead: Default::default() };
+        let listed = Source { path: root.0.join("ios/samples/App/App/Listed.swift"), lines: vec!["func listed() {}".to_string()], ..Source::default() };
+        let kotlin = Source { path: PathBuf::from("App.kt"), lines: vec!["fun app() {}".to_string()], ..Source::default() };
         let sources: Sources = vec![("swift", vec![listed]), ("kotlin", vec![kotlin])];
         let guide = root.0.join("docs/guide.md");
         root.write("docs/guide.md", "# Guide\n\n```swift\nfunc listed() {}\n```\n\n```swift\nfunc unlisted() {}\n```\n");
         assert_eq!(
-            check_guides(&[(guide.clone(), scan::read_text(&guide).unwrap())], &sources),
+            quoted(&[(guide.clone(), scan::read_text(&guide).unwrap())], &sources),
             Err(vec![format!(
                 "{}:7: this swift block is no run of a file the iOS samples' projects compile: its lines must appear in order in one such file, each indented against the others as it is there",
                 guide.display()

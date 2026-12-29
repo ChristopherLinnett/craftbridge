@@ -52,12 +52,32 @@ pub(crate) fn run(lock: &str, program: &str, arguments: &[&str]) -> ExitCode {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::HOLDER;
     use crate::lock_run::tests::Monitored;
     use crate::scratch::{Scratch, xtask_binary};
     use std::path::Path;
     use std::process::{Command, Stdio};
+
+    /// `tools/release.sh --stage` of `repository`, told that it runs under the repository's release lock, whose
+    /// holder is the process that starts it: this test's. It starts as a hook of some other repository would
+    /// start it, one that is not there, so a git of the run's that looked for its repository there would fail.
+    pub(crate) fn staging(scratch: &Scratch, repository: &Path) -> Command {
+        scratch.mkdir("tmp");
+        // The script names the lock by the hash of the repository's git folder.
+        let git_folder = std::fs::canonicalize(repository.join(".git")).unwrap();
+        scratch.write("git-folder", git_folder.to_string_lossy().as_bytes());
+        let lock = crate::git::output(repository, &["hash-object", &scratch.0.join("git-folder").to_string_lossy()]).unwrap();
+        let mut run = Command::new("bash");
+        run.arg(crate::repo_root().join("tools/release.sh"))
+            .args(["--stage", "--repo"])
+            .arg(repository)
+            .env("TMPDIR", scratch.0.join("tmp"))
+            .env("GIT_DIR", scratch.0.join("the-callers/.git"))
+            .env("CRAFTBRIDGE_SIMULATOR_LOCKS", scratch.0.join("locks"))
+            .env(HOLDER, format!("{}:{}", String::from_utf8(lock).unwrap().trim(), std::process::id()));
+        run
+    }
 
     /// The command, started on the locks in `locks`. Both its streams are pipes, so nothing a refusal says
     /// goes to the test's own log, and what it fails with the test can read.
@@ -119,27 +139,16 @@ mod tests {
     fn a_staging_run_starts_no_daemon_of_gits() {
         let scratch = Scratch::new("release-lock-monitor");
         let monitored = Monitored::new(&scratch);
-        scratch.mkdir("tmp");
-        // The script names the lock by the hash of the repository's git folder.
-        let git_folder = std::fs::canonicalize(monitored.repository.join(".git")).unwrap();
-        scratch.write("git-folder", git_folder.to_string_lossy().as_bytes());
-        let lock = crate::git::output(&monitored.repository, &["hash-object", &scratch.0.join("git-folder").to_string_lossy()]).unwrap();
         // Tools the script looks for first and never comes to run here, for a machine that lacks one.
         for tool in ["jq", "swift", "zip"] {
             scratch.program(&format!("tools/{tool}"), "#!/bin/sh\nexit 1\n");
         }
-        let staged = Command::new("bash")
-            .arg(crate::repo_root().join("tools/release.sh"))
-            .args(["--stage", "--repo"])
-            .arg(&monitored.repository)
+        let staged = staging(&scratch, &monitored.repository)
             .env("PATH", format!("{}:{}", std::env::var("PATH").unwrap(), scratch.0.join("tools").display()))
-            .env("TMPDIR", scratch.0.join("tmp"))
-            .env("CRAFTBRIDGE_SIMULATOR_LOCKS", scratch.0.join("locks"))
-            .env(HOLDER, format!("{}:{}", String::from_utf8(lock).unwrap().trim(), std::process::id()))
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&staged.stdout);
-        let refused = format!("release: {} has changes that are not committed: ", git_folder.parent().unwrap().display());
+        let refused = format!("release: {} has changes that are not committed: ", std::fs::canonicalize(&monitored.repository).unwrap().display());
         assert!(said.starts_with(&refused), "the script did not read the tree's changes first: {said}{}", String::from_utf8_lossy(&staged.stderr));
         assert!(!monitored.was_asked(), "a git of the staging run would start git's daemon");
     }

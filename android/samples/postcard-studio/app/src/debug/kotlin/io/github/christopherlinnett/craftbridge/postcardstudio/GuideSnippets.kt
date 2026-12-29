@@ -1,5 +1,5 @@
 // The calls the guides show that Postcard Studio itself never makes: an engine with plug-ins and more fonts,
-// commands sent by their ids, and the font listing. Every Kotlin block of the guides is a run of a file this
+// commands sent by their ids, the font listing, and a reply left in native memory. Every Kotlin block of the guides is a run of a file this
 // build compiles (`cargo xtask guide-samples`), the app's own calls quoted from the app's own files; these few
 // sit in the debug source set, which the gate compiles, so the release build an app ships holds none of them.
 
@@ -15,6 +15,7 @@ import io.github.christopherlinnett.craftbridge.effects.RunStep
 import io.github.christopherlinnett.craftbridge.effects.batchSteps
 import io.github.christopherlinnett.craftbridge.effects.engine
 import io.github.christopherlinnett.craftbridge.effects.text
+import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import java.io.File
 
 /** The engine with WebAssembly plug-ins switched on, and one more font folder: what the app bundles. */
@@ -33,7 +34,7 @@ suspend fun addTitle(
     engine: EffectsEngine,
     comp: JSONValue,
     title: String,
-): JSONValue = engine.exec("essential.addText", mapOf("comp" to comp, "text" to title.jsonValue))
+): JSONValue = engine.exec("layer.newText", mapOf("comp" to comp, "text" to title.jsonValue))
 
 /** A title and a caption in [comp], as two typed steps: `run` and the batch command take the same list. */
 fun titleAndCaption(
@@ -64,3 +65,6 @@ suspend fun addTitleAndCaptionAsOneUndoStep(
 
 /** The faces an app may draw with: the phone's own font folder, the app's in `Folders.fonts`, and the engine's own. */
 suspend fun faceListing(engine: EffectsEngine): JSONValue = engine.text.fonts()
+
+/** The same listing left in native memory, for code that carries it onward there: the caller closes it. */
+suspend fun fontsInNativeMemory(engine: EffectsEngine): NativeReply = engine.core.requestToNative("exec", """{"command":"text.fonts"}""")

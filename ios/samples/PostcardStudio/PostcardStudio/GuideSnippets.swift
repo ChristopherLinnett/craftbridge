@@ -80,7 +80,7 @@
     /// Where EffectCraft's desktop would run a script, an app runs the engine's calls itself: one command
     /// through `exec`, with its parameters as JSON.
     func addTitle(_ engine: EffectsEngine, to comp: ItemReference, title: String) async throws -> JSONValue {
-        try await engine.exec("essential.addText", params: ["comp": comp.jsonValue, "text": .string(title)])
+        try await engine.exec("layer.newText", params: ["comp": comp.jsonValue, "text": .string(title)])
     }
 
     /// A title and a caption in `comp`, as two typed steps: `run` and the batch command take the same list.

@@ -69,6 +69,8 @@ mod plist;
 mod proposals;
 mod release_figures;
 mod release_lock;
+#[cfg(test)]
+mod release_staging;
 mod report;
 mod rust_syntax;
 mod samples;
@@ -1540,11 +1542,9 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
     /// so a run from a hook asks the checkout it is in, not the repository the hook was started for; with the
     /// scratch's own `machine` folder for the home SwiftPM takes its machine-wide configuration from, and no
     /// `SWIFTPM_MIRROR_CONFIG`, so the mirrors of the machine and the shell the tests run in decide nothing.
-    fn placed_in(scratch: &crate::scratch::Scratch, mut command: std::process::Command) -> std::process::Command {
+    fn placed_in(scratch: &crate::scratch::Scratch, command: std::process::Command) -> std::process::Command {
+        let mut command = crate::git::without_callers_repository(command);
         command.current_dir(&scratch.0).env("CFFIXED_USER_HOME", scratch.0.join("machine")).env_remove("SWIFTPM_MIRROR_CONFIG");
-        for variable in crate::git::local_env_vars() {
-            command.env_remove(variable);
-        }
         command
     }
 

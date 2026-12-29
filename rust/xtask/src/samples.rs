@@ -4,6 +4,7 @@
 //! wherever under its platform's `samples` folder it sits.
 
 use crate::scan;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -77,7 +78,7 @@ pub(crate) fn project_build(project: &Path) -> Result<ProjectBuild, String> {
     }
     // Each group or file's group, from every group's list of children: Xcode finds a group-relative path
     // under the path of the group holding it.
-    let mut parents = std::collections::BTreeMap::new();
+    let mut parents = BTreeMap::new();
     for (id, found) in objects {
         if field(found, "isa").as_deref() == Some("PBXGroup") {
             for child in found.get("children").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
@@ -139,43 +140,58 @@ pub(crate) struct ProjectBuild {
     pub(crate) sources: Vec<PathBuf>,
 }
 
-/// The guide check's read of one compiled file: its lines and the lines the build compiles to nothing.
-fn guide_source(path: &Path, dead: std::collections::BTreeSet<usize>) -> Result<crate::guide_samples::Source, String> {
-    let text = scan::read_text(path)?;
-    Ok(crate::guide_samples::Source { path: path.to_path_buf(), lines: text.lines().map(str::to_string).collect(), dead })
+/// What a guide answer says of one compiled file: its lines that compile to nothing, and each string of its
+/// that names a command, with the string's line.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Answered {
+    dead: BTreeSet<usize>,
+    sent: BTreeSet<(usize, String)>,
 }
 
-/// The files a guide answer names as compiled, in answer order, and each one's dead lines. An answer is
-/// lines of three kinds, each with its fields between tabs — `S` and a file a build compiles, then `I`,
-/// that file and one of its lines that compile to nothing, or `E`, a file and why it could not be read —
-/// and nothing else: the writers, the Kotlin builds' `guideKotlin` and `tools/guide-swift-lines.swift`,
-/// write into a file or a stream of their own, so a line of any other shape is no noise to pass over but
-/// an answer this cannot read, and is refused, since a dead line the check missed and one it invented are
-/// the same failure.
-fn guide_answers(answer: &str) -> Result<(Vec<PathBuf>, std::collections::BTreeMap<PathBuf, std::collections::BTreeSet<usize>>), String> {
-    let mut compiled: Vec<PathBuf> = Vec::new();
-    let mut dead: std::collections::BTreeMap<PathBuf, std::collections::BTreeSet<usize>> = std::collections::BTreeMap::new();
+/// The guide check's read of one compiled file: its lines and what its build answered of it.
+fn guide_source(path: PathBuf, Answered { dead, sent }: Answered) -> Result<crate::guide_samples::Source, String> {
+    let text = scan::read_text(&path)?;
+    Ok(crate::guide_samples::Source { path, lines: text.lines().map(str::to_string).collect(), dead, sent })
+}
+
+/// The files a guide answer names as compiled, each with what the answer says of it. An answer is lines of
+/// four kinds, each with its fields between tabs — `S` and a file a build compiles, then `I`, that file and
+/// one of its lines that compile to nothing, or `C`, that file, a line and a string there that names a
+/// command, or `E`, a file and why it could not be read — and nothing else: the writers, the Kotlin builds'
+/// `guideKotlin` and `tools/guide-swift-lines.swift`, write into a file or a stream of their own, so a line
+/// of any other shape is no noise to pass over but an answer this cannot read, and is refused, since a dead
+/// line the check missed and one it invented are the same failure.
+fn guide_answers(answer: &str) -> Result<BTreeMap<PathBuf, Answered>, String> {
+    let mut compiled: BTreeMap<PathBuf, Answered> = BTreeMap::new();
     for line in answer.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         match fields.as_slice() {
-            ["S", file] if !file.is_empty() => compiled.push(PathBuf::from(file)),
+            ["S", file] if !file.is_empty() => {
+                compiled.entry(PathBuf::from(file)).or_default();
+            }
             ["I", file, number] => {
-                let file = PathBuf::from(file);
-                let number = number
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|number| *number > 0)
-                    .ok_or_else(|| format!("{line:?}: an inert-line answer names no line number it can read"))?;
-                if !compiled.contains(&file) {
-                    return Err(format!("{line:?}: an inert-line answer names a file no answer before it said was compiled"));
-                }
-                dead.entry(file).or_default().insert(number);
+                let (answered, number) = answered_line(&mut compiled, line, file, number)?;
+                answered.dead.insert(number);
+            }
+            ["C", file, number, string] => {
+                let (answered, number) = answered_line(&mut compiled, line, file, number)?;
+                answered.sent.insert((number, (*string).to_string()));
             }
             ["E", file, reason] => return Err(format!("{file}: {reason}")),
-            _ => return Err(format!("{line:?}: no answer the guide protocol knows: `S`, `I` or `E`, each with its own fields between tabs")),
+            _ => return Err(format!("{line:?}: no answer the guide protocol knows: `S`, `I`, `C` or `E`, each with its own fields between tabs")),
         }
     }
-    Ok((compiled, dead))
+    Ok(compiled)
+}
+
+/// What `compiled` holds so far of the file that `line`, an answer about one line of `file`, names, and the
+/// line's `number` there.
+fn answered_line<'a>(compiled: &'a mut BTreeMap<PathBuf, Answered>, line: &str, file: &str, number: &str) -> Result<(&'a mut Answered, usize), String> {
+    let number =
+        number.parse().ok().filter(|number| *number > 0).ok_or_else(|| format!("{line:?}: an answer about a line names no line number it can read"))?;
+    let answered =
+        compiled.get_mut(Path::new(file)).ok_or_else(|| format!("{line:?}: an answer about a line names a file no answer before it said was compiled"))?;
+    Ok((answered, number))
 }
 
 /// The variable a sample build's `guideKotlin` takes its answer folder from, as the convention plugin reads
@@ -183,26 +199,22 @@ fn guide_answers(answer: &str) -> Result<(Vec<PathBuf>, std::collections::BTreeM
 /// new folder each ask leaves the build's stored configuration as it was.
 const GUIDE_ANSWERS: &str = "CRAFTBRIDGE_GUIDE_ANSWERS";
 
-/// The Kotlin files the Android samples' builds compile, each with the lines they compile to nothing.
+/// The Kotlin files the Android samples' builds compile, each with the lines they compile to nothing and the
+/// commands it sends.
 /// Each sample build answers its own through `guideKotlin`, the detekt run the convention plugin sets
 /// beside the checks every module already makes: its folders are the variants' own as AGP's variant API
-/// lists them, never a second list, and its dead lines are `CompilesToNothing`, a rule of the gate's
-/// own detekt rules, reading the Kotlin with detekt's parser (§10).
+/// lists them, never a second list, and its dead lines and the commands it sends are `CompilesToNothing`'s and
+/// `SentCommand`'s, rules of the gate's own detekt rules, reading the Kotlin with detekt's parser (§10).
 pub(crate) fn android_guide_sources(root: &Path) -> Result<Vec<crate::guide_samples::Source>, String> {
     let wrapper = root.join("android").join("sdk").join("gradlew");
-    let mut compiled: Vec<PathBuf> = Vec::new();
-    let mut dead: std::collections::BTreeMap<PathBuf, std::collections::BTreeSet<usize>> = std::collections::BTreeMap::new();
+    let mut compiled = BTreeMap::new();
     for build in android_builds(&root.join("android"))? {
         let folder = crate::scratch::create("guide-kotlin")?;
         let answer = kotlin_guide_answer(&wrapper, &build, &folder);
         let _ = std::fs::remove_dir_all(&folder);
-        let (files, lines) = guide_answers(&answer?)?;
-        compiled.extend(files);
-        dead.extend(lines);
+        compiled.extend(guide_answers(&answer?)?);
     }
-    compiled.sort();
-    compiled.dedup();
-    compiled.into_iter().map(|file| guide_source(&file, dead.remove(&file).unwrap_or_default())).collect()
+    compiled.into_iter().map(|(file, answered)| guide_source(file, answered)).collect()
 }
 
 /// What the build at `build` answers through `guideKotlin`, every module's answer file in `folder` read in
@@ -276,7 +288,7 @@ fn swift_conditions(project: &Path, target: &str, configuration: &str, sdk: &str
 }
 
 /// The Swift files the iOS samples' projects compile, each with the lines those builds compile to
-/// nothing. A project's files are the Swift its one target's Sources phase lists; its builds are the ones
+/// nothing and the commands it sends. A project's files are the Swift its one target's Sources phase lists; its builds are the ones
 /// `swift_build` makes of it, every configuration the gate builds ([`crate::pins::SWIFT_CONFIGURATIONS`])
 /// on every slice the toolchain pins, each with the conditions Xcode resolves for it; and
 /// `tools/guide-swift-lines.swift` weighs each file with the compiler's own parser on all of them:
@@ -296,7 +308,7 @@ pub(crate) fn swift_guide_sources(root: &Path) -> Result<Vec<crate::guide_sample
         let slices = crate::pins::apple_slices(root)?;
         let mut ships = Vec::new();
         for configuration in crate::pins::SWIFT_CONFIGURATIONS {
-            let mut read: std::collections::BTreeMap<&str, Vec<String>> = std::collections::BTreeMap::new();
+            let mut read: BTreeMap<&str, Vec<String>> = BTreeMap::new();
             for slice in &slices {
                 if !read.contains_key(slice.sdk) {
                     read.insert(slice.sdk, swift_conditions(&project, &build.target, configuration, slice.sdk)?);
@@ -307,13 +319,10 @@ pub(crate) fn swift_guide_sources(root: &Path) -> Result<Vec<crate::guide_sample
         }
         let ask: Vec<(&str, &str)> = ships.iter().map(|ship| ("--ship", ship.as_str())).collect();
         let answer = crate::swift_syntax::answer(&script, &ask, &build.sources)?;
-        let (answered, mut dead) = guide_answers(&answer)?;
+        let mut compiled = guide_answers(&answer)?;
         for file in build.sources {
-            if !answered.contains(&file) {
-                return Err(format!("{}: the Swift helper answered nothing for it", file.display()));
-            }
-            let lines = dead.remove(&file).unwrap_or_default();
-            sources.push(guide_source(&file, lines)?);
+            let answered = compiled.remove(&file).ok_or_else(|| format!("{}: the Swift helper answered nothing for it", file.display()))?;
+            sources.push(guide_source(file, answered)?);
         }
     }
     Ok(sources)
@@ -338,6 +347,7 @@ pub(crate) fn run_android(root: &Path) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::guide_samples::FILLED_IN;
     use crate::scratch::Scratch;
 
     /// The folders `list` answers for a tree holding `files`, as the repository names them.
@@ -439,23 +449,30 @@ mod tests {
         );
     }
 
-    /// The guide answers read the protocol and nothing else: `S` files in order, `I` their dead lines, once
-    /// each however often they are answered, and an `E` refused as the problem it names. Every other line
-    /// is refused too — a writer's noise, an `I` whose number cannot be read, one for a file no `S` named —
-    /// since each writer answers into a file or a stream of its own, and a line the check cannot read would
-    /// otherwise pass as a live one.
+    /// The guide answers read the protocol and nothing else: `S` a file, `I` its dead lines and `C` its strings
+    /// that name a command, once each however often they are answered, and an `E` refused as the problem it
+    /// names. Every other line is refused too — a writer's noise, one whose line number cannot be read, one for
+    /// a file no `S` named — since each writer answers into a file or a stream of its own, and a line the check
+    /// cannot read would otherwise pass as a live one.
     #[test]
     fn the_guide_answers_are_read_line_by_line_and_nothing_else_is() {
-        let (compiled, dead) = guide_answers("S\t/a/A.swift\nI\t/a/A.swift\t3\nI\t/a/A.swift\t4\nI\t/a/A.swift\t4\nS\t/a/B.swift\n").unwrap();
-        assert_eq!(compiled, [PathBuf::from("/a/A.swift"), PathBuf::from("/a/B.swift")]);
-        assert_eq!(dead.get(&PathBuf::from("/a/A.swift")).map(|lines| lines.len()), Some(2));
-        assert_eq!(dead.get(&PathBuf::from("/a/B.swift")), None);
+        let twice = "I\t/a/A.swift\t4\nC\t/a/A.swift\t2\tlayer.newText\n".repeat(2);
+        let first = Answered { dead: [3, 4].into(), sent: [(2, "layer.newText".to_string())].into() };
+        assert_eq!(
+            guide_answers(&format!("S\t/a/A.swift\nI\t/a/A.swift\t3\n{twice}S\t/a/B.swift\n")),
+            Ok([(PathBuf::from("/a/A.swift"), first), (PathBuf::from("/a/B.swift"), Answered::default())].into())
+        );
         assert_eq!(guide_answers("E\t/a/A.swift\tis not valid UTF-8"), Err("/a/A.swift: is not valid UTF-8".to_string()));
         let refused = |line: &str, why: &str| assert_eq!(guide_answers(&format!("S\t/a/A.swift\n{line}\n")), Err(format!("{line:?}: {why}")));
-        let unknown = "no answer the guide protocol knows: `S`, `I` or `E`, each with its own fields between tabs";
-        refused("I\t/a/A.swift\tno-number", "an inert-line answer names no line number it can read");
-        refused("I\t/a/A.swift\t0", "an inert-line answer names no line number it can read");
-        refused("I\t/a/B.swift\t2", "an inert-line answer names a file no answer before it said was compiled");
+        let unknown = "no answer the guide protocol knows: `S`, `I`, `C` or `E`, each with its own fields between tabs";
+        for (kind, string) in [("I", ""), ("C", "\tlayer.newText")] {
+            for number in ["no-number", "0"] {
+                refused(&format!("{kind}\t/a/A.swift\t{number}{string}"), "an answer about a line names no line number it can read");
+            }
+            refused(&format!("{kind}\t/a/B.swift\t2{string}"), "an answer about a line names a file no answer before it said was compiled");
+        }
+        refused("I\t/a/A.swift\t2\tlayer.newText", unknown);
+        refused("C\t/a/A.swift\t2", unknown);
         refused("> Task :app:guideKotlin", unknown);
         refused("S\t/a/A.swift\textra", unknown);
         refused("S\t", unknown);
@@ -477,13 +494,14 @@ mod tests {
         let build = scratch.0.join("android/samples/one");
         let answer = |script: &str| scratch.program("android/sdk/gradlew", script);
         answer(
-            "#!/bin/sh\nhere=$(dirname \"$0\")\necho '> Task :app:guideKotlin'\nprintf 'S\\t%s/app/src/main/kotlin/A.kt\\nI\\t%s/app/src/main/kotlin/A.kt\\t4\\nI\\t%s/app/src/main/kotlin/A.kt\\t5\\n' \"$here\" \"$here\" \"$here\" > \"$CRAFTBRIDGE_GUIDE_ANSWERS/app.guideKotlin.tsv\"\n",
+            "#!/bin/sh\nhere=$(dirname \"$0\")\necho '> Task :app:guideKotlin'\nprintf 'S\\t%s/app/src/main/kotlin/A.kt\\nI\\t%s/app/src/main/kotlin/A.kt\\t4\\nC\\t%s/app/src/main/kotlin/A.kt\\t2\\ttext.fonts\\n' \"$here\" \"$here\" \"$here\" > \"$CRAFTBRIDGE_GUIDE_ANSWERS/app.guideKotlin.tsv\"\n",
         );
         let sources = android_guide_sources(&scratch.0).unwrap();
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0].path, wrapper.parent().unwrap().join("app/src/main/kotlin/A.kt"));
         assert_eq!(sources[0].lines.len(), 5);
-        assert_eq!(sources[0].dead, [4, 5].into_iter().collect());
+        assert_eq!(sources[0].dead, [4].into());
+        assert_eq!(sources[0].sent, [(2, "text.fonts".to_string())].into());
         answer("#!/bin/sh\necho 'guideKotlin found nothing answerable' >&2\nexit 1\n");
         assert_eq!(
             android_guide_sources(&scratch.0).err().unwrap(),
@@ -641,18 +659,81 @@ mod tests {
     #[test]
     #[cfg_attr(not(target_os = "macos"), ignore = "runs the helper on the Xcode toolchain's swift-syntax")]
     fn the_swift_helper_marks_what_no_shipping_build_compiles() {
+        assert_eq!(swift_helper(FIXTURE).dead, [4, 6, 9, 10, 11, 13, 14, 15, 18, 40, 42, 44, 45, 47].into());
+    }
+
+    /// What `tools/guide-swift-lines.swift` answers of a file holding `text`, on the builds a sample has.
+    fn swift_helper(text: &str) -> Answered {
         let scratch = Scratch::new("guide-swift-lines");
-        scratch.write("Probe.swift", FIXTURE);
+        scratch.write("Probe.swift", text);
         let file = scratch.0.join("Probe.swift");
         let ships: Vec<String> =
             ["Debug:iOS:arm64::DEBUG", "Debug:iOS:arm64:simulator:DEBUG", "Release:iOS:arm64::", "Release:iOS:arm64:simulator:"].map(str::to_string).to_vec();
         let ask: Vec<(&str, &str)> = ships.iter().map(|ship| ("--ship", ship.as_str())).collect();
         let answer = crate::swift_syntax::answer(&crate::repo_root().join("tools/guide-swift-lines.swift"), &ask, std::slice::from_ref(&file)).unwrap();
-        let (answered, dead) = guide_answers(&answer).unwrap();
-        assert_eq!(answered, std::slice::from_ref(&file));
-        let dead: Vec<usize> = dead.get(&file).map(|lines| lines.iter().copied().collect()).unwrap_or_default();
-        assert_eq!(dead, [4, 6, 9, 10, 11, 13, 14, 15, 18, 40, 42, 44, 45, 47]);
+        let mut compiled = guide_answers(&answer).unwrap();
+        assert_eq!(compiled.keys().collect::<Vec<_>>(), [&file]);
+        compiled.remove(&file).unwrap()
     }
+
+    /// The Swift helper answers each string that names a command where code a build compiles sends it, however
+    /// the call is laid out and the string is quoted: an id as the first argument of `exec` or of a step, or
+    /// beside the label or the key `command`, and a request's body whole, a number standing where the app fills
+    /// a value in. A value that reads `command` is no key, and what a comment or a branch no build compiles
+    /// holds is sent by nothing.
+    #[test]
+    #[cfg_attr(not(target_os = "macos"), ignore = "runs the helper on the Xcode toolchain's swift-syntax")]
+    fn the_swift_helper_answers_each_string_that_names_a_command() {
+        let body = |id: &str| format!("{{\"command\":\"{id}\"}}");
+        let filled = format!("{{\"command\":\"i.{FILLED_IN}\",\"params\":{FILLED_IN}}}");
+        let sent = [
+            (1, "a.one"),
+            (3, "b.two"),
+            (5, "c.three"),
+            (6, "d.four"),
+            (7, "e.five"),
+            (8, "f.six"),
+            (9, &body("g.seven")),
+            (10, &body("h.eight")),
+            (13, &body("i.nine")),
+            (16, &filled),
+            (17, "j.ten"),
+            (19, "k.eleven"),
+        ];
+        assert_eq!(swift_helper(SENDING).sent, sent.map(|(line, string)| (line, string.to_string())).into());
+    }
+
+    /// One Swift file that sends a command each way the helper sees, line numbers as the test above names them,
+    /// and then the strings that send none.
+    const SENDING: &str = r##"try await engine.exec("a.one", params: ["text": "command", "name": "Title"])
+try await engine.exec(
+    "b.two",
+    params: [
+        "command": .string("c.three")])
+let step = RunStep("d.four", params: ["text": "command".jsonValue, "name": "Title".jsonValue])
+try await engine.run([(command: "e.five", params: [:])])
+try await engine.request("exec", ["command": "f.six".jsonValue])
+let escaped = "{\"command\":\"g.seven\"}"
+let raw = #"{"command":"h.eight"}"#
+try await engine.core.requestToNative(
+    "exec",
+    """
+    {"command":"i.nine"}
+    """)
+let filled = "{\"command\":\"i.\(kind)\",\"params\":\(params)}"
+try await engine.exec(("j.ten"))
+#if DEBUG
+try await engine.exec("k.eleven")
+#endif
+#if NEVER
+try await engine.exec("never.compiled")
+let body = "{\"command\":\"never.compiled\"}"
+#endif
+// try await engine.exec("never.compiled")
+try await engine.exec(names["title"], params: [:])
+try await engine.exec(id(of: "title"))
+Text("command")
+"##;
 
     /// One Swift file holding every kind of region the helper weighs, line numbers as the test above names them.
     const FIXTURE: &str = r##"#if true
