@@ -147,7 +147,7 @@ const SET: &str = "essential.set";
 const INSTANCE_READ: &str = "essential.instance";
 
 /// The engine's name for the undo step a media control's replacement is: the step `essential.set` makes
-/// when it is given an item (`crates/engine/src/cmd/essential.rs`:634 at the pin), which here holds the
+/// when it is given an item (`crates/engine/src/cmd/essential.rs`, `set_override`), which here holds the
 /// file's import too.
 const REPLACE_MEDIA: &str = "Replace Media";
 

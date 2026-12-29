@@ -181,11 +181,11 @@ fn command_of(spec: &CommandSpec, finding: &Finding, confinement: &Confinement, 
 /// for typed as the probe read the command reading it ([`read_as`]), then each of the two keys the engine
 /// accepts on every command that the probe found the command reads, where its text does not name it:
 /// `comp` where it acts in the composition `comp` names, and `merge` where its steps fold under one `merge`
-/// key, in the order the engine lists the two (`crates/engine/src/cmd/schema.rs`:101-119). A command the
+/// key, in the order the engine lists the two (`ALWAYS_OK` in `crates/engine/src/cmd/schema.rs`). A command the
 /// probe could not decide keeps the keys its text names. The probe's keys are optional and come last, so a
 /// call made before they were listed stays one the facade takes. `comp` is a reference, which the engine's
-/// composition resolver reads as an id or a name (`crates/engine/src/cmd/params.rs`:89-106), as the facade
-/// model's reference forms read a composition; `merge` is a string, all the engine reads it as (`:85-87`).
+/// composition resolver reads as an id or a name (`crates/engine/src/cmd/params.rs`, `comp_id`), as the facade
+/// model's reference forms read a composition; `merge` is a string, all the engine reads it as (`merge_p` there).
 pub(crate) fn keys_of(spec: &CommandSpec, finding: &Finding) -> Vec<Key> {
     let mut keys: Vec<Key> = named_keys(spec).into_iter().map(|key| read_as(key, finding)).collect();
     let found = [
