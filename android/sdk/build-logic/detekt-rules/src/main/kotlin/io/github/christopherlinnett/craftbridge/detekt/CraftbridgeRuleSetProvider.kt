@@ -30,6 +30,7 @@ class CraftbridgeRuleSetProvider : RuleSetProvider {
                 ::GeneratedNameTaken,
                 ::UnrunTest,
                 ::CompilesToNothing,
+                ::SentCommand,
             ),
         )
 

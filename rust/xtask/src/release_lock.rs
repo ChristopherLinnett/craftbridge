@@ -60,7 +60,8 @@ pub(crate) mod tests {
     use std::process::{Command, Stdio};
 
     /// `tools/release.sh --stage` of `repository`, told that it runs under the repository's release lock, whose
-    /// holder is the process that starts it: this test's.
+    /// holder is the process that starts it: this test's. It starts as a hook of some other repository would
+    /// start it, one that is not there, so a git of the run's that looked for its repository there would fail.
     pub(crate) fn staging(scratch: &Scratch, repository: &Path) -> Command {
         scratch.mkdir("tmp");
         // The script names the lock by the hash of the repository's git folder.
@@ -72,6 +73,7 @@ pub(crate) mod tests {
             .args(["--stage", "--repo"])
             .arg(repository)
             .env("TMPDIR", scratch.0.join("tmp"))
+            .env("GIT_DIR", scratch.0.join("the-callers/.git"))
             .env("CRAFTBRIDGE_SIMULATOR_LOCKS", scratch.0.join("locks"))
             .env(HOLDER, format!("{}:{}", String::from_utf8(lock).unwrap().trim(), std::process::id()));
         run

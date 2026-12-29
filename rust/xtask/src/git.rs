@@ -48,14 +48,20 @@ pub(crate) fn local_env_vars() -> &'static [String] {
     })
 }
 
+/// `command` with git's repository variables removed, so every git it starts finds its repository from the
+/// folder it runs in: for a command that is no git and starts one, as a shell and SwiftPM do.
+pub(crate) fn without_callers_repository(mut command: Command) -> Command {
+    for variable in local_env_vars() {
+        command.env_remove(variable);
+    }
+    command
+}
+
 /// `git -C <dir>`, with git's repository variables removed, paths reported as stored, every path the
 /// gate passes taken literally — a file name holding `*` or `[` names that file, not a pattern — and nothing
 /// of git's own left running after it ([`NO_BACKGROUND`]).
 pub(crate) fn command(dir: &Path) -> Command {
-    let mut git = Command::new("git");
-    for variable in local_env_vars() {
-        git.env_remove(variable);
-    }
+    let mut git = without_callers_repository(Command::new("git"));
     git.arg("-c").arg("core.precomposeunicode=false").arg("--literal-pathspecs").args(NO_BACKGROUND).arg("-C").arg(dir);
     git
 }

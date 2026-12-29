@@ -1309,7 +1309,11 @@ saying_how_to_publish() {
   else
     say "these two commands publish it, run in this order:"
   fi
-  printf '%s git -C %q push origin refs/tags/%s\n' "$account" "$src" "$version"
+  # git reads no GH_TOKEN, and the sign-in its own helpers hold may be another account's. So this one command
+  # asks gh alone, which answers with that token: an empty helper clears the ones before it
+  # (gitcredentials(7)). It names the repository by address, since the checkout's `origin` may be another's.
+  printf "%s git -C %q -c credential.helper= -c credential.helper='!gh auth git-credential' push %s refs/tags/%s\n" \
+    "$account" "$src" "$repository_url.git" "$version"
   printf '%s gh release create %s --repo %s --verify-tag --title %q --notes-file %q' \
     "$account" "$version" "$release_repository" "CraftBridge $version" "$folder/${notes_file#"$run/"}"
   for name in "${release_assets[@]}"; do

@@ -897,3 +897,71 @@ class CompilesToNothingTest {
         )
     }
 }
+
+// What the guide check looks up among the commands an app can call (AGENTS.md §10): the ids a file sends,
+// and the bodies of its requests, which the check reads as JSON.
+class SentCommandTest {
+    private val rule = SentCommand(active)
+
+    /** Each string the rule reports in a function holding [code], with its line, the function's own being the first. */
+    private fun sent(code: String): List<Pair<Int, String>> =
+        rule.lint("fun send() {\n$code\n}\n").map { Pair(it.entity.location.source.line, it.message) }
+
+    @Test
+    fun `an id is read wherever a call or a step takes it, however it is laid out`() {
+        for (code in listOf(
+            "engine.exec(\"layer.newText\", mapOf())",
+            "engine.exec(command = \"layer.newText\", params = mapOf())",
+            "engine.exec(params = mapOf(), command = \"layer.newText\")",
+            "engine.exec((\"layer.newText\"))",
+            "RunStep(\"layer.newText\")",
+            "RunStep(command=\"layer.newText\")",
+            "engine.command.describe(command = \"layer.newText\".jsonValue)",
+            "mapOf(\"command\" to \"layer.newText\".jsonValue)",
+            "mapOf(\"command\" to JSONValue.String(\"layer.newText\"))",
+            "mapOf(Pair(\"command\", \"layer.newText\"))",
+            "mapOf(Pair(\"command\", \"layer.newText\".jsonValue))",
+        )) {
+            assertEquals(listOf(2 to "layer.newText"), sent(code), code)
+        }
+        for (door in listOf("engine.exec", "RunStep")) {
+            assertEquals(listOf(3 to "layer.newText"), sent("$door(\n    \"layer.newText\",\n)"), door)
+            assertEquals(listOf(3 to "layer.newText"), sent("$door(\n    command = \"layer.newText\",\n)"), door)
+            assertEquals(listOf(4 to "layer.newText"), sent("$door(\n    command =\n        \"layer.newText\",\n)"), door)
+        }
+    }
+
+    @Test
+    fun `a request's body is read whole wherever its string stands, with a number where the app fills a value in`() {
+        val body = "{\"command\":\"layer.newText\"}"
+        val escaped = "\"${body.replace("\"", "\\\"")}\""
+        val quotes = "\"\"\""
+        assertEquals(listOf(2 to body), sent("engine.core.requestToNative(\"exec\", $quotes$body$quotes)"))
+        assertEquals(listOf(2 to body), sent("engine.core.requestToNative(\"exec\", $escaped)"))
+        assertEquals(listOf(2 to body), sent("val body = $escaped"))
+        assertEquals(listOf(2 to " $body "), sent("engine.core.requestToNative(\"exec\", $quotes\n$body\n$quotes)"))
+        val filled = "{\"command\":\"layer.${'$'}kind\",\"params\":${'$'}{params()}}"
+        assertEquals(listOf(2 to "{\"command\":\"layer.8080808080\",\"params\":8080808080}"), sent("val body = $quotes$filled$quotes"))
+    }
+
+    @Test
+    fun `a string that is no id and no body is not read, and neither is a comment`() {
+        for (code in listOf(
+            "engine.exec(\"layer.newText\", mapOf(\"text\" to \"command\".jsonValue, \"name\" to \"Title\".jsonValue))",
+            "engine.exec(\"layer.newText\", mapOf(\"text\" to \"command\", \"name\" to \"Title\"))",
+        )) {
+            assertEquals(listOf(2 to "layer.newText"), sent(code), code)
+        }
+        for (code in listOf(
+            "Text(\"command\")",
+            "engine.exec(command, mapOf())",
+            "engine.exec(ids[\"title\"])",
+            "engine.exec(idOf(\"title\"))",
+            "engine.exec(\"title\".id())",
+            "// engine.exec(\"layer.newText\")",
+            "/* mapOf(\"command\" to \"layer.newText\") */",
+        )) {
+            assertEquals(emptyList(), sent(code), code)
+        }
+    }
+}

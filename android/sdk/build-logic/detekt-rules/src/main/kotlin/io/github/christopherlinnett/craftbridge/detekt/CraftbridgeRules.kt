@@ -39,15 +39,23 @@ import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.StandardClassIds
 import org.jetbrains.kotlin.psi.KtAnnotated
 import org.jetbrains.kotlin.psi.KtAnnotationEntry
+import org.jetbrains.kotlin.psi.KtBinaryExpression
+import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtCallableDeclaration
 import org.jetbrains.kotlin.psi.KtClassBody
 import org.jetbrains.kotlin.psi.KtClassOrObject
 import org.jetbrains.kotlin.psi.KtDeclaration
+import org.jetbrains.kotlin.psi.KtEscapeStringTemplateEntry
+import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtParenthesizedExpression
 import org.jetbrains.kotlin.psi.KtPostfixExpression
 import org.jetbrains.kotlin.psi.KtProperty
 import org.jetbrains.kotlin.psi.KtPropertyAccessor
+import org.jetbrains.kotlin.psi.KtQualifiedExpression
+import org.jetbrains.kotlin.psi.KtStringTemplateEntryWithExpression
+import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 import org.jetbrains.kotlin.psi.psiUtil.getStrictParentOfType
 import org.jetbrains.kotlin.psi.psiUtil.isAncestor
 import java.nio.file.Path
@@ -905,5 +913,97 @@ class CompilesToNothing(
             collect(child, into)
             child = child.treeNext
         }
+    }
+}
+
+/**
+ * A string that names a command the file sends the engine: a command's id, or a request's body, the JSON
+ * text whose `command` holds one. The compiler takes an id whatever it says, so the guide check asks this
+ * rule, beside [CompilesToNothing], what the samples send, and looks each id up itself (AGENTS.md §10); it
+ * reads a body as JSON, so this rule hands one on whole.
+ *
+ * An id is the first argument of `exec` or of a [step][STEPS_AND_CALLS], or what stands beside the name or
+ * the key `command`: an argument so named, or a pair of a map. A body is any string that holds that key, on
+ * one line or many, wherever it stands. The finding's message is the string's value, on one line, with
+ * [FILLED_IN] where the app fills a value in as it runs. A finding sits on the file, as [CompilesToNothing]'s
+ * do and for the same reason.
+ */
+class SentCommand(
+    config: Config,
+) : Rule(config, "this string names a command the file sends the engine") {
+    override fun visitCallExpression(expression: KtCallExpression) {
+        super.visitCallExpression(expression)
+        val arguments = expression.valueArguments
+        if (expression.calleeExpression?.text == PAIR) {
+            // One pair of a map written by calling `Pair`, which is what `to` calls: the same key beside
+            // the same value, read the same way whether the operator's name or the function's is used.
+            val pair =
+                arguments
+                    .takeIf { it.size == 2 && it.none { argument -> argument.isNamed() } }
+                    ?.map { it.getArgumentExpression()?.string() }
+            if (pair?.first()?.value() == COMMAND) {
+                pair.last()?.let(::answer)
+            }
+        }
+        val named = arguments.firstOrNull { it.getArgumentName()?.asName?.asString() == COMMAND }
+        val first = arguments.firstOrNull()?.takeIf { !it.isNamed() && expression.calleeExpression?.text in STEPS_AND_CALLS }
+        (named ?: first)?.getArgumentExpression()?.string()?.let(::answer)
+    }
+
+    override fun visitBinaryExpression(expression: KtBinaryExpression) {
+        super.visitBinaryExpression(expression)
+        if (expression.operationReference.text == "to" && expression.left?.string()?.value() == COMMAND) {
+            expression.right?.string()?.let(::answer)
+        }
+    }
+
+    override fun visitStringTemplateExpression(expression: KtStringTemplateExpression) {
+        super.visitStringTemplateExpression(expression)
+        if ("\"$COMMAND\"" in expression.value()) {
+            answer(expression)
+        }
+    }
+
+    private fun answer(string: KtStringTemplateExpression) {
+        val value = string.value().replace(Regex("[\\s\\p{Cntrl}]"), " ")
+        report(Finding(Entity(Entity.from(string).signature, Location.from(string), string.containingKtFile), value))
+    }
+
+    /** The one string this expression is, as an argument or as the JSON value made of it; `null` for any other expression. */
+    private fun KtExpression.string(): KtStringTemplateExpression? =
+        when (this) {
+            is KtStringTemplateExpression -> this
+            is KtParenthesizedExpression -> expression?.string()
+            is KtQualifiedExpression if selectorExpression?.text == "jsonValue" -> receiverExpression.string()
+            is KtQualifiedExpression -> (selectorExpression as? KtCallExpression)?.string()
+            is KtCallExpression if calleeExpression?.text == "String" -> valueArguments.singleOrNull()?.getArgumentExpression()?.string()
+            else -> null
+        }
+
+    private fun KtStringTemplateExpression.value(): String =
+        entries.joinToString("") { entry ->
+            when (entry) {
+                is KtEscapeStringTemplateEntry -> entry.unescapedValue
+                is KtStringTemplateEntryWithExpression -> FILLED_IN
+                else -> entry.text
+            }
+        }
+
+    private companion object {
+        /** The key a request's body, a step's envelope and an argument name a command's id by. */
+        const val COMMAND = "command"
+
+        /** The function `to` calls: the same pair of a map, spelled by the function's name. */
+        const val PAIR = "Pair"
+
+        /** The calls whose first argument is a command's id. */
+        val STEPS_AND_CALLS = setOf("exec", "RunStep")
+
+        /**
+         * What stands in a string for a value the app fills in: a number, which JSON reads inside a string and
+         * as a value of its own, and which no id holds. `FILLED_IN` of `rust/xtask/src/guide_samples.rs`, which
+         * looks up no id that holds it.
+         */
+        const val FILLED_IN = "8080808080"
     }
 }

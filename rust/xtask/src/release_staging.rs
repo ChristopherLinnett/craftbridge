@@ -11,8 +11,11 @@
 use crate::release_lock::tests::staging;
 use crate::scratch::{Scratch, Withheld, copy_tree, xtask_binary};
 use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
+use std::sync::mpsc;
 
 const VERSION: &str = "0.1.0";
 const GROUP: &str = "io.github.christopherlinnett.craftbridge";
@@ -133,6 +136,19 @@ impl Release {
         Run { passed: ended.status.success(), said: text(&ended.stdout), errors: text(&ended.stderr) }
     }
 
+    /// What `commands`, of those a run ends with, came to in a shell whose git finds `place` at the address the
+    /// repository has on GitHub, and reads no configuration of this machine's and asks nobody a question. An
+    /// address `place` does not stand for is refused, never asked: GitHub's all are `https`.
+    fn published(&self, commands: &[&str], place: &str) -> Output {
+        crate::git::without_callers_repository(Command::new("bash"))
+            .args(["-ec", &commands.join("\n")])
+            .env("PATH", format!("{}:{}", self.scratch.0.join("bin").display(), std::env::var("PATH").unwrap()))
+            .envs([("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_TERMINAL_PROMPT", "0"), ("GIT_ALLOW_PROTOCOL", "file:http")])
+            .envs([("GIT_CONFIG_COUNT", "1"), ("GIT_CONFIG_KEY_0", &format!("url.{place}.insteadOf")), ("GIT_CONFIG_VALUE_0", &format!("{REPOSITORY}.git"))])
+            .output()
+            .unwrap()
+    }
+
     /// The folder the release is kept in for its owner.
     fn staged(&self) -> PathBuf {
         self.repository.join("release").join(VERSION)
@@ -146,6 +162,27 @@ impl Release {
         assert_eq!(self.git(&["tag", "--list"]), "", "a refused run left its tag");
         assert!(!self.staged().exists(), "a refused run left a staged release");
     }
+}
+
+/// A server at the address answered, which asks whoever comes for a sign-in, and refuses the first that brings
+/// one, telling the receiver what it was.
+fn asking_for_a_sign_in() -> (String, mpsc::Receiver<String>) {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/", server.local_addr().unwrap());
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        for caller in server.incoming() {
+            let mut caller = caller.unwrap();
+            let request = BufReader::new(&caller).lines().map(Result::unwrap).take_while(|line| !line.is_empty()).collect::<Vec<_>>();
+            let signed_in = request.iter().find_map(|line| line.strip_prefix("Authorization: "));
+            let answer = if signed_in.is_some() { "403 Forbidden" } else { "401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"origin\"" };
+            write!(caller, "HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            if let Some(signed_in) = signed_in {
+                return tell.send(signed_in.to_string()).unwrap();
+            }
+        }
+    });
+    (address, told)
 }
 
 /// The names in a folder, sorted.
@@ -255,21 +292,27 @@ fn a_staged_release_is_what_its_places_its_tag_and_its_commands_say() {
     assert_eq!(release.git(&["status", "--porcelain"]), "");
     assert_eq!(release.git(&["for-each-ref", "--contains", &tagged, "--format=%(refname)"]), "refs/tags/0.1.0", "a branch holds the release's commit");
 
-    // The commands, run as they are printed, on an origin of this test's own and a `gh` that says what it was asked.
-    release.git(&["init", "-q", "--bare", "../origin"]);
-    release.git(&["remote", "add", "origin", "../origin"]);
+    // The commands, run as they are printed, with a `gh` that says what it was asked. The push signs in as the
+    // account the release is made by, though the owner's git has another's sign-in at hand.
     let asked_of_gh = release.scratch.0.join("asked-of-gh");
     release.scratch.program(
         "bin/gh",
-        format!("#!/bin/sh\nif [ \"$1\" = auth ]; then echo \"the token of $4\"; exit; fi\nprintf '%s\\n' \"$GH_TOKEN\" \"$@\" >{asked_of_gh:?}\n"),
+        format!(
+            "#!/bin/sh\ncase \"$1 $2\" in\n'auth token') echo \"the token of $4\" ;;\n'auth git-credential') printf 'username=x-access-token\\npassword=%s\\n' \"$GH_TOKEN\" ;;\n*) printf '%s\\n' \"$GH_TOKEN\" \"$@\" >{asked_of_gh:?} ;;\nesac\n"
+        ),
     );
+    release.git(&["config", "credential.helper", "!printf 'username=another\\npassword=theirs\\n'; :"]);
     let lines: Vec<_> = run.said.lines().collect();
     let commands = &lines[lines.len() - 2..];
-    let mut shell = Command::new("bash");
-    shell.args(["-ec", &commands.join("\n")]).env("PATH", format!("{}:{}", release.scratch.0.join("bin").display(), std::env::var("PATH").unwrap()));
-    let ran = shell.output().unwrap();
-    assert!(ran.status.success(), "{commands:?}: {}", String::from_utf8_lossy(&ran.stderr));
+    let (server, signed_in) = asking_for_a_sign_in();
+    let refused = release.published(&commands[..1], &server);
+    let signed_in = signed_in.try_recv().unwrap_or_else(|_| panic!("the push signed in with nothing: {}", String::from_utf8_lossy(&refused.stderr)));
+    // `x-access-token:the token of ChristopherLinnett`, as HTTP's basic scheme writes it.
+    assert_eq!(signed_in, "Basic eC1hY2Nlc3MtdG9rZW46dGhlIHRva2VuIG9mIENocmlzdG9waGVyTGlubmV0dA==", "the push signed in as another account");
+    release.git(&["init", "-q", "--bare", "../origin"]);
     let origin = release.scratch.0.join("origin");
+    let ran = release.published(commands, &origin.display().to_string());
+    assert!(ran.status.success(), "{commands:?}: {}", String::from_utf8_lossy(&ran.stderr));
     let pushed = crate::git::output(&origin, &["for-each-ref", "--format=%(refname) %(*objectname)"]).unwrap();
     assert_eq!(String::from_utf8(pushed).unwrap().trim(), format!("refs/tags/0.1.0 {tagged}"), "the first command pushes the tag and nothing else");
     let staged = release.repository.canonicalize().unwrap().join("release").join(VERSION);

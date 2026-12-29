@@ -286,21 +286,23 @@ internal fun Project.configureDetekt() {
     // The guide check's Kotlin answer for this module: the folders the very same variant API lists for
     // every component — written, generated, test, whatever a compilation reads — are the files it
     // says the build compiles, so no second list of folders exists (§3, §10), and the lines those
-    // files compile to nothing come from `CompilesToNothing` in a light run over them alone.
+    // files compile to nothing and the commands they send come from `CompilesToNothing` and
+    // `SentCommand` in a light run over them alone.
     val guideSources = mutableListOf<Any>()
     forEachComponent(
         main = { variant -> guideSources.add(variant.kotlinFolders(path)) },
         test = { nested -> guideSources.add(nested.kotlinFolders(path)) },
     )
     tasks.register<CraftbridgeGuideKotlin>("guideKotlin") {
-        description = "Writes which Kotlin this module compiles, and which lines of it compile to nothing, for the guide check"
+        description = "Writes for the guide check which Kotlin this module compiles, its lines that compile to nothing and what it sends"
         group = "verification"
         toolClasspath.from(detektCli)
         rulePlugins.from(detektRules)
         checkedSources.from(guideSources)
         checkedSources.from(allGenerated)
-        // guide.yml alone: whether a line compiles to nothing, the parser alone says, so this run
-        // resolves no types and carries no classpath, and its config names only the rule that answers.
+        // guide.yml alone: whether a line compiles to nothing, and what a string sends, the parser alone
+        // says, so this run resolves no types and carries no classpath, and its config names only the rules
+        // that answer.
         configFiles.from(guide)
         reportFile.set(layout.buildDirectory.file("craftbridge-detekt/guideKotlin.xml"))
         // The answer is written into the folder xtask names when it asks, as a file the guide check
