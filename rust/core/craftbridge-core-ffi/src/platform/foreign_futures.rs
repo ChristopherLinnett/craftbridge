@@ -8,17 +8,13 @@
 //! platform tests that drive a slot attach through the helpers here. They sit here because UniFFI's future
 //! calls are `unsafe`, and hand-written `unsafe` lives in this folder alone.
 
-use crate::surface_tests::engine;
+use crate::surface_tests::{HANGS_AFTER, engine};
 use crate::{CancelToken, CraftError, Engine, NativeReply, ProgressListener};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
 use uniffi::{Handle, LiftArgsError, RustCallStatus, RustCallStatusCode, RustFuturePoll};
-
-/// How long a test waits for a continuation, or holds the engine, before it fails rather than hangs.
-const BOUND: Duration = Duration::from_secs(10);
 
 /// The test waiting for each poll's continuation, by the number the poll was handed.
 static WAITING: Mutex<BTreeMap<u64, mpsc::Sender<RustFuturePoll>>> = Mutex::new(BTreeMap::new());
@@ -60,7 +56,7 @@ fn poll(future: &Handle) -> mpsc::Receiver<RustFuturePoll> {
 
 /// Poll `future` until its continuation is told READY, as the bindings' loop does.
 pub(super) fn poll_until_ready(future: &Handle) {
-    while poll(future).recv_timeout(BOUND).expect("the continuation is called") == RustFuturePoll::Wake {}
+    while poll(future).recv_timeout(HANGS_AFTER).expect("the continuation is called") == RustFuturePoll::Wake {}
 }
 
 /// Take `future`'s answer, as the bindings do once it is READY, and answer its status.
@@ -142,7 +138,7 @@ impl ProgressListener for HoldsTheEngine {
         }
         // Answered at once with an error once `go`'s sender is dropped; the bound only stops a test that
         // failed before it let the engine go.
-        self.go.lock().expect("not poisoned").recv_timeout(BOUND).ok();
+        self.go.lock().expect("not poisoned").recv_timeout(HANGS_AFTER).ok();
     }
 }
 
@@ -154,7 +150,7 @@ fn a_reply_whose_future_is_freed_before_the_engine_answered_holds_nothing_and_is
     let listener = Arc::new(HoldsTheEngine { holding: Mutex::new(Some(holding)), go: Mutex::new(waiting) });
     let exporting = Arc::clone(&engine);
     let export = std::thread::spawn(move || pollster::block_on(exporting.request_with_progress("export".into(), "{}".into(), listener, CancelToken::new())));
-    held.recv_timeout(BOUND).expect("the export holds the engine");
+    held.recv_timeout(HANGS_AFTER).expect("the export holds the engine");
 
     let into = NativeReply::new();
     let future = native_call(&engine, "echo", ASK, &into);

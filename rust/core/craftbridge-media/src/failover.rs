@@ -228,11 +228,10 @@ impl<S: Software> Backend for Failover<S> {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::Receiver;
-    use std::time::Duration;
 
     use super::*;
     use crate::encode::tests::spec;
-    use crate::own_thread::tests::{SHORT, beside_a_call_that_never_returns};
+    use crate::own_thread::tests::{HANGS_AFTER, beside_a_call_that_never_returns, soon_given_up};
 
     /// What an encoder was fed, shared with the test.
     type Log = Arc<Mutex<Vec<u64>>>;
@@ -333,11 +332,6 @@ mod tests {
     /// stream by adding `continues` to its record, or refuses to with that error, and refuses to start at all with
     /// `refuses`.
     fn run(configure: impl FnOnce(&mut Fake), continues: Result<Vec<u8>, String>, refuses: Option<EncodeError>) -> Run {
-        run_with(PATIENCE, configure, continues, refuses)
-    }
-
-    /// [`run`], with the hardware given `patience` for each answer.
-    fn run_with(patience: Duration, configure: impl FnOnce(&mut Fake), continues: Result<Vec<u8>, String>, refuses: Option<EncodeError>) -> Run {
         let (hardware, software) = (Log::default(), Log::default());
         let mut fake = Fake::new(&hardware);
         fake.record = Some(b"hardware".to_vec());
@@ -355,7 +349,7 @@ mod tests {
             };
             Ok(Soft { fake: Fake::new(&fed), record })
         });
-        let kept = OwnThread::start(patience, || Ok(fake)).unwrap();
+        let kept = OwnThread::start(HANGS_AFTER, || Ok(fake)).unwrap();
         Run { hardware, software, movie: Failover::counting(kept, spec(), tally.clone(), starter), tally, handed_over }
     }
 
@@ -400,8 +394,11 @@ mod tests {
     #[test]
     fn a_session_that_never_answers_is_lost_and_its_movie_goes_on_in_software_with_every_frame_once() {
         let (packets, stats) = beside_a_call_that_never_returns(|never| {
-            let mut run = run_with(SHORT, |fake| fake.stuck_at = Some((4, never)), Ok(Vec::new()), None);
-            let mut packets = feed(&mut run, 0..8).unwrap();
+            let mut run = run(|fake| fake.stuck_at = Some((4, never)), Ok(Vec::new()), None);
+            let mut packets = feed(&mut run, 0..4).unwrap();
+            let Encoder::Hardware(hardware) = &mut run.movie.encoder else { panic!("the hardware was lost before the call that never returns") };
+            soon_given_up(hardware);
+            packets.extend(feed(&mut run, 4..8).unwrap());
             packets.extend(run.movie.finish().unwrap());
             (packets, run.tally.read())
         });

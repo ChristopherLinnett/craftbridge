@@ -1953,8 +1953,8 @@ set -euo pipefail
 phone="$CRAFTBRIDGE_STANDIN_PHONE"
 said=" ${0##*/} $* "
 after() { local wanted="$1"; shift; while [ "$1" != "$wanted" ]; do shift; done; printf '%s' "$2"; }
-# `within <seconds> <command>…`: waits for the command to hold, that long at most.
-within() { local tenths=$(($1 * 10)); shift; for _ in $(seq "$tenths"); do "$@" && return 0; /bin/sleep 0.1; done; return 1; }
+# `within <command>…`: waits for the command to hold, for two minutes at most, which only a wait with no end meets.
+within() { for _ in $(seq 1200); do "$@" && return 0; /bin/sleep 0.1; done; return 1; }
 resumed() { grep -qx "$1" "$phone/resumed" 2>/dev/null; }
 # `answers <file>`: ends this ask as one whose connection was lost, as many times as the number in the file says.
 answers() {
@@ -1974,7 +1974,7 @@ case "$said" in
     [ -e "$phone/unbuilt" ] || { mkdir -p "$bundle"; printf '%s' "$phone" >"$bundle/SuiteTests"; } ;;
   *" swift package describe "*)
     : >"$phone/built"
-    within 120 [ ! -e "$phone/held" ]
+    within [ ! -e "$phone/held" ]
     printf '{"targets":[{"name":"SuiteTests","type":"test"}]}' ;;
   *" vtool "*) echo "minos 17.0" ;;
   *" swiftc "*) : >"$(after -o "$@")" ;;
@@ -2005,7 +2005,7 @@ case "$said" in
     fi
     for late in "$phone"/late.*; do [ ! -e "$late" ] || mv "$late" "$phone/processes/${late##*.}"; done
     echo "$app" >"$phone/processes/$process"
-    within 10 resumed "$process" || { echo "the app was never resumed"; exit 1; }
+    within resumed "$process" || { echo "the app was never resumed"; exit 1; }
     rm "$phone/processes/$process"
     if [ -n "${DEVICECTL_CHILD_CRAFTBRIDGE_RUNNER_RESULTS:-}" ] && [ ! -e "$phone/silent" ]; then
       results="$phone/results.$number"
@@ -2014,7 +2014,7 @@ case "$said" in
       [ -e "$kept" ] || cp "$results" "$kept"
     fi
     cat "$phone/console"
-    within 120 [ ! -e "$phone/busy" ] ;;
+    within [ ! -e "$phone/busy" ] ;;
   *" device copy from "*)
     answers uncopied
     cp "$phone/apps/$(after --domain-identifier "$@")/$(after --source "$@")" "$(after --destination "$@")" ;;

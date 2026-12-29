@@ -433,6 +433,7 @@ fn not_answered<'a>(method: &str, entry: &str, answered: impl Iterator<Item = &'
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::exporter::tests::HANGS_AFTER;
     use crate::session::tests::Scratch;
     use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
@@ -441,10 +442,6 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
-
-    /// How long a test waits for what must come before it fails rather than hangs: a bound on a failure,
-    /// never a timing a passing test depends on.
-    const DEADLINE: Duration = Duration::from_secs(30);
 
     /// Every progress method's render request is found where the method reads it, so the hardware choice
     /// is read from the request the method renders and from nothing else in its parameters.
@@ -755,7 +752,7 @@ mod tests {
                 let _ = end.send(());
                 let ended = Instant::now();
                 while !self.work_ended() {
-                    assert!(ended.elapsed() < DEADLINE, "the task's work never ended once the test ended it");
+                    assert!(ended.elapsed() < HANGS_AFTER, "the task's work never ended once the test ended it");
                     std::thread::sleep(Duration::from_millis(1));
                 }
             }
@@ -793,7 +790,7 @@ mod tests {
         let photo = photo(&scratch, "photo.png");
         let (engine, heard) = telling(app, || ());
         let started = engine.request("exec", import_in_the_background(&photo)).expect("the import starts");
-        let record = record_of(heard.recv_timeout(DEADLINE).expect("the import was never told").1);
+        let record = record_of(heard.recv_timeout(HANGS_AFTER).expect("the import was never told").1);
         assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
         let get_project = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_project", "arguments": {}}});
         let project = engine.mcp(&get_project.to_string()).expect("get_project answers").unwrap_or_default();
@@ -826,7 +823,7 @@ mod tests {
         let beats = Arc::new(Beats::default());
         let read = beats.clone();
         let (_engine, heard) = telling(Counted { app, task, beats: beats.clone(), end_work: Some(end_work) }, move || read.now());
-        let ((tick, while_it_ran), event) = heard.recv_timeout(DEADLINE).expect("the task was never told");
+        let ((tick, while_it_ran), event) = heard.recv_timeout(HANGS_AFTER).expect("the task was never told");
         let first = beats.first_finished.load(Ordering::SeqCst);
         assert!(tick <= first, "the task had finished when tick {first} began and was told at tick {tick}");
         assert!(while_it_ran, "the task was told once tick {tick}, which landed it, had ended");
@@ -854,7 +851,7 @@ mod tests {
         engine.request("exec", json!({"command": "jobs.cancel", "params": {"job": cancelled["job"]}})).expect("jobs.cancel answers");
         let ends: BTreeMap<String, (Value, Value)> = (0..2)
             .map(|_| {
-                let record = record_of(heard.recv_timeout(DEADLINE).expect("a task was never told").1);
+                let record = record_of(heard.recv_timeout(HANGS_AFTER).expect("a task was never told").1);
                 (record["id"].to_string(), (record["status"].clone(), record["message"].clone()))
             })
             .collect();

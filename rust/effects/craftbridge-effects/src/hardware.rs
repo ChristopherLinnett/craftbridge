@@ -619,7 +619,7 @@ mod tests {
     use image::ImageEncoder;
 
     use super::*;
-    use crate::exporter::tests::{Cache, ITEM, WITHIN, claimed, ending, phone, project_with_comp, recording, with_job, with_job_at};
+    use crate::exporter::tests::{Cache, HANGS_AFTER, ITEM, WITHIN, claimed, ending, phone, project_with_comp, recording, with_job, with_job_at};
     use crate::session::tests::backend_running;
 
     /// The plan the job for `item` over a `width` by `height` composition gets.
@@ -1657,7 +1657,6 @@ mod tests {
         use std::path::Path;
         use std::sync::mpsc;
         use std::thread;
-        use std::time::Duration;
 
         use super::*;
 
@@ -1672,8 +1671,7 @@ mod tests {
         }
 
         /// What `movie` makes of a job of ten frames of 64 by 64, each a grey of its own, on a pool of `threads` render
-        /// threads. It must be done within a minute, many times what it takes on a busy machine: a movie that hangs
-        /// fails its test, and holds no thread another test renders on.
+        /// threads. A movie that hangs fails its test, and holds no thread another test renders on.
         fn on<R: Send + 'static>(threads: usize, movie: impl FnOnce(&ExportJob) -> R + Send + 'static) -> R {
             let (answer, answered) = mpsc::channel();
             thread::spawn(move || {
@@ -1685,7 +1683,7 @@ mod tests {
                     with_footage(&project, &item, &Greys, false, |job| movie(&ExportJob { path: path.to_str().unwrap(), label: job.label.clone(), ..*job }))
                 }))
             });
-            answered.recv_timeout(Duration::from_secs(60)).unwrap_or_else(|why| panic!("a movie on {threads} render threads: {why}"))
+            answered.recv_timeout(HANGS_AFTER).unwrap_or_else(|why| panic!("a movie on {threads} render threads: {why}"))
         }
 
         #[test]
@@ -1696,7 +1694,7 @@ mod tests {
             let (answer, answered) = mpsc::channel();
             thread::scope(|scope| {
                 scope.spawn(|| answer.send(push(&movie, &spec, 0, b"not a picture")).unwrap());
-                let converted = answered.recv_timeout(Duration::from_secs(60));
+                let converted = answered.recv_timeout(HANGS_AFTER);
                 drop(held);
                 let refused = converted.expect("the conversion waited for the movie").unwrap_err();
                 assert!(refused.starts_with("a rendered frame could not be read: "), "{refused}");
