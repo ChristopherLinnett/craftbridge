@@ -119,7 +119,7 @@ const fn alpha_modes(platform: Platform, alpha: PreviewAlpha) -> &'static [(wgpu
 }
 
 /// How many frames the surface may hold between acquiring one and showing it: one, as the desktop
-/// app's window keeps it (`effectcraft: apps/effectcraft/src/main.rs:475-482`), so a scrub shows each
+/// app's window keeps it (`wgpu_options` in EffectCraft's `apps/effectcraft/src/main.rs`), so a scrub shows each
 /// frame one refresh sooner and the surface holds one drawable fewer. The compositor renders into
 /// its own texture, not the surface's, so a smaller queue here never holds up the render, only the
 /// blit's wait for a drawable.

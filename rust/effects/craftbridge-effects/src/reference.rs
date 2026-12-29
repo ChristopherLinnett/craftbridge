@@ -1,11 +1,11 @@
 //! A comp or layer reference read as the command line's `reference` reads its text
-//! (`apps/effectcraft-cli/src/main.rs:293-298`), the one reading its `render-frame`, `props`, `get`
+//! (`apps/effectcraft-cli/src/main.rs`), the one reading its `render-frame`, `props`, `get`
 //! and `set` give their `--comp` and `--layer`: the methods standing for those commands read their
 //! reference here, so each finds what its command finds for the same words.
 //!
 //! It is not the reading of every command. `render` and `bench` hand their `--comp` text to the engine
-//! as it came (`main.rs:906-907`, `:1072-1073`), and the engine takes a string for a name before it
-//! tries it as digits, and `-` or an empty string as a name (`crates/engine/src/cmd/params.rs:91-104`):
+//! as it came (`render` and `bench_cmd` there), and the engine takes a string for a name before it
+//! tries it as digits, and `-` or an empty string as a name (`crates/engine/src/cmd/params.rs`, `comp_id`):
 //! where a comp is named `1`, `render --comp 1` renders that comp and `render-frame --comp 1` the comp
 //! whose id is 1. So `export` and `timings` hand the engine their `comp` as given, never through here,
 //! and `contentFill.generate` has the engine find the comp and the layer it names before a fill starts, and

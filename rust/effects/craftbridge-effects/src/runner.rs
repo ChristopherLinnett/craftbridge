@@ -77,8 +77,8 @@ impl WriterEnd {
 }
 
 /// The session's exporter while a render starts, which the render's thread keeps for the whole run and
-/// lets go of only once the run has ended (`crates/engine/src/render_queue.rs`:597, :649, :667-671, :353
-/// at the pin): every call is the session's own exporter's, made in a folder of the call's own
+/// lets go of only once the run has ended (`crates/engine/src/render_queue.rs`, `Session::start_render_with`
+/// and `run_work`): every call is the session's own exporter's, made in a folder of the call's own
 /// ([`own_folder::export`]), and the writer's end rides along with it.
 struct Rendering {
     exporter: Arc<dyn Exporter>,

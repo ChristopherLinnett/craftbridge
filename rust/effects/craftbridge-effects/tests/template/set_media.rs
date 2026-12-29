@@ -108,7 +108,7 @@ fn a_media_control_of_an_open_instance_is_set_from_a_file_as_one_undo_step() {
 }
 
 /// `engine.batch` rewrites a string parameter that begins `$` and a step number as a reference to
-/// that step (`batch.rs:17-53` at the pin), so a control named `$2` reads as a reference to the set,
+/// that step (`crates/engine/src/cmd/batch.rs`, `reference`), so a control named `$2` reads as a reference to the set,
 /// which has not run. The batch names the control by its number instead, so the control's name never
 /// reaches the batch: the open's media value and `template.setMedia` both set such a control. Each
 /// check resolves the item shown through `project.summary` and names the replacement's file: the
