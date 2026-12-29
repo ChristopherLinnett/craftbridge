@@ -38,7 +38,7 @@ private struct AnyKey: CodingKey {
 
 extension Decoder {
     /// The container of the table being read, once every key it holds is one of `known`.
-    fileprivate func table<Key: CodingKey>(_ keys: Key.Type, allowing known: Set<String>) throws
+    public func table<Key: CodingKey>(_ keys: Key.Type, allowing known: Set<String>) throws
         -> KeyedDecodingContainer<Key>
     {
         let held = try container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
@@ -52,7 +52,7 @@ extension Decoder {
 }
 
 /// The keys a table's own `CodingKeys` name.
-private func names<Key: CaseIterable & CodingKey>(_ keys: Key.Type) -> Set<String> {
+public func names<Key: CaseIterable & CodingKey>(_ keys: Key.Type) -> Set<String> {
     Set(keys.allCases.map(\.stringValue))
 }
 
@@ -72,6 +72,9 @@ public func conformanceFile(_ name: String) -> URL {
 extension Corpus {
     /// The corpus file the desktop runner reads.
     public static let file = conformanceFile("corpus.toml")
+
+    /// The figures of the pinned EffectCraft the corpus names, which `cargo xtask generate` writes beside it.
+    public static let figuresFile = conformanceFile("figures/generated/pin-figures.json")
 }
 
 /// Which sides run a scenario.
@@ -90,7 +93,7 @@ public enum Sides: String, Decodable, Sendable {
 /// The corpus: its scenarios, in the order the file has them.
 public struct Corpus: Decodable, Sendable {
     /// The scenarios, in the order the file has them.
-    public let scenarios: [Scenario]
+    public private(set) var scenarios: [Scenario]
 
     private enum CodingKeys: String, CodingKey, CaseIterable { case scenario }
 
@@ -100,12 +103,16 @@ public struct Corpus: Decodable, Sendable {
         scenarios = try table.decode([Scenario].self, forKey: .scenario)
     }
 
-    /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
-    /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
-    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``) or expectation of an empty text, each refusal
-    /// naming its scenario and where in it the refused text stands. So no scenario meets a malformed pointer when it
-    /// runs, and none states an expectation that checks nothing.
-    public init(toml text: String) throws {
+    /// The corpus `text` holds, parsed as TOML, refused for its first expectation that does not resolve with `figures`
+    /// (``Expect/resolved(_:)``), then for its first call that the reader refuses (see
+    /// `refusal(ofCall:afterRequest:)`), then scenario by scenario for the first expectation whose pointer RFC 6901 does
+    /// not allow (``JSONValue/pointerTokens(_:)``) or that looks for an empty text, and for the first such pointer of a
+    /// comparison, each refusal naming its scenario and where in it the refused text stands. So no scenario meets a
+    /// malformed pointer, or a figure's name for its value, when it runs, and none states an expectation that checks
+    /// nothing.
+    public init(toml text: String, figures: JSONValue = [:]) throws {
+        self = try decoded(Corpus.self, toml: text, of: "the corpus")
+        scenarios = try scenarios.map { try $0.resolved(figures) }
         for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
             let id = (try? scenario.string(forKey: "id")) ?? ""
             for (index, step) in ((try? scenario.array(forKey: "step"))?.tables ?? []).enumerated() {
@@ -118,27 +125,25 @@ public struct Corpus: Decodable, Sendable {
                 }
             }
         }
-        self = try decoded(Corpus.self, toml: text, of: "the corpus")
         for scenario in scenarios {
-            let read = scenario.expects.map { ("the expectation of step \($0.step)", $0.pointer) }
-            let setAside = scenario.sames.flatMap { same in
-                same.omit.map { ("the comparison of step \(same.step)", $0) }
+            let read = try scenario.expects.flatMap { expect in
+                let empty = expect.contains?.isEmpty == true ? "`contains` is empty, which every string holds" : nil
+                return [try refusal(ofPointer: expect.pointer), empty].compactMap { $0 }
+                    .map { "the expectation of step \(expect.step): \($0)" }
             }
-            for (place, pointer) in read + setAside {
-                if let why = try refusal(ofPointer: pointer) {
-                    throw RunnerFailure(description: "\(scenario.id): \(place): \(why)")
-                }
+            let setAside = try scenario.sames.flatMap { same in
+                try same.pointers.compactMap(refusal(ofPointer:)).map { "the comparison of step \(same.step): \($0)" }
             }
-            for expect in scenario.expects where expect.contains?.isEmpty == true {
-                let why = "`contains` is empty, which every string holds"
-                throw RunnerFailure(description: "\(scenario.id): the expectation of step \(expect.step): \(why)")
+            if let refused = (read + setAside).first {
+                throw RunnerFailure(description: "\(scenario.id): \(refused)")
             }
         }
     }
 
-    /// The corpus in `file`.
+    /// The corpus in `file`, with the figures in ``figuresFile``.
     public init(file: URL) throws {
-        try self.init(toml: try String(contentsOf: file, encoding: .utf8))
+        let figures = try JSONValue(jsonText: String(contentsOf: Self.figuresFile, encoding: .utf8))
+        try self.init(toml: try String(contentsOf: file, encoding: .utf8), figures: figures)
     }
 }
 
@@ -236,9 +241,10 @@ public struct AnswerCase: Decodable, Sendable {
 ///   that leaves a frame or a line of MCP out of a step cannot reach back past it.
 /// - An argument's name is ASCII: a top key of its `params`, of its `from_answer` and of its `files`, whose keys
 ///   name the parameters the files' texts are given as. The first outside ASCII in the order of its Unicode
-///   scalars is named. The names are read as the file writes them, before anything compares them: TOMLDecoder
-///   keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal names for
-///   one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as written.
+///   scalars is named. The names are read from the table the file holds, never from the call decoded out of it:
+///   TOMLDecoder keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal
+///   names for one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as
+///   written.
 /// - A pointer it takes from an answer by is one RFC 6901 allows (``JSONValue/pointerTokens(_:)``): the first that
 ///   is not, in the order of the names, which are ASCII by then, so TOMLDecoder looks each up by its own bytes.
 ///   So no runner meets a malformed pointer when it runs a step, and none reads one as a key that holds its text.
@@ -322,7 +328,7 @@ public struct Scenario: Decodable, Sendable, CustomStringConvertible {
     /// The steps, in the order they run.
     public let steps: [Step]
     /// Values the step outputs must hold.
-    public let expects: [Expect]
+    public private(set) var expects: [Expect]
     /// Outputs the two sides must print alike: the oracle's, so held on the desktop.
     public let sames: [Same]
     /// Files the sides must hold alike, the oracle's against the plug-in's: held on the desktop.
@@ -350,6 +356,19 @@ public struct Scenario: Decodable, Sendable, CustomStringConvertible {
         compares = try table.decodeIfPresent([Compare].self, forKey: .compare) ?? []
         folders = try table.decodeIfPresent([Folder].self, forKey: .folder) ?? []
     }
+
+    /// The scenario with each of its expectations resolved, a refusal naming the scenario and the step.
+    fileprivate func resolved(_ figures: JSONValue) throws -> Scenario {
+        var resolved = self
+        resolved.expects = try expects.map { expect in
+            do {
+                return try expect.resolved(figures)
+            } catch let refused as RunnerFailure {
+                throw RunnerFailure(description: "\(id): the expectation of step \(expect.step): \(refused)")
+            }
+        }
+        return resolved
+    }
 }
 
 /// A file a scenario starts with.
@@ -375,6 +394,10 @@ public struct Fixture: Decodable, Sendable {
     }
 }
 
+/// `path`, one the corpus names, as a path relative to the scenario's folder, which every one is: `<container>` in it
+/// is that folder.
+private func relative(_ path: String) -> String { path.replacingScalars(of: containerMarker, with: ".") }
+
 /// How the plug-in's app is built for one step.
 public struct Host: Decodable, Sendable {
     /// The plug-in folder the app names, relative to the scenario's folder; plug-ins are off without one.
@@ -387,7 +410,7 @@ public struct Host: Decodable, Sendable {
     /// Reads one host's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
         let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
-        plugins = try table.decodeIfPresent(String.self, forKey: .plugins)
+        plugins = try table.decodeIfPresent(String.self, forKey: .plugins).map(relative)
         gpu = try table.decodeIfPresent(Bool.self, forKey: .gpu) ?? false
     }
 }
@@ -482,7 +505,7 @@ public enum Call: Decodable, Sendable {
             self = .request(
                 method: try table.decode(String.self, forKey: .method),
                 params: params,
-                files: try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:],
+                files: (try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:]).mapValues(relative),
                 progress: try table.decodeIfPresent(Stop.self, forKey: .progress),
                 fromAnswer: try table.decodeIfPresent([String: String].self, forKey: .fromAnswer) ?? [:]
             )
@@ -490,7 +513,7 @@ public enum Call: Decodable, Sendable {
             self = .frame(
                 params: params,
                 format: try table.decode(FrameFormat.self, forKey: .format),
-                out: try table.decode(String.self, forKey: .out)
+                out: relative(try table.decode(String.self, forKey: .out))
             )
         case .mcp: self = .mcp
         }
@@ -498,7 +521,8 @@ public enum Call: Decodable, Sendable {
 }
 
 /// The value at a pointer (RFC 6901) in the JSON document a step printed equals `equals`, holds `length`
-/// items, or is a string that holds the text `contains`.
+/// items, or is a string that holds the text `contains`. A figure of the pin is named in place of either of the
+/// first two, and once the corpus is read its value is there (``resolved(_:)``).
 public struct Expect: Decodable, Sendable {
     /// The step whose output is read, from 0.
     public let step: Int
@@ -507,13 +531,19 @@ public struct Expect: Decodable, Sendable {
     /// Where in the document the value sits.
     public let pointer: String
     /// What the value must equal, when the expectation names a value.
-    public let equals: JSONValue?
+    public private(set) var equals: JSONValue?
     /// How many items the value must hold, when the expectation names a count.
-    public let length: Int?
+    public private(set) var length: Int?
     /// The text the value, a string, must hold, when the expectation names one.
     public let contains: String?
+    /// The figures named in place of `equals` and of `length`.
+    private let equalsFigure, lengthFigure: String?
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case step, output, pointer, equals, length, contains }
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case step, output, pointer, equals, length, contains
+        case equalsFigure = "equals_figure"
+        case lengthFigure = "length_figure"
+    }
 
     /// Reads one expectation's table, refusing a key the runner does not read.
     public init(from decoder: any Decoder) throws {
@@ -524,6 +554,34 @@ public struct Expect: Decodable, Sendable {
         equals = try table.decodeIfPresent(JSONValue.self, forKey: .equals)
         length = try table.decodeIfPresent(Int.self, forKey: .length)
         contains = try table.decodeIfPresent(String.self, forKey: .contains)
+        equalsFigure = try table.decodeIfPresent(String.self, forKey: .equalsFigure)
+        lengthFigure = try table.decodeIfPresent(String.self, forKey: .lengthFigure)
+    }
+
+    /// The expectation, held to state one thing, with the value the object `figures` holds for a figure it names in
+    /// ``equals`` or ``length``, so no check of a step knows of a figure. `runner-rules.toml` beside the corpus holds
+    /// what is refused, word for word.
+    public func resolved(_ figures: JSONValue) throws -> Expect {
+        let given = [equals != nil, equalsFigure != nil, length != nil, lengthFigure != nil, contains != nil]
+        guard given.filter({ $0 }).count == 1 else {
+            let keys = "`equals`, `equals_figure`, `length`, `length_figure` and `contains`"
+            throw RunnerFailure(description: "it needs exactly one of \(keys)")
+        }
+        func value(_ name: String) throws -> JSONValue {
+            guard case .object(let named) = figures, let value = named[JSONKey(name)] else {
+                throw RunnerFailure(description: "no figure of the pin is named \(try literal(name))")
+            }
+            return value
+        }
+        var resolved = self
+        if let equalsFigure { resolved.equals = try value(equalsFigure) }
+        if let lengthFigure {
+            guard case .number(let count) = try value(lengthFigure), let items = Int(exactly: count), items >= 0 else {
+                throw RunnerFailure(description: "the figure \(try literal(lengthFigure)) is no number of items")
+            }
+            resolved.length = items
+        }
+        return resolved
     }
 }
 
@@ -545,8 +603,17 @@ public struct Same: Decodable, Sendable {
     public let step: Int
     /// The pointers (RFC 6901) of the values an `output` rule leaves out of the comparison.
     public let omit: [String]
+    /// Every pointer the rule names: ``omit``, then where it looks for the entries of an array and for the document
+    /// a string holds, each with what it leaves out there.
+    let pointers: [String]
 
     private enum CodingKeys: String, CodingKey, CaseIterable { case kind, step, omit, entries, within }
+
+    /// The keys of a rule for the entries of an array whose `key` starts with `prefix`.
+    private enum EntriesKeys: String, PlaceKeys { case pointer, key, prefix, omit }
+
+    /// The keys of a rule for the document a string holds.
+    private enum WithinKeys: String, PlaceKeys { case pointer, omit }
 
     /// Reads one rule's table, refusing a key its kind does not have.
     public init(from decoder: any Decoder) throws {
@@ -557,6 +624,28 @@ public struct Same: Decodable, Sendable {
         )
         step = try table.decode(Int.self, forKey: .step)
         omit = try table.decodeIfPresent([String].self, forKey: .omit) ?? []
+        let entries = try table.decodeIfPresent([Place<EntriesKeys>].self, forKey: .entries) ?? []
+        let within = try table.decodeIfPresent([Place<WithinKeys>].self, forKey: .within) ?? []
+        pointers = omit + entries.flatMap(\.pointers) + within.flatMap(\.pointers)
+    }
+}
+
+/// The keys of a ``Place``, each but `omit` a text.
+private protocol PlaceKeys: CodingKey, CaseIterable {
+    static var pointer: Self { get }
+    static var omit: Self { get }
+}
+
+/// Where in a document a comparison looks and what it leaves out there, as the pointers it names, in order.
+private struct Place<Keys: PlaceKeys>: Decodable {
+    let pointers: [String]
+
+    init(from decoder: any Decoder) throws {
+        let table = try decoder.table(Keys.self, allowing: names(Keys.self))
+        for key in Keys.allCases where key.stringValue != Keys.omit.stringValue {
+            _ = try table.decode(String.self, forKey: key)
+        }
+        pointers = [try table.decode(String.self, forKey: .pointer)] + (try table.decode([String].self, forKey: .omit))
     }
 }
 

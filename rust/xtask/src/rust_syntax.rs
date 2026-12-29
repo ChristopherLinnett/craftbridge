@@ -1,4 +1,5 @@
-//! A Rust source file as `syn` parses it: every attribute and every use of the `unsafe` keyword.
+//! A Rust source file as `syn` parses it: every attribute and every use of the `unsafe` keyword for the rules,
+//! and every item it declares, with its lines, for the update ([`crate::proposals`]).
 //!
 //! The unsafe rule and the lint-attribute rule both ask what the language's own syntax tree holds, so
 //! one visitor answers both. Attributes are found wherever `syn` finds them — on a crate root, a module,
@@ -57,14 +58,37 @@ const MAX_PATH: usize = 8_192;
 /// touches a few hundred KiB of it.
 const PARSE_STACK: usize = MAX_PATH * 64 * 1024;
 
-/// Parse `source` and read it. `name` is how a message names the file.
+/// Parse `source` and read what the rules read. `name` is how a message names the file.
 pub(crate) fn read(source: &str, name: &str) -> Result<Facts, String> {
+    parsed(source, name, |file| {
+        let mut reader = Reader::default();
+        reader.visit_file(file);
+        Facts { allowances: reader.allowances, unsafe_uses: reader.unsafe_uses }
+    })
+}
+
+/// Parse `source` and list the items it declares, each before the items inside it. `name` is how a message
+/// names the file.
+pub(crate) fn declared(source: &str, name: &str) -> Result<Vec<Declared>, String> {
+    parsed(source, name, |file| {
+        let mut items = Items::default();
+        items.visit_file(file);
+        items.found
+    })
+}
+
+/// What `reads` answers of `source`, parsed on a stack that holds the parse of any file [`bounded`] lets pass.
+fn parsed<T: Send + 'static>(source: &str, name: &str, reads: fn(&syn::File) -> T) -> Result<T, String> {
     bounded(source, name)?;
     let (owned, label) = (source.to_string(), name.to_string());
     let worker = std::thread::Builder::new()
         .name("rust-syntax".to_string())
         .stack_size(PARSE_STACK)
-        .spawn(move || parse(&owned, &label))
+        .spawn(move || {
+            syn::parse_file(&owned)
+                .map(|file| reads(&file))
+                .map_err(|error| format!("{label}:{}: not Rust that syn can parse: {error}", error.span().start().line))
+        })
         .map_err(|error| format!("{name}: could not start the thread that reads it: {error}"))?;
     worker.join().unwrap_or_else(|_| Err(format!("{name}: the thread that reads it stopped before it finished")))
 }
@@ -100,11 +124,101 @@ fn bounded(source: &str, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn parse(source: &str, name: &str) -> Result<Facts, String> {
-    let file = syn::parse_file(source).map_err(|error| format!("{name}:{}: not Rust that syn can parse: {error}", error.span().start().line))?;
-    let mut reader = Reader::default();
-    reader.visit_file(&file);
-    Ok(Facts { allowances: reader.allowances, unsafe_uses: reader.unsafe_uses })
+/// One item a file declares: a function, a type, a constant, a method, a field, a variant and so on, wherever
+/// it stands, but for `use` and `extern crate`, which declare nothing of the file's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Declared {
+    /// What the item is and its name, after each item it stands in: `impl Session`, `fn stop`.
+    pub(crate) path: Vec<String>,
+    /// Its 1-based lines: the first, with its documentation and attributes; the one its own code starts on,
+    /// past them; and the last.
+    pub(crate) first: u64,
+    pub(crate) head: u64,
+    pub(crate) last: u64,
+}
+
+/// Lists the items of a file it visits.
+#[derive(Default)]
+struct Items {
+    /// The items the visit is inside of.
+    within: Vec<String>,
+    found: Vec<Declared>,
+}
+
+impl Items {
+    /// List `item`, called `name`, and what `inside` visits of it as standing in it.
+    fn list(&mut self, name: String, item: &impl ToTokens, inside: impl FnOnce(&mut Self)) {
+        let tokens: Vec<TokenTree> = item.to_token_stream().into_iter().collect();
+        let attribute =
+            |pair: &[TokenTree]| matches!(pair, [pound, TokenTree::Group(group)] if is_punct(pound, '#') && group.delimiter() == Delimiter::Bracket);
+        let head = tokens.chunks(2).take_while(|pair| attribute(pair)).count().saturating_mul(2);
+        let line = |tree: &TokenTree| tree.span().start().line as u64;
+        self.within.push(name);
+        if let (Some(first), Some(head), Some(last)) = (tokens.first(), tokens.get(head), tokens.last()) {
+            self.found.push(Declared { path: self.within.clone(), first: line(first), head: line(head), last: last.span().end().line as u64 });
+        }
+        inside(self);
+        self.within.pop();
+    }
+}
+
+impl<'ast> Visit<'ast> for Items {
+    fn visit_item(&mut self, item: &'ast syn::Item) {
+        let name = match item {
+            syn::Item::Const(item) => format!("const {}", item.ident),
+            syn::Item::Enum(item) => format!("enum {}", item.ident),
+            syn::Item::Fn(item) => format!("fn {}", item.sig.ident),
+            syn::Item::ForeignMod(item) => item.abi.to_token_stream().to_string(),
+            syn::Item::Impl(item) => match &item.trait_ {
+                Some((_, name, _)) => format!("impl {} for {}", name.to_token_stream(), item.self_ty.to_token_stream()),
+                None => format!("impl {}", item.self_ty.to_token_stream()),
+            },
+            syn::Item::Macro(item) => match &item.ident {
+                Some(name) => format!("macro {name}"),
+                None => format!("{}!", item.mac.path.to_token_stream()),
+            },
+            syn::Item::Mod(item) => format!("mod {}", item.ident),
+            syn::Item::Static(item) => format!("static {}", item.ident),
+            syn::Item::Struct(item) => format!("struct {}", item.ident),
+            syn::Item::Trait(item) => format!("trait {}", item.ident),
+            syn::Item::TraitAlias(item) => format!("trait {}", item.ident),
+            syn::Item::Type(item) => format!("type {}", item.ident),
+            syn::Item::Union(item) => format!("union {}", item.ident),
+            _ => return visit::visit_item(self, item),
+        };
+        self.list(name, item, |items| visit::visit_item(items, item));
+    }
+
+    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+        let name = match item {
+            syn::ImplItem::Const(item) => format!("const {}", item.ident),
+            syn::ImplItem::Fn(item) => format!("fn {}", item.sig.ident),
+            syn::ImplItem::Type(item) => format!("type {}", item.ident),
+            _ => return visit::visit_impl_item(self, item),
+        };
+        self.list(name, item, |items| visit::visit_impl_item(items, item));
+    }
+
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        let name = match item {
+            syn::TraitItem::Const(item) => format!("const {}", item.ident),
+            syn::TraitItem::Fn(item) => format!("fn {}", item.sig.ident),
+            syn::TraitItem::Type(item) => format!("type {}", item.ident),
+            _ => return visit::visit_trait_item(self, item),
+        };
+        self.list(name, item, |items| visit::visit_trait_item(items, item));
+    }
+
+    fn visit_variant(&mut self, variant: &'ast syn::Variant) {
+        self.list(format!("variant {}", variant.ident), variant, |items| visit::visit_variant(items, variant));
+    }
+
+    fn visit_field(&mut self, field: &'ast syn::Field) {
+        match &field.ident {
+            Some(name) => self.list(format!("field {name}"), field, |items| visit::visit_field(items, field)),
+            None => visit::visit_field(self, field),
+        }
+    }
 }
 
 /// Words that may sit between an attribute and the `mod` or `fn` it applies to.
@@ -565,6 +679,73 @@ mod tests {
             let facts = read(&source, "x.rs");
             assert!(facts.is_ok(), "{facts:?}");
         }
+    }
+
+    /// Every item is listed after the items it stands in, by what it is and its name, with the lines its
+    /// documentation, its own code and its end stand on.
+    #[test]
+    fn each_item_is_listed_with_its_lines() {
+        let source = r#"//! The file's own.
+use a::B;
+
+/// Documented,
+/// twice.
+#[derive(Debug)]
+pub struct Session<T> {
+    /// A field.
+    pub at: u8,
+    held: Option<T>,
+}
+
+impl<T: Clone> fmt::Display for Session<T> {
+    const N: u8 = 1;
+    #[inline]
+    fn fmt(&self) {
+        fn inner() {}
+    }
+}
+
+enum Kind { One, Two { of: u8 } }
+
+thread_local! {
+    static X: u8 = 1;
+}
+
+mod tests {
+    macro_rules! m { () => {}; }
+}
+
+trait Holds { type Of; fn holds(&self) -> bool; }
+extern "C" { static ERRNO: i32; }
+struct Pair(u8, u8);
+"#;
+        let found: Vec<String> =
+            declared(source, "x.rs").unwrap().iter().map(|item| format!("{} {}/{}-{}", item.path.join(" / "), item.first, item.head, item.last)).collect();
+        assert_eq!(
+            found,
+            [
+                "struct Session 4/7-11",
+                "struct Session / field at 8/9-9",
+                "struct Session / field held 10/10-10",
+                "impl fmt :: Display for Session < T > 13/13-19",
+                "impl fmt :: Display for Session < T > / const N 14/14-14",
+                "impl fmt :: Display for Session < T > / fn fmt 15/16-18",
+                "impl fmt :: Display for Session < T > / fn fmt / fn inner 17/17-17",
+                "enum Kind 21/21-21",
+                "enum Kind / variant One 21/21-21",
+                "enum Kind / variant Two 21/21-21",
+                "enum Kind / variant Two / field of 21/21-21",
+                "thread_local! 23/23-25",
+                "mod tests 27/27-29",
+                "mod tests / macro m 28/28-28",
+                "trait Holds 31/31-31",
+                "trait Holds / type Of 31/31-31",
+                "trait Holds / fn holds 31/31-31",
+                "extern \"C\" 32/32-32",
+                "struct Pair 33/33-33",
+            ]
+        );
+        assert!(declared("fn (", "x.rs").is_err_and(|error| error.starts_with("x.rs:1: not Rust that syn can parse")));
     }
 
     /// Words and brackets the reader treats specially, put together at random, so its own walk of a

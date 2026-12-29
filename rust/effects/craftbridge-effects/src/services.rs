@@ -1,6 +1,8 @@
-//! File services that stand in the session's place: a fill's task keeps one for its whole run (AD20), and a
-//! scratch session reads through one (AD22). Each differs from the session's own service in how a file is
-//! written and in nothing else, so the passing on of every other call is written once, here.
+//! File services that stand in the place of another: a confined session keeps one, which writes inside the
+//! write roots alone (AD9), a replay notes through one the files its lines could not write, a fill's task
+//! keeps one for its whole run (AD20), and a scratch session reads through one (AD22). Each differs from the
+//! service it stands in for in how a file is written and in nothing else, so the passing on of every other
+//! call is written once, here.
 //!
 //! EffectCraft's `Services` answers most of its methods with a body of its own, so a stand-in that leaves
 //! one out compiles, and answers the trait's words in the session's place: a recovery file it cannot open, a

@@ -20,13 +20,16 @@ const ENGINE: &str = "effectcraft";
 /// ([`crate::session::with_project_identity`]), as every other read of the document's state does. `gpu` says where the engine renders
 /// (plan §17): the attached device as `"<adapter> (<backend>)"`, the same words the core names the
 /// device by, or — with no device attached — the session's own note of why it renders on the CPU,
-/// or null only for a session this app did not build. `hardwareDecoding` reports whether this build
-/// decodes on hardware: true once an engine start's registration found a hardware decoder (plan §18),
+/// or null only for a session this app did not build. `hardwareDecoding` reports whether this build has
+/// a hardware decoder to use: true once an engine start's registration found one (plan §18),
 /// VideoToolbox's on an iPhone, or on Android one the codec list the app handed over names; false where it
 /// found none, as in the iOS Simulator, on the desktop, and on an Android device whose list names none or
-/// that was handed no list. `decoding` counts what the hardware decoders have done since the process
-/// started (see [`decoding`]), so an app can tell that one failed and the stream went on in software, and
-/// `encoding` counts which encoder made the pictures of the hardware exports (see [`encoding`]).
+/// that was handed no list. It does not say that a movie was decoded on it: EffectCraft opens the MP4, MOV
+/// and Matroska movies its own reader takes with software decoders and asks for no other; only a movie that reader
+/// leaves to FilmCraft's asks for a hardware one. `decoding` counts what the hardware decoders have done since the
+/// process started (see [`decoding`]), so an app can tell whether one decoded anything, and that one failed and the
+/// stream went on in software, and `encoding` counts which encoder made the pictures of the hardware exports (see
+/// [`encoding`]).
 pub(crate) fn info(backend: &mut Backend, params: &Value) -> Result<Value> {
     reject_unknown(&*object_params(params, "info")?, "info", &names(&crate::methods::NONE))?;
     let project = tool_json(backend, "get_project", &empty_params())?;
@@ -46,8 +49,7 @@ pub(crate) fn info(backend: &mut Backend, params: &Value) -> Result<Value> {
         object([
             ("engine", Value::from(ENGINE)),
             // The engine's own constant, read where it is linked: a copy written by a regeneration would name
-            // the previous engine until that regeneration put its files in place, and a run of the corpus
-            // inside the regeneration would read it so.
+            // the previous engine from a change of the pin until the next regeneration.
             ("version", Value::from(effectcraft_engine::project::APP_VERSION)),
             ("pin", Value::from(ENGINE_PIN)),
             ("commands", Value::from(effectcraft_engine::command_specs().len())),

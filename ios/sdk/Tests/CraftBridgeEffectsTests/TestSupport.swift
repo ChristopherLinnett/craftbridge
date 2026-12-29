@@ -53,6 +53,9 @@ final class FakeEngine: Engine, @unchecked Sendable {
     let asked: Requests
     /// What a request and a call with progress answer, by method and params; `null` unless the test says.
     var answer: @Sendable (_ method: String, _ params: JSONValue) async throws -> String = { _, _ in "null" }
+    /// A real engine a call with progress is handed to before `answer` is asked, so an answer a test holds back is
+    /// that of a call that has finished: none unless the test says.
+    var behind: Engine?
     /// The report a call with progress makes before it answers.
     var report: (done: UInt64, total: UInt64, secondsLeft: Double?) = (1, 2, 0.5)
     /// The frame bytes a frame call answers.
@@ -112,6 +115,7 @@ final class FakeEngine: Engine, @unchecked Sendable {
         let sent = await asked.read(params)
         await asked.record(method, sent)
         listener.progress(done: report.done, total: report.total, secondsLeft: report.secondsLeft)
+        _ = try await behind?.requestWithProgress(method: method, params: params, listener: listener, cancel: cancel)
         return try await answer(method, sent)
     }
 
@@ -351,7 +355,7 @@ final class CancelFromReport: Sendable {
     func cancel() -> TimeInterval? { asked.withLock { $0?.at.timeIntervalSince(started) } }
 
     /// How many frames the report that asked the cancel counted the export as having to draw, or nil when
-    /// none asked it: the listing's reports count none, and the render's count its item's once its first
+    /// none asked it: the start's reports count none, and the render's count its item's once its first
     /// frame is drawn.
     func askedFrom() -> UInt64? { asked.withLock { $0?.total } }
 
@@ -714,6 +718,17 @@ private func removeRunFolders(where going: @Sendable (RunFolder) -> Bool) -> Int
 func removeRunFolder(_ folder: URL) {
     let removed = removeRunFolders { $0.gave(folder) }
     #expect(removed == 1, "\(folder.path(percentEncoded: false)) is no run folder this run still holds")
+}
+
+/// The files an export is rendering in `folder`: each lies in a folder of the export's own there, which is
+/// gone once the export ends, so what an export has drawn so far is only to be found here, and nothing of it
+/// stands at the output yet.
+func rendering(in folder: URL) -> [URL] {
+    let below = (try? FileManager.default.subpathsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+    return below.filter { $0.hasPrefix(".craftbridge-export-") }.compactMap { one in
+        let file = folder.appending(path: one)
+        return (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true ? file : nil
+    }
 }
 
 /// Removes every folder the run made under `name` once every test of the suite it is set on has run.

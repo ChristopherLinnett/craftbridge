@@ -16,6 +16,14 @@ type Inner = crate::platform::mediacodec_encoder::Encoder;
 #[cfg(not(any(target_vendor = "apple", target_os = "android")))]
 type Inner = std::convert::Infallible;
 
+#[cfg(target_vendor = "apple")]
+type AacInner = crate::platform::audioconverter::Converter;
+#[cfg(target_os = "android")]
+type AacInner = crate::platform::mediacodec_aac::Converter;
+/// Nor has it one for sound.
+#[cfg(not(any(target_vendor = "apple", target_os = "android")))]
+type AacInner = std::convert::Infallible;
+
 /// The device's hardware video encoder for one movie.
 pub struct HardwareEncoder(Inner);
 
@@ -49,13 +57,13 @@ impl HardwareEncoder {
 
 /// The encoder an export uses: the hardware's, and the software encoder behind it when the hardware's session
 /// is lost (see [`crate::failover`]).
-pub type Resilient = Failover<HardwareEncoder, SoftwareEncoder>;
+pub type Resilient = Failover<SoftwareEncoder>;
 
 impl Resilient {
     /// Starts the hardware encoder for `spec`, as [`HardwareEncoder::start`] does, with the software encoder
     /// behind it.
     pub fn start(spec: VideoSpec) -> Result<Self, EncodeError> {
-        HardwareEncoder::start(spec).map(|hardware| Self::new(hardware, spec))
+        Self::over(spec, move || HardwareEncoder::start(spec))
     }
 }
 
@@ -95,22 +103,54 @@ impl Backend for HardwareEncoder {
     }
 }
 
-/// `samples`, 16-bit interleaved, encoded as AAC-LC by the platform's encoder; [`EncodeError::Unavailable`]
-/// where the platform has none.
-pub fn encode_aac(spec: AacSpec, samples: &[i16]) -> Result<AudioTrack, EncodeError> {
-    #[cfg(target_vendor = "apple")]
-    {
-        crate::platform::audioconverter::encode(spec, samples)
-    }
-    #[cfg(target_os = "android")]
-    {
-        crate::platform::mediacodec_aac::encode(spec, samples)
-    }
-    #[cfg(not(any(target_vendor = "apple", target_os = "android")))]
-    {
-        let _ = samples;
+/// The platform's AAC-LC encoder for the sound of one movie, which is handed over a piece at a time: an hour of samples
+/// is several hundred megabytes, more than a phone may have.
+pub struct AacEncoder {
+    inner: AacInner,
+    channels: usize,
+}
+
+impl AacEncoder {
+    /// Starts an encoder for `spec`: [`EncodeError::Unavailable`] where the platform has none.
+    pub fn start(spec: AacSpec) -> Result<Self, EncodeError> {
         spec.check()?;
-        Err(EncodeError::Unavailable("this build has no AAC encoder".into()))
+        #[cfg(any(target_vendor = "apple", target_os = "android"))]
+        {
+            let channels = usize::try_from(spec.channels).unwrap_or(1).max(1);
+            AacInner::start(spec).map(|inner| Self { inner, channels })
+        }
+        #[cfg(not(any(target_vendor = "apple", target_os = "android")))]
+        {
+            Err(EncodeError::Unavailable("this build has no AAC encoder".into()))
+        }
+    }
+
+    /// Encodes the next `samples` of the sound, 16-bit interleaved, whole frames of them. The track is the same however
+    /// the sound is divided.
+    pub fn push(&mut self, samples: &[i16]) -> Result<(), EncodeError> {
+        if !samples.len().is_multiple_of(self.channels) {
+            return Err(EncodeError::Invalid("the sound ends between the channels of one frame".into()));
+        }
+        #[cfg(any(target_vendor = "apple", target_os = "android"))]
+        {
+            self.inner.push(samples)
+        }
+        #[cfg(not(any(target_vendor = "apple", target_os = "android")))]
+        {
+            match self.inner {}
+        }
+    }
+
+    /// Ends the sound: the track of all of it.
+    pub fn finish(self) -> Result<AudioTrack, EncodeError> {
+        #[cfg(any(target_vendor = "apple", target_os = "android"))]
+        {
+            self.inner.finish()
+        }
+        #[cfg(not(any(target_vendor = "apple", target_os = "android")))]
+        {
+            match self.inner {}
+        }
     }
 }
 
@@ -126,10 +166,8 @@ mod tests {
     use std::sync::Arc;
 
     use crate::encodetests as device;
-    use crate::failover::Software;
-    use crate::failover::{Failover, Tally};
+    use crate::failover::Tally;
     use crate::movie::Movie;
-    use crate::software::SoftwareEncoder;
     use filmcraft_isobmff::ColorInfo;
 
     /// A Mac has a hardware encoder for each codec; the iOS Simulator has what its host lends it, so a
@@ -187,10 +225,9 @@ mod tests {
     fn an_hevc_movie_whose_hardware_session_is_lost_ends_in_the_error_naming_it() {
         let tally = Arc::new(Tally::default());
         let spec = device::spec(VideoCodec::Hevc);
-        let Ok(encoder) = hardware(spec).map(|encoder| {
-            Failover::<_, SoftwareEncoder>::counting(device::LosesSession::after(12, encoder), spec, tally.clone(), Box::new(SoftwareEncoder::start))
-        }) else {
-            return;
+        let encoder = match device::lost_midway(spec, hardware, &tally) {
+            Err(EncodeError::Unavailable(_)) if cfg!(target_os = "ios") => return,
+            started => started.unwrap(),
         };
         let mut movie = Movie::new(encoder, std::io::Cursor::new(Vec::new()), spec, device::FRAMES, None).unwrap();
         let ended = (0..device::FRAMES).try_for_each(|index| movie.push_frame(index, device::picture_of(spec.width, spec.height, index)));
@@ -212,10 +249,15 @@ mod tests {
 
     #[test]
     fn the_platform_encodes_sound_as_aac_lc_with_its_priming() {
-        let track = encode_aac(AacSpec { sample_rate: 48_000, channels: 2 }, &device::tone(1)).unwrap();
+        let track = device::encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &device::tone(1)).unwrap();
         // A constant 160 kbit/s a channel, as EffectCraft's encoder spends: the platform's own mode would
         // spend about half that on a tone, and a constant-rate converter lands within a percent of what it asked.
         device::check_aac(&track, 0.01);
+    }
+
+    #[test]
+    fn a_sound_in_pieces_makes_the_track_of_the_whole() {
+        device::check_aac_in_pieces();
     }
 
     #[test]

@@ -10,7 +10,8 @@
 //! `_with_turn` and `_slot` form of each, which take the engine, is an `async` function that fails by
 //! throwing [`CraftError`], never by answering with one: a closed engine and a panic the engine caught
 //! throw as `request` does, so a reply the app never wrote is never read as one, and an `mcp` line that
-//! needs no reply answers `None`.
+//! needs no reply answers `None`. A [`CancelToken`]'s `keep_files` and `take_back_files` are such calls too,
+//! though of no engine: they settle the files of a call that finished.
 //!
 //! `recovery` answers at once with what the start cleaned up after an export the system killed,
 //! [`craft_error_message`] with the words a [`CraftError`] shows the app's user, and

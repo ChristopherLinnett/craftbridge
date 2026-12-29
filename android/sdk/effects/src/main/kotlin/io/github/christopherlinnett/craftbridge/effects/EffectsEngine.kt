@@ -377,7 +377,19 @@ public class EffectsEngine internal constructor(
     /**
      * Replay a recorded command script, [script], and answer the engine's report of it. A step that fails
      * is part of that report, `ok: false` naming the first failure, not an exception; [keepGoing] runs
-     * the steps after it too.
+     * the steps after it too. A line this build refuses, such as one that reads or writes a file outside
+     * the engine's folders, is such a step, in the words [exec] refuses it in: it runs nothing, and the
+     * lines before it have run and stay.
+     *
+     * The report's `ok` is the script's verdict on itself, not word that every command ran. A failed or
+     * refused step leaves it `true` when the script allows errors (`allow_errors`), its words then on the
+     * step, and when the line expects one (`expect_error`), which leaves no word of it in the report. An app
+     * that replays a script it did not write reads each step's `error` and looks for `expect_error` in the
+     * script.
+     *
+     * A step whose command could not write a file names it in `unwritten`, each as `{path, error}`, and can be
+     * `ok` all the same: a command that leaves a file out, such as an image of a vector file it converts, says
+     * so in its own answer, which the report does not hold.
      *
      * @throws CraftException when the engine refuses the script before running any of it, and says why.
      */

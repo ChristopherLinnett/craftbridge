@@ -12,8 +12,9 @@ use filmcraft_isobmff::{CodecConfig, ColorInfo, TrackKind};
 use crate::aac::AacSpec;
 use crate::encode::{ColourCodes, EncodeError, RateControl, VideoCodec, VideoSpec, Yuv420};
 use crate::failover::{Failover, Software, Tally};
-use crate::hardware::{HardwareEncoder, encode_aac};
+use crate::hardware::{AacEncoder, HardwareEncoder};
 use crate::movie::{AudioTrack, Backend, Movie, Packet};
+use crate::own_thread::{OwnThread, PATIENCE};
 use crate::software::SoftwareEncoder;
 
 /// How a phone's checks start its encoder: T23's footage on each, and on Android each check over each way the
@@ -97,18 +98,25 @@ impl<B: Backend> Backend for LosesSession<B> {
     }
 }
 
+/// The encoder `start` makes for `spec`, whose session is lost after twelve pictures, with the software encoder
+/// behind it as an export has it. The movie counts in `tally`.
+pub(crate) fn lost_midway<B: Backend + 'static>(
+    spec: VideoSpec,
+    start: impl FnOnce(VideoSpec) -> Result<B, EncodeError> + Send + 'static,
+    tally: &Arc<Tally>,
+) -> Result<Failover<SoftwareEncoder>, EncodeError> {
+    let hardware = OwnThread::start(PATIENCE, move || Ok(LosesSession::after(12, start(spec)?)))?;
+    Ok(Failover::counting(hardware, spec, tally.clone(), Box::new(SoftwareEncoder::start)))
+}
+
 /// A movie whose hardware session is lost after twelve of its pictures goes on in the software encoder: every
 /// picture is there within D-12 of the one that went in, the stream's record covers both encoders' pictures, a
 /// reader that seeks back over the switch still decodes the pictures before it, and the counters say which
 /// encoder made which pictures. The start may decline the codec, which skips the check.
-pub(crate) fn check_session_lost_midway<B: Backend>(start: impl Fn(VideoSpec) -> Result<B, EncodeError>) {
+pub(crate) fn check_session_lost_midway<B: Backend + 'static>(start: impl Fn(VideoSpec) -> Result<B, EncodeError> + Copy + Send + 'static) {
     let tally = Arc::new(Tally::default());
     let spec = spec(VideoCodec::H264);
-    let losing = |spec| {
-        start(spec)
-            .map(|encoder| Failover::<_, SoftwareEncoder>::counting(LosesSession::after(12, encoder), spec, tally.clone(), Box::new(SoftwareEncoder::start)))
-    };
-    let Some(bytes) = check_movie(spec, losing) else { return };
+    let Some(bytes) = check_movie(spec, |spec| lost_midway(spec, start, &tally)) else { return };
     let stats = tally.read();
     // The encoder held a few pictures when the session went, so the software encoder began where its packets
     // stopped, not where the loss was noticed.
@@ -141,14 +149,19 @@ pub(crate) fn check_session_lost_midway<B: Backend>(start: impl Fn(VideoSpec) ->
     assert!(continued.zip(whole).is_some_and(|(continued, whole)| continued.0 >= whole.0 && continued.1 >= whole.1), "{continued:?} against {whole:?}");
 }
 
-/// The frames of a `spec`'s movie, fed out of order on purpose: the movie puts them back.
+/// The frames of a `spec`'s movie, fed out of order on purpose: the movie puts them back. Nothing where the start
+/// declined the codec; a start that failed in any other way, a panic on the encoder's own thread among them, fails
+/// the check.
 pub(crate) fn movie_of<B: Backend>(
     spec: VideoSpec,
     start: impl Fn(VideoSpec) -> Result<B, EncodeError>,
     frames: u64,
     audio: Option<AudioTrack>,
 ) -> Option<Vec<u8>> {
-    let encoder = start(spec).ok()?;
+    let encoder = match start(spec) {
+        Err(EncodeError::Unavailable(_)) => return None,
+        started => started.unwrap(),
+    };
     let mut movie = Movie::new(encoder, Cursor::new(Vec::new()), spec, frames, audio).unwrap();
     for index in (0..frames).rev() {
         movie.push_frame(index, picture_of(spec.width, spec.height, index)).unwrap();
@@ -215,6 +228,13 @@ pub(crate) fn tone(seconds: usize) -> Vec<i16> {
         .collect()
 }
 
+/// The platform's track of `samples`, handed over at once.
+pub(crate) fn encoded(spec: AacSpec, samples: &[i16]) -> Result<AudioTrack, EncodeError> {
+    let mut encoder = AacEncoder::start(spec)?;
+    encoder.push(samples)?;
+    encoder.finish()
+}
+
 /// The sound a platform's encoder made of a second of tone: AAC-LC at 160 kbit/s a channel, as the movie
 /// export spends it, with its priming before the first sample. `tolerance` is the run's own bit-rate slack:
 /// a constant-rate converter lands within a percent of what it asked for, a codec asked in bits per second
@@ -230,6 +250,44 @@ pub(crate) fn check_aac(track: &AudioTrack, tolerance: f64) {
     let seconds = track.units.len() as f64 * f64::from(crate::movie::AAC_FRAME) / 48_000.0;
     let rate = track.units.iter().map(Vec::len).sum::<usize>() as f64 * 8.0 / seconds;
     assert!((rate - 320_000.0).abs() < 320_000.0 * tolerance, "{rate:.0} bit/s");
+    let (held, counted) = (held_by(track), AacSpec { sample_rate: 48_000, channels: 2 }.track_bytes(48_000));
+    assert!((counted / 2..=counted).contains(&held), "the track holds {held} bytes, where an export counts {counted} for it");
+}
+
+/// The memory the units of `track` are kept in.
+fn held_by(track: &AudioTrack) -> u64 {
+    track.units.iter().map(|unit| (std::mem::size_of_val(unit) + unit.capacity()) as u64).sum()
+}
+
+/// The platform's track of `samples`, handed over in pieces of `frames` frames, each gone once it is handed over. Units are
+/// compared between tracks made here alone: Apple's encoder rounds by where on the stack its caller stands.
+#[inline(never)]
+fn encoded_in_pieces(spec: AacSpec, samples: &[i16], frames: usize) -> AudioTrack {
+    let mut encoder = AacEncoder::start(spec).unwrap();
+    // A piece of no samples ends nothing.
+    encoder.push(&[]).unwrap();
+    for piece in samples.chunks(spec.channels as usize * frames) {
+        let mut piece = piece.to_vec();
+        encoder.push(&piece).unwrap();
+        piece.fill(i16::MAX);
+    }
+    encoder.finish().unwrap()
+}
+
+/// A sound handed over in pieces that end in the middle of an encoder's frame makes the track the whole of it makes at
+/// once, unit for unit, so no cut is heard.
+pub(crate) fn check_aac_in_pieces() {
+    let counts = |track: &AudioTrack| (track.priming, track.frames, track.units.len());
+    for (sample_rate, channels, sizes) in [(48_000, 2, [1, 1000, 1024, 5000].as_slice()), (44_100, 1, &[5000])] {
+        let (spec, sound) = (AacSpec { sample_rate, channels }, tone(1));
+        let whole = encoded_in_pieces(spec, &sound, sound.len());
+        assert_eq!(counts(&whole), counts(&encoded(spec, &sound).unwrap()));
+        for &frames in sizes {
+            let pieces = encoded_in_pieces(spec, &sound, frames);
+            assert_eq!(counts(&pieces), counts(&whole), "in pieces of {frames}");
+            assert!(pieces.units == whole.units, "the units of a sound in pieces of {frames} frames are others than those of the whole");
+        }
+    }
 }
 
 /// Where the burst of [`burst`] first passes [`HEARD`]: its second sample.
@@ -252,7 +310,7 @@ fn burst() -> Vec<i16> {
 /// in: an edit that skipped more or less than the encoder primed would put the sound early or late against
 /// the pictures, and an encoder that kept the sound's end would show in its units.
 pub(crate) fn check_movie_with_sound<B: Backend>(start: impl Fn(VideoSpec) -> Result<B, EncodeError>) {
-    let sound = encode_aac(AacSpec { sample_rate: 48_000, channels: 2 }, &burst()).unwrap();
+    let sound = encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &burst()).unwrap();
     let units = sound.units.len();
     let Some(movie) = movie_of(spec(VideoCodec::H264), start, FRAMES, Some(sound)) else { return };
     let file = filmcraft_isobmff::open(movie.clone()).unwrap();
@@ -282,6 +340,11 @@ fn a_request_that_cannot_be_encoded_never_starts_a_session() {
 
 #[test]
 fn sound_samples_that_are_not_whole_frames_are_refused() {
-    assert!(matches!(encode_aac(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]), Err(EncodeError::Invalid(_))));
-    assert!(matches!(encode_aac(AacSpec { sample_rate: 45_000, channels: 2 }, &[0, 0]), Err(EncodeError::Invalid(_))));
+    match encoded(AacSpec { sample_rate: 48_000, channels: 2 }, &[0, 0, 0]) {
+        Err(EncodeError::Invalid(_)) => {}
+        // Only a platform that has no encoder has none to hand them to.
+        Err(EncodeError::Unavailable(_)) if cfg!(not(any(target_vendor = "apple", target_os = "android"))) => {}
+        other => panic!("samples that end between two channels: {other:?}"),
+    }
+    assert!(matches!(encoded(AacSpec { sample_rate: 45_000, channels: 2 }, &[0, 0]), Err(EncodeError::Invalid(_))));
 }

@@ -75,7 +75,7 @@ fn boundary(folders: craftbridge_core::folders::Folders) -> Result<Folders, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::{Call, Corpus, Expect, Step, in_folder};
+    use crate::corpus::{Call, Expect, Step, in_folder};
     use crate::documents::without_folder;
     use crate::host::Plan;
     use std::collections::BTreeMap;
@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn each_refusal_of_the_corpus_is_answered_in_the_kind_and_sentence_the_plug_in_gives_it() {
         let file = crate::default_corpus();
-        let corpus = Corpus::parse(&std::fs::read_to_string(&file).expect("the corpus reads")).expect("the corpus parses");
+        let corpus = crate::testing::repository_corpus();
         let (mut listed, mut refused, mut unmade) = (0, 0, Vec::new());
         for scenario in &corpus.scenarios {
             let wanted = |pointer: &str| -> BTreeMap<usize, Option<String>> {

@@ -39,7 +39,7 @@ fn frame_name(k: usize) -> String {
 }
 
 /// What a call takes beside the keys of `contentFill.generate`, which the plugin reads before it hands the
-/// call on: the composition the layer is looked for in ([`comp_of`]), the active one when left out.
+/// call on: the composition the layer is looked for in ([`named`]), the active one when left out.
 pub(crate) const EXTRA_PARAMS: [Param; 1] = [COMP_PARAM];
 
 /// What one call will write, read as the command reads it.
@@ -66,11 +66,10 @@ struct Before {
 impl Plan {
     /// Read `fields` as `contentFill.generate` does, or `None` where it would refuse: no composition,
     /// no layer, or none of them selected.
-    fn of(session: &Session, fields: &Map<String, Value>) -> Option<Self> {
+    fn of(session: &mut Session, fields: &Map<String, Value>) -> Option<Self> {
         let given = Value::Object(fields.clone());
-        let comp_id = comp_of(session, &given)?;
+        let (comp_id, layer_id) = named(session, fields)?;
         let comp = session.project.comp(comp_id)?;
-        let layer_id = layer_of(session, comp, &given)?;
         let layer = comp.layer(layer_id)?;
         let range = range_of(session, &given);
         let entire = range.unwrap_or(true);
@@ -93,10 +92,12 @@ impl Plan {
     /// Refuse, in the confinement's own words, a folder or a frame the session may not write, before
     /// anything is listed or started. The confinement checks an absolute path a call to the command
     /// names only as one it reads, a relative one not at all, and none when the command picks the
-    /// folder itself, and the session's file services write wherever they are told
-    /// (`crates/automation/src/confine.rs`:319-324, :360-366, :572-583). So without this a fill would
-    /// write into the bundle, into the process's working folder, or into the system's temporary
-    /// folder for a project with no file, wherever the engine keeps no journal to refuse its listing.
+    /// folder itself (`crates/automation/src/confine.rs`, `Confinement::check_command`), and a fill's
+    /// writes go past the session's file service, which would refuse them: the frames through the
+    /// runner's own writer ([`FrameWrites`]), the scratch file and the folders by the engine on the disk
+    /// itself. So without this a fill would write into the bundle, into the process's working folder, or
+    /// into the system's temporary folder for a project with no file, wherever the engine keeps no
+    /// journal to refuse its listing.
     /// Each frame is checked as well as the folder, so a frame whose name is a link out of the
     /// container is refused in the same words whether or not the engine keeps a journal, which
     /// refuses to list any link.
@@ -210,59 +211,21 @@ fn range_of(session: &Session, given: &Value) -> Option<bool> {
     }
 }
 
-/// The composition the call names, as the command resolves it (`crates/engine/src/cmd/params.rs`:
-/// 91-106): an id, a name, a string of digits that names no composition read as an id, else the
-/// active one.
-fn comp_of(session: &Session, given: &Value) -> Option<ItemId> {
-    let exists = |id: &ItemId| session.project.comp(*id).is_some();
-    match given.get("comp") {
-        Some(Value::Number(id)) => id.as_u64().map(ItemId).filter(exists),
-        Some(Value::String(name)) => session
-            .project
-            .items
-            .values()
-            .find(|item| &item.name == name && item.as_comp().is_some())
-            .map(|item| item.id)
-            .or_else(|| digits(name).map(ItemId).filter(exists)),
-        _ => session.active_comp_id(),
+/// The composition and the layer a call names, or `None` where the engine finds none. The engine finds
+/// both, so a fill knows every form of a reference the command knows, one a later EffectCraft adds
+/// included. `Session::resolve_comp` finds the composition. No public call finds a layer, so the query
+/// `layer.tree` (`crates/engine/src/cmd/query.rs`) is asked for it: it looks for the layer as the command
+/// does (`layer_p`, `crates/engine/src/cmd/params.rs`), the first selected one when the call has no
+/// `layer`, and changes nothing. The session itself is asked, past the confinement, which would take a
+/// layer's name that begins as a path does for a file to read.
+fn named(session: &mut Session, fields: &Map<String, Value>) -> Option<(ItemId, LayerId)> {
+    let comp = session.resolve_comp(fields.get("comp")).ok()?;
+    let mut asked = Map::from_iter([("comp".to_string(), Value::from(comp.0)), ("depth".to_string(), Value::from(0))]);
+    if let Some(layer) = fields.get("layer") {
+        asked.insert("layer".to_string(), layer.clone());
     }
-}
-
-/// The layer the call names, else the first selected one (`crates/engine/src/cmd/params.rs`:134-147).
-fn layer_of(session: &Session, comp: &Comp, given: &Value) -> Option<LayerId> {
-    match given.get("layer") {
-        Some(named) => resolve_layer(comp, named),
-        None => session.state.selected_layers.first().copied().filter(|id| comp.layer(*id).is_some()),
-    }
-}
-
-/// A layer reference: an id, else the one-based index when no layer has that id, `#n` for an index, a
-/// name, or a string of digits read as the number (`crates/engine/src/cmd/params.rs`:117-131).
-fn resolve_layer(comp: &Comp, named: &Value) -> Option<LayerId> {
-    match named {
-        Value::Number(number) => {
-            let id = number.as_u64()?;
-            if comp.layer(LayerId(id)).is_some() {
-                return Some(LayerId(id));
-            }
-            comp.layers.get(usize::try_from(id).ok()?.checked_sub(1)?).map(|layer| layer.id)
-        }
-        Value::String(text) => match text.strip_prefix('#').and_then(|index| index.parse::<usize>().ok()) {
-            Some(index) => comp.layers.get(index.checked_sub(1)?).map(|layer| layer.id),
-            None => comp
-                .layers
-                .iter()
-                .find(|layer| &layer.name == text)
-                .map(|layer| layer.id)
-                .or_else(|| digits(text).and_then(|id| resolve_layer(comp, &Value::from(id)))),
-        },
-        _ => None,
-    }
-}
-
-/// A string of ASCII digits and nothing else as the number it spells.
-fn digits(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) { None } else { text.parse().ok() }
+    let layer = session.execute("layer.tree", Value::Object(asked)).ok()?;
+    Some((comp, LayerId(layer.get("id")?.as_u64()?)))
 }
 
 /// The folder the command chooses when the call names none: `<layer>_Fill_<k>` for the first `k` that
@@ -298,7 +261,7 @@ pub(crate) fn generate(backend: &mut Backend, params: &Value, on_progress: Progr
     let fields = object_params(params, FILL)?.into_owned();
     // The command reads a `comp` that is neither an id nor a name as none, which would fill the active
     // composition's layer for a caller that named another by mistake: only the shape is checked here —
-    // [`comp_of`] resolves an id, a name and digits as the command does, and a left-out `comp` as the active one.
+    // [`named`] has the engine find the one an id, a name or digits name, and the active one for a left-out `comp`.
     given(&fields, "comp", FILL)?;
     let Some(plan) = Plan::of(session(backend)?, &fields) else { return Err(refused(backend, fields)) };
     plan.check_writes(backend).map_err(|error| failure(error, FILL, params, false))?;
@@ -396,6 +359,7 @@ mod tests {
     use crate::services::tests::passes_every_call_on;
     use crate::session;
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice};
+    use effectcraft_automation::confine::Confinement;
     use serde_json::json;
     use std::collections::BTreeSet;
     use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -591,13 +555,231 @@ mod tests {
         std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()).collect()
     }
 
-    /// What the command itself answers `params` with, mapped as `exec` maps it, which the runner's own
-    /// refusal must match word for word.
+    /// What the command itself answers `params` with, a refusal mapped as `exec` maps it.
+    fn engine_answers(rig: &mut Rig, params: &Value) -> Result<Value> {
+        rig.backend.exec(FILL, params.clone()).map_err(|error| failure(error, FILL, params, false))
+    }
+
+    /// The command's own refusal of `params`, which the runner's must match word for word.
     fn engine_says(rig: &mut Rig, params: &Value) -> CraftError {
-        match rig.backend.exec(FILL, params.clone()) {
-            Err(error) => failure(error, FILL, params, false),
-            Ok(answer) => panic!("the engine answered {answer}"),
+        engine_answers(rig, params).expect_err("the engine answered")
+    }
+
+    /// A project whose layers and compositions tell the forms of a reference apart, each layer with a hole
+    /// to fill. The layers of "A", from the top: "Bg", whose id is 4, while the fourth place is another
+    /// layer's; "3", which stands second; "@x" and "#x", names that begin as an id and a place do; "@4",
+    /// named as the id of "Bg" is written; and two called "Twin". Beside "A", whose id is 1, are a
+    /// composition named "1" and one named "@1", each with one layer.
+    fn crowd() -> Rig {
+        let mut rig = rig(1);
+        let mut exec = |command: &str, params: Value| rig.backend.exec(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
+        let comps = [("1", vec!["In 1"]), ("@1", vec!["In @1"])];
+        for (comp, _) in &comps {
+            exec("comp.new", json!({"name": comp, "width": 32, "height": 24, "duration": 0.1, "frameRate": 10}));
         }
+        for (comp, layers) in [("A", vec!["Twin", "Twin", "@4", "#x", "@x", "3"])].into_iter().chain(comps) {
+            for layer in layers {
+                let made = exec("layer.newSolid", json!({"comp": comp, "name": layer}));
+                exec("layer.addMask", json!({"comp": comp, "layer": made["layer"], "rect": [10.0, 8.0, 6.0, 6.0], "mode": "subtract"}));
+            }
+        }
+        // A new layer is never given a name the composition has already.
+        exec("layer.rename", json!({"comp": "A", "layer": "Twin 2", "name": "Twin"}));
+        exec("layer.arrange", json!({"comp": "A", "layers": [4], "to": "front"}));
+        rig
+    }
+
+    /// The layers of every composition, from the top, each by its id and name.
+    fn layers(rig: &mut Rig) -> Vec<Vec<(LayerId, String)>> {
+        let project = &rig.backend.session().expect("a session").project;
+        project.items.values().filter_map(|item| item.as_comp()).map(|comp| comp.layers.iter().map(|layer| (layer.id, layer.name.clone())).collect()).collect()
+    }
+
+    /// What a fill found, by its answer: the fill's name, which has the filled layer's in it, and every
+    /// composition's layers, among which the fill stands above the layer it filled. The fill is then undone,
+    /// so the next call reads the same project.
+    fn found(rig: &mut Rig, answer: Result<Value>) -> Result<(String, Vec<Vec<(LayerId, String)>>)> {
+        let answer = answer?;
+        let stands = layers(rig);
+        rig.backend.exec("edit.undo", json!({})).expect("the fill is undone");
+        Ok((answer["name"].as_str().expect("the fill has a name").to_string(), stands))
+    }
+
+    /// The runner finds the layer and the composition the command finds, by every form of a reference and by
+    /// texts and values that come near one: each call goes to the runner and to the command itself, and both
+    /// fill the same layer, or both refuse in the same words, the runner with nothing listed. So a change in
+    /// how EffectCraft reads one of them that the runner does not follow fails here.
+    #[test]
+    fn a_fill_finds_what_the_command_finds_in_every_form_of_a_reference() {
+        let past_u64 = "18446744073709551616";
+        let of_a = |layer: Value| json!({"comp": 1, "layer": layer});
+        let first_of = |comp: Value| json!({"comp": comp, "layer": "#1"});
+        // A call, and the layer it names, if it names one.
+        let calls = [
+            // The layer with an id, and never the one at that place.
+            (of_a(json!("@4")), Some("Bg")),
+            (of_a(json!("@0004")), Some("Bg")),
+            (of_a(json!("@1")), None),
+            (of_a(json!("@3")), None),
+            (of_a(json!("@0")), None),
+            (of_a(json!("@99999")), None),
+            (of_a(json!(format!("@{past_u64}"))), None),
+            // `@` with anything else after it is a name.
+            (of_a(json!("@x")), Some("@x")),
+            (of_a(json!("@")), None),
+            (of_a(json!("@#1")), None),
+            (of_a(json!("@+4")), None),
+            (of_a(json!("@-4")), None),
+            (of_a(json!("@ 4")), None),
+            (of_a(json!("@4 ")), None),
+            (of_a(json!(" @4")), None),
+            (of_a(json!("@@4")), None),
+            (of_a(json!("@4.0")), None),
+            (of_a(json!("@\u{ff14}")), None),
+            // A number: an id, else a place.
+            (of_a(json!(4)), Some("Bg")),
+            (of_a(json!(2)), Some("3")),
+            (of_a(json!(0)), None),
+            (of_a(json!(-1)), None),
+            (of_a(json!(4.0)), None),
+            (of_a(json!(1.5)), None),
+            (of_a(json!(99999)), None),
+            (of_a(json!(u64::MAX)), None),
+            // A place.
+            (of_a(json!("#1")), Some("Bg")),
+            (of_a(json!("#4")), Some("#x")),
+            (of_a(json!("#04")), Some("#x")),
+            (of_a(json!("#+4")), Some("#x")),
+            (of_a(json!("#0")), None),
+            (of_a(json!("#8")), None),
+            (of_a(json!("#")), None),
+            (of_a(json!("#-1")), None),
+            (of_a(json!(format!("#{past_u64}"))), None),
+            (of_a(json!("#x")), Some("#x")),
+            // A name, else digits read as the number they spell.
+            (of_a(json!("Bg")), Some("Bg")),
+            (of_a(json!("Twin")), Some("Twin")),
+            (of_a(json!("3")), Some("3")),
+            (of_a(json!("4")), Some("Bg")),
+            (of_a(json!("0004")), Some("Bg")),
+            (of_a(json!("5")), Some("@4")),
+            (of_a(json!("+4")), None),
+            (of_a(json!(" 4")), None),
+            (of_a(json!("\u{ff14}")), None),
+            (of_a(json!(past_u64)), None),
+            (of_a(json!("bg")), None),
+            (of_a(json!("")), None),
+            (of_a(json!("-")), None),
+            // No form of a reference.
+            (json!({"layer": null}), None),
+            (of_a(json!(true)), None),
+            (of_a(json!([4])), None),
+            (of_a(json!({"id": 4})), None),
+            // No layer named: the first selected one, which is the active composition's.
+            (json!({}), Some("In @1")),
+            (json!({"comp": "@1"}), Some("In @1")),
+            (json!({"comp": 1}), None),
+            // A composition: an id, a name, else digits read as the id they spell. No form of it is an id
+            // alone, so "@1" is a name.
+            (first_of(json!(1)), Some("Bg")),
+            (first_of(json!("A")), Some("Bg")),
+            (first_of(json!("1")), Some("In 1")),
+            (first_of(json!("01")), Some("Bg")),
+            (first_of(json!("@1")), Some("In @1")),
+            (first_of(json!("@01")), None),
+            (first_of(json!("#1")), None),
+            (first_of(json!("nope")), None),
+            (first_of(json!("-")), None),
+            (first_of(json!("")), None),
+            (first_of(json!(past_u64)), None),
+            (first_of(json!(0)), None),
+            (first_of(json!(99999)), None),
+            (first_of(json!(u64::MAX)), None),
+            // The folder the solids are in.
+            (first_of(json!(2)), None),
+            (first_of(json!("2")), None),
+            (first_of(Value::Null), Some("In @1")),
+            (json!({"layer": "#1"}), Some("In @1")),
+        ];
+        let mut rig = crowd();
+        let as_made = layers(&mut rig);
+        let mut apart = Vec::new();
+        for (call, layer) in calls {
+            let (ours, theirs) = (rig.out("ours"), rig.out("theirs"));
+            let given = |out: &str| {
+                let mut given = call.clone();
+                given["outputDir"] = json!(out);
+                given["wait"] = json!(true);
+                given
+            };
+            // The undo of a fill leaves nothing selected.
+            let select = |rig: &mut Rig| rig.backend.exec("layer.select", json!({"layers": ["In @1"]})).expect("the layer is selected");
+            select(&mut rig);
+            let (answer, listed) = run(&mut rig, &given(&ours), &mut |_, _, _| true);
+            let ours = found(&mut rig, answer);
+            assert_eq!(layers(&mut rig), as_made, "{call}: the next call would read another project");
+            select(&mut rig);
+            let answer = engine_answers(&mut rig, &given(&theirs));
+            let theirs = found(&mut rig, answer);
+            let name = |found: &Result<(String, _)>| found.as_ref().ok().map(|(name, _)| name.clone());
+            assert_eq!(name(&theirs), layer.map(|layer| format!("Fill 1 [{layer}]")), "{call}: the command");
+            if ours != theirs || listed.len() != usize::from(layer.is_some()) {
+                apart.push(format!("{call}: the runner {ours:?} with {listed:?} listed, the command {theirs:?}"));
+            }
+        }
+        assert!(apart.is_empty(), "{} calls are read apart:\n{}", apart.len(), apart.join("\n"));
+    }
+
+    /// An id alone never becomes a place or a name: once the layer with the id 4 is deleted, `"@4"` is refused
+    /// in the engine's words, with nothing listed and no fill started, though a fourth layer stands and it is
+    /// the one named "@4". The number 4 is that layer's place.
+    #[test]
+    fn a_fill_of_a_deleted_layers_id_is_refused_and_fills_no_other_layer() {
+        let mut rig = crowd();
+        rig.backend.exec("comp.open", json!({"comp": 1})).expect("the composition opens");
+        rig.backend.exec("edit.clear", json!({"layers": ["@4"]})).expect("the layer goes");
+        let as_left = layers(&mut rig);
+        let call = |rig: &Rig, layer: Value| json!({"comp": 1, "layer": layer, "outputDir": rig.out("fill")});
+        let stale = call(&rig, json!("@4"));
+        let (answer, listed) = run(&mut rig, &stale, &mut |_, _, _| true);
+        assert_eq!((answer, listed), (Err(engine_says(&mut rig, &stale)), Vec::new()));
+        assert!(rig.backend.session().expect("a session").jobs().is_empty(), "a task started");
+        assert_eq!(layers(&mut rig), as_left, "a layer was filled");
+        let number = call(&rig, json!(4));
+        let (answer, _) = run(&mut rig, &number, &mut |_, _, _| true);
+        assert_eq!(answer.expect("the fourth layer is filled")["name"], "Fill 1 [@4]");
+    }
+
+    /// Reading a call changes nothing of the session, whether the engine finds the layer or refuses: no
+    /// journal entry, undo step or event, and what is selected and active stays.
+    #[test]
+    fn reading_a_call_changes_nothing_of_the_session() {
+        let mut rig = crowd();
+        let session = rig.backend.session().expect("a session");
+        let state = |session: &mut Session| {
+            let summary = session.execute("project.summary", json!({})).expect("the project's summary");
+            (summary, session.revision, session.journal.len(), session.events.len(), session.history.current_id)
+        };
+        let before = state(session);
+        for (call, read) in
+            [(json!({"comp": 1, "layer": "@4"}), true), (json!({}), true), (json!({"comp": 1, "layer": "@1"}), false), (json!({"comp": "nope"}), false)]
+        {
+            assert_eq!(Plan::of(session, call.as_object().expect("the call is an object")).is_some(), read, "{call}");
+            assert_eq!(state(session), before, "{call}");
+        }
+    }
+
+    /// A confined session takes every text a command is given that begins as a path does for a file to read, a
+    /// layer's name among them. The runner finds the layer before, and hands the command its id.
+    #[test]
+    fn a_layer_named_as_a_path_is_filled_in_a_confined_session() {
+        let mut rig = rig(1);
+        rig.backend.exec("layer.rename", json!({"comp": 1, "layer": 4, "name": "/etc/hosts"})).expect("the layer is renamed");
+        let inside = [rig.dir.path().to_path_buf()];
+        session::confine(&mut rig.backend, Confinement::new(&[], &inside).expect("the confinement builds"));
+        let call = json!({"layer": "/etc/hosts", "outputDir": rig.out("fill")});
+        let (answer, _) = run(&mut rig, &call, &mut |_, _, _| true);
+        assert_eq!(answer.expect("the layer is filled")["name"], "Fill 1 [/etc/hosts]");
     }
 
     /// Every call the command reads one way is listed as the files it writes, however the call spells its
@@ -623,6 +805,7 @@ mod tests {
             ("a comp by name and a layer by name", vec![], json!({"comp": "A", "layer": "Bg"}), 5),
             ("a comp by id, a layer by index", vec![], json!({"comp": 1, "layer": "#1"}), 5),
             ("a comp and a layer by digits", vec![], json!({"comp": "1", "layer": "1"}), 5),
+            ("a layer by its id alone", vec![], json!({"layer": "@4"}), 5),
             ("the active comp and the selected layer", vec![], json!({}), 5),
         ];
         for (what, setup, params, frames) in cases {

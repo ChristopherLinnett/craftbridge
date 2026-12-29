@@ -5,7 +5,7 @@
 //! A parser hands [`names`] of its own list to `reject_unknown`, which recites that list in its refusal,
 //! so a caller that sends a method a key it does not take reads the keys it does take from the refusal.
 //! [`methods`] reads the table's rows back, `request`'s and `request_with_progress`'s, for the API
-//! surface's generator.
+//! surface's generator, and [`doors`] the calls beside the table that take keys of their own.
 
 use effectcraft_automation::tools::ToolDef;
 use serde_json::Value;
@@ -38,7 +38,7 @@ impl Kind {
     }
 }
 
-/// One key a method takes. It is `required` only when every call without it is refused; a key that is
+/// One key a method or a door takes. It is `required` only when every call without it is refused; a key that is
 /// refused only beside others, as `export`'s `output` is unless the call queues, is not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Param {
@@ -156,6 +156,25 @@ pub struct Described {
 /// table.
 pub fn methods() -> Vec<Described> {
     crate::app::described()
+}
+
+/// A request the app answers through a call of its own rather than by a method's name: a rendered picture
+/// comes back as pixels or on a surface, which `request`'s JSON cannot carry.
+#[derive(Clone, Copy, Debug)]
+pub struct Door {
+    /// The name the API surface lists the request under, which no method has. `request` refuses it.
+    pub name: &'static str,
+    /// The call of [`CraftApp`](craftbridge_core::CraftApp) the request is handed to.
+    pub call: &'static str,
+    /// Whether a call can change the history or the state of the document.
+    pub changes_document: bool,
+    /// The keys it takes, which its parser refuses every other key by.
+    pub keys: &'static [Param],
+}
+
+/// Every request the app takes keys in outside the method table.
+pub fn doors() -> &'static [Door] {
+    &crate::app::DOORS
 }
 
 /// Whether a call of the MCP tool can change the document: false only where EffectCraft's own

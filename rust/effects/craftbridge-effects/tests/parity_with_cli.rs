@@ -1213,6 +1213,34 @@ fn a_replay_is_the_commands_replay() {
     }
 }
 
+/// A save whose file only the open project tells is checked on the session as the line is reached: a
+/// project a script opens from the bundle, by its `start` line or a later one, is never saved over it nor
+/// beside it, in the words `exec` refuses the save in, and the edit the save was to keep stays.
+#[test]
+fn a_replay_never_saves_a_project_it_opened_from_the_bundle() {
+    let scratch = Scratch::with_bundle().expect("a scratch folder with a bundle");
+    let bundle = scratch.bundle().expect("the scratch folder has a bundle").to_path_buf();
+    let mut app = scratch.app().expect("the app starts");
+    let (made, shipped) = (scratch.path().join("made.ecproj"), bundle.join("shipped.ecproj"));
+    app.request("exec", json!({"command": "file.saveAs", "params": {"path": made}})).expect("a project is saved");
+    std::fs::rename(&made, &shipped).expect("the app ships it");
+    let bytes = std::fs::read(&shipped).expect("the shipped project reads");
+    let open = json!({"command": "file.open", "params": {"path": shipped}});
+    for save in ["file.save", "file.incrementAndSave"] {
+        app.request("exec", open.clone()).expect("the shipped project opens");
+        let refused = app.request("exec", json!({"command": save})).expect_err("a save into the bundle is refused").to_string();
+        for opening in [json!({"start": {"project": shipped}}), open.clone()] {
+            let script = [opening.clone(), json!({"command": "comp.new"}), json!({"command": save})].map(|line| line.to_string()).join("\n");
+            let report = app.request("replay", json!({"script": script})).expect("the replay answers");
+            assert_eq!((&report["first_failure"]["line"], &report["first_failure"]["error"]), (&json!(3), &json!(refused)), "{opening}: {report}");
+            let summary = app.request("exec", json!({"command": "project.summary"})).expect("the project is read");
+            assert_eq!(summary["items"].as_array().map(Vec::len), Some(1), "the comp made before the save stays: {summary}");
+        }
+    }
+    assert_eq!(std::fs::read(&shipped).expect("the shipped project reads"), bytes, "the shipped project is as it was");
+    assert_eq!(export::entries_under(&bundle, &[]).expect("the bundle reads").len(), 1, "nothing was written beside it");
+}
+
 /// One MCP session, line for line, against the command line's confined `mcp`: every reply is the whole
 /// JSON-RPC document the command line answers — the handshake, a notification it does not answer,
 /// the tool list, a command that runs, one that fails, a script and a read the confinement refuses,

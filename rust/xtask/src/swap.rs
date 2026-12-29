@@ -29,6 +29,8 @@
 //!      of them new and some old: the new one in place or the old one, which between its two moves stands in its
 //!      entry while the output's own path is empty. The next turn puts that one back and leaves the others as
 //!      they stand; the next `cargo xtask generate` that succeeds writes every generated one anew.
+//!    - An output that others of the same run are made from goes in ahead of them: [`Turn::publishing`] keeps the
+//!      publish open while they are made, and the publish then ends, or is undone, as one, by the rules above.
 //!    - The lock keeps out no editor and no git: what one writes in an output while a publish runs is part of the
 //!      tree it was written in, and goes with that tree where the publish removes it.
 //! 4. [`Turn::write`] replaces a file whole: written in an entry of its own, as a staged output is, and renamed
@@ -155,8 +157,8 @@ impl Drop for Staged {
 }
 
 /// An output a publish has begun to replace.
-struct Begun<'s> {
-    new: &'s Staged,
+struct Begun {
+    new: Staged,
     /// The entry its old output is kept in, none where nothing stood at its path.
     previous: Option<PathBuf>,
     /// Whether the new output went in.
@@ -223,29 +225,12 @@ impl<'a> Turn<'a> {
     /// Put the tree of each of `staged` in place of its output, its files' times as `times` says: every one of
     /// them or, where one cannot go in, none, as the module's contract says.
     pub(crate) fn publish_all(&self, staged: Vec<Staged>, times: Times) -> Result<(), String> {
-        if times == Times::Now {
-            staged.iter().try_for_each(|new| stamped_now(&new.tree()))?;
-        }
-        let mut begun = Vec::new();
-        for new in &staged {
-            let replaced = self.aside(&new.output, times).and_then(|previous| {
-                let put = moved(&new.tree(), &self.root.join(&new.output));
-                begun.push(Begun { new, previous, went_in: put.is_ok() });
-                put
-            });
-            if let Err(failed) = replaced {
-                return Err(self.undone(&failed, &begun));
-            }
-        }
-        let mut kept = begun.iter().filter_map(|output| output.previous.as_deref());
-        kept.try_for_each(|previous| self.discard(previous)).map_err(|left| format!("{left}; {ALL_NEW}"))
+        self.publishing(times).end(staged)
     }
 
-    /// Put every output of `begun` back that can go back, whatever stops another, and say what the publish that
-    /// `failed` leaves.
-    fn undone(&self, failed: &str, begun: &[Begun]) -> String {
-        let stuck = each_done(begun.iter().rev().map(|output| self.back(output))).err();
-        format!("{failed}; {}", stuck.as_deref().unwrap_or(AS_IT_WAS))
+    /// A publish that has put nothing in place yet, for a run that makes some outputs from others it has put in.
+    pub(crate) fn publishing(&self, times: Times) -> Publish<'_, 'a> {
+        Publish { turn: self, times, begun: Vec::new() }
     }
 
     /// Put the output of `begun` back as it was. A new one that went in goes back to its staged entry, which goes as
@@ -353,6 +338,45 @@ impl<'a> Turn<'a> {
 fn each_done(steps: impl Iterator<Item = Result<(), String>>) -> Result<(), String> {
     let stuck: Vec<String> = steps.filter_map(Result::err).collect();
     if stuck.is_empty() { Ok(()) } else { Err(stuck.join("; ")) }
+}
+
+/// A publish under way ([`Turn::publishing`]), which keeps the old output of each new one it has put in place until
+/// it ends: with every new one standing ([`Publish::end`]), or with every old one back ([`Publish::undo`]).
+pub(crate) struct Publish<'t, 'a> {
+    turn: &'t Turn<'a>,
+    times: Times,
+    begun: Vec<Begun>,
+}
+
+impl Publish<'_, '_> {
+    /// Put the tree of each of `staged` in place of its output, its files' times as the publish's caller asked. One
+    /// that cannot go in stops it there, and its caller then undoes the publish.
+    pub(crate) fn put(&mut self, staged: Vec<Staged>) -> Result<(), String> {
+        if self.times == Times::Now {
+            staged.iter().try_for_each(|new| stamped_now(&new.tree()))?;
+        }
+        for new in staged {
+            let previous = self.turn.aside(&new.output, self.times)?;
+            let put = moved(&new.tree(), &self.turn.root.join(&new.output));
+            self.begun.push(Begun { new, previous, went_in: put.is_ok() });
+            put?;
+        }
+        Ok(())
+    }
+
+    /// Put `staged` in place too and remove every old output or, where one of `staged` cannot go in, undo the publish.
+    pub(crate) fn end(mut self, staged: Vec<Staged>) -> Result<(), String> {
+        if let Err(failed) = self.put(staged) {
+            return Err(format!("{failed}; {}", self.undo().err().unwrap_or_else(|| AS_IT_WAS.to_string())));
+        }
+        let mut kept = self.begun.iter().filter_map(|output| output.previous.as_deref());
+        kept.try_for_each(|previous| self.turn.discard(previous)).map_err(|left| format!("{left}; {ALL_NEW}"))
+    }
+
+    /// Put every output back that can go back, whatever stops another: the error names each that is not back.
+    pub(crate) fn undo(self) -> Result<(), String> {
+        each_done(self.begun.iter().rev().map(|output| self.turn.back(output)))
+    }
 }
 
 /// Whether anything stands at `path`, a link included. A path that is not there is no failure, but one
@@ -921,21 +945,22 @@ mod tests {
         root.write(&format!("{back}/old.txt"), "old\n");
         let (turn, _) = turn_saying(&root.0);
         let staged = [OUTPUT, new, back].map(|output| turn.stage(Path::new(output)).unwrap());
-        let begun = staged.each_ref().map(|new| Begun { new, previous: turn.aside(&new.output, Times::Now).unwrap(), went_in: true });
+        let trees = staged.each_ref().map(Staged::tree);
+        let begun = staged.map(|new| Begun { previous: turn.aside(&new.output, Times::Now).unwrap(), new, went_in: true });
+        let entry = begun[0].previous.clone().unwrap();
         root.write(&format!("{new}/new.txt"), "new\n");
         root.write(&format!("{back}/new.txt"), "new\n");
         let closed = [root.0.join("gen"), root.0.join("gen/second")].map(|folder| Withheld::new(folder, 0o500));
-        let failed = turn.undone("a fourth could not go in", &begun);
+        let failed = Publish { turn: &turn, times: Times::Now, begun: begun.into() }.undo();
         drop(closed);
         let refused = |from: &Path, to: &Path| format!("could not move {} to {}: Permission denied (os error 13)", from.display(), to.display());
-        let entry = begun[0].previous.as_deref().unwrap();
-        let stays = format!("the new {new} could not be taken out again: {}", refused(&root.0.join(new), &staged[1].tree()));
+        let stays = format!("the new {new} could not be taken out again: {}", refused(&root.0.join(new), &trees[1]));
         let kept = format!(
             "the old output stays in {} for the next run, which puts it back only where nothing stands at its path: {}",
             entry.display(),
-            refused(&tree_of(entry, Path::new(OUTPUT)), &root.0.join(OUTPUT))
+            refused(&tree_of(&entry, Path::new(OUTPUT)), &root.0.join(OUTPUT))
         );
-        assert_eq!(failed, format!("a fourth could not go in; {stays}; {kept}"));
+        assert_eq!(failed, Err(format!("{stays}; {kept}")));
         assert_eq!(crate::bindings::files_under(&root.0.join(back)).unwrap(), [Path::new("old.txt")]);
         drop(turn);
         let (_next, lines) = turn_saying(&root.0);
@@ -964,23 +989,22 @@ mod tests {
             let was = fs::symlink_metadata(&at).unwrap().file_type();
             let (turn, _) = turn_saying(&root.0);
             let staged = turn.stage(Path::new(OUTPUT)).unwrap();
-            let begun = [Begun { new: &staged, previous: turn.aside(&staged.output, Times::Now).unwrap(), went_in: false }];
-            let entry = begun[0].previous.as_deref().unwrap();
+            let begun = Begun { previous: turn.aside(&staged.output, Times::Now).unwrap(), new: staged, went_in: false };
+            let entry = begun.previous.as_deref().unwrap();
             match wrote {
                 "file" => fs::write(&at, "another's\n").unwrap(),
                 _ => fs::create_dir(&at).unwrap(),
             }
-            let mut failed = turn.undone("it could not go in", &begun);
             if wrote == "file" {
+                let failed = turn.back(&begun).unwrap_err();
                 assert!(failed.contains(&format!("the old output stays in {}", entry.display())), "{old}: {failed}");
                 assert_eq!(fs::read_to_string(&at).unwrap(), "another's\n", "{old}");
                 fs::remove_file(&at).unwrap();
-                failed = turn.undone("it could not go in", &begun);
             }
-            assert_eq!(failed, format!("it could not go in; {AS_IT_WAS}"), "{old}: {failed}");
+            assert_eq!(turn.back(&begun), Ok(()), "{old}");
             assert_eq!(fs::symlink_metadata(&at).unwrap().file_type(), was, "{old}");
             assert_eq!(fs::read_to_string(if old == "folder" { at.join("a.txt") } else { at }).unwrap(), "old\n", "{old}");
-            drop(staged);
+            drop(begun);
             assert_eq!(entries(&root.0), Vec::<String>::new(), "{old}");
         }
     }
@@ -1026,7 +1050,7 @@ mod tests {
         let second = other(&turn);
         let file = second.tree().join("c.txt");
         let closed = Withheld::new(file.clone(), 0o000);
-        assert_eq!(turn.publish_all(vec![staged_new(&turn), second], Times::Now), Err(unset(&file)));
+        assert_eq!(turn.publish_all(vec![staged_new(&turn), second], Times::Now), Err(format!("{}; {AS_IT_WAS}", unset(&file))));
         drop(closed);
         assert_eq!((output_files(&root.0), others().as_str()), (old_files(), "other\n"));
         let old = root.0.join(OUTPUT).join("a.txt");

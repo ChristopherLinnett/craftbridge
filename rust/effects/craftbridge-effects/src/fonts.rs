@@ -31,6 +31,8 @@ use craftbridge_core::folders::Folders;
 use effectcraft_text::fonts::{self as text_fonts, Face, FaceData};
 use serde_json::Value;
 
+use crate::methods::BATCH;
+
 /// The command whose listings this module trims.
 pub(crate) const TEXT_FONTS: &str = "text.fonts";
 /// The one font folder Android is defined to have; `Folders.fonts` comes after it.
@@ -113,7 +115,7 @@ fn filtered_by(list: Option<&FaceList>, command: &str, params: &Value, value: Va
     let Some(list) = list else { return value };
     match command {
         TEXT_FONTS => trimmed(list, value),
-        "engine.batch" => filter_step_results(list, steps_of(params), value),
+        BATCH => filter_step_results(list, steps_of(params), value),
         _ => value,
     }
 }

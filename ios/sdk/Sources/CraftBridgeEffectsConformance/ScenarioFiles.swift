@@ -157,10 +157,35 @@ extension JSONValue {
     }
 }
 
+extension JSONValue {
+    /// The value's canonical text, as every runner writes a value in a failure: `runner-rules.toml` beside the corpus
+    /// describes it and holds it case by case, which every runner's tests hold theirs to.
+    public func canonicalText() throws -> String {
+        switch self {
+        case .null: return "null"
+        case .bool(let value): return "\(value)"
+        // Adding zero takes a zero's sign off.
+        case .number(let value): return (value + 0).formatted(fewestDigits)
+        case .string(let value): return try literal(value)
+        case .array(let items): return "[\(try items.map { try $0.canonicalText() }.joined(separator: ","))]"
+        case .object(let fields):
+            let members = try fields.sorted { $0.key < $1.key }.map {
+                "\(try literal($0.key.text)):\(try $0.value.canonicalText())"
+            }
+            return "{\(members.joined(separator: ","))}"
+        }
+    }
+}
+
+/// A number in the fewest digits that read back as it, never more than 17, all of them written out.
+private let fewestDigits = FloatingPointFormatStyle<Double>.number.grouping(.never)
+    .precision(.significantDigits(1...17)).locale(Locale(identifier: "en_US_POSIX"))
+
 extension Call {
     /// The parameters the request `method` is sent with from the scenario's folder `folder`: `params` with
     /// the folder's path written wherever they say `<container>`, under each key of `files` the text `read`
-    /// answers for the file that key names, which is the file's own unless the caller reads another way, and
+    /// answers for the file that key names, which is the file's own unless the caller reads another way (the
+    /// files are read in the order of their keys' Unicode scalars, so the first that cannot be is named), and
     /// under each key of `fromAnswer` the reference at its pointer (RFC 6901) of `answer`, the answer of the
     /// request just before it in its step, a whole number sent as an integer, so a call names an item that
     /// request answered with no number copied by hand. What a call takes from an answer is as `from-answer.toml`
@@ -183,7 +208,7 @@ extension Call {
         reading read: (URL) throws -> String = { try String(contentsOf: $0, encoding: .utf8) }
     ) throws -> JSONValue {
         var sent = params.replacing(containerMarker, with: folder.path(percentEncoded: false))
-        for (name, path) in files {
+        for (name, path) in files.sorted(by: { inScalarOrder($0.key, $1.key) }) {
             guard case .object(var fields) = sent else {
                 throw CraftError.InvalidParams(detail: "`\(method)`: parameters that take a file must be an object")
             }

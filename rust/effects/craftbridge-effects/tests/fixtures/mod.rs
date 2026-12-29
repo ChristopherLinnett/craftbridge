@@ -3,12 +3,14 @@
 //! method a call that is valid by what the method does and not by what its description says, so a test
 //! that holds the description to the call is held to something the description did not write.
 
-use craftbridge_core::CraftApp;
-use craftbridge_effects::EffectCraftApp;
+use craftbridge_core::{CraftApp, CraftError, GpuChoice, GpuDevice, PixelFormat};
+use craftbridge_effects::{Door, EffectCraftApp};
 use serde_json::{Value, json};
+use std::sync::atomic::Ordering;
 
 use crate::corpus;
 use crate::scratch::Scratch;
+use crate::window;
 
 /// The corpus's own script, which builds the composition `R` every call below names as comp 1.
 pub fn corpus_script() -> Result<String, String> {
@@ -93,10 +95,24 @@ pub fn on_own_sessions(method: &str, scratch: &Scratch, made: &Made, mut each: i
     Ok(())
 }
 
-/// The session `method` is called on, and its valid calls. A session holds the document and the file it
-/// saves to; the session of `template.setMedia` holds the instance of a template with a media control as
-/// well, which the call names as `template.open` answered it, so the call needs that setup before anything
-/// is read of the document.
+/// How the call of `door` answers `params`: with nothing once the picture is made, or with its refusal. A
+/// `present` draws into a window that is gone, so the loss that ends one that reached the surface refuses
+/// nothing of the request.
+pub fn through(app: &mut EffectCraftApp, door: &Door, params: Value) -> Result<(), CraftError> {
+    match door.call {
+        "frame" => app.frame(params, PixelFormat::Rgba8Straight).map(drop),
+        "present" => {
+            let (mut surface, acquired) = window::gone(&GpuDevice::request(GpuChoice::Preferred)).map_err(CraftError::gpu)?;
+            app.present(params, &mut surface).or_else(|error| if acquired.load(Ordering::SeqCst) == 0 { Err(error) } else { Ok(()) })
+        }
+        other => Err(CraftError::unsupported(format!("the tests make no call `{other}`"))),
+    }
+}
+
+/// The session `method`, a method or a door by its name, is called on, and its valid calls. A session holds
+/// the document and the file it saves to; the session of `template.setMedia` holds the instance of a template
+/// with a media control as well, which the call names as `template.open` answered it, so the call needs that
+/// setup before anything is read of the document.
 pub fn prepared(method: &str, scratch: &Scratch, made: &Made) -> Result<Prepared, String> {
     let out = |name: &str| file(scratch, name);
     let mut app = saved_document(scratch)?;
@@ -151,6 +167,8 @@ pub fn prepared(method: &str, scratch: &Scratch, made: &Made) -> Result<Prepared
             json!({"comp": "F", "layer": "Bg", "outputDir": out("fillout2"), "method": "surface", "range": "workArea", "alphaExpansion": 2,
                    "lightingCorrection": "none", "referenceLayer": "Bg", "referenceTime": 0, "wait": true}),
         ],
+        "frame" | "present" => vec![json!({"comp": 1, "time": 0, "maxSide": 16, "transparent": true}), json!({"comp": 1, "frame": 0, "scale": 0.25})],
+        "template.frame" => vec![json!({"template": made.template, "values": colour, "frame": {"maxSide": 16}})],
         "template.setMedia" => {
             let opened =
                 app.request("template.open", json!({"template": made.media_template})).map_err(|error| format!("the media template opens: {error}"))?;

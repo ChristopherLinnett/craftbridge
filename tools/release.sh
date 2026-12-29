@@ -189,6 +189,7 @@ if [ "$mode" = --stage ]; then
     craftbridge_passed=1
     exit "$run_status"
   fi
+  craftbridge_start_no_git_monitor
 fi
 # The commit the release tags: what stands committed in a staging run, and the rehearsed tree's own
 # commit in a rehearsal.

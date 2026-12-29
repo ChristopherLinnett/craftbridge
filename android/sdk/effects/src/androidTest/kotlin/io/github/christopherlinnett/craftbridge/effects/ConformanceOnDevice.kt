@@ -14,6 +14,9 @@ import java.io.IOException
 /** The corpus file in the test APK's assets, which are the corpus's own folder. */
 private const val CORPUS_ASSET = "corpus.toml"
 
+/** The figures of the pinned EffectCraft the corpus names, which `cargo xtask generate` writes beside it. */
+private const val FIGURES_ASSET = "figures/generated/pin-figures.json"
+
 /** The folder of the app's own data the scenarios' folders are made in, which an engine's folders must lie inside. */
 private const val SCENARIO_FOLDER = "craftbridge-conformance"
 
@@ -30,7 +33,8 @@ internal fun assetText(
 internal fun corpusText(context: Context): String = assetText(context, CORPUS_ASSET)
 
 /** The scenarios the plug-in runs, which is every one the oracle does not run alone. */
-internal fun pluginScenarios(text: String): List<Scenario> = corpusOf(text).scenarios.filter { it.sides.runsPlugin }
+private fun pluginScenarios(context: Context): List<Scenario> =
+    corpusOf(corpusText(context), figuresOf(assetText(context, FIGURES_ASSET))).scenarios.filter { it.sides.runsPlugin }
 
 /** What a scenario's check logs once it has run, for whoever reads the run with `logcat`. */
 private fun summaryOf(
@@ -87,9 +91,9 @@ private val rootCheck =
  */
 internal fun conformanceChecks(context: Context): List<Case> =
     try {
-        listOf(rootCheck) + pluginScenarios(corpusText(context)).map(::scenarioCheck)
+        listOf(rootCheck) + pluginScenarios(context).map(::scenarioCheck)
     } catch (unread: RunnerFailure) {
         listOf(Case("the corpus parses") { throw unread })
     } catch (unread: IOException) {
-        listOf(Case("the corpus is in the test APK") { error("the test APK holds no $CORPUS_ASSET in its assets: ${unread.message}") })
+        listOf(Case("the corpus is in the test APK") { error("the test APK lacks a file the corpus is read from: ${unread.message}") })
     }

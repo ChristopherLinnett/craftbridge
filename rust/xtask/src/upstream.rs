@@ -34,6 +34,7 @@ use crate::layers::{CraftFamily, family};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use toml_edit::visit_mut::{self, VisitMut};
 
 /// The EffectCraft crates CraftBridge depends on (plan §15 "Pins"), by the names the pinned EffectCraft's own
 /// manifest gives them: each gets a pin in `[workspace.dependencies]` from where that manifest takes it, a git
@@ -323,7 +324,7 @@ fn transplant(ours: &mut toml_edit::DocumentMut, upstream: &toml_edit::DocumentM
 /// shipped libraries are built with. `dev` is what every `cargo test` is built with: it optimises
 /// EffectCraft's and FilmCraft's pixel and codec crates even in debug, so a test here runs them as
 /// EffectCraft's own tests do instead of unoptimised. Each is copied with upstream's own comments, so a
-/// setting keeps its reason beside it.
+/// setting keeps its reason beside it, but for those [`transplant_profile`] leaves out.
 const GENERATED_PROFILES: &[&str] = &["dev", "release"];
 
 /// A part of `rust/Cargo.toml` that [`regenerate`] writes, by the name every message gives it.
@@ -399,13 +400,130 @@ fn set_prefix_at(table: &mut toml_edit::Table, path: &[String], prefix: &str) {
     }
 }
 
+/// What a comment's prose writes as a file's name is written and is none: a host, or an abbreviation.
+const NO_FILES: [&str; 5] = ["crates.io", "docs.rs", "github.com", "e.g", "i.e"];
+
+/// The files `passage` names, as paths: each word whose last part ends as a file's name does (`.md`,
+/// `.toml`), but for a URL's and [`NO_FILES`].
+fn files_named(passage: &str) -> impl Iterator<Item = &str> {
+    let ends_as_a_file = |path: &str| {
+        path.rsplit('/').next().and_then(|name| name.rsplit_once('.')).is_some_and(|(_, extension)| {
+            extension.len() <= 5
+                && extension.starts_with(|first: char| first.is_ascii_lowercase())
+                && extension.chars().all(|character| character.is_ascii_lowercase() || character.is_ascii_digit())
+        })
+    };
+    passage
+        .split_whitespace()
+        .filter(|word| !word.contains("://"))
+        .flat_map(|word| word.split(|character: char| !(character.is_ascii_alphanumeric() || "_-./".contains(character))))
+        .map(|word| word.trim_end_matches('.').trim_start_matches("./"))
+        .filter(move |word| ends_as_a_file(word) && !NO_FILES.contains(word))
+}
+
+/// Whether `passage` names the profile `profile`. A name with a `-` or a `_` is no word of prose, so it counts
+/// wherever it stands; one that may be a plain word (`test`) counts only as code between backquotes or beside
+/// the word `profile` (`--profile test`, `[profile.test]`, the test profile).
+fn names_profile(passage: &str, profile: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.split(|character: char| !(character.is_alphanumeric() || "_-".contains(character))).filter(|word| !word.is_empty()).map(str::to_string).collect()
+    };
+    let named = |text: &str| words(text).iter().any(|word| word == profile);
+    let beside = |one: &str, other: &str| one == profile && other.trim_start_matches('-').eq_ignore_ascii_case("profile");
+    let all = words(passage);
+    named(passage)
+        && (profile.contains(['-', '_'])
+            || passage.split('`').skip(1).step_by(2).any(named)
+            || all.iter().zip(all.iter().skip(1)).any(|(one, next)| beside(one, next) || beside(next, one)))
+}
+
+/// Drops from every comment it visits each passage `absent` answers for. A passage is the comment lines up to
+/// one that ends a sentence, a blank line or the comment's end, so a sentence wrapped over several lines goes
+/// or stays whole, and one written straight above or below it is judged on its own.
+struct Comments<'a> {
+    absent: &'a dyn Fn(&str) -> bool,
+}
+
+impl Comments<'_> {
+    /// `text`, the comments and blank lines around a table, a key or a value, without the passages that go.
+    fn kept(&self, text: &str) -> String {
+        let (mut kept, mut passage) = (String::new(), String::new());
+        for line in text.split_inclusive('\n') {
+            let words = line.trim().trim_start_matches('#').trim();
+            if words.is_empty() {
+                self.settle(&mut passage, &mut kept);
+                kept.push_str(line);
+                continue;
+            }
+            passage.push_str(line);
+            if words.trim_end_matches(['"', '\'', '`', ')']).ends_with(['.', '!', '?']) {
+                self.settle(&mut passage, &mut kept);
+            }
+        }
+        self.settle(&mut passage, &mut kept);
+        kept
+    }
+
+    /// End `passage`: into `kept` it goes, unless it speaks of what is absent. It is judged as one line, since
+    /// what it names may be wrapped over two.
+    fn settle(&self, passage: &mut String, kept: &mut String) {
+        let ended = std::mem::take(passage);
+        if !(self.absent)(&ended.lines().map(|line| line.trim().trim_start_matches('#').trim()).collect::<Vec<_>>().join(" ")) {
+            kept.push_str(&ended);
+        }
+    }
+
+    fn read(&self, decor: &mut toml_edit::Decor) {
+        if let Some(prefix) = decor.prefix().and_then(toml_edit::RawString::as_str).map(|prefix| self.kept(prefix)) {
+            decor.set_prefix(prefix);
+        }
+        if let Some(suffix) = decor.suffix().and_then(toml_edit::RawString::as_str).map(|suffix| self.kept(suffix)) {
+            decor.set_suffix(suffix);
+        }
+    }
+}
+
+impl VisitMut for Comments<'_> {
+    fn visit_table_mut(&mut self, table: &mut toml_edit::Table) {
+        self.read(table.decor_mut());
+        visit_mut::visit_table_mut(self, table);
+    }
+
+    fn visit_table_like_kv_mut(&mut self, mut key: toml_edit::KeyMut<'_>, item: &mut toml_edit::Item) {
+        self.read(key.leaf_decor_mut());
+        visit_mut::visit_table_like_kv_mut(self, key, item);
+    }
+
+    fn visit_value_mut(&mut self, value: &mut toml_edit::Value) {
+        self.read(value.decor_mut());
+        visit_mut::visit_value_mut(self, value);
+    }
+
+    fn visit_array_mut(&mut self, array: &mut toml_edit::Array) {
+        if let Some(trailing) = array.trailing().as_str().map(|trailing| self.kept(trailing)) {
+            array.set_trailing(trailing);
+        }
+        visit_mut::visit_array_mut(self, array);
+    }
+}
+
 /// One profile moves whole, its `package` overrides with it: it lives under `[profile]`, whose other
 /// tables (`dev-full`, a debugger's profile, say) stay ours. The `[profile]` parent is created implicit
 /// when ours has none, so only the profiles' own headers print, exactly as upstream writes them.
-fn transplant_profile(ours: &mut toml_edit::DocumentMut, upstream: &toml_edit::DocumentMut, name: &str) {
-    let moved = upstream.get("profile").and_then(toml_edit::Item::as_table_like).and_then(|profile| profile.get(name)).cloned();
+///
+/// Upstream's comments move with it, but for each passage ([`Comments`]) that names another profile of
+/// upstream's, which the update does not copy, or a file `held`, the repository's files, does not list, by its
+/// path from the root or from `rust/`: both send the reader of `rust/Cargo.toml` to what is not here.
+fn transplant_profile(ours: &mut toml_edit::DocumentMut, upstream: &toml_edit::DocumentMut, name: &str, held: &[String]) {
+    let profiles = upstream.get("profile").and_then(toml_edit::Item::as_table_like);
+    let moved = profiles.and_then(|profiles| profiles.get(name)).cloned();
     match moved {
         Some(mut profile) => {
+            let left: Vec<&str> =
+                profiles.into_iter().flat_map(toml_edit::TableLike::iter).map(|(known, _)| known).filter(|known| !GENERATED_PROFILES.contains(known)).collect();
+            let holds = |file: &str| held.iter().any(|known| known == file || known.strip_prefix("rust/") == Some(file));
+            let absent = |passage: &str| left.iter().any(|profile| names_profile(passage, profile)) || files_named(passage).any(|file| !holds(file));
+            Comments { absent: &absent }.visit_item_mut(&mut profile);
             if let Some(table) = profile.as_table_mut() {
                 let path = first_printed(table).map(|(_, path)| path).unwrap_or_default();
                 set_prefix_at(table, &path, &format!("\n{GENERATED_BY}"));
@@ -433,8 +551,10 @@ fn transplant_profile(ours: &mut toml_edit::DocumentMut, upstream: &toml_edit::D
 /// Write what `tools/update-upstream.sh` writes for one revision into the manifest text: the pins, and
 /// the `[patch]` table and the [`GENERATED_PROFILES`] copied from the upstream manifest, recording each
 /// part whose writing changed a byte. Everything else in the file is kept byte for byte when it is in the
-/// form the TOML writer prints; another form comes back in that one, recorded as [`Part::Layout`].
-pub(crate) fn regenerate(ours: &str, upstream_manifest: &str, effectcraft_rev: &str, filmcraft_rev: &str) -> Result<Regenerated, String> {
+/// form the TOML writer prints; another form comes back in that one, recorded as [`Part::Layout`]. `held` is
+/// the repository's files, which decide only which of upstream's comments the profiles keep
+/// ([`transplant_profile`]).
+pub(crate) fn regenerate(ours: &str, upstream_manifest: &str, effectcraft_rev: &str, filmcraft_rev: &str, held: &[String]) -> Result<Regenerated, String> {
     let mut document = ours.parse::<toml_edit::DocumentMut>().map_err(|error| format!("rust/Cargo.toml does not parse: {error}"))?;
     let upstream = upstream_manifest.parse::<toml_edit::DocumentMut>().map_err(|error| format!("the upstream Cargo.toml does not parse: {error}"))?;
     let mut written = Regenerated { text: ours.to_string(), parts: Vec::new() };
@@ -484,7 +604,7 @@ pub(crate) fn regenerate(ours: &str, upstream_manifest: &str, effectcraft_rev: &
     transplant(&mut document, &upstream, "patch");
     written.note(Part::Patch, &document);
     for name in GENERATED_PROFILES {
-        transplant_profile(&mut document, &upstream, name);
+        transplant_profile(&mut document, &upstream, name, held);
         written.note(Part::Profile(name), &document);
     }
     Ok(written)
@@ -1048,7 +1168,7 @@ pub(crate) fn is_commit_id(rev: &str) -> bool {
 }
 
 /// The pin's commit id, refused unless [`is_commit_id`]: the pin must not move.
-fn commit_id(rev: &str) -> Result<(), String> {
+pub(crate) fn commit_id(rev: &str) -> Result<(), String> {
     if is_commit_id(rev) {
         return Ok(());
     }
@@ -1190,7 +1310,6 @@ impl Cache {
 
     /// One file of `commit`, every byte of it: a reading by line numbers must not lose the blank lines a
     /// trimmed answer, as [`Cache::git`] gives, would drop from its start.
-    #[cfg(test)]
     pub(crate) fn text(&self, commit: &str, name: &str) -> Result<String, String> {
         crate::git::run(Self::command(&self.0), &["--git-dir=.", "show", &format!("{commit}:{name}")]).map(|out| String::from_utf8_lossy(&out).into_owned())
     }
@@ -1202,15 +1321,15 @@ impl Cache {
     }
 }
 
-/// The revision text to write: the tree's own spelling of `full` when it already names that commit —
-/// in full or abbreviated — and otherwise the spelling asked for. A rerun of the same revision by its
-/// full id, when the manifest names it by an abbreviated one, is the same revision and must write the
-/// same bytes; taking the requested spelling instead would rewrite every pin and churn the lock's
-/// source strings for no reason beyond a difference in id length.
-fn rev_text(ours: &str, full: &str, requested: &str, cache: &Cache) -> String {
+/// The revision text to write: the commit's id in full, `full`, whatever spelling the run was given, so
+/// every pin a move writes reads the same way; or the tree's own spelling when it already names that commit,
+/// in full or abbreviated. A rerun of the same revision, when the manifest names it by an abbreviated id, is
+/// the same revision and must write the same bytes; spelling it in full instead would rewrite every pin and
+/// churn the lock's source strings for no reason beyond a difference in id length.
+fn rev_text(ours: &str, full: &str, cache: &Cache) -> String {
     match pins_from_manifest(ours) {
         Ok(pin) if cache.official_commit(&pin.effectcraft_rev).as_deref() == Ok(full) => pin.effectcraft_rev,
-        _ => requested.to_string(),
+        _ => full.to_string(),
     }
 }
 
@@ -1228,7 +1347,7 @@ pub(crate) fn pin(turn: &crate::swap::Turn, rev: &str) -> Result<(String, Writte
     commit_id(rev)?;
     let cache = Cache::create()?;
     let full = cache.official_commit_fetching(rev)?;
-    pin_from(turn, &cache, rev, &full)
+    pin_from(turn, &cache, &full)
 }
 
 /// The manifest steps 1 and 2 write their tables into, as a path from the root.
@@ -1277,20 +1396,20 @@ fn pinned_line(spelling: &str, full: &str, filmcraft_rev: &str, written: &Writte
     }
 }
 
-/// What [`pin`] writes for the official commit `full`, which `rev` names, read from `cache`: apart from the
+/// What [`pin`] writes for the official commit `full`, read from `cache`: apart from the
 /// making and fetching of the machine's cache, so a test gives it a scratch one and reaches no network. Each of
 /// the two files is replaced whole under `turn`, the update's (`crate::swap::Turn::write`), so a run stopped
 /// while it writes leaves the file as it stood or as written, never cut short; Cargo's resolve then rewrites
 /// the lock as Cargo writes it, and the update's put-back covers a run stopped there.
-fn pin_from(turn: &crate::swap::Turn, cache: &Cache, rev: &str, full: &str) -> Result<(String, Written), String> {
+fn pin_from(turn: &crate::swap::Turn, cache: &Cache, full: &str) -> Result<(String, Written), String> {
     let root = turn.root();
     let upstream_manifest = cache.file(full, "Cargo.toml")?;
     let upstream_lock = cache.file(full, "Cargo.lock")?;
     let filmcraft_rev = upstream_filmcraft_rev(&upstream_manifest)?;
     let manifest_path = root.join(MANIFEST);
     let ours = std::fs::read_to_string(&manifest_path).map_err(|error| format!("cannot read {MANIFEST}: {error}"))?;
-    let spelling = rev_text(&ours, full, rev, cache);
-    let regenerated = regenerate(&ours, &upstream_manifest, &spelling, &filmcraft_rev)?;
+    let spelling = rev_text(&ours, full, cache);
+    let regenerated = regenerate(&ours, &upstream_manifest, &spelling, &filmcraft_rev, &crate::hygiene::repository_files(root)?)?;
     let done = |written: Written| (pinned_line(&spelling, full, &filmcraft_rev, &written), written);
     // Decided on the bytes, not on the parts recorded: the file is left as it is only when not one byte
     // of it would change, and then the run says it wrote nothing.
@@ -1394,7 +1513,7 @@ pub(crate) fn hand_edited_patch(tag: &str) -> HandEditedPatch {
     );
     let (cache, _, full) = pinned_cache(tag, &upstream);
     let ours = "[workspace]\nresolver = \"3\"\nmembers = [\"member\"]\n\n[workspace.dependencies]\n";
-    let script = regenerate(ours, &upstream, full.get(..8).unwrap(), "d5ead4ba").unwrap().text;
+    let script = regenerate(ours, &upstream, full.get(..8).unwrap(), "d5ead4ba", &[]).unwrap().text;
     let tree = crate::scratch::Scratch::new(&format!("{tag}-tree"));
     let edited = script.replace(PATCHED, "");
     assert_ne!(edited, script, "the hand edit deletes the entry the script wrote");
@@ -1520,7 +1639,8 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>, String> {
         }
         Err(error) => errors.push(error),
     }
-    match regenerate(&text, &upstream_manifest, rev, &pin.filmcraft_rev) {
+    // The tables are compared as data, which no comment is part of, so which comments stay is not asked.
+    match regenerate(&text, &upstream_manifest, rev, &pin.filmcraft_rev, &[]) {
         Ok(regenerated) => errors.extend(generated_table_errors(&text, &regenerated.text)),
         Err(error) => errors.push(error),
     }
@@ -1615,7 +1735,7 @@ mod tests {
     #[test]
     fn the_generated_tables_land_and_a_second_run_writes_nothing_new() {
         let ours = workspace_manifest("10376058", "d5ead4ba");
-        let once = regenerate(&ours, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba").expect("the fixture parses").text;
+        let once = regenerate(&ours, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba", &[]).expect("the fixture parses").text;
         assert!(once.contains("lto = \"thin\"") && once.contains("[patch.crates-io]"), "{once}");
         assert!(
             once.contains("[profile.dev]") && once.contains("[profile.dev.package.\"*\"]") && once.contains("[profile.dev.package.effectcraft-raster]"),
@@ -1628,7 +1748,7 @@ mod tests {
         assert!(!once.contains("dev-full"), "a profile the script does not name is not copied: {once}");
         assert_eq!(
             once,
-            regenerate(&once, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba").expect("the rerun parses").text,
+            regenerate(&once, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba", &[]).expect("the rerun parses").text,
             "running the generator twice writes the same bytes"
         );
         assert!(generated_table_errors(&once, &once).is_empty(), "the generated tables of a generated file match themselves");
@@ -1645,7 +1765,7 @@ mod tests {
         assert!(annotated.contains("# the tool's own") && annotated.contains("# FilmCraft, at"), "{annotated}");
         assert_eq!(
             annotated,
-            regenerate(&annotated, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba").expect("the rerun parses").text,
+            regenerate(&annotated, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba", &[]).expect("the rerun parses").text,
             "a rerun keeps what surrounds a pin byte for byte"
         );
     }
@@ -1660,7 +1780,7 @@ mod tests {
         let upstream = upstream_manifest("d5ead4ba", "e7c3dda");
         let (_scratch, cache, full) = pinned_cache("upstream-dry-run", &upstream);
         let abbreviated = full.get(..8).unwrap();
-        let manifest = regenerate(&workspace_manifest(abbreviated, "d5ead4ba"), &upstream, abbreviated, "d5ead4ba").unwrap().text;
+        let manifest = regenerate(&workspace_manifest(abbreviated, "d5ead4ba"), &upstream, abbreviated, "d5ead4ba", &[]).unwrap().text;
         let lock = "# the lock as Cargo resolved it\n";
         let tree = Scratch::new("upstream-dry-run-tree");
         tree.write("rust/Cargo.toml", &manifest);
@@ -1668,7 +1788,7 @@ mod tests {
         let printed = pin_line(&tree.0).unwrap();
         assert_eq!(printed, abbreviated, "`upstream pin` prints the EffectCraft pin as the manifest spells it");
         for rev in [printed.as_str(), full.as_str()] {
-            let (said, written) = pinned_in(&tree.0, &cache, rev, &full).unwrap();
+            let (said, written) = pinned_in(&tree.0, &cache, rev).unwrap();
             assert_eq!(said, format!("rust/Cargo.toml already holds effectcraft {abbreviated} ({full}), filmcraft d5ead4ba and their tables: nothing written"));
             assert_eq!(written, Written::default(), "{rev}: the record of a run that wrote nothing holds nothing");
             assert_eq!(std::fs::read_to_string(tree.0.join("rust/Cargo.toml")).unwrap(), manifest, "{rev}");
@@ -1677,7 +1797,7 @@ mod tests {
         // A byte no table holds, and that the TOML writer prints back, is still a byte written: the run
         // names it and never says it wrote nothing.
         tree.write("rust/Cargo.toml", manifest.strip_suffix('\n').unwrap());
-        let (said, written) = pinned_in(&tree.0, &cache, abbreviated, &full).unwrap();
+        let (said, written) = pinned_in(&tree.0, &cache, abbreviated).unwrap();
         assert_eq!(
             said,
             format!(
@@ -1701,13 +1821,13 @@ mod tests {
             "[profile.dev.package.\"*\"]\nopt-level = 2\n\n[profile.dev]\nopt-level = 1\n\n[profile.dev.package.effectcraft-raster]\nopt-level = 3\n\n";
         assert!(upstream.contains(dev_profile));
         let without_the_profile =
-            regenerate(&workspace_manifest(abbreviated, "d5ead4ba"), &upstream.replace(dev_profile, ""), abbreviated, "d5ead4ba").unwrap().text;
+            regenerate(&workspace_manifest(abbreviated, "d5ead4ba"), &upstream.replace(dev_profile, ""), abbreviated, "d5ead4ba", &[]).unwrap().text;
         assert!(without_the_profile.contains("[patch.crates-io]") && !without_the_profile.contains("[profile.dev"), "{without_the_profile}");
         let lock = "# the lock as Cargo resolved it\n";
         let tree = Scratch::new("upstream-new-table-tree");
         tree.write("rust/Cargo.toml", &without_the_profile);
         tree.write("rust/Cargo.lock", lock);
-        let (said, written) = pinned_in(&tree.0, &cache, abbreviated, &full).unwrap();
+        let (said, written) = pinned_in(&tree.0, &cache, abbreviated).unwrap();
         assert_eq!(
             said,
             format!(
@@ -1721,6 +1841,120 @@ mod tests {
         assert_eq!(std::fs::read_to_string(tree.0.join("rust/Cargo.lock")).unwrap(), lock);
     }
 
+    /// The update asks the tree it writes to which files it holds, for the comments that name one.
+    #[test]
+    fn the_pin_keeps_a_profile_s_comment_that_names_a_file_of_the_tree() {
+        let plain = upstream_manifest("d5ead4ba", "e7c3dda");
+        let upstream = plain.replace("[profile.dev]\n", "[profile.dev]\n# As AGENTS.md says.\n# As CONTRIBUTING.md says.\n");
+        let (_scratch, cache, full) = pinned_cache("upstream-held-files", &upstream);
+        let tree = Scratch::new("upstream-held-files-tree");
+        tree.write("AGENTS.md", "");
+        tree.write("rust/Cargo.toml", &regenerate(&workspace_manifest(&full, "d5ead4ba"), &plain, &full, "d5ead4ba", &[]).unwrap().text);
+        tree.write("rust/Cargo.lock", "");
+        let (_, written) = pinned_in(&tree.0, &cache, &full).unwrap();
+        assert_eq!(written.parts, [Part::Profile("dev")]);
+        let manifest = std::fs::read_to_string(tree.0.join("rust/Cargo.toml")).unwrap();
+        assert!(manifest.contains("[profile.dev]\n# As AGENTS.md says.\nopt-level = 1\n"), "{manifest}");
+    }
+
+    /// The profiles as EffectCraft writes them at the revision that added the `opt-level = 1` overrides: the
+    /// comment on the overrides stands straight under the last lines of the one on `dev-full`.
+    const COMMENTED_PROFILES: &str = r#"
+[profile.dev]
+# Panics and backtraces keep file and line; full debug info only made the many test binaries large.
+debug = "line-tables-only"
+
+# Same settings as `dev`, but with full debug info for interactive debugger sessions: local
+# variables, parameters and column breakpoints work. Use `--profile dev-full` when debugging;
+# everything else stays on the fast default. See CONTRIBUTING.md, "Setup".
+# Keep recursion-guarded expression/script crates at opt-level = 1 to prevent stack overflow.
+[profile.dev.package.effectcraft-expr]
+opt-level = 1
+
+[profile.dev-full]
+inherits = "dev"
+debug = true
+
+# Pixel hot loops: keep debug builds interactive.
+[profile.dev.package.effectcraft-raster]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+"#;
+
+    /// The profiles `rust/Cargo.toml` gets from an upstream whose profiles are `profiles`, in a tree holding
+    /// `held`.
+    fn profiles_written(profiles: &str, held: &[&str]) -> String {
+        let upstream = "[workspace.dependencies]\nfilmcraft-codecs = { git = \"https://github.com/storytold/filmcraft\", rev = \"d5ead4ba\" }\n";
+        let held: Vec<String> = held.iter().map(|file| file.to_string()).collect();
+        let ours = workspace_manifest("10376058", "d5ead4ba");
+        let once = regenerate(&ours, &format!("{upstream}{profiles}"), "10376058", "d5ead4ba", &held).unwrap().text;
+        assert_eq!(regenerate(&once, &format!("{upstream}{profiles}"), "10376058", "d5ead4ba", &held).unwrap().text, once, "a rerun writes the same bytes");
+        once.get(once.find("[profile").unwrap()..).unwrap().to_string()
+    }
+
+    /// The profiles come with upstream's comments on the keys the update writes, and without the ones that send
+    /// a reader to a profile it does not copy or to a file the repository does not hold.
+    #[test]
+    fn a_profile_comes_without_the_comments_about_what_is_not_here() {
+        let written = profiles_written(COMMENTED_PROFILES, &["rust/Cargo.toml", "AGENTS.md"]);
+        assert_eq!(
+            written,
+            [
+                "[profile.dev]\n# Panics and backtraces keep file and line; full debug info only made the many test binaries large.\ndebug = \"line-tables-only\"\n\n",
+                "# Keep recursion-guarded expression/script crates at opt-level = 1 to prevent stack overflow.\n[profile.dev.package.effectcraft-expr]\nopt-level = 1\n\n",
+                "# Pixel hot loops: keep debug builds interactive.\n[profile.dev.package.effectcraft-raster]\nopt-level = 3\n",
+                &format!("\n{GENERATED_BY}[profile.release]\nlto = \"thin\"\n"),
+            ]
+            .concat()
+        );
+    }
+
+    /// A comment goes for either of the two reasons, wherever it stands and as whole sentences, and any other
+    /// stays.
+    #[test]
+    fn a_comment_goes_only_for_a_profile_not_copied_or_a_file_not_held() {
+        // `[profile.dev]` as it is written when upstream has it as `dev`, beside a `dev-full` and a `test`.
+        let written = |dev: &str| {
+            let profiles = format!("\n[profile.dev]\n{dev}\n[profile.dev-full]\ninherits = \"dev\"\n\n[profile.test]\nopt-level = 1\n");
+            profiles_written(&profiles, &["AGENTS.md", "docs/updating.md", "rust/deny.toml"])
+        };
+        for goes in [
+            "# Use `--profile dev-full` to debug.",
+            "# The dev-full profile keeps full debug info.",
+            "# As in [profile.test].",
+            "# The `test` one repeats it.",
+            "# The test profile repeats it.",
+            "# See CONTRIBUTING.md.",
+            "# (Measured in plan/adr/0001-profiles.md.)",
+            "# Read `crates/raster/src/lib.rs`, which says why.",
+            // A sentence naming both a file the repository holds and one it does not names a file it
+            // does not, so the whole sentence goes with it.
+            "# As AGENTS.md says, read CONTRIBUTING.md too.",
+            // What a sentence names may be wrapped over two lines, and the sentence goes whole.
+            "# Sessions in a debugger use the test\n# profile instead,\n# which keeps it!",
+        ] {
+            assert_eq!(written(&format!("{goes}\nopt-level = 1\n")), "[profile.dev]\nopt-level = 1\n", "above a key: {goes}");
+            let one_line = goes.replace("\n#", "");
+            assert_eq!(written(&format!("opt-level = 1 {one_line}\n")), "[profile.dev]\nopt-level = 1\n", "after a value: {goes}");
+            let array = |comment: &str| format!("rustflags = [\n    {comment}\"-g\",\n    {comment}# Kept.\n]\n");
+            assert_eq!(written(&array(&format!("{one_line}\n    "))), format!("[profile.dev]\n{}", array("")), "in an array: {goes}");
+            let between = |comment: &str| format!("# Before.\n{comment}# After, over\n# two lines.\n#\n# Last\nopt-level = 1\n");
+            assert_eq!(written(&between(&format!("{goes}\n"))), format!("[profile.dev]\n{}", between("")), "between others: {goes}");
+        }
+        for stays in [
+            "# The many test binaries are large; a full dev build is slow.",
+            "# Same settings as `dev` and `release`.",
+            "# As AGENTS.md, docs/updating.md and deny.toml say.",
+            "# Codecs from crates.io, e.g. dav1d 1.5 (https://example.org/CONTRIBUTING.md).",
+            "# opt-level = 1, or 0.5x the speed.",
+        ] {
+            let dev = format!("{stays}\nopt-level = 1 {stays}\n");
+            assert_eq!(written(&dev), format!("[profile.dev]\n{dev}"));
+        }
+    }
+
     /// The record names each part whose writing changed a byte, in the order the parts are written, and
     /// only those: a file the script wrote gets none, and each part edited by hand is named alone, the
     /// layout the TOML writer prints the file in among them, so a run never says that nothing changed
@@ -1728,9 +1962,9 @@ mod tests {
     #[test]
     fn the_rewrite_records_each_part_whose_writing_changed_a_byte() {
         let upstream = upstream_manifest("d5ead4ba", "e7c3dda");
-        let script = regenerate(&workspace_manifest("10376058", "d5ead4ba"), &upstream, "10376058", "d5ead4ba").unwrap().text;
+        let script = regenerate(&workspace_manifest("10376058", "d5ead4ba"), &upstream, "10376058", "d5ead4ba", &[]).unwrap().text;
         let parts = |ours: &str, rev: &str| {
-            let regenerated = regenerate(ours, &upstream, rev, "d5ead4ba").unwrap();
+            let regenerated = regenerate(ours, &upstream, rev, "d5ead4ba", &[]).unwrap();
             assert_eq!(regenerated.parts.is_empty(), regenerated.text == ours, "parts recorded exactly when a byte changed: {:?}", regenerated.parts);
             regenerated.parts
         };
@@ -1773,16 +2007,16 @@ mod tests {
         );
     }
 
-    /// [`pin_from`] in `tree` under a turn of its own, as the update holds one.
-    fn pinned_in(tree: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String, Written), String> {
-        pin_from(&crate::swap::Turn::take(tree, &|_| Ok(())).unwrap(), cache, rev, full)
+    /// [`pin_from`] in `tree` for the revision typed as `rev`, under a turn of its own, as the update holds one.
+    fn pinned_in(tree: &Path, cache: &Cache, rev: &str) -> Result<(String, Written), String> {
+        pin_from(&crate::swap::Turn::take(tree, &|_| Ok(())).unwrap(), cache, &cache.official_commit(rev).unwrap())
     }
 
     /// The pin run on `fixture` for its own revision, abbreviated: it writes the `[patch]` table back and starts
     /// the lock again from upstream's, so it writes both files.
     fn pinned_fixture(fixture: &HandEditedPatch) {
         let cache = Cache::at(fixture.cache.0.clone()).unwrap();
-        let (_, written) = pinned_in(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
+        let (_, written) = pinned_in(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap()).unwrap();
         assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
     }
 
@@ -1813,7 +2047,7 @@ mod tests {
         let fixture = hand_edited_patch("upstream-hand-edited-patch");
         let (full, abbreviated) = (fixture.full.as_str(), fixture.full.get(..8).unwrap());
         let cache = Cache::at(fixture.cache.0.clone()).unwrap();
-        let (said, written) = pinned_in(&fixture.tree.0, &cache, abbreviated, full).unwrap();
+        let (said, written) = pinned_in(&fixture.tree.0, &cache, abbreviated).unwrap();
         assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true });
         assert_eq!(
             said,
@@ -1842,7 +2076,8 @@ mod tests {
     /// starts it again from upstream's.
     #[test]
     fn only_a_change_resolution_never_reads_keeps_the_lock() {
-        let written = regenerate(&workspace_manifest("10376058", "d5ead4ba"), &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba").unwrap().text;
+        let written =
+            regenerate(&workspace_manifest("10376058", "d5ead4ba"), &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba", &[]).unwrap().text;
         let without_a_profile = written.replace("[profile.dev.package.effectcraft-raster]\nopt-level = 3\n", "");
         assert_ne!(without_a_profile, written);
         assert!(keeps_lock(&without_a_profile, &written, "10376058", "d5ead4ba"));
@@ -1895,7 +2130,7 @@ mod tests {
         );
         let upstream = upstream_manifest("d5ead4ba", "e7c3dda")
             .replace("[patch.crates-io]\n", &format!("[patch.crates-io]\nhayro-syntax = {{ git = \"{library}\", rev = \"808730f\", version = \"=0.7.2\" }}\n"));
-        let written = regenerate(&ours, &upstream, "10376058", "d5ead4ba").expect("the fixture parses").text;
+        let written = regenerate(&ours, &upstream, "10376058", "d5ead4ba", &[]).expect("the fixture parses").text;
         let document: toml::Value = toml::from_str(&written).unwrap();
         let pin = |table: &str, name: &str, key: &str| {
             document[table]["dependencies"]
@@ -1921,7 +2156,7 @@ mod tests {
         let ours = workspace_manifest("10376058", "d5ead4ba");
         let builds_it = upstream_manifest("d5ead4ba", "e7c3dda");
         let takes_it = upstream_taking_time();
-        let regenerated = |from: &str, upstream: &str| regenerate(from, upstream, "10376058", "d5ead4ba").expect("the fixture parses").text;
+        let regenerated = |from: &str, upstream: &str| regenerate(from, upstream, "10376058", "d5ead4ba", &[]).expect("the fixture parses").text;
         let pin_of = |name: &str, text: &str| {
             let document: toml::Value = toml::from_str(text).unwrap();
             let entry = document["workspace"]["dependencies"][name].clone();
@@ -1974,7 +2209,7 @@ mod tests {
     /// reads as written.
     #[test]
     fn a_package_the_update_does_not_write_for_a_pin_is_a_finding() {
-        let regenerated = |from: &str, upstream: &str| regenerate(from, upstream, "10376058", "d5ead4ba").expect("the fixture parses").text;
+        let regenerated = |from: &str, upstream: &str| regenerate(from, upstream, "10376058", "d5ead4ba", &[]).expect("the fixture parses").text;
         let builds_it = upstream_manifest("d5ead4ba", "e7c3dda");
         let aliased = pin_building(&regenerated(&workspace_manifest("10376058", "d5ead4ba"), &builds_it), "effectcraft-time", "effectcraft-engine");
         assert_eq!(
@@ -2008,7 +2243,7 @@ mod tests {
             "craft-media = { git = \"https://github.com/someone/craft-libs\", rev = \"e7c3dda\" }",
         ] {
             let upstream = upstream_manifest("d5ead4ba", "e7c3dda").replace("[profile.dev.package.\"*\"]", &format!("{named}\n\n[profile.dev.package.\"*\"]"));
-            let refused = regenerate(&ours, &upstream, "10376058", "d5ead4ba").err().unwrap_or_default();
+            let refused = regenerate(&ours, &upstream, "10376058", "d5ead4ba", &[]).err().unwrap_or_default();
             assert_eq!(
                 refused,
                 "rust/Cargo.toml: a Craft library pin the update cannot move: craft-media; the pinned EffectCraft names craft-media in its own dependencies with no Craft library revision to move it to",
@@ -2020,7 +2255,7 @@ mod tests {
     #[test]
     fn a_hand_written_patch_entry_or_profile_key_is_a_finding() {
         let ours = workspace_manifest("10376058", "d5ead4ba");
-        let written = regenerate(&ours, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba").expect("the fixture parses").text;
+        let written = regenerate(&ours, &upstream_manifest("d5ead4ba", "e7c3dda"), "10376058", "d5ead4ba", &[]).expect("the fixture parses").text;
         let planted = written.replace("[patch.crates-io]", "[patch.crates-io]\nmy-copy = { path = \"../a-changed-effectcraft\" }");
         let errors = generated_table_errors(&planted, &written);
         assert!(errors.iter().any(|error| error.contains("[patch]")), "{errors:?}");
@@ -2482,15 +2717,87 @@ mod tests {
         // eight characters, already holds what the same revision's script writes and says so.
         let (scratch, only) = official_scratch_cache("upstream-rev-text");
         let cache = Cache::at(scratch.0.clone()).expect("a bare clone of the official repository");
-        let eight = only.get(..8).unwrap();
-        let abbreviated = workspace_manifest(eight, "d5ead4ba");
-        assert_eq!(rev_text(&abbreviated, &only, &only, &cache), eight, "a rerun by the full id takes the tree's own spelling");
-        assert_eq!(rev_text(&abbreviated, &only, &only, &cache).len(), 8, "the lock's source strings stay as they are");
+        let abbreviated = workspace_manifest(only.get(..8).unwrap(), "d5ead4ba");
+        assert_eq!(rev_text(&abbreviated, &only, &cache), only.get(..8).unwrap(), "a rerun takes the tree's own spelling");
         let in_full = workspace_manifest(&only, "d5ead4ba");
-        assert_eq!(rev_text(&in_full, &only, &only, &cache), only, "a tree written in full stays in full");
+        assert_eq!(rev_text(&in_full, &only, &cache), only, "a tree written in full stays in full");
         let next = commit(&scratch, Some(&only), "two");
         point_main_at(&scratch, &next);
-        assert_eq!(rev_text(&abbreviated, &next, &next, &cache), next, "another revision is written as asked for");
+        assert_eq!(rev_text(&abbreviated, &next, &cache), next, "another revision is written in full");
+    }
+
+    /// The child half of the test below: run only when the parent starts it with a Cargo home of its own and git
+    /// configuration that serves the official URL from the scratch cache, so Cargo resolves the pin from it.
+    #[test]
+    #[ignore = "run by a_move_typed_by_an_abbreviated_id_is_written_in_full, with CARGO_HOME, CARGO_HTTP_PROXY and GIT_CONFIG_COUNT set"]
+    fn child_moves_the_pin_by_an_abbreviated_id() {
+        let (Some(cache), Some(tree), Some(next)) =
+            (std::env::var_os("XTASK_UPSTREAM_MOVE_CACHE"), std::env::var_os("XTASK_UPSTREAM_MOVE_TREE"), std::env::var("XTASK_UPSTREAM_MOVE_TO").ok())
+        else {
+            return;
+        };
+        let (cache, tree) = (Cache::at(PathBuf::from(cache)).unwrap(), PathBuf::from(tree));
+        let abbreviated = next.get(..8).unwrap();
+        let (said, written) = pinned_in(&tree, &cache, abbreviated).unwrap();
+        assert!(said.starts_with(&format!("pinned effectcraft {next} ({next}), ")) && written.seeded, "{said}");
+        let manifest = std::fs::read_to_string(tree.join(MANIFEST)).unwrap();
+        let document: toml::Value = toml::from_str(&manifest).unwrap();
+        for name in EFFECTCRAFT_CRATES {
+            assert_eq!(document["workspace"]["dependencies"][name]["rev"].as_str(), Some(next.as_str()), "{name}: {manifest}");
+        }
+        let lock = std::fs::read_to_string(tree.join(LOCK)).unwrap();
+        assert!(lock.contains(&format!("source = \"git+https://github.com/storytold/effectcraft?rev={next}#{next}\"")), "{lock}");
+        for rerun in [abbreviated, next.as_str()] {
+            assert_eq!(pinned_in(&tree, &cache, rerun).unwrap().1, Written::default(), "a rerun by {rerun} writes nothing");
+        }
+        assert_eq!(std::fs::read_to_string(tree.join(MANIFEST)).unwrap(), manifest);
+        assert_eq!(std::fs::read_to_string(tree.join(LOCK)).unwrap(), lock);
+    }
+
+    /// A move typed by an abbreviated id, from a tree naming another commit by one, writes the commit's id in
+    /// full in every pin, and Cargo carries that spelling into the lock's source strings: a reader of either
+    /// file compares one spelling of the pin, whoever moved it. Cargo reads its home and git's configuration
+    /// from its environment, which a test cannot set on its own process while other tests run beside it, so a
+    /// child makes the move; the proxy leads nowhere, so nothing it starts can reach the network.
+    #[test]
+    fn a_move_typed_by_an_abbreviated_id_is_written_in_full() {
+        let manifest = format!("[workspace]\nmembers = [\"crates/engine\"]\n\n{}", upstream_manifest("d5ead4ba", "e7c3dda"));
+        let upstream: &[(&str, &str)] = &[
+            ("Cargo.toml", &manifest.replace("[patch.crates-io]\nserde = { git = \"https://github.com/storytold/example\", rev = \"beef\" }\n", "")),
+            ("Cargo.lock", "# upstream's lock\n"),
+            ("crates/engine/Cargo.toml", "[package]\nname = \"effectcraft-engine\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"),
+            ("crates/engine/src/lib.rs", ""),
+        ];
+        let scratch = official_scratch("upstream-move");
+        let held = crate::git::commit_files(&scratch.0, None, "held", upstream);
+        let next = crate::git::commit_files(&scratch.0, Some(&held), "next", upstream);
+        point_main_at(&scratch, &next);
+        let tree = Scratch::new("upstream-move-tree");
+        let ours = workspace_manifest(held.get(..8).unwrap(), "d5ead4ba").replace("resolver = \"3\"\n", "resolver = \"3\"\nmembers = [\"member\"]\n");
+        tree.write(MANIFEST, ours.replace("craftbridge-core = { path = \"core/craftbridge-core\" }\n", ""));
+        tree.write(LOCK, "# the lock as Cargo resolved it on the commit held\n");
+        tree.write(
+            "rust/member/Cargo.toml",
+            "[package]\nname = \"member\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\neffectcraft-engine.workspace = true\n",
+        );
+        tree.write("rust/member/src/lib.rs", "");
+        let home = Scratch::new("upstream-move-cargo-home");
+        craftbridge_process::rerun(
+            "upstream::tests::child_moves_the_pin_by_an_abbreviated_id",
+            &[
+                ("CARGO_HOME", home.0.as_os_str()),
+                ("CARGO_NET_GIT_FETCH_WITH_CLI", std::ffi::OsStr::new("true")),
+                ("CARGO_HTTP_PROXY", std::ffi::OsStr::new("http://127.0.0.1:1")),
+                ("GIT_CONFIG_COUNT", std::ffi::OsStr::new("1")),
+                ("GIT_CONFIG_KEY_0", std::ffi::OsStr::new(&format!("url.file://{}.insteadOf", scratch.0.display()))),
+                ("GIT_CONFIG_VALUE_0", std::ffi::OsStr::new("https://github.com/storytold/effectcraft")),
+                ("XTASK_UPSTREAM_MOVE_CACHE", scratch.0.as_os_str()),
+                ("XTASK_UPSTREAM_MOVE_TREE", tree.0.as_os_str()),
+                ("XTASK_UPSTREAM_MOVE_TO", std::ffi::OsStr::new(&next)),
+            ],
+            "the move was not written in full",
+        )
+        .unwrap();
     }
 
     #[test]

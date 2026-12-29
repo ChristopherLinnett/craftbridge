@@ -37,7 +37,7 @@ private suspend fun <T> holding(
 }
 
 /** What the runner makes of [scenario], made in a folder of the app's cache that is removed afterwards. */
-private suspend fun outcomeOf(
+internal suspend fun outcomeOf(
     context: Context,
     scenario: Scenario,
 ): Outcome = holding(context, emptyMap()) { root -> ScenarioRunner(context, root).run(scenario) }
@@ -76,10 +76,12 @@ private val expectationChecks =
                     "step = 0\npointer = \"/version\"\ncontains = \"24.\"",
                     "step = 0\npointer = \"/version\"\ncontains = \"25.\"",
                     "step = 0\npointer = \"/n\"\ncontains = \"9\"",
+                    "step = 0\npointer = \"/zero\"\nequals = 0",
+                    "step = 0\npointer = \"/accent\"\nequals = \"e\\u0301\"",
                 ).joinToString("") { "[[scenario.expect]]\n$it\n" },
             )
-        val outputs =
-            listOf(listOf(obj("version" to str("0.24.1"), "items" to JSONValue.Array(listOf(num(1.0), num(2.0))), "n" to num(90.0))))
+        val printed = jsonValueOf("""{"version": "0.24.1", "items": [1, 2], "n": 90.0, "zero": -0.0, "accent": "\u00e9"}""")
+        val outputs = listOf(listOf(printed))
         val found = rules.expects.mapNotNull { ScenarioRunner.failure(it, outputs) }
         agreed(
             found,
@@ -92,6 +94,7 @@ private val expectationChecks =
                 "step 0 : the step printed 1 documents, none at 4",
                 "step 0 /version: found \"0.24.1\", which does not hold the text \"25.\"",
                 "step 0 /n: found 90, which does not hold the text \"9\"",
+                "step 0 /accent: found \"\u00e9\", expected \"e\u0301\"",
             ),
             "the failures",
         )
@@ -111,7 +114,7 @@ private val folderRuleCheck =
             )
         holding(context, held("a.txt" to "a", ".config/x" to "x", "out/c.txt" to "c")) { folder ->
             val found = rules.folders.mapNotNull { ScenarioRunner.failure(it, folder) }
-            agreed(found, listOf(". holds [\"a.txt\", \"out\"], expected [\"a.txt\"]", "missing: cannot read the folder"), "the failures")
+            agreed(found, listOf(". holds [\"a.txt\",\"out\"], expected [\"a.txt\"]", "missing: cannot read the folder"), "the failures")
         }
     }
 
@@ -265,15 +268,30 @@ private val gpuScenarioChecks =
         require(outcome.rendersOn.first() != outcome.rendersOn.last()) { "the scenario itself ran on the CPU: ${outcome.rendersOn}" }
     }
 
+/** What a run says of a step that answers a failure nothing states, before the answer itself. */
+private const val UNSTATED = "step 0: the answer reports a failure the scenario states nothing of: "
+
 private val failureChecks =
     Case("a plug-in that fails is no answer unless the scenario reads its failure") { context ->
         val refused = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"nothing\"\n"
         val unread = outcomeOf(context, scenarioWith(refused))
-        require(unread.failures.size == 1 && unread.failures.single().startsWith("step 0: the plug-in failed: ")) { "${unread.failures}" }
+        require(unread.failures.size == 1 && unread.failures.single().startsWith("$UNSTATED{\"error\":")) { "${unread.failures}" }
         for (stated in listOf("pointer = \"/kind\"\nequals = \"Unsupported\"", "pointer = \"/error\"\ncontains = \"nothing\"")) {
             val read = outcomeOf(context, scenarioWith(refused, "[[scenario.expect]]\nstep = 0\n$stated\n"))
             require(read.failures.isEmpty() && read.steps == 1 && read.checks == 1) { "$stated: ${read.failures}" }
         }
+    }
+
+/** The replay's report is the step's answer, and not what the call after it answers, so its failure is seen. */
+private val failingAnswerChecks =
+    Case("a call whose answer reports a failure ends its step") { context ->
+        val calls =
+            "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = { script = \"fail.jsonl\" }\n$INFO"
+        val script = "[[scenario.fixture]]\nfrom = \"fixtures/fail.jsonl\"\nto = \"fail.jsonl\"\n"
+        val unread = outcomeOf(context, scenarioWith(calls, script))
+        require(unread.failures.size == 1 && unread.failures.single().startsWith("$UNSTATED{\"first_failure\":")) { "${unread.failures}" }
+        val read = outcomeOf(context, scenarioWith(calls, "$script[[scenario.expect]]\nstep = 0\npointer = \"/ok\"\nequals = false\n"))
+        require(read.failures.isEmpty() && read.checks == 1) { "${read.failures}" }
     }
 
 /**
@@ -336,11 +354,14 @@ private val fileFailureChecks =
                     "cannot read absent.jsonl: ",
                 "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nparams = [1]\nfiles = { script = \"absent.jsonl\" }" to
                     "`replay`: parameters that take a file must be an object",
+                // The first in the order of the names is read first, wherever the corpus writes it.
+                "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = { b = \"absent-b\", a = \"absent-a\" }" to
+                    "cannot read absent-a: ",
             )
         for ((call, words) in calls) {
             val outcome = outcomeOf(context, scenarioWith(call))
             val said = outcome.failures.firstOrNull() ?: "none"
-            require(outcome.failures.size == 1 && said.startsWith("step 0: the plug-in failed: $words")) { said }
+            require(outcome.failures.size == 1 && said.startsWith("$UNSTATED{\"error\":\"$words")) { said }
         }
     }
 
@@ -438,6 +459,7 @@ internal val scenarioRunnerChecks: List<Case> =
         cpuReferenceChecks,
         gpuScenarioChecks,
         failureChecks,
+        failingAnswerChecks,
         answerChecks,
         fileFailureChecks,
         fixtureChecks,

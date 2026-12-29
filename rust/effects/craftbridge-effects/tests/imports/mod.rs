@@ -131,7 +131,12 @@ fn convert() -> (String, Value) {
 
 /// [`convert`], of the first layer of `comp`, named as `layer.create` takes it.
 fn convert_in(comp: Value) -> (String, Value) {
-    ("layer.create".to_string(), json!({"comp": comp, "op": "shapesFromVector", "layers": [1]}))
+    convert_layers(comp, &[1])
+}
+
+/// The conversion of `layers` of `comp`, each by its place.
+fn convert_layers(comp: Value, layers: &[u32]) -> (String, Value) {
+    ("layer.create".to_string(), json!({"comp": comp, "op": "shapesFromVector", "layers": layers}))
 }
 
 /// The steps of a vector file's conversion: a comp showing the file, then the conversion of its layer.
@@ -246,13 +251,23 @@ fn tool(app: &mut EffectCraftApp, name: &str, arguments: Value) -> Result<Value,
 /// [`tool`], with the call sent, when `batched`, as the one message of a batch of lines, which the server
 /// answers message by message, in a batch holding the one reply.
 fn tool_sent(app: &mut EffectCraftApp, name: &str, arguments: Value, batched: bool) -> Result<Value, String> {
-    let call = tools_call(name, &arguments);
-    let line = app.mcp(&if batched { json!([call]) } else { call }.to_string()).ok_or("the line is answered")?;
-    let answered: Value = serde_json::from_str(&line).map_err(|e| format!("the answer is JSON: {e}"))?;
-    let reply = if batched { answered.get(0).cloned().ok_or("a reply to the one message")? } else { answered };
+    let reply = tool_reply(app, name, arguments, batched)?;
     if reply.pointer("/result/isError") != Some(&json!(false)) {
         return Err(format!("`{name}` failed: {reply}"));
     }
+    told(&reply)
+}
+
+/// The server's reply to a tool call, sent as [`tool_sent`] sends one, failed or not.
+fn tool_reply(app: &mut EffectCraftApp, name: &str, arguments: Value, batched: bool) -> Result<Value, String> {
+    let call = tools_call(name, &arguments);
+    let line = app.mcp(&if batched { json!([call]) } else { call }.to_string()).ok_or("the line is answered")?;
+    let answered: Value = serde_json::from_str(&line).map_err(|e| format!("the answer is JSON: {e}"))?;
+    if batched { answered.get(0).cloned().ok_or_else(|| "a reply to the one message".to_string()) } else { Ok(answered) }
+}
+
+/// The document a tool's reply holds as its text.
+fn told(reply: &Value) -> Result<Value, String> {
     let text = reply.pointer("/result/content/0/text").and_then(Value::as_str).ok_or("a text answer")?;
     serde_json::from_str(text).map_err(|e| format!("the text is JSON: {e}"))
 }
@@ -264,6 +279,17 @@ fn batch_steps(steps: &[(String, Value)]) -> Value {
         Value::Object([(spelling.to_string(), json!(command)), ("params".to_string(), params.clone())].into_iter().collect())
     };
     Value::Array(steps.iter().enumerate().map(|(index, (command, params))| named(index, command, params)).collect())
+}
+
+/// The one step that is an `engine.batch` of `steps`.
+fn batch_of(steps: &[(String, Value)]) -> (String, Value) {
+    ("engine.batch".to_string(), json!({"steps": batch_steps(steps)}))
+}
+
+/// The steps as the lines of a script a `replay` runs.
+fn script_of(steps: &[(String, Value)]) -> String {
+    let lines: Vec<String> = steps.iter().map(|(command, params)| json!({"command": command, "params": params}).to_string()).collect();
+    lines.join("\n")
 }
 
 /// Every way a call reaches a command, by name: on its own and as a step of `run`; as a step of an
@@ -280,10 +306,9 @@ fn ways() -> Vec<(&'static str, Way)> {
             let batch = json!({"command": "engine.batch", "params": {"steps": batch_steps(steps)}});
             app.request("exec", batch).map(drop).map_err(|e| e.to_string())
         }),
-        ("engine.batch as a step of run", |app, steps| run(app, &[("engine.batch".to_string(), json!({"steps": batch_steps(steps)}))]).map(drop)),
+        ("engine.batch as a step of run", |app, steps| run(app, &[batch_of(steps)]).map(drop)),
         ("replay", |app, steps| {
-            let script: Vec<String> = steps.iter().map(|(command, params)| json!({"command": command, "params": params}).to_string()).collect();
-            let report = app.request("replay", json!({"script": script.join("\n")})).map_err(|e| e.to_string())?;
+            let report = app.request("replay", json!({"script": script_of(steps)})).map_err(|e| e.to_string())?;
             if report.get("ok") == Some(&json!(true)) { Ok(()) } else { Err(format!("the replay failed: {report}")) }
         }),
         ("mcp execute_command", |app, steps| {
@@ -426,6 +451,66 @@ fn a_call_the_confinement_refuses_is_handed_no_copy() {
     assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "nothing was copied");
 }
 
+/// What each of `steps` failed with, `None` for one that ran, when one call runs them in order past every
+/// failure: the lines of a replay, or the rows of `command_batch`.
+fn failures(app: &mut EffectCraftApp, replayed: bool, steps: &[(String, Value)]) -> Result<Vec<Option<String>>, String> {
+    let rows = if replayed {
+        let report = app.request("replay", json!({"script": script_of(steps), "keepGoing": true})).map_err(|e| e.to_string())?;
+        // The first step is the new project a script with no `start` line opens.
+        report.get("steps").and_then(Value::as_array).and_then(|steps| steps.get(1..)).map(<[Value]>::to_vec)
+    } else {
+        // The reply is marked as a failed call's when a row failed, and holds every row all the same.
+        let reply = tool_reply(app, "command_batch", json!({"steps": steps_document(steps), "stop_on_error": false}), false)?;
+        told(&reply)?.get("results").and_then(Value::as_array).cloned()
+    };
+    Ok(rows.ok_or("a row for each step")?.iter().map(|row| row.get("error").and_then(Value::as_str).map(str::to_string)).collect())
+}
+
+/// One call may hold steps that are refused each as it is reached, the lines of a replay and the rows of
+/// `command_batch`, beside others that run. A step that will be refused is handed nothing: its source is
+/// not copied, one outside the container and the bundle or one in the bundle alike, and it names the paths
+/// it came with, so a write onto a file another step reads stays the refused write it is, never one onto
+/// that file's copy. The others are handed their copies all the same.
+#[test]
+fn a_refused_step_is_handed_no_copy_and_costs_the_others_none() {
+    for read_only in BUNDLES {
+        for replayed in [true, false] {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let file = lottie_in(&bundle).expect("the files");
+            let unread = put(&bundle, "unread/other.json", lottie(true, false)).expect("the file");
+            let outside = json!({"path": scratch.outside_file().expect("a file outside the container")});
+            let onto = ("file.exportLottie".to_string(), json!({"comp": 1, "path": file.display().to_string()}));
+            let batched = |step: (String, Value)| batch_of(&[import(&unread), step]);
+            let elsewhere = import(&lottie_in(scratch.outside()).expect("the files"));
+            let mut refused = vec![onto, elsewhere, batched(("file.open".to_string(), outside))];
+            if replayed {
+                // The door refuses a whole tool call that reaches a download, and a replay's line alone.
+                refused.push(batched(("roto.model.download".to_string(), json!({"id": "no-such-model"}))));
+            }
+            let words: Vec<Option<String>> = refused
+                .iter()
+                .map(|(command, params)| {
+                    scratch.app().expect("an app").request("exec", json!({"command": command, "params": params})).err().map(|e| e.to_string())
+                })
+                .collect();
+            assert!(words.iter().all(Option::is_some), "`exec` refuses each: {words:?}");
+            assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "`exec` copies nothing for them");
+            let before = entries_under(&bundle, &[]).expect("the bundle reads");
+            let bytes = std::fs::read(&file).expect("the file reads");
+            let mut app = scratch.app().expect("the app starts");
+            let steps: Vec<(String, Value)> = refused.iter().cloned().chain([import(&file)]).chain(refused.iter().cloned()).collect();
+            let failed = with_bundle(&bundle, read_only, || failures(&mut app, replayed, &steps)).expect("the call is answered").expect("a row for each step");
+            let wanted: Vec<Option<String>> = words.iter().cloned().chain([None]).chain(words.iter().cloned()).collect();
+            assert_eq!(failed, wanted, "each refused step fails in the words of `exec`, and the import runs (replay {replayed}, read-only {read_only})");
+            assert_eq!(run(&mut app, &[missing()]).expect("the footage is checked")[0]["result"]["missing"], json!([]), "the import finds every image");
+            let staged = names(&scratch.folders.staged).expect("the staged folder reads");
+            assert_eq!(staged, ["anim.json", "anim_image_0.png"].map(String::from).to_vec(), "the import's copy and its image alone are staged");
+            assert_eq!(entries_under(&bundle, &[]).expect("the bundle reads"), before, "nothing was written under the bundle");
+            assert_eq!(std::fs::read(&file).expect("the file reads"), bytes, "the file is as it was");
+        }
+    }
+}
+
 /// A conversion of another kind writes nothing beside a vector file, so the bundle's vector footage
 /// stays where it is.
 #[test]
@@ -530,9 +615,14 @@ fn a_later_import_repoints_only_the_items_its_call_made() {
     assert_eq!(lost, wanted, "only the second call's own images are missing, beside its own file; the first call's items still name theirs");
 }
 
+/// The step that opens `project`.
+fn open(project: &Path) -> (String, Value) {
+    ("file.open".to_string(), json!({"path": project.display().to_string()}))
+}
+
 /// The steps of one call that opens `project` and converts the layer of the vector file it shows.
 fn open_and_convert(project: &Path) -> Vec<(String, Value)> {
-    vec![("file.open".to_string(), json!({"path": project.display().to_string()})), convert()]
+    vec![open(project), convert()]
 }
 
 /// The steps that make a comp showing `file`, as it was saved before a later call opened it.
@@ -589,39 +679,28 @@ fn refused_after(scratch: &Scratch, bundle: &Path, read_only: bool, earlier: &[(
     batch_refused(&mut app, bundle, read_only, &[(reads.0.to_string(), reads.1), convert()])
 }
 
-/// The ways one call reaches both an open and a conversion, by name: an `engine.batch` through `exec`
-/// and as a step of `run`; each MCP tool that runs a list of commands, whose steps the tool runs itself,
-/// and one sent in a batch of lines, each message of which reaches the door on its own; and a `replay`,
-/// whose `start` project the script opens before its first line.
-fn open_ways() -> Vec<(&'static str, Refusal)> {
+/// The ways an `engine.batch` reaches both an open and a conversion, by name: through `exec`, as a step of
+/// `run`, and through the MCP tool that hands the engine one.
+fn batch_ways() -> Vec<(&'static str, Refusal)> {
     vec![
         ("engine.batch through exec", |app, steps| refused(app.request("exec", json!({"command": "engine.batch", "params": {"steps": batch_steps(steps)}})))),
         ("engine.batch as a step of run", |app, steps| {
             refused(app.request("run", json!({"steps": [{"command": "engine.batch", "params": {"steps": batch_steps(steps)}}]})))
         }),
-        ("mcp command_batch", |app, steps| tool_refused(tool(app, "command_batch", json!({"steps": steps_document(steps)})))),
         ("mcp batch, its steps as text", |app, steps| tool_refused(tool(app, "batch", json!({"steps": batch_steps(steps).to_string()})))),
-        ("mcp command_batch, in a batch of lines", |app, steps| tool_refused(tool_sent(app, "command_batch", json!({"steps": steps_document(steps)}), true))),
-        ("replay", |app, steps| {
-            let (open, rest) = steps.split_first().ok_or("a step")?;
-            let mut script = vec![json!({"start": {"project": open.1.get("path")}}).to_string()];
-            script.extend(rest.iter().map(|(command, params)| json!({"command": command, "params": params}).to_string()));
-            refused(app.request("replay", json!({"script": script.join("\n")})))
-        }),
     ]
 }
 
-/// A call that converts vector footage of the very project it opens cannot be handed a copy of what that
-/// project shows, which lies in the folder the session may read and never write: every way one call
-/// reaches both is refused, its words naming the call that works, and nothing is copied or written under
-/// the bundle.
+/// A batch that converts vector footage of the very project it opens cannot be handed a copy of what that
+/// project shows, which lies in the folder the session may read and never write: every way a call reaches
+/// one is refused, its words naming the call that works, and nothing is copied or written under the bundle.
 #[test]
-fn a_call_that_opens_a_project_and_converts_what_it_shows_names_the_call_that_works() {
+fn a_batch_that_opens_a_project_and_converts_what_it_shows_names_the_call_that_works() {
     for read_only in BUNDLES {
         let (scratch, bundle, _) = folders().expect("the folders");
         let project = project_showing(&scratch, &bundle).expect("the project");
         let before = entries_under(&bundle, &[]).expect("the bundle reads");
-        for (way, through) in open_ways() {
+        for (way, through) in batch_ways() {
             let mut app = scratch.app().expect("the app starts");
             let words = with_bundle(&bundle, read_only, || through(&mut app, &open_and_convert(&project)))
                 .expect("the call is answered")
@@ -631,6 +710,43 @@ fn a_call_that_opens_a_project_and_converts_what_it_shows_names_the_call_that_wo
             assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "{way}: nothing was copied");
         }
         assert_eq!(entries_under(&bundle, &[]).expect("the bundle reads"), before, "nothing was written under the bundle (read-only {read_only})");
+    }
+}
+
+/// The ways one call runs its commands in turn, by name, the session asking the plugin before each: the MCP
+/// tool that runs a list of rows, alone and sent in a batch of lines, each message of which reaches the door
+/// on its own; and a `replay`, by a line of its own for the open and by its `start` project.
+fn list_ways() -> Vec<(&'static str, Way)> {
+    let mut lists: Vec<(&str, Way)> = ways().into_iter().filter(|(way, _)| ["replay", "mcp command_batch"].contains(way)).collect();
+    lists.push(("mcp command_batch, in a batch of lines", |app, steps| {
+        tool_sent(app, "command_batch", json!({"steps": steps_document(steps)}), true).map(drop)
+    }));
+    lists.push(("replay, from its start line", |app, steps| {
+        let (open, rest) = steps.split_first().ok_or("a step")?;
+        let script = format!("{}\n{}", json!({"start": {"project": open.1.get("path")}}), script_of(rest));
+        let report = app.request("replay", json!({"script": script})).map_err(|e| e.to_string())?;
+        if report.get("ok") == Some(&json!(true)) { Ok(()) } else { Err(format!("the replay failed: {report}")) }
+    }));
+    lists
+}
+
+/// A list that opens a project and converts what it shows does as the same two calls do: the conversion is
+/// handed the copy as it is reached, its image lies beside the copy, and nothing is written under the bundle.
+#[test]
+fn a_list_that_opens_a_project_and_converts_what_it_shows_is_handed_the_copy() {
+    for read_only in BUNDLES {
+        for (way, through) in list_ways() {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let project = project_showing(&scratch, &bundle).expect("the project");
+            let before = entries_under(&bundle, &[]).expect("the bundle reads");
+            let mut app = scratch.app().expect("the app starts");
+            with_bundle(&bundle, read_only, || through(&mut app, &open_and_convert(&project)))
+                .expect("the call is answered")
+                .unwrap_or_else(|e| panic!("{way}, read-only {read_only}: {e}"));
+            let staged = names(&scratch.folders.staged).expect("the staged folder reads");
+            assert_eq!(staged, ["art Image 1.png", "art.pdf"].map(String::from).to_vec(), "{way}: the image lies beside the copy");
+            assert_eq!(entries_under(&bundle, &[]).expect("the bundle reads"), before, "{way}: nothing was written under the bundle (read-only {read_only})");
+        }
     }
 }
 
@@ -683,7 +799,7 @@ fn a_call_with_nothing_to_copy_runs_as_the_command_line_runs_it() {
         let file = put(scratch.path(), "art.pdf", vector(true)).expect("the file");
         let project = scratch.path().join("shows.ecproj");
         cli_run(scratch.path(), &save_showing(&file, &project)).expect("the command line saved a project");
-        let steps = vec![("engine.batch".to_string(), json!({"steps": batch_steps(&open_and_convert(&project))}))];
+        let steps = vec![batch_of(&open_and_convert(&project))];
         let mut app = scratch.app().expect("the app starts");
         let mut mine = run(&mut app, &steps).expect("the call ran");
         let mut wanted = cli_run(scratch.path(), &steps).expect("the command line ran it").doc().expect("a document");
@@ -695,6 +811,11 @@ fn a_call_with_nothing_to_copy_runs_as_the_command_line_runs_it() {
     }
 }
 
+/// The step that has every new project begin as a copy of `project`.
+fn begins_on(project: &Path) -> (String, Value) {
+    ("prefs.set".to_string(), json!({"values": {"project.useTemplate": true, "project.templatePath": project.display().to_string()}}))
+}
+
 /// Each command that reads a document into the session, with the parameters that have it read the saved
 /// `project`, and the steps an earlier call takes so that it does: `file.openRecent` is there to run only
 /// once the session has opened a project, `file.revert` reads the project the session has open again,
@@ -703,12 +824,11 @@ fn openings(project: &Path) -> Vec<(&'static str, Value, Vec<(String, Value)>)> 
     let path = project.display().to_string();
     let named = json!({"path": path});
     let opened = vec![("file.open".to_string(), named.clone())];
-    let template = json!({"values": {"project.useTemplate": true, "project.templatePath": path}});
     vec![
         ("file.open", named.clone(), Vec::new()),
         ("file.openRecent", named.clone(), opened.clone()),
         ("file.revert", json!({}), opened),
-        ("file.newProject", json!({}), vec![("prefs.set".to_string(), template)]),
+        ("file.newProject", json!({}), vec![begins_on(project)]),
         ("file.importProject", named, Vec::new()),
     ]
 }
@@ -789,6 +909,557 @@ fn an_open_an_earlier_step_decides_is_refused() {
     steps.extend([(command.to_string(), params), convert()]);
     let words = batch_refused(&mut scratch.app().expect("the app starts"), &bundle, false, &steps).unwrap_or_else(|e| panic!("{e}"));
     assert!(words.contains("open or import in one call and convert in the next"), "the refusal names the call that works: {words}");
+}
+
+/// The ways footage of the bundle comes into a session from a file no step of the call names: the template of
+/// the new project a replay begins on, a folder missing footage is looked for in or replaced from, a project
+/// the media browser imports.
+const UNNAMED: [&str; 4] = ["the template of the new project", "a folder to look in", "a folder to replace from", "the media browser"];
+
+/// An app one call of which brings in footage of the bundle no step names.
+struct Unnamed {
+    scratch: Scratch,
+    bundle: PathBuf,
+    app: EffectCraftApp,
+    /// The steps that bring it in, none when the new project a replay begins on does.
+    brings: Vec<(String, Value)>,
+    /// The step that converts it.
+    convert: (String, Value),
+}
+
+/// The app one call of which brings bundled footage in by `way`, one of [`UNNAMED`].
+fn unnamed(way: &str) -> Result<Unnamed, String> {
+    let step = |command: &str, params: Value| (command.to_string(), params);
+    let (scratch, bundle, _) = folders()?;
+    let shows = project_showing(&scratch, &bundle)?;
+    let was = put(scratch.path(), "was/art.pdf", vector(true))?;
+    let lost = scratch.path().join("lost.ecproj");
+    run(&mut scratch.app().map_err(|e| e.to_string())?, &save_showing(&was, &lost))?;
+    std::fs::remove_file(&was).map_err(|e| e.to_string())?;
+    let open = step("file.open", json!({"path": lost.display().to_string()}));
+    let folder = bundle.display().to_string();
+    let mut app = scratch.app().map_err(|e| e.to_string())?;
+    let (brings, comp) = match way {
+        "the template of the new project" => {
+            run(&mut app, &[begins_on(&shows)])?;
+            (Vec::new(), 1)
+        }
+        "a folder to look in" => (vec![open, step("file.relinkFootage", json!({"folder": folder, "wait": true}))], 1),
+        "a folder to replace from" => (vec![open, step("file.replaceFootage", json!({"item": 2, "path": folder}))], 1),
+        _ => (vec![step("mediaBrowser.import", json!({"paths": [shows.display().to_string()]}))], 2),
+    };
+    Ok(Unnamed { scratch, bundle, app, brings, convert: convert_in(json!(comp)) })
+}
+
+/// Bundled footage no command of a list names ([`UNNAMED`]) is handed its copy as the list reaches the
+/// conversion, by itself or in a batch: every line of a replay and every row of a tool's list runs, the image
+/// lies beside the copy, and nothing is written under the bundle, whether the disk would take it or not.
+#[test]
+fn a_list_converts_footage_none_of_its_commands_names() {
+    // The new project a script with no `start` line begins on is a replay's alone.
+    let ways = |replayed: bool| if replayed { &UNNAMED[..] } else { &UNNAMED[1..] };
+    for read_only in BUNDLES {
+        for (replayed, way) in [true, false].into_iter().flat_map(|replayed| ways(replayed).iter().map(move |way| (replayed, way))) {
+            for batched in [false, true] {
+                let Unnamed { scratch, bundle, mut app, brings: mut steps, convert } = unnamed(way).expect("the app");
+                let batch = || batch_of(std::slice::from_ref(&convert));
+                steps.push(if batched { batch() } else { convert.clone() });
+                let before = entries_under(&bundle, &[]).expect("the bundle reads");
+                let ended =
+                    with_bundle(&bundle, read_only, || failures(&mut app, replayed, &steps)).expect("the call is answered").expect("a row for each step");
+                let told = format!("{way}, replay {replayed}, batched {batched}, read-only {read_only}: {ended:?}");
+                assert!(ended.len() == steps.len() && ended.iter().all(Option::is_none), "every step ran: {told}");
+                assert_eq!(entries_under(&bundle, &[]).expect("the bundle reads"), before, "nothing was written under the bundle: {told}");
+                let staged = names(&scratch.folders.staged).expect("the staged folder reads");
+                assert_eq!(staged, ["art Image 1.png", "art.pdf"].map(String::from).to_vec(), "the image lies beside the copy: {told}");
+            }
+        }
+    }
+}
+
+/// A line or a row after the import of a bundled Lottie file meets the import as a call of its own leaves it,
+/// each image the file names found beside it in the bundle: so a save writes those paths, and an undo of what
+/// came after the import comes back to them.
+#[test]
+fn a_command_after_an_import_in_its_list_finds_every_image() {
+    for replayed in [true, false] {
+        let (scratch, bundle, _) = folders().expect("the folders");
+        let file = lottie_in(&bundle).expect("the files");
+        let saved = json!({"path": scratch.path().join("saved.ecproj")});
+        let steps = [import(&file), ("file.saveAs".to_string(), saved.clone()), ("comp.new".to_string(), json!({"name": "After"}))];
+        let mut app = scratch.app().expect("the app starts");
+        assert_eq!(failures(&mut app, replayed, &steps).expect("a row for each step"), [None, None, None], "every step ran (replay {replayed})");
+        let mut reopened = scratch.app().expect("the app starts");
+        for (app, first, state) in
+            [(&mut app, ("edit.undo".to_string(), json!({})), "undone to the import"), (&mut reopened, ("file.open".to_string(), saved), "saved")]
+        {
+            let answer = run(app, &[first, missing()]).expect("the footage is checked");
+            assert_eq!(answer[1]["result"]["missing"], json!([]), "the project {state} finds every image (replay {replayed})");
+        }
+    }
+}
+
+/// Two steps, each undone. The first is on a branch of the history once the second is made, and the second once
+/// the next edit is.
+fn undone_twice() -> Vec<(String, Value)> {
+    ["First", "Second"].into_iter().flat_map(|name| [("comp.new".to_string(), json!({"name": name})), ("edit.undo".to_string(), json!({}))]).collect()
+}
+
+/// How many branches of undone steps the open project's history keeps.
+fn branches(app: &mut EffectCraftApp) -> Result<Value, String> {
+    let history = app.request("exec", json!({"command": "edit.history.list"})).map_err(|e| e.to_string())?;
+    history.get("branches").cloned().ok_or_else(|| format!("no count of branches: {history}"))
+}
+
+/// The copy a conversion is handed is no edit of the history either: steps undone from the state the
+/// conversion starts on stay on their branches, as they do where the file needs no copy, however the call
+/// runs its commands. A batch, which is one step of the history, has none to keep.
+#[test]
+fn a_conversion_handed_its_copy_keeps_the_branches_of_the_history() {
+    for (way, through) in ways().into_iter().filter(|(way, _)| ["exec", "run", "replay", "mcp command_batch"].contains(way)) {
+        let kept = [false, true].map(|bundled| {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let folder = if bundled { bundle } else { scratch.path().join("own") };
+            let mut steps = showing(&put(&folder, "art.pdf", vector(true)).expect("the file"));
+            steps.extend(undone_twice().into_iter().chain([convert()]));
+            let mut app = scratch.app().expect("the app starts");
+            through(&mut app, &steps).unwrap_or_else(|e| panic!("{way}: {e}"));
+            let staged = names(&scratch.folders.staged).expect("the staged folder reads");
+            assert_eq!(staged.is_empty(), !bundled, "{way}: the bundle's file alone is copied: {staged:?}");
+            branches(&mut app).expect("the history")
+        });
+        assert_eq!(kept, [json!(2), json!(2)], "{way}: the branches kept for a file of the container, then of the bundle");
+    }
+}
+
+/// What the open project is, as an app sees it: the file each of its footage items names, whether it holds
+/// unsaved changes, and its undo steps.
+fn stands(app: &mut EffectCraftApp) -> Result<(Vec<String>, Value, Value), String> {
+    let mut asked = |command: &str, params: Value| app.request("exec", json!({"command": command, "params": params})).map_err(|e| e.to_string());
+    let summary = asked("project.summary", json!({}))?;
+    let ids = summary.get("items").and_then(Value::as_array).ok_or("the items")?.iter().filter_map(|item| item.get("id").and_then(Value::as_u64));
+    let mut files = Vec::new();
+    for id in ids {
+        let item = asked("item.metadata", json!({"item": id}))?;
+        files.extend(item.pointer("/item/path").and_then(Value::as_str).map(str::to_string));
+    }
+    let of = |key: &str| summary.get(key).cloned().ok_or_else(|| format!("the project's `{key}`"));
+    Ok((files, of("dirty")?, of("undo")?))
+}
+
+/// A conversion a list never reaches changes nothing: after a first line or row that is refused, the open
+/// project goes on naming its footage where it did, with no unsaved change and no undo step, and nothing
+/// is copied. The conversion, once a call does reach it, is handed its copy, and an undo of it leaves the
+/// footage on the copy.
+#[test]
+fn a_conversion_a_list_never_reaches_copies_and_relinks_nothing() {
+    for read_only in BUNDLES {
+        for replayed in [true, false] {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let file = put(&bundle, "art.pdf", vector(true)).expect("the file");
+            let mut app = scratch.app().expect("the app starts");
+            let saved = scratch.path().join("shows.ecproj");
+            run(&mut app, &save_showing(&file, &saved)).expect("the project is saved and open");
+            let before = stands(&mut app).expect("the project is read");
+            assert_eq!((&before.0, &before.1), (&vec![file.display().to_string()], &json!(false)), "the project shows the bundle's file and is saved");
+            let outside = scratch.outside_file().expect("a file outside the container").display().to_string();
+            let ended = with_bundle(&bundle, read_only, || {
+                if replayed {
+                    let script = format!("{}\n{}", json!({"start": {"project": outside}}), script_of(&[convert()]));
+                    app.request("replay", json!({"script": script})).map_err(|e| e.to_string())
+                } else {
+                    let rows = steps_document(&[("file.open".to_string(), json!({"path": outside})), convert()]);
+                    tool_reply(&mut app, "command_batch", json!({"steps": rows}), false).and_then(|reply| told(&reply))
+                }
+            });
+            let ended = ended.expect("the call is answered").expect("a report");
+            let told = format!("replay {replayed}, read-only {read_only}: {ended}");
+            let ran = if replayed { &ended["steps"] } else { &ended["results"] };
+            assert_eq!(ran.as_array().map(Vec::len), Some(1), "the conversion was not reached: {told}");
+            assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "nothing was copied: {told}");
+            assert_eq!(stands(&mut app).expect("the project is read"), before, "the project is as it was: {told}");
+            let next = with_bundle(&bundle, read_only, || run(&mut app, &[convert()])).expect("the call is answered").expect("the conversion ran");
+            assert_eq!(next[0]["result"]["skipped"], json!([]), "no image was skipped: {told}");
+            app.request("exec", json!({"command": "edit.undo"})).expect("the conversion is undone");
+            let after = stands(&mut app).expect("the project is read").0;
+            let on_the_copy = after.iter().all(|file| Path::new(file).starts_with(&scratch.folders.staged));
+            assert!(on_the_copy && after.iter().any(|file| file.ends_with("/art.pdf")), "the footage stays on the copy: {after:?}");
+        }
+    }
+}
+
+/// Whether a call that failed was handed nothing: no copy is staged, and whatever footage the open project
+/// shows names one of `files`, as it did.
+fn handed_nothing(scratch: &Scratch, app: &mut EffectCraftApp, files: &[&Path]) -> Result<(), String> {
+    let (staged, shown) = (names(&scratch.folders.staged)?, stands(app)?.0);
+    if staged.is_empty() && shown.iter().all(|shown| files.contains(&Path::new(shown))) {
+        Ok(())
+    } else {
+        Err(format!("staged {staged:?}, the footage names {shown:?}"))
+    }
+}
+
+/// A conversion the confinement refuses, here a batch whose other step reads outside the container, is handed
+/// nothing on any way a call reaches it: the footage goes on naming the bundle's file and nothing is copied.
+#[test]
+fn a_refused_conversion_copies_and_relinks_nothing() {
+    for (way, through) in ways() {
+        let (scratch, bundle, _) = folders().expect("the folders");
+        let file = put(&bundle, "art.pdf", vector(true)).expect("the file");
+        let outside = ("file.open".to_string(), json!({"path": scratch.outside_file().expect("a file outside the container")}));
+        let mut steps = showing(&file);
+        steps.push(batch_of(&[convert(), outside]));
+        let mut app = scratch.app().expect("the app starts");
+        through(&mut app, &steps).expect_err("the batch is refused");
+        handed_nothing(&scratch, &mut app, &[&file]).unwrap_or_else(|e| panic!("{way}: {e}"));
+    }
+}
+
+/// Have the saved `project` name, in place of `inside`, a file of the same name outside the folders the app may
+/// read, and answer that file. No command names such a file, so a project comes to name one as one made
+/// elsewhere does.
+fn named_outside(scratch: &Scratch, project: &Path, inside: &Path) -> Result<PathBuf, String> {
+    let name = inside.file_name().and_then(|name| name.to_str()).ok_or("a file's name")?;
+    let outside = put(scratch.outside(), name, std::fs::read(inside).map_err(|e| e.to_string())?)?;
+    let text = std::fs::read_to_string(project).map_err(|e| e.to_string())?;
+    std::fs::write(project, text.replace(&inside.display().to_string(), &outside.display().to_string())).map_err(|e| e.to_string())?;
+    Ok(outside)
+}
+
+/// Footage a project shows from outside the folders the app may read is neither copied nor named anew: its
+/// conversion fails in the confinement's words, on every way a call reaches it.
+#[test]
+fn a_conversion_of_footage_the_session_may_not_read_copies_and_relinks_nothing() {
+    for (way, through) in ways() {
+        let (scratch, _bundle, _) = folders().expect("the folders");
+        let project = scratch.path().join("shows.ecproj");
+        let inside = put(&scratch.path().join("own"), "art.pdf", vector(true)).expect("the file");
+        run(&mut scratch.app().expect("the app starts"), &save_showing(&inside, &project)).expect("the project is saved");
+        let outside = named_outside(&scratch, &project, &inside).expect("the project names the file outside");
+        let mut app = scratch.app().expect("the app starts");
+        let words = through(&mut app, &open_and_convert(&project)).expect_err("the conversion fails");
+        assert!(words.contains(&outside.display().to_string()) && words.contains("outside the automation roots"), "{way}: {words}");
+        handed_nothing(&scratch, &mut app, &[&outside]).unwrap_or_else(|e| panic!("{way}: {e}"));
+    }
+}
+
+/// A saved project whose comp shows a vector file of the container and, over it, one of the bundle: the project,
+/// then the two files.
+fn saved_showing_two(scratch: &Scratch, bundle: &Path) -> Result<[PathBuf; 3], String> {
+    let project = scratch.path().join("shows.ecproj");
+    let own = put(&scratch.path().join("own"), "own.pdf", vector(true))?;
+    let bundled = put(bundle, "art.pdf", vector(true))?;
+    let over = [
+        ("file.import".to_string(), json!({"paths": [bundled.display().to_string()]})),
+        ("layer.addItem".to_string(), json!({"comp": 1, "item": "art.pdf", "time": 0})),
+        ("file.saveAs".to_string(), json!({"path": project.display().to_string()})),
+    ];
+    let mut app = scratch.app().map_err(|e| e.to_string())?;
+    run(&mut app, &showing(&own).into_iter().chain(over).collect::<Vec<_>>())?;
+    Ok([project, own, bundled])
+}
+
+/// The conversion of both layers of [`saved_showing_two`]'s comp, the bundle's file read first.
+fn convert_two() -> (String, Value) {
+    convert_layers(json!(1), &[1, 2])
+}
+
+/// Why a conversion cannot read a file its layer shows.
+#[derive(Clone, Copy, Debug)]
+enum Unread {
+    /// It is gone.
+    Gone,
+    /// It lies outside the folders the app may read.
+    Outside,
+    /// It is there, and the disk will not let it be read.
+    Kept,
+}
+
+/// A conversion reads every file its layers show before it converts any, so one that may not or cannot read the
+/// last converts none: on every way a call reaches it, the file of the bundle it asked for first is neither
+/// copied nor named anew, and the project is as it was saved. The words are the conversion's own where no copy
+/// could be made either.
+#[test]
+fn a_conversion_that_fails_over_one_layer_copies_and_relinks_nothing_for_another() {
+    for why in [Unread::Gone, Unread::Outside, Unread::Kept] {
+        for (way, through) in ways() {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let [project, own, bundled] = saved_showing_two(&scratch, &bundle).expect("the project is saved");
+            let unread = match why {
+                Unread::Gone => {
+                    std::fs::remove_file(&own).expect("the file goes");
+                    own
+                }
+                Unread::Outside => named_outside(&scratch, &project, &own).expect("the project names the file outside"),
+                Unread::Kept => {
+                    std::fs::set_permissions(&own, std::os::unix::fs::PermissionsExt::from_mode(0o000)).expect("the mode is set");
+                    own
+                }
+            };
+            let mut app = scratch.app().expect("the app starts");
+            run(&mut app, &[open(&project)]).expect("the project opens");
+            let steps = on_open(way, &[open(&project)], convert_two());
+            for read_only in [false, true] {
+                let told = format!("{way}, the file {why:?}, a staged folder read-only {read_only}");
+                let failed = with_bundle(&scratch.folders.staged, read_only, || through(&mut app, &steps)).expect("the call is answered");
+                let words = failed.expect_err("the conversion fails");
+                assert!(words.contains(&format!("cannot read {}", unread.display())), "{told}: {words}");
+                handed_nothing(&scratch, &mut app, &[&bundled, &unread]).unwrap_or_else(|e| panic!("{told}: {e}"));
+                assert_eq!(stands(&mut app).expect("the project is read").1, json!(false), "{told}: the project is as it was saved");
+            }
+        }
+    }
+}
+
+/// What only the session's own run of a conversion can tell comes after its copies are made: that a file it reads
+/// holds no vector document, or that a later step of its batch fails and takes the conversion back. The project
+/// is then put back as it was, on every way a call reaches the conversion: its footage names the bundle's file,
+/// it holds no change to save and no undo step, and the steps undone from it stay on their branches once the next
+/// edit is made. The copy stays on the disk, where nothing names it.
+#[test]
+fn a_conversion_that_comes_to_nothing_after_its_copies_are_made_leaves_the_project_as_it_was() {
+    for taken_back in [false, true] {
+        for (way, through) in ways() {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let [project, own, bundled] = saved_showing_two(&scratch, &bundle).expect("the project is saved");
+            if !taken_back {
+                std::fs::write(&own, b"no vector document").expect("the file is written over");
+            }
+            let mut app = scratch.app().expect("the app starts");
+            let begins: Vec<_> = [open(&project)].into_iter().chain(undone_twice()).collect();
+            run(&mut app, &begins).expect("the project opens");
+            let failing = [convert_two(), convert_in(json!("no such comp"))];
+            // A way that is a batch itself takes no batch as its step.
+            let batches = ["engine.batch through exec", "engine.batch as a step of run", "mcp batch, its steps as text"].contains(&way);
+            let steps = match (taken_back, batches) {
+                (false, _) => on_open(way, &begins, convert_two()),
+                (true, true) => failing.to_vec(),
+                (true, false) => on_open(way, &begins, batch_of(&failing)),
+            };
+            let told = format!("{way}, a later step failed {taken_back}");
+            let words = through(&mut app, &steps).expect_err("the call fails");
+            assert!(words.contains(if taken_back { "no such comp" } else { "own.pdf" }), "{told}: {words}");
+            let (mut named, dirty, undo) = stands(&mut app).expect("the project is read");
+            named.sort();
+            let mut files = [&own, &bundled].map(|file| file.display().to_string());
+            files.sort();
+            assert_eq!(named, files, "{told}: each file is named where it was");
+            assert_eq!((dirty, undo.as_array().map(Vec::len)), (json!(false), Some(0)), "{told}: the project is as it was saved");
+            app.request("exec", json!({"command": "comp.new"})).expect("the next edit");
+            assert_eq!(branches(&mut app).expect("the history"), json!(2), "{told}: the branches kept");
+        }
+    }
+}
+
+/// A `replay` passes over a parameter its command does not know, where every other way refuses the command, so
+/// a line that has one is handed its copies, of a file it names and of footage it converts alike. The steps of
+/// a batch are held to their commands' parameters on a replay too, so one that has such a parameter is refused
+/// and handed nothing.
+#[test]
+fn a_replay_line_with_a_parameter_its_command_does_not_know_is_handed_its_copies() {
+    for batched in [false, true] {
+        for converts in [false, true] {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let (earlier, (command, mut params), copied) = if converts {
+                (vec![open(&project_showing(&scratch, &bundle).expect("the project"))], convert(), ["art Image 1.png", "art.pdf"])
+            } else {
+                (Vec::new(), import(&lottie_in(&bundle).expect("the files")), ["anim.json", "anim_image_0.png"])
+            };
+            params["note"] = json!("the script's author's own");
+            let step = (command, params);
+            let last = if batched { batch_of(&[step]) } else { step };
+            let script = script_of(&earlier.into_iter().chain([last]).collect::<Vec<_>>());
+            let report = scratch.app().expect("the app starts").request("replay", json!({"script": script})).expect("a report");
+            let staged = names(&scratch.folders.staged).expect("the staged folder reads");
+            if batched {
+                assert!(report.to_string().contains("unknown parameter(s) `note`"), "the batch refuses its step: {report}");
+                assert_eq!(staged, Vec::<String>::new(), "nothing was copied: {report}");
+            } else {
+                assert_eq!((report.get("ok"), report.to_string().contains("unwritten")), (Some(&json!(true)), false), "every file is written: {report}");
+                assert_eq!(staged, copied, "the copy and its image are staged: {report}");
+            }
+        }
+    }
+}
+
+/// The copy of footage a conversion targets is one it cannot do without: when the disk will not take it, the
+/// conversion is refused in the disk's words on every way a call reaches it, and the footage goes on naming
+/// the bundle's file.
+#[test]
+fn a_conversion_whose_own_copy_the_disk_will_not_take_is_refused() {
+    for (way, through) in ways() {
+        let (scratch, bundle, _) = folders().expect("the folders");
+        let (mut app, bundled, steps) = showing_both(&scratch, &bundle, way, json!(1)).expect("the project shows both");
+        let refused = with_bundle(&scratch.folders.staged, true, || through(&mut app, &steps)).expect("the call is answered");
+        let words = refused.err().unwrap_or_else(|| panic!("{way}: the conversion ran"));
+        assert!(words.contains(&format!("cannot copy {bundled} into the container")), "{way}: {words}");
+        assert!(stands(&mut app).expect("the project is read").0.contains(&bundled), "{way}: the footage is named where it was");
+    }
+}
+
+/// A copy the disk will not take, made as a list reaches the conversion, fails the conversion alone, in the
+/// disk's words: the commands before and after it run, and the footage goes on naming the bundle's file.
+#[test]
+fn a_copy_the_disk_will_not_take_fails_the_conversion_and_no_other_command_of_its_list() {
+    for replayed in [true, false] {
+        let (scratch, bundle, _) = folders().expect("the folders");
+        let file = put(&bundle, "art.pdf", vector(true)).expect("the file");
+        let mut app = scratch.app().expect("the app starts");
+        let mut steps = conversion(&file);
+        steps.push(("comp.new".to_string(), json!({"name": "After"})));
+        let ended =
+            with_bundle(&scratch.folders.staged, true, || failures(&mut app, replayed, &steps)).expect("the call is answered").expect("a row for each step");
+        let told = format!("replay {replayed}: {ended:?}");
+        let failed: Vec<(usize, &str)> = ended.iter().enumerate().filter_map(|(at, error)| Some((at, error.as_deref()?))).collect();
+        assert!(matches!(failed.as_slice(), [(at, words)] if *at == steps.len() - 2 && words.contains("cannot copy")), "the conversion alone failed: {told}");
+        assert_eq!(stands(&mut app).expect("the project is read").0, vec![file.display().to_string()], "the footage names the bundle's file: {told}");
+    }
+}
+
+/// The steps of a second comp, `Own`, that shows a vector file of the container, `own/own.pdf`.
+fn showing_own(scratch: &Scratch) -> Result<[(String, Value); 3], String> {
+    let own = put(&scratch.path().join("own"), "own.pdf", vector(true))?.display().to_string();
+    Ok([
+        ("comp.new".to_string(), json!({"name": "Own", "width": 64, "height": 64, "duration": 1})),
+        ("file.import".to_string(), json!({"paths": [own]})),
+        ("layer.addItem".to_string(), json!({"comp": "Own", "item": "own.pdf", "time": 0})),
+    ])
+}
+
+/// The steps that run `step` by `way` on the project the steps `begins` opened in the app: a replay begins on a
+/// new project, so it runs those first.
+fn on_open(way: &str, begins: &[(String, Value)], step: (String, Value)) -> Vec<(String, Value)> {
+    let first = if way == "replay" { begins } else { &[] };
+    first.iter().cloned().chain([step]).collect()
+}
+
+/// An app whose saved project shows a vector file of the bundle in its first comp and one of the container
+/// in `Own`, the file of the bundle, and the steps that convert the layer of `comp` by `way`.
+fn showing_both(scratch: &Scratch, bundle: &Path, way: &str, comp: Value) -> Result<(EffectCraftApp, String, Vec<(String, Value)>), String> {
+    let file = put(bundle, "art.pdf", vector(true))?;
+    let mut app = scratch.app().map_err(|e| e.to_string())?;
+    let saved = scratch.path().join("both.ecproj");
+    let steps: Vec<_> = showing(&file).into_iter().chain(showing_own(scratch)?).chain([("file.saveAs".to_string(), json!({"path": saved}))]).collect();
+    run(&mut app, &steps)?;
+    Ok((app, file.display().to_string(), on_open(way, &[open(&saved)], convert_in(comp))))
+}
+
+/// A conversion reads the footage of the layers it targets alone, so it is handed the copies of that and of
+/// no other: on every way a call reaches it, footage of the bundle the project shows beside it neither has to
+/// be copied, here into a staged folder the disk will not write, nor is named anew where it can be.
+#[test]
+fn a_conversion_is_handed_the_footage_it_targets_and_no_other() {
+    for read_only in [true, false] {
+        for (way, through) in ways() {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let (mut app, bundled, steps) = showing_both(&scratch, &bundle, way, json!("Own")).expect("the project shows both");
+            let own = scratch.path().join("own/own.pdf").display().to_string();
+            let shown = with_bundle(&scratch.folders.staged, read_only, || through(&mut app, &steps)).expect("the call is answered");
+            let told = format!("{way}, a staged folder read-only {read_only}");
+            shown.unwrap_or_else(|e| panic!("{told}: the conversion of the container's file ran: {e}"));
+            assert_eq!(names(&scratch.path().join("own")).expect("the folder reads"), ["own Image 1.png", "own.pdf"], "{told}: the image is beside its file");
+            assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "{told}: nothing was copied");
+            let named = stands(&mut app).expect("the project is read").0;
+            assert!(named.contains(&bundled) && named.contains(&own), "{told}: each file is named where it was: {named:?}");
+        }
+    }
+}
+
+/// Which layers a conversion targets after another step of its batch, nothing tells before the batch runs, so a
+/// copy the disk will not take is no reason to refuse there. A conversion of the container's own footage writes
+/// its image, and one of the bundle's makes its shapes and names the image that would have gone into the bundle.
+#[test]
+fn a_conversion_after_another_step_of_its_batch_runs_without_a_copy_the_disk_will_not_take() {
+    for (comp, left_out, beside) in [(json!("Own"), None, vec!["own Image 1.png", "own.pdf"]), (json!(1), Some("art Image 1.png"), vec!["own.pdf"])] {
+        for (route, call) in at_once().into_iter().filter(|(route, _)| !route.contains("replay")) {
+            let (scratch, bundle, _) = folders().expect("the folders");
+            let (mut app, bundled, mut steps) = showing_both(&scratch, &bundle, route, comp.clone()).expect("the project shows both");
+            steps.insert(0, ("time.set".to_string(), json!({"time": 0})));
+            let skipped = with_bundle(&scratch.folders.staged, true, || call(&mut app, &steps)).expect("the call is answered").expect("the batch ran");
+            assert_eq!(skipped.len(), usize::from(left_out.is_some()), "{route}, {comp}: {skipped:?}");
+            assert!(left_out.is_none_or(|image| skipped.iter().all(|words| words.contains(image))), "{route}, {comp}: {skipped:?}");
+            assert_eq!(names(&scratch.path().join("own")).expect("the folder reads"), beside, "{route}, {comp}: the image is beside its file");
+            assert_eq!(names(&bundle).expect("the bundle reads"), ["art.pdf"], "{route}, {comp}: nothing was written into the bundle");
+            assert!(stands(&mut app).expect("the project is read").0.contains(&bundled), "{route}, {comp}: footage with no copy is named where it was");
+        }
+    }
+}
+
+/// Bundled footage beside it is no reason to refuse a conversion of footage the session may write beside:
+/// a script that brought both in converts the container's, and goes on.
+#[test]
+fn a_replay_converts_footage_of_the_container_beside_footage_of_the_bundle() {
+    for read_only in BUNDLES {
+        for way in &UNNAMED[1..] {
+            let Unnamed { scratch, bundle, mut app, brings: mut steps, .. } = unnamed(way).expect("the app");
+            steps.extend(showing_own(&scratch).expect("the file"));
+            steps.push(convert_in(json!("Own")));
+            let ended = with_bundle(&bundle, read_only, || failures(&mut app, true, &steps)).expect("the call is answered").expect("a row for each line");
+            assert!(ended.iter().all(Option::is_none), "{way}, read-only {read_only}: every line ran: {ended:?}");
+            let made = names(&scratch.path().join("own")).expect("the folder reads");
+            assert_eq!(made, ["own Image 1.png", "own.pdf"].map(String::from).to_vec(), "{way}, read-only {read_only}: the image lies beside its file");
+        }
+    }
+}
+
+/// One way a single batch brings footage in and converts it with nothing asked between the two: it answers the
+/// words the call's own answer names each image left out in.
+type AtOnce = fn(&mut EffectCraftApp, &[(String, Value)]) -> Result<Vec<String>, String>;
+
+/// What the conversion skipped, from the answer of the batch that ends with it.
+fn skipped_last(batch: &Value) -> Result<Vec<String>, String> {
+    let skipped = batch.get("results").and_then(Value::as_array).and_then(|results| results.last()?.get("skipped")?.as_array());
+    Ok(skipped.ok_or_else(|| format!("no conversion's result: {batch}"))?.iter().filter_map(Value::as_str).map(str::to_string).collect())
+}
+
+/// The ways of [`AtOnce`], by name: an `engine.batch` and one as a row of `command_batch`, whose answers hold
+/// the conversion's result, and one as a line of a `replay`, whose report holds none and names the files the
+/// line could not write.
+fn at_once() -> [(&'static str, AtOnce); 3] {
+    [
+        ("engine.batch", |app, steps| {
+            let (command, params) = batch_of(steps);
+            skipped_last(&app.request("exec", json!({"command": command, "params": params})).map_err(|e| e.to_string())?)
+        }),
+        ("a batch row of command_batch", |app, steps| {
+            let rows = tool(app, "command_batch", json!({"steps": steps_document(&[batch_of(steps)])}))?;
+            skipped_last(rows.pointer("/results/0/result").ok_or("the row holds no answer")?)
+        }),
+        ("a batch line of replay", |app, steps| {
+            let report = app.request("replay", json!({"script": script_of(&[batch_of(steps)])})).map_err(|e| e.to_string())?;
+            let line = report.pointer("/steps/1").filter(|line| line.get("ok") == Some(&json!(true)));
+            let unwritten = line.and_then(|line| line.get("unwritten")?.as_array()).ok_or_else(|| format!("nothing named: {report}"))?;
+            Ok(unwritten.iter().filter_map(|file| file.get("error")?.as_str()).map(str::to_string).collect())
+        }),
+    ]
+}
+
+/// Nothing asks between the steps of a batch, so there a conversion of bundled footage no step names
+/// ([`UNNAMED`]) runs. The session's file service refuses the image it would write into the bundle, whether
+/// the disk would take it or not, and the answer of the call names the image left out and why, on every way.
+/// The template of a new project is not among the ways here: the step that begins the project is one the door
+/// reads, and it refuses the whole call.
+#[test]
+fn a_conversion_in_the_batch_that_brings_its_footage_in_writes_nothing_into_the_bundle_and_says_so() {
+    for read_only in BUNDLES {
+        for way in &UNNAMED[1..] {
+            for (route, call) in at_once() {
+                let Unnamed { scratch, bundle, mut app, brings: mut steps, convert } = unnamed(way).expect("the app");
+                let shows = json!({"command": "comp.info", "params": {"comp": convert.1["comp"]}});
+                steps.push(convert);
+                let before = entries_under(&bundle, &[]).expect("the bundle reads");
+                let left_out = with_bundle(&bundle, read_only, || call(&mut app, &steps)).expect("the call is answered");
+                let told = format!("{way}, {route}, read-only {read_only}: {left_out:?}");
+                assert_eq!(entries_under(&bundle, &[]).expect("the bundle reads"), before, "nothing was written under the bundle: {told}");
+                assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "nothing was copied: {told}");
+                let layers = app.request("exec", shows).expect("the comp is read")["layers"].as_array().map(Vec::len);
+                assert_eq!(layers, Some(2), "the shapes are made beside the layer they came from: {told}");
+                let words = "art Image 1.png`: it is outside the automation roots";
+                let named = left_out.is_ok_and(|left_out| matches!(left_out.as_slice(), [image] if image.contains(words)));
+                assert!(named, "the image is named with why it was not written: {told}");
+            }
+        }
+    }
 }
 
 /// A step of `run` is refused as every other row of a `run` is: the command it names, then its failure,
@@ -876,7 +1547,7 @@ fn a_conversion_after_an_import_that_names_the_file_is_handed_the_copy() {
                 if let Some(step) = steps.get_mut(1) {
                     step.0 = command.to_string();
                 }
-                vec![("engine.batch".to_string(), json!({"steps": batch_steps(&steps)}))]
+                vec![batch_of(&steps)]
             };
             let (mine, wanted) = both(&scratch, read_only, &importing(&in_bundle), &importing(&on_disk)).expect("both ran");
             assert_eq!(mine, wanted, "`{command}` and the conversion answer what the command line's do (read-only {read_only})");
@@ -983,9 +1654,8 @@ fn a_conversion_after_an_import_of_a_template_showing_bundled_footage_is_refused
     }
 }
 
-/// An import the scratch session cannot run leaves the imports after it to be read all the same, since
-/// a call may still run them: `command_batch`, told not to stop at an error, runs every step, so a project
-/// an import brings in after one that fails is refused as any other is.
+/// An import the scratch session cannot run leaves the imports after it to be read all the same, so a
+/// project an import brings in after one that fails is refused as any other is.
 #[test]
 fn an_import_after_one_that_fails_is_still_read() {
     let (scratch, bundle, _) = folders().expect("the folders");
@@ -997,8 +1667,7 @@ fn an_import_after_one_that_fails_is_still_read() {
         convert_in(json!("C")),
     ];
     let before = entries_under(&bundle, &[]).expect("the bundle reads");
-    let arguments = json!({"steps": steps_document(&steps), "stop_on_error": false});
-    let words = tool_refused(tool(&mut scratch.app().expect("the app starts"), "command_batch", arguments)).unwrap_or_else(|e| panic!("{e}"));
+    let words = batch_refused(&mut scratch.app().expect("the app starts"), &bundle, false, &steps).unwrap_or_else(|e| panic!("{e}"));
     assert!(words.contains("open or import in one call and convert in the next"), "the refusal names the call that works: {words}");
     assert_eq!(entries_under(&bundle, &[]).expect("the bundle reads"), before, "nothing was written under the bundle");
 }
@@ -1063,8 +1732,8 @@ fn the_copy(scratch: &Scratch) -> Result<PathBuf, String> {
 /// A template in the bundle, imported plainly, has every medium it holds written inside the container,
 /// beside its copy, as the command line writes them beside the template in a writable folder: the same
 /// answer, the same media file for file with the same bytes, every item found, and nothing written under
-/// the bundle, whether the disk would refuse the write (iOS, where the media would come out missing) or
-/// take it (Android, where they would escape the confinement).
+/// the bundle, where the media would be refused and come out missing, whether the disk would refuse the
+/// write (iOS) or take it (Android).
 #[test]
 fn a_template_in_the_bundle_imports_with_every_medium_inside_the_container_as_the_command_line_imports_it() {
     for read_only in BUNDLES {

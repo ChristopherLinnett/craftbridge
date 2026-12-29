@@ -247,6 +247,44 @@ fn an_hevc_export_with_hardware_is_within_d12_of_the_software_export() {
     hardware_matches_software("hevc", VideoCodec::Hevc).unwrap();
 }
 
+/// How many of the streams decoded so far the decoder the SDK registers was asked for: each counts as a session where
+/// the device decodes it and as a decline where it does not, as on a Mac, so on neither does one go unseen.
+fn streams_asked_for() -> u64 {
+    let stats = craftbridge_media::decoding_stats();
+    stats.sessions + stats.declined
+}
+
+/// EffectCraft opens an H.264 or HEVC movie through a reader of its own, whose decoders are software alone, and asks
+/// the decoder the SDK registers for neither, so a phone decodes them in software. A movie that reader cannot open
+/// whole it leaves to FilmCraft's, which asks the registered decoder first: here the same movie with its sound marked
+/// as a format neither reader can decode. Once an EffectCraft asks for the first too, or no more for the second, this
+/// fails: the SDK's word on which movies decode in hardware, and the known issue the phone's own decoder tests hold,
+/// are then out of date.
+#[test]
+fn the_registered_decoder_is_asked_only_for_a_movie_effectcrafts_own_reader_leaves() {
+    craftbridge_media::register(true);
+    let scratch = Scratch::new().unwrap();
+    let mut app = with_sound(&scratch).unwrap();
+    for format in ["h264", "hevc"] {
+        let movie = scratch.path().join(format!("{format}.mp4"));
+        export(&mut app, small(format, &movie)).unwrap();
+        let before = streams_asked_for();
+        let pictures = decoded(&movie).unwrap();
+        assert!(!pictures.2.is_empty(), "{format}: the movie gives its pictures");
+        assert_eq!(streams_asked_for(), before, "{format}: the registered decoder was asked for the movie");
+
+        let mut bytes = std::fs::read(&movie).unwrap();
+        let sound: Vec<usize> = bytes.windows(4).enumerate().filter(|(_, code)| code == b"mp4a").map(|(at, _)| at).collect();
+        assert_eq!(sound.len(), 1, "{format}: the movie has one sound track, whose code stands once");
+        bytes[sound[0]..sound[0] + 4].copy_from_slice(b"xxxx");
+        let left = scratch.path().join(format!("{format}-left.mp4"));
+        std::fs::write(&left, bytes).unwrap();
+        assert!(decoded(&left).unwrap() == pictures, "{format}: the movie gives the same pictures");
+        assert!(streams_asked_for() > before, "{format}: the registered decoder was never asked for the movie left to FilmCraft's reader");
+        eprintln!("{format}, left to FilmCraft's reader: {:?}", craftbridge_media::decoding_stats());
+    }
+}
+
 /// The files `dir` holds, by name, with their bytes.
 fn files(dir: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut files = Vec::new();
@@ -327,10 +365,9 @@ fn the_option_lasts_for_the_one_export_that_chose_it() {
     assert!(scratch.path().starts_with(scratch.root()));
 }
 
-/// A stopped hardware export leaves no movie. It writes its movie at the output from the start, so it
-/// takes a file an earlier export finished there with it, where an export through EffectCraft's encoders,
-/// stopped before it writes its output, leaves that file as it was (AD7, AD19). With `allowMissing` those
-/// encoders write at the output from the start too.
+/// A stopped hardware export leaves no movie, and a file an earlier export finished as it was, as an export
+/// through EffectCraft's encoders does, with `allowMissing` too: whatever writes the movie, it grows in the
+/// export's own folder (AD19).
 #[test]
 fn a_stopped_hardware_export_leaves_no_movie() {
     let scratch = Scratch::new().unwrap();
@@ -353,13 +390,7 @@ fn a_stopped_hardware_export_leaves_no_movie() {
             json!({"format": "h264", "output": output.display().to_string(), "hardware": hardware, "allowMissing": allowed, "end": 10, "resolution": "full"});
         let answer = app.request_with_progress("export", request, &mut |done, _, _| done < 2, &mut |_| Ok(()));
         assert!(matches!(answer, Err(CraftError::Cancelled)), "{name}: {answer:?}");
-        // A device with no hardware encoder for H.264 declines the option, and the export is EffectCraft's.
-        let expected = if allowed || (hardware && has_hardware(VideoCodec::H264)) { None } else { before };
-        assert_eq!(
-            std::fs::read(&output).ok().as_deref(),
-            expected,
-            "{name}: no half-written movie is left, and an earlier file only where the export never wrote over it"
-        );
+        assert_eq!(std::fs::read(&output).ok().as_deref(), before, "{name}: a half-written movie was left, or an earlier file was not");
     }
 }
 
@@ -473,38 +504,6 @@ fn a_hardware_export_stops_at_a_picture_only_an_expression_samples_where_the_sof
             assert!(error.to_string().contains(&format!("Could not decode {}", file.display())), "{error}");
         }
     }
-}
-
-/// EffectCraft's exporter keeps an output's folder to one export by an exclusive lock on the folder, and a movie the
-/// device encodes is not that exporter's: it goes into a folder another export keeps, and leaves its own folder free
-/// for another (`docs/background-exports.md`). A device with no hardware encoder for H.264 declines the option, so the
-/// same export is refused the first folder and keeps the second.
-#[test]
-fn a_movie_the_device_encodes_neither_meets_nor_takes_the_exporters_lock_on_its_folder() {
-    let scratch = Scratch::new().unwrap();
-    let mut app = started(&scratch).unwrap();
-    let encodes = has_hardware(VideoCodec::H264);
-    let [kept, own] = ["kept", "own"].map(|name| scratch.path().join(name));
-    std::fs::create_dir(&kept).unwrap();
-    let keeper = std::fs::File::open(&kept).unwrap();
-    keeper.try_lock().unwrap();
-    let movie = kept.join("movie.mp4");
-    let answer = export(&mut app, with(small("h264", &movie), "hardware", json!(true)));
-    assert_eq!((answer.is_ok(), movie.is_file()), (encodes, encodes), "into a folder another export keeps: {answer:?}");
-
-    // The whole demo at full size, stopped at the first report that finds the movie begun, as a report may come only
-    // a tenth of a second after the last and a short export's end before it.
-    let movie = own.join("movie.mp4");
-    let request = json!({"format": "h264", "output": movie.display().to_string(), "hardware": true, "end": 10, "resolution": "full"});
-    let mut free = None;
-    let mut look = |_, _, _| {
-        if movie.is_file() {
-            free = Some(std::fs::File::open(&own).unwrap().try_lock().is_ok());
-        }
-        free.is_none()
-    };
-    let answer = app.request_with_progress("export", request, &mut look, &mut |_| Ok(()));
-    assert_eq!(free, Some(encodes), "whether another export could take the folder the movie was going into: {answer:?}");
 }
 
 #[test]

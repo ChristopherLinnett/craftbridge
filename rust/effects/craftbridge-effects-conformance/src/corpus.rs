@@ -241,8 +241,13 @@ fn no_params() -> Value {
     Value::Object(serde_json::Map::new())
 }
 
+/// The figures of the pinned EffectCraft, each under the name an expectation gives it, as the file `cargo xtask
+/// generate` writes beside the corpus holds them.
+pub(crate) type Figures = BTreeMap<String, toml::Value>;
+
 /// The value at `pointer` (RFC 6901) in a JSON document a step printed on standard output equals `equals`,
-/// holds `length` items, or is a string that holds the text `contains`.
+/// holds `length` items, or is a string that holds the text `contains`. A figure of the pin is named in place of
+/// either of the first two, and once the corpus is read its value is there ([`Expect::resolve`]).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Expect {
@@ -253,8 +258,30 @@ pub(crate) struct Expect {
     pub(crate) output: usize,
     pub(crate) pointer: String,
     pub(crate) equals: Option<toml::Value>,
+    equals_figure: Option<String>,
     pub(crate) length: Option<usize>,
+    length_figure: Option<String>,
     pub(crate) contains: Option<String>,
+}
+
+impl Expect {
+    /// Holds that the expectation states one thing, and gives `equals` or `length` the value `figures` holds for a
+    /// figure it names, so no check of a step knows of a figure.
+    fn resolve(&mut self, figures: &Figures) -> Result<(), String> {
+        let given = [self.equals.is_some(), self.equals_figure.is_some(), self.length.is_some(), self.length_figure.is_some(), self.contains.is_some()];
+        if given.into_iter().filter(|given| *given).count() != 1 {
+            return Err("it needs exactly one of `equals`, `equals_figure`, `length`, `length_figure` and `contains`".to_string());
+        }
+        let value = |name: &str| figures.get(name).ok_or_else(|| format!("no figure of the pin is named {}", Value::from(name)));
+        if let Some(name) = &self.equals_figure {
+            self.equals = Some(value(name)?.clone());
+        }
+        if let Some(name) = &self.length_figure {
+            let items = value(name)?.as_integer().and_then(|count| usize::try_from(count).ok());
+            self.length = Some(items.ok_or_else(|| format!("the figure {} is no number of items", Value::from(name.as_str())))?);
+        }
+        Ok(())
+    }
 }
 
 /// The JSON the string at `pointer` holds, with these pointers' values taken out of it.
@@ -367,9 +394,19 @@ impl Compare {
 }
 
 impl Corpus {
-    pub(crate) fn parse(text: &str) -> Result<Corpus, String> {
-        let corpus: Corpus = toml::from_str(text).map_err(|error| format!("the corpus does not parse: {error}"))?;
-        let errors = corpus.errors();
+    /// The corpus `text` holds, each figure it names given its value in `figures`, or everything that makes it
+    /// unusable.
+    pub(crate) fn parse(text: &str, figures: &Figures) -> Result<Corpus, String> {
+        let mut corpus: Corpus = toml::from_str(text).map_err(|error| format!("the corpus does not parse: {error}"))?;
+        let mut errors = Vec::new();
+        for Scenario { id, expects, .. } in &mut corpus.scenarios {
+            for expect in expects {
+                if let Err(refused) = expect.resolve(figures) {
+                    errors.push(format!("{id}: the expectation of step {}: {refused}", expect.step));
+                }
+            }
+        }
+        errors.extend(corpus.errors());
         if errors.is_empty() { Ok(corpus) } else { Err(errors.join("\n")) }
     }
 
@@ -443,9 +480,6 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
     for expect in &scenario.expects {
         if !reads(expect.step) {
             errors.push(format!("{id}: an expectation reads step {}, but the scenario has {} steps", expect.step, scenario.steps.len()));
-        }
-        if [expect.equals.is_some(), expect.length.is_some(), expect.contains.is_some()].into_iter().filter(|given| *given).count() != 1 {
-            errors.push(format!("{id}: the expectation of step {} {} needs exactly one of `equals`, `length` and `contains`", expect.step, expect.pointer));
         }
         if let Err(refused) = pointer::parse(&expect.pointer) {
             errors.push(format!("{id}: the expectation of step {}: {refused}", expect.step));
@@ -549,6 +583,8 @@ pub(crate) fn stays_inside(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::runner_rules;
+    use crate::testing::corpus_of;
 
     const GOOD: &str = r#"
 [[scenario]]
@@ -575,12 +611,12 @@ reference_frame = 0
 "#;
 
     fn errors(text: &str) -> String {
-        Corpus::parse(text).err().unwrap_or_default()
+        corpus_of(text).err().unwrap_or_default()
     }
 
     #[test]
     fn a_scenario_with_steps_calls_expectations_and_comparisons_reads() {
-        let corpus = Corpus::parse(GOOD).expect("the corpus parses");
+        let corpus = corpus_of(GOOD).expect("the corpus parses");
         let scenario = corpus.scenarios.first().expect("one scenario");
         assert_eq!((scenario.id.as_str(), scenario.steps.len(), scenario.expects.len(), scenario.sames.len(), scenario.compares.len()), ("T5", 1, 1, 1, 1));
         assert_eq!(scenario.sides, Sides::Both);
@@ -596,7 +632,7 @@ reference_frame = 0
         assert!(errors(&GOOD.replace("kind = \"output\"", "kind = \"output\"\nsurplus = 1")).contains("does not parse"));
         assert!(errors(&GOOD.replace("method = \"info\"", "method = \"info\"\nsurplus = 1")).contains("does not parse"));
         let mcp = GOOD.replace("kind = \"request\"\nmethod = \"info\"", "kind = \"mcp\"");
-        assert!(Corpus::parse(&mcp).is_ok() && errors(&mcp.replace("kind = \"mcp\"", "kind = \"mcp\"\nsurplus = 1")).contains("does not parse"));
+        assert!(corpus_of(&mcp).is_ok() && errors(&mcp.replace("kind = \"mcp\"", "kind = \"mcp\"\nsurplus = 1")).contains("does not parse"));
     }
 
     #[test]
@@ -618,8 +654,43 @@ reference_frame = 0
             assert!(errors(&GOOD.replace("equals = 763", not_one)).contains("exactly one of"), "{not_one:?}");
         }
         for one in ["length = 2", "contains = \"7\""] {
-            assert!(Corpus::parse(&GOOD.replace("equals = 763", one)).is_ok(), "{one:?}");
+            assert!(corpus_of(&GOOD.replace("equals = 763", one)).is_ok(), "{one:?}");
         }
+    }
+
+    /// Every expectation of the table `figure` of `runner-rules.toml` reads or is refused as it says.
+    #[test]
+    fn every_figure_is_read_as_the_table_says() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            figures: Figures,
+            expect: Expect,
+            equals: Option<toml::Value>,
+            length: Option<usize>,
+            fails: Option<String>,
+        }
+        for Case { figures, mut expect, equals, length, fails } in runner_rules("figure").expect("the table reads") {
+            let said = format!("{expect:?}");
+            let refused = expect.resolve(&figures).err();
+            assert_eq!(refused, fails, "{said}");
+            if refused.is_none() {
+                assert_eq!((expect.equals, expect.length), (equals, length), "{said}");
+            }
+        }
+    }
+
+    /// A figure is named in the corpus and has its value once the corpus is read; a name no figure has is refused
+    /// there, naming the scenario and the step, and so is a figure where no expectation takes one.
+    #[test]
+    fn the_corpus_names_a_figure_and_reads_its_value() {
+        let read = |figure: &str| Corpus::parse(&GOOD.replace("equals = 763", figure), &Figures::from([("commands".to_string(), toml::Value::from(5))]));
+        let corpus = read("equals_figure = \"commands\"").expect("the figure is there");
+        let given = corpus.scenarios.first().and_then(|scenario| scenario.expects.first()).and_then(|expect| expect.equals.clone());
+        assert_eq!(given, Some(toml::Value::from(5)));
+        let refused = |figure: &str| read(figure).err().unwrap_or_default();
+        assert_eq!(refused("equals_figure = \"effects\""), "T5: the expectation of step 0: no figure of the pin is named \"effects\"");
+        assert!(refused("contains_figure = \"commands\"").contains("unknown field `contains_figure`"));
     }
 
     #[test]
@@ -637,7 +708,7 @@ reference_frame = 0
         let callless = oracle_alone
             .replace("[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n", "")
             .replace("[[scenario.same]]\nkind = \"output\"\nstep = 0\nomit = [\"/engine\"]\n", "");
-        assert!(Corpus::parse(&callless).is_ok(), "{}", errors(&callless));
+        assert!(corpus_of(&callless).is_ok(), "{}", errors(&callless));
         for host in ["gpu = true", "plugins = \"plug-ins\""] {
             let hosted = callless.replace("args = [\"info\", \"--json\"]\n", &format!("args = [\"info\", \"--json\"]\n[scenario.step.host]\n{host}\n"));
             assert!(errors(&hosted).contains("step 0 has a `host`, but the scenario runs on the oracle alone"), "{host}: {}", errors(&hosted));
@@ -676,7 +747,7 @@ reference_frame = 0
     #[test]
     fn a_call_that_reports_progress_may_name_the_fraction_it_is_stopped_at() {
         let with = |progress: &str| GOOD.replace("method = \"info\"", &format!("method = \"info\"\nprogress = {progress}"));
-        let progress = |text: &str| match Corpus::parse(&with(text)).expect("parses").scenarios.remove(0).steps.remove(0).calls.remove(0) {
+        let progress = |text: &str| match corpus_of(&with(text)).expect("parses").scenarios.remove(0).steps.remove(0).calls.remove(0) {
             Call::Request { progress, .. } => progress,
             other => panic!("a request expected: {other:?}"),
         };
@@ -684,7 +755,7 @@ reference_frame = 0
         assert!(matches!(progress("{ cancel_at = 0.5 }"), Some(Progress { cancel_at: Some(at) }) if at == 0.5));
         assert!(matches!(progress("{ cancel_at = 1 }"), Some(Progress { cancel_at: Some(at) }) if at == 1.0));
         assert!(
-            Corpus::parse(GOOD).is_ok_and(|corpus| matches!(
+            corpus_of(GOOD).is_ok_and(|corpus| matches!(
                 corpus.scenarios.first().and_then(|s| s.steps.first()?.calls.first()),
                 Some(Call::Request { progress: None, .. })
             ))
@@ -699,7 +770,7 @@ reference_frame = 0
     fn a_call_takes_from_the_answer_of_a_request_just_before_it_and_from_nothing_else() {
         let taking = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nfrom_answer = { params = \"\" }\n";
         let after = |before: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{before}{taking}"));
-        let corpus = Corpus::parse(&after("")).expect("a call after a request takes from its answer");
+        let corpus = corpus_of(&after("")).expect("a call after a request takes from its answer");
         let calls = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).map(|step| step.calls.as_slice());
         assert!(
             matches!(calls, Some([Call::Request { from_answer: none, .. }, Call::Request { from_answer: taken, .. }])
@@ -736,7 +807,7 @@ reference_frame = 0
 
     /// Every pointer the corpus holds is read when the corpus is, and one RFC 6901 does not allow is refused before
     /// anything runs, naming the scenario and where it stands: what a call takes from an answer by, as the table
-    /// words it, what an expectation reads, and what a comparison sets aside or looks in.
+    /// words it, and what an expectation reads. What a comparison names is held below.
     #[test]
     fn a_malformed_pointer_is_refused_when_the_corpus_is_read_naming_the_scenario() {
         let slash = "is no RFC 6901 pointer: it neither is empty nor starts with a slash";
@@ -746,17 +817,31 @@ reference_frame = 0
         assert!(errors(&carried).contains(&format!("T5: step 0, call 1: `exec`: the parameter \"a\": \"a/b\" {slash}")), "{}", errors(&carried));
         let read = GOOD.replace("pointer = \"/commands\"", "pointer = \"/commands~\"");
         assert!(errors(&read).contains(&format!("T5: the expectation of step 0: \"/commands~\" {escape}")), "{}", errors(&read));
-        let set_aside = |rule: &str| GOOD.replace("omit = [\"/engine\"]", rule);
-        for (rule, named) in [
-            ("omit = [\"/engine\", \"engine\"]", "\"engine\""),
-            ("entries = [{ pointer = \"list\", key = \"id\", prefix = \"x\", omit = [] }]", "\"list\""),
-            ("entries = [{ pointer = \"\", key = \"id\", prefix = \"x\", omit = [\"on\"] }]", "\"on\""),
-            ("within = [{ pointer = \"text\", omit = [] }]", "\"text\""),
-            ("within = [{ pointer = \"/text\", omit = [\"why\"] }]", "\"why\""),
-        ] {
-            assert!(errors(&set_aside(rule)).contains(&format!("T5: the comparison of step 0: {named} {slash}")), "{rule}: {}", errors(&set_aside(rule)));
+        assert!(corpus_of(&carried.replace("\"/x~2\"", "\"/x~1\"").replace("\"a/b\"", "\"\"")).is_ok(), "well-formed pointers read");
+    }
+
+    /// Each pointer of a comparison that RFC 6901 does not allow is refused as the table `same` of `runner-rules.toml`
+    /// says, whichever of the five places it stands in.
+    #[test]
+    fn every_pointer_of_a_comparison_is_read_as_the_table_says() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Table {
+            corpus: String,
+            cases: Vec<Case>,
         }
-        assert!(Corpus::parse(&carried.replace("\"/x~2\"", "\"/x~1\"").replace("\"a/b\"", "\"\"")).is_ok(), "well-formed pointers read");
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            rule: String,
+            refused: String,
+        }
+        for Table { corpus, cases } in runner_rules("same").expect("the table reads") {
+            assert!(corpus_of(&corpus).is_ok(), "{}", errors(&corpus));
+            for Case { rule, refused } in cases {
+                assert_eq!(errors(&format!("{corpus}{rule}")).lines().next(), Some(refused.as_str()), "{rule}");
+            }
+        }
     }
 
     #[test]
@@ -772,7 +857,7 @@ reference_frame = 0
     fn a_folder_rule_names_a_path_in_the_scenarios_folder_or_the_folder_itself() {
         let rule = |path: &str| format!("{GOOD}\n[[scenario.folder]]\npath = \"{path}\"\nholds = [\"a\"]\n");
         for inside in [".", "out", "out/deeper"] {
-            assert!(Corpus::parse(&rule(inside)).is_ok(), "{inside}");
+            assert!(corpus_of(&rule(inside)).is_ok(), "{inside}");
         }
         for outside in ["/etc", "..", "../x", "a/../../x", ""] {
             assert!(errors(&rule(outside)).contains("must be `.` or a relative path that stays in the scenario's folder"), "{outside:?}");

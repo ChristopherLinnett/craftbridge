@@ -33,8 +33,9 @@ serde_json = "1"
 # and whether the system has a process of an id, which the engine start asks before it takes a killed
 # write's temporary file named for its writer (AD21).
 rustix = { version = "1", features = ["time", "process"] }
-# Places a descriptor the run holds into the program `cargo xtask simulator` starts, above its three
-# streams: std moves a file into a stream slot only, and the hook that lays one higher is unsafe.
+# Places a lock file a run holds into the program `cargo xtask simulator`, `device-lock` or `release-lock`
+# starts, above its three streams: std moves a file into a stream slot only, and the hook that lays one
+# higher is unsafe.
 command-fds = "0.3"
 toml = "0.9"
 toml_edit = "0.25"
@@ -55,6 +56,9 @@ tempfile = "3"
 # The kernel's capability bits on Android arm64, which the core reads before any app code runs
 # (`getauxval`), through the C library's own declarations.
 libc = "0.2"
+# The kernel's account of what a process holds, with its calls and the layout of its answer declared, which
+# `libc` leaves to this crate: craftbridge-core reads an iPhone's limit for the app from it.
+mach2 = "0.6"
 # `image` writes the PNG a straight-RGBA frame is held in and reads the PNGs a scenario compares in
 # craftbridge-effects-conformance, writes the PNGs the tests of that crate and craftbridge-effects compare,
 # and reads the Targa frames craftbridge-effects' hardware export takes from EffectCraft's export (plan §18).
@@ -193,9 +197,6 @@ opt-level = 0
 # Panics and backtraces keep file and line; full debug info only made the many test binaries large.
 debug = "line-tables-only"
 
-# Same settings as `dev`, but with full debug info for interactive debugger sessions: local
-# variables, parameters and column breakpoints work. Use `--profile dev-full` when debugging;
-# everything else stays on the fast default. See CONTRIBUTING.md, "Setup".
 # Keep recursion-guarded expression/script crates at opt-level = 1 to prevent stack overflow.
 [profile.dev.package.effectcraft-expr]
 opt-level = 1

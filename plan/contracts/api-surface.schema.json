@@ -22,21 +22,7 @@
           "withheldByPlugin": { "type": "boolean" },
           "refusedInBatch": { "type": "boolean" },
           "ignoresComp": { "type": "boolean" },
-          "keys": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["name", "required", "type"],
-              "properties": {
-                "name": { "type": "string" },
-                "required": { "type": "boolean" },
-                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "refList", "json"] },
-                "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" },
-                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
-              }
-            }
-          },
+          "keys": { "$ref": "#/$defs/keys" },
           "replies": { "$ref": "#/$defs/replies" }
         }
       }
@@ -65,26 +51,40 @@
           "name": { "type": "string" },
           "progress": { "type": "boolean" },
           "changesDocument": { "type": "boolean" },
-          "keys": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": ["name", "required", "type"],
-              "properties": {
-                "name": { "type": "string" },
-                "required": { "type": "boolean" },
-                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "refList", "json"] },
-                "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" },
-                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
-              }
-            }
-          }
+          "keys": { "$ref": "#/$defs/keys" }
+        }
+      }
+    },
+    "doors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "call", "changesDocument", "keys"],
+        "properties": {
+          "name": { "type": "string" },
+          "call": { "type": "string" },
+          "changesDocument": { "type": "boolean" },
+          "keys": { "$ref": "#/$defs/keys" }
         }
       }
     }
   },
   "$defs": {
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "required", "type"],
+        "properties": {
+          "name": { "type": "string" },
+          "required": { "type": "boolean" },
+          "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "refList", "json"] },
+          "values": { "type": "array", "items": { "type": "string" } },
+          "doc": { "type": "string" },
+          "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+        }
+      }
+    },
     "replies": {
       "type": "array",
       "items": {

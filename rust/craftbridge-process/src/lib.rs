@@ -13,10 +13,12 @@
 //! [`rerun`] runs one ignored test of the current test binary again in a child started with a changed
 //! environment, the only way a test can meet variables its own process must not carry while other tests
 //! run beside it, or see how a process of tests ends: the status it ends with, and what it says after its
-//! own exit has set that status. [`write_program`] writes a program a test runs next, which a test binary
-//! that wrote it itself would now and then find Linux refusing to run. The code lives here once, so a fix
-//! reaches every tool that stops a group and every test that starts a child. The crate depends on no
-//! CraftBridge crate and holds no `unsafe`: the shell's own `kill` does the signalling, as a shell does.
+//! own exit has set that status. [`as_from_a_terminal`] starts a program that takes a Ctrl-C and a hang-up
+//! even where the tests themselves were started ignoring them. [`write_program`] writes a program a test
+//! runs next, which a test binary that wrote it itself would now and then find Linux refusing to run. The
+//! code lives here once, so a fix reaches every tool that stops a group and every test that starts a child.
+//! The crate depends on no CraftBridge crate and holds no `unsafe`: the shell's own `kill` does the
+//! signalling, as a shell does.
 
 #![forbid(unsafe_code)]
 
@@ -27,7 +29,7 @@ mod program;
 mod rerun;
 mod witness;
 
-pub use command::{guarded_output_of, output_of};
+pub use command::{as_from_a_terminal, guarded_output_of, output_of};
 pub use group::{Group, Killed};
 pub use poll::poll_until;
 pub use program::write_program;

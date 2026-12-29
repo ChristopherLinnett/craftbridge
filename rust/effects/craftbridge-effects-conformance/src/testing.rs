@@ -1,4 +1,16 @@
-//! What the tests of this crate share: images to compare and programs to run.
+//! What the tests of this crate share: corpora to read, images to compare and programs to run.
+
+use crate::corpus::{Corpus, Figures};
+
+/// The corpus whose text is `text`, which names no figure.
+pub(crate) fn corpus_of(text: &str) -> Result<Corpus, String> {
+    Corpus::parse(text, &Figures::new())
+}
+
+/// The repository's corpus, with the figures the repository holds.
+pub(crate) fn repository_corpus() -> Corpus {
+    crate::read_corpus(&crate::default_corpus(), &crate::default_figures()).expect("the corpus reads")
+}
 
 /// A PNG of `width` x `height`, each pixel's colour given by `shade`, fully opaque.
 pub(crate) fn png_bytes(width: u32, height: u32, shade: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {

@@ -510,7 +510,19 @@ extension EffectsEngine {
     /// Replays the repro `script` through the engine's `replay` and answers the report. The script is
     /// the line-per-step text the desktop's `replay` reads; `keepGoing` runs the whole of it even when
     /// a step fails. A step that fails is no error of the call: the report says so, its `ok` false and
-    /// its first failure named, as the desktop's report does.
+    /// its first failure named, as the desktop's report does. A line this build refuses, such as one that
+    /// reads or writes a file outside the engine's folders, is such a step, in the words `exec` refuses it
+    /// in: it runs nothing, and the lines before it have run and stay.
+    ///
+    /// The report's `ok` is the script's verdict on itself, not word that every command ran. A failed or
+    /// refused step leaves it `true` when the script allows errors (`allow_errors`), its words then on the
+    /// step, and when the line expects one (`expect_error`), which leaves no word of it in the report. An app
+    /// that replays a script it did not write reads each step's `error` and looks for `expect_error` in the
+    /// script.
+    ///
+    /// A step whose command could not write a file names it in `unwritten`, each as `{path, error}`, and can be
+    /// `ok` all the same: a command that leaves a file out, such as an image of a vector file it converts, says
+    /// so in its own answer, which the report does not hold.
     public func replay(_ script: String, keepGoing: Bool = false) async throws -> JSONValue {
         try await request("replay", ["script": .string(script), "keepGoing": .bool(keepGoing)])
     }

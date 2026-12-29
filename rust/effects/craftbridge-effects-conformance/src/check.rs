@@ -1,13 +1,15 @@
 //! Running one scenario on each side it names and checking what they produced.
 
 use crate::corpus::{Compare, Expect, Fixture, Folder, Same, Scenario, in_folder};
-use crate::documents::{difference, same, set_aside, stream, without_folder};
+use crate::documents::{canonical, difference, same, set_aside, stream, without_folder};
 use crate::frames::{Clip, Closeness, NAMED, conform, pixels};
 use crate::oracle::{Outcome, Side};
 use crate::timings;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 /// The two sides a scenario may run on.
 pub(crate) struct Sides<'a> {
@@ -96,97 +98,87 @@ pub(crate) fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario
 /// scenario through this, so a step is held to what its scenario states one way.
 pub(crate) fn unheld(scenario: &Scenario, side: &Ran) -> Vec<String> {
     let expects = scenario.expects.iter().filter_map(|expect| expected(expect, &side.outputs));
-    let unstated = unstated(scenario, side);
-    let folders = scenario.folders.iter().filter_map(|folder| held(folder, &side.folder));
+    let unstated = unstated(scenario, &side.outputs);
+    let folders = scenario.folders.iter().filter_map(|rule| match names_in(&side.folder.join(&rule.path)) {
+        Ok(names) => held(rule, names),
+        Err(error) => Some(format!("{}: {error}", rule.path)),
+    });
     expects.chain(unstated).chain(folders).collect()
 }
 
-/// A failure a step can answer inside its output: how its writer writes it, and the fields that are the failure
-/// itself.
+/// A failure a step can answer inside its output: a row of the table `failure` of `runner-rules.toml`, which says how
+/// one is reported and where it is stated. The rows are the rule, and every runner reads them there.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Failure {
-    /// Whether `document` reports the failure, read at its top level as the writer writes it.
-    reports: fn(&Value) -> bool,
-    /// The failure's own fields, as pointers, `*` standing for any index of a list. A failure is stated only by an
-    /// expectation at one of them or below one: a field a successful answer would hold as well never states it.
-    fields: &'static [&'static str],
+    reports: BTreeMap<String, String>,
+    fields: Vec<String>,
 }
 
-/// Every failure the corpus's writers answer inside a document, each with its own fields: the one list of what a
-/// failure is and where it is stated, which [`reported`], [`stated_by`] and [`unstated`] read and nothing else
-/// repeats. Each row's `reports` says which writer answers it, and how.
-static FAILURES: [Failure; 4] = [
-    Failure { reports: refused_call, fields: &["/kind", "/error"] },
-    Failure { reports: refused_tool, fields: &["/result/isError", "/result/content/*/text"] },
-    Failure { reports: rpc_error, fields: &["/error"] },
-    Failure { reports: failed_replay, fields: &["/ok", "/first_failure"] },
-];
+/// The rows of the table, read once, or why they do not read: a runner without them can judge no step.
+static FAILURES: LazyLock<Result<Vec<Failure>, String>> = LazyLock::new(|| crate::rules::runner_rules("failure"));
 
-/// A plug-in call's failure, the whole answer, `{"error", "kind"}` ([`crate::host::failure`]).
-fn refused_call(document: &Value) -> bool {
-    document.get("kind").is_some_and(Value::is_string) && document.get("error").is_some_and(Value::is_string)
+impl Failure {
+    /// Whether `answer` reports the failure.
+    fn reported_by(&self, answer: &Value) -> bool {
+        self.reports.iter().all(|(pointer, holds)| {
+            answer.pointer(pointer).is_some_and(|found| match holds.as_str() {
+                "string" => found.is_string(),
+                "any" => true,
+                text => canonical(found) == text,
+            })
+        })
+    }
 }
 
-/// An MCP reply whose tool refused the call inside its `result`, flagging it and saying why in the texts of its
-/// `content`.
-fn refused_tool(document: &Value) -> bool {
-    document.get("jsonrpc").is_some_and(Value::is_string) && document.pointer("/result/isError").and_then(Value::as_bool) == Some(true)
-}
-
-/// An MCP reply that answers a JSON-RPC error in place of a result.
-fn rpc_error(document: &Value) -> bool {
-    document.get("jsonrpc").is_some_and(Value::is_string) && document.get("error").is_some()
-}
-
-/// A replay's report of a script that failed, in its `ok`, naming where in its `first_failure`.
-fn failed_replay(document: &Value) -> bool {
-    document.get("ok").and_then(Value::as_bool) == Some(false)
-}
-
-/// The failures of [`FAILURES`] `document` reports, each with the pointer of the answer it is in: a document that is
-/// a list, as an MCP batch line answers, is an answer at each index, whose own fields carry that index in front, and
-/// any other document is one answer. None for a document that reports no failure. Only the corpus reads these: they
-/// are an answer, not a run that ended, so nothing outside this rule holds a step to them.
-fn reported(document: &Value) -> Vec<(String, &'static Failure)> {
+/// The failures `document` reports, each as its own fields, with the index of its answer in front where the document
+/// is a list of them. None for a document that reports no failure. Only the corpus reads these: they are an answer,
+/// not a run that ended, so nothing outside this rule holds a step to them.
+fn reported(document: &Value) -> Result<Vec<Vec<String>>, String> {
+    let failures = FAILURES.as_ref().map_err(Clone::clone)?;
     let answers: Vec<(String, &Value)> = match document {
         Value::Array(members) => members.iter().enumerate().map(|(index, member)| (format!("/{index}"), member)).collect(),
         answer => vec![(String::new(), answer)],
     };
-    answers.into_iter().flat_map(|(at, answer)| FAILURES.iter().filter(|failure| (failure.reports)(answer)).map(move |failure| (at.clone(), failure))).collect()
+    let of = |(at, answer): (String, &Value)| {
+        let reported = failures.iter().filter(|failure| failure.reported_by(answer));
+        reported.map(|failure| failure.fields.iter().map(|field| format!("{at}{field}")).collect()).collect::<Vec<_>>()
+    };
+    Ok(answers.into_iter().flat_map(of).collect())
 }
 
-/// Whether a call's answer, as its step prints it, reports a failure of [`FAILURES`] in any of its documents: such a
-/// call ends its step, as a refused call does ([`crate::host::run`]).
-pub(crate) fn reports_a_failure(answer: &str) -> bool {
-    stream(answer).is_ok_and(|documents| documents.iter().any(|document| !reported(document).is_empty()))
+/// Whether a call's answer, as its step prints it, reports a failure in any of its documents: such a call ends its
+/// step, as a refused call does ([`crate::host::run`]).
+pub(crate) fn reports_a_failure(answer: &str) -> Result<bool, String> {
+    let documents = stream(answer).unwrap_or_default();
+    documents.iter().try_fold(false, |failed, document| Ok(failed || !reported(document)?.is_empty()))
 }
 
-/// Whether an expectation of `pointer` is at the failure's own `field`, of [`FAILURES`], or below it: a replay's
-/// failure is stated by the line of the script its `first_failure` names, as T19 states its failing script. A
-/// pointer above the field, or beside it, is at a field a successful answer would hold as well.
+/// Whether an expectation of `pointer` is at the failure's own `field` or below it: a replay's failure is stated by
+/// the line of the script its `first_failure` names, as T19 states its failing script. A pointer above the field, or
+/// beside it, is at a field a successful answer would hold as well.
 fn stated_by(pointer: &str, field: &str) -> bool {
     let mut tokens = pointer.split('/');
     field.split('/').all(|wanted| tokens.next().is_some_and(|token| wanted == "*" || token == wanted))
 }
 
 /// The failures a step answers in its output that its scenario says nothing of, each naming the step. A failure is
-/// stated only by what the scenario holds of the document it is in, at one of the failure's own fields or below
-/// one ([`FAILURES`]): an MCP step answers a document for each line, and what is held of one says nothing of
-/// another. A refusal, or a failure reported inside a reply, is as much the corpus's to state as any value it
-/// holds of an answer: the conformance stage only notices one because it compares the side with the command
-/// line, and a run that gathers the reads compares a step with nothing, so without this a document left by calls
-/// that ended in a failure would be described as readily as one a whole step answered.
-fn unstated(scenario: &Scenario, side: &Ran) -> Vec<String> {
+/// stated only by what the scenario holds of the document it is in: an MCP step answers a document for each line, and
+/// what is held of one says nothing of another. A refusal, or a failure reported inside a reply, is as much the
+/// corpus's to state as any value it holds of an answer: the conformance stage only notices one because it compares
+/// the side with the command line, and a run that gathers the reads compares a step with nothing, so without this a
+/// document left by calls that ended in a failure would be described as readily as one a whole step answered.
+fn unstated(scenario: &Scenario, outputs: &[Outcome]) -> Vec<String> {
     let mut failures = Vec::new();
-    for (step, output) in side.outputs.iter().enumerate() {
+    for (step, output) in outputs.iter().enumerate() {
         // An output that is no JSON reports nothing: the expectation that reads it names it in its own words.
-        let Ok(documents) = stream(&output.stdout) else { continue };
-        for (index, document) in documents.into_iter().enumerate() {
+        for (index, document) in stream(&output.stdout).unwrap_or_default().iter().enumerate() {
             let held: Vec<&Expect> = scenario.expects.iter().filter(|expect| expect.step == step && expect.output == index).collect();
-            let stated = |(at, failure): &(String, &Failure)| {
-                held.iter().any(|expect| failure.fields.iter().any(|field| stated_by(&expect.pointer, &format!("{at}{field}"))))
-            };
-            if !reported(&document).iter().all(stated) {
-                failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {document}"));
+            let stated = |fields: &Vec<String>| fields.iter().any(|field| held.iter().any(|expect| stated_by(&expect.pointer, field)));
+            match reported(document) {
+                Ok(reported) if reported.iter().all(stated) => {}
+                Ok(_) => failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {}", canonical(document))),
+                Err(unread) => return vec![unread],
             }
         }
     }
@@ -207,31 +199,31 @@ pub(crate) fn place(fixture: &Fixture, corpus: &Path, folder: &Path) -> Result<(
     std::fs::copy(&from, &to).map(drop).map_err(copied)
 }
 
-/// The failure of one folder rule, if the side's folder does not hold exactly the names it says: the
-/// entries not starting with a dot, which are the side's own working files.
-fn held(rule: &Folder, scratch: &Path) -> Option<String> {
-    let at = scratch.join(&rule.path);
-    let mut names = match names_in(&at) {
-        Ok(names) => names,
-        Err(error) => return Some(format!("{}: {error}", rule.path)),
-    };
+/// The failure of one folder rule, if `names`, what the side's folder holds, in order, are not exactly the names it
+/// says.
+fn held(rule: &Folder, names: Vec<String>) -> Option<String> {
     let mut wanted = rule.holds.clone();
-    names.sort();
     wanted.sort();
-    (names != wanted).then(|| format!("{} holds {names:?}, expected {wanted:?}", rule.path))
+    (names != wanted).then(|| format!("{} holds {}, expected {}", rule.path, listed(&names), listed(&wanted)))
 }
 
-/// The names of what a folder holds, bar the entries whose name starts with a dot.
+/// A list of names as a failure writes it.
+fn listed<'a>(names: impl IntoIterator<Item = &'a String>) -> String {
+    canonical(&names.into_iter().map(String::as_str).collect())
+}
+
+/// The names of what a folder holds that count ([`counted`]).
 fn names_in(folder: &Path) -> Result<Vec<String>, String> {
-    let entries = std::fs::read_dir(folder).map_err(|error| format!("cannot read {}: {error}", folder.display()))?;
-    let mut names = Vec::new();
-    for entry in entries {
-        let name = entry.map_err(|error| format!("cannot read {}: {error}", folder.display()))?.file_name().to_string_lossy().into_owned();
-        if !name.starts_with('.') {
-            names.push(name);
-        }
-    }
-    Ok(names)
+    let named = |entry: std::io::Result<std::fs::DirEntry>| Ok(entry?.file_name().to_string_lossy().into_owned());
+    let names = std::fs::read_dir(folder).and_then(|entries| entries.map(named).collect::<std::io::Result<Vec<_>>>());
+    names.map(counted).map_err(|error| format!("cannot read {}: {error}", folder.display()))
+}
+
+/// `names` in order, without those that start with a dot, which are the side's own working files.
+fn counted(mut names: Vec<String>) -> Vec<String> {
+    names.retain(|name| !name.starts_with('.'));
+    names.sort();
+    names
 }
 
 /// The files of a folder by name with their bytes: what two folders are compared by. A name that is no
@@ -253,7 +245,7 @@ fn identical_folders(actual: &str, reference: &str, ours: &Path, theirs: &Path) 
         (Err(error), _) | (_, Err(error)) => return vec![error],
     };
     if ours.keys().ne(theirs.keys()) {
-        return vec![format!("{actual} holds {:?}, where {reference} holds {:?}", ours.keys().collect::<Vec<_>>(), theirs.keys().collect::<Vec<_>>())];
+        return vec![format!("{actual} holds {}, where {reference} holds {}", listed(ours.keys()), listed(theirs.keys()))];
     }
     let differing: Vec<&String> = ours.iter().filter(|(name, bytes)| theirs.get(*name) != Some(*bytes)).map(|(name, _)| name).collect();
     let mut failures: Vec<String> = differing.iter().take(NAMED).map(|name| format!("{actual}/{name} is not byte-identical to {reference}/{name}")).collect();
@@ -290,18 +282,18 @@ fn expected(expect: &Expect, outputs: &[Outcome]) -> Option<String> {
         return match held {
             Some(held) if held == length => None,
             Some(held) => Some(format!("{at}: holds {held} items, expected {length}")),
-            None => Some(format!("{at}: found {found}, which holds no items")),
+            None => Some(format!("{at}: found {}, which holds no items", canonical(found))),
         };
     }
     if let Some(text) = &expect.contains {
         let holds = found.as_str().is_some_and(|found| found.contains(text.as_str()));
-        return (!holds).then(|| format!("{at}: found {found}, which does not hold the text {}", Value::from(text.as_str())));
+        return (!holds).then(|| format!("{at}: found {}, which does not hold the text {}", canonical(found), Value::from(text.as_str())));
     }
     let wanted = match serde_json::to_value(&expect.equals) {
         Ok(wanted) => wanted,
         Err(error) => return Some(format!("{at}: the expected value is not JSON: {error}")),
     };
-    if same(found, &wanted) { None } else { Some(format!("{at}: found {found}, expected {wanted}")) }
+    if same(found, &wanted) { None } else { Some(format!("{at}: found {}, expected {}", canonical(found), canonical(&wanted))) }
 }
 
 /// The failures of one comparison of the sides' output of a step.
@@ -387,8 +379,8 @@ fn compared(compare: &Compare, under_test: &Ran, oracle: &Ran) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::{Corpus, Step};
-    use crate::testing::png_bytes;
+    use crate::corpus::Step;
+    use crate::testing::{corpus_of, png_bytes};
     use std::cell::RefCell;
 
     /// A side that prints canned output and writes canned files: the comparison is tested on its own.
@@ -443,7 +435,7 @@ mod tests {
 
     /// The scenario `body` finishes: one step that runs on `sides`, with a call for the plug-in.
     fn scenario(sides: &str, body: &str) -> Scenario {
-        Corpus::parse(&scenario_text(sides, body)).expect("parses").scenarios.remove(0)
+        corpus_of(&scenario_text(sides, body)).expect("parses").scenarios.remove(0)
     }
 
     fn scenario_text(sides: &str, body: &str) -> String {
@@ -477,7 +469,7 @@ mod tests {
     #[test]
     fn a_wrong_expected_value_fails_and_says_what_was_found() {
         let failures = alone(&Fake::new("{\"evaluated\":91.0}"), &scenario("oracle", EXPECT_90));
-        assert_eq!(failures, ["oracle: step 0 /evaluated: found 91.0, expected 90"]);
+        assert_eq!(failures, ["oracle: step 0 /evaluated: found 91, expected 90"]);
         assert!(alone(&Fake::new("{}"), &scenario("oracle", EXPECT_90)).iter().any(|f| f.contains("no such value")));
         assert!(alone(&Fake::new("not json"), &scenario("oracle", EXPECT_90)).iter().any(|f| f.contains("not JSON")));
     }
@@ -520,7 +512,7 @@ mod tests {
     #[test]
     fn a_step_the_corpus_says_fails_must_fail_on_the_command_line_and_still_has_its_output_read() {
         let with_fails = scenario_text("both", EXPECT_90).replace("args = [\"get\", \"--json\"]\n", "args = [\"get\", \"--json\"]\nfails = true\n");
-        let failing = Corpus::parse(&with_fails).expect("parses").scenarios.remove(0);
+        let failing = corpus_of(&with_fails).expect("parses").scenarios.remove(0);
         let mut oracle = Fake::new("{\"evaluated\":90}");
         oracle.fail = true;
         // The command line ends with a failure and prints its answer; the plug-in has no status to fail with.
@@ -547,112 +539,45 @@ mod tests {
         assert!(plugin.calls.borrow().len() == 1);
     }
 
-    /// A step that answers a failure its scenario says nothing of fails the side that answered it, naming the step,
-    /// for each row of [`FAILURES`]: the row's failure is stated at each of its own fields, or below one, at any
-    /// index a field spells with `*`, and never by an expectation of a field a successful answer would hold as
-    /// well — the answer whole, or a field beside the failure's own. Nothing else reads these: the conformance
-    /// stage only notices one because it compares the side with the command line, and a run that gathers the reads
-    /// compares nothing. A refusal stated at another step vouches for that step alone, and an answer that only
-    /// looks like a failure passes unstated.
+    /// Every answer of the table `answer` of `runner-rules.toml` fails its side where nothing states the failure it
+    /// reports, in the table's words, and passes where an expectation is at one of the failure's own fields.
+    #[test]
+    fn every_answer_is_judged_as_the_table_says() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            prints: Vec<Vec<String>>,
+            says: Option<String>,
+            #[serde(default)]
+            step: usize,
+            #[serde(default)]
+            output: usize,
+            #[serde(default)]
+            own: Vec<String>,
+            #[serde(default)]
+            beside: Vec<String>,
+        }
+        for Case { prints, says, step, output, own, beside } in crate::rules::runner_rules("answer").expect("the table reads") {
+            let printed = |documents: &Vec<String>| Outcome { success: true, ended: String::new(), stdout: documents.join("\n"), stderr: String::new() };
+            let outputs: Vec<Outcome> = prints.iter().map(printed).collect();
+            let steps = "[[scenario.step]]\n[[scenario.step.call]]\nkind = \"mcp\"\n".repeat(outputs.len() - 1);
+            let judged = |expects: &str| unstated(&scenario("plugin", &format!("{steps}{expects}")), &outputs);
+            let stating = |pointer: &str| judged(&format!("[[scenario.expect]]\nstep = {step}\noutput = {output}\npointer = \"{pointer}\"\nlength = 1\n"));
+            let said = Vec::from_iter(says);
+            assert_eq!(judged(""), said, "{prints:?}, stated nowhere");
+            for pointer in own {
+                assert_eq!(stating(&pointer), Vec::<String>::new(), "{prints:?}, stated at `{pointer}`");
+            }
+            for pointer in beside {
+                assert_eq!(stating(&pointer), said, "{prints:?}: `{pointer}` states nothing of the failure");
+            }
+        }
+    }
+
     #[test]
     fn a_failure_the_scenario_states_nothing_of_fails_the_side_that_answered_it() {
-        let plugin = |stdout: &str, states: &str| both(&Fake::new(""), &Fake::new(stdout), &scenario("plugin", states));
-        let expect = |(pointer, holds): (&str, &str)| format!("[[scenario.expect]]\nstep = 0\npointer = \"{pointer}\"\n{holds}\n");
-        let refusal = "{\"error\":\"no such command\",\"kind\":\"InvalidParams\"}";
-        // A tool that refused a call and then could not checkpoint answers its sentence and the warning beside it,
-        // which the framing appends to the refusal's own text: a refusal's texts are at any index, not just one.
-        let refused_tool = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"no\"},\
-            {\"type\":\"text\",\"text\":\"Warning: Permission denied.\"}],\"isError\":true}}";
-        // For each row: what the writer answers, what states it at each of its own fields, and what a success
-        // holds too — a field the answer holds however it ended, which states nothing of the failure.
-        let rows: [(&str, &[(&str, &str)], &[(&str, &str)]); 4] = [
-            (refusal, &[("/kind", "equals = \"InvalidParams\""), ("/error", "equals = \"no such command\"")], &[("", "length = 2")]),
-            (
-                refused_tool,
-                &[
-                    ("/result/isError", "equals = true"),
-                    ("/result/content/0/text", "equals = \"no\""),
-                    ("/result/content/1/text", "equals = \"Warning: Permission denied.\""),
-                ],
-                &[("/result/content/0/type", "equals = \"text\""), ("/result", "length = 2"), ("", "length = 3")],
-            ),
-            (
-                "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"no such method\"}}",
-                &[("/error/code", "equals = -32601"), ("/error/message", "equals = \"no such method\"")],
-                &[("/id", "equals = 1"), ("/jsonrpc", "equals = \"2.0\""), ("", "length = 3")],
-            ),
-            (
-                "{\"ok\":false,\"panicked\":false,\"steps\":[{\"line\":3}],\"first_failure\":{\"line\":3},\"skipped\":0}",
-                &[("/ok", "equals = false"), ("/first_failure/line", "equals = 3")],
-                &[("/skipped", "equals = 0"), ("/panicked", "equals = false"), ("/steps", "length = 1"), ("", "length = 5")],
-            ),
-        ];
-        for (row, (answered, own, success)) in rows.into_iter().enumerate() {
-            let document: Value = serde_json::from_str(answered).unwrap();
-            let read: Vec<_> = reported(&document).into_iter().map(|(at, failure)| (at, failure.fields)).collect();
-            assert_eq!(read, [(String::new(), FAILURES[row].fields)], "{answered} is the row's failure alone, the whole answer");
-            let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {document}");
-            assert_eq!(plugin(answered, ""), [said.as_str()], "{answered} answered where nothing states it");
-            for field in own {
-                assert!(plugin(answered, &expect(*field)).is_empty(), "{answered} stated at its own field {}", field.0);
-            }
-            for field in success {
-                assert_eq!(plugin(answered, &expect(*field)), [said.as_str()], "{answered}: a success holds `{}` as well", field.0);
-            }
-        }
-        // A refusal the scenario states at another step says nothing of this one.
-        let second =
-            "[[scenario.step]]\n[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.expect]]\nstep = 1\npointer = \"/kind\"\nequals = \"InvalidParams\"\n";
-        let two_steps = Corpus::parse(&format!("{}{second}", scenario_text("plugin", ""))).expect("parses").scenarios.remove(0);
-        let apart = both(&Fake::new(""), &Fake::new(refusal), &two_steps);
-        assert_eq!(
-            apart,
-            ["plug-in: step 0: the answer reports a failure the scenario states nothing of: {\"error\":\"no such command\",\"kind\":\"InvalidParams\"}"]
-        );
-        // An answer that only looks like a failure is an answer.
-        for answered in [
-            "{\"ok\":true}",
-            "{\"kind\":\"Solid\"}",
-            "{\"error\":\"no such command\"}",
-            "{\"error\":{\"code\":5}}",
-            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"isError\":false}}",
-        ] {
-            assert!(plugin(answered, "").is_empty(), "{answered} answers no failure");
-        }
-    }
-
-    /// A document that is a list, as an MCP batch line answers, is judged member by member: each member's failure is
-    /// stated only at its own fields with the member's index in front, so what the scenario holds of one member says
-    /// nothing of another's failure.
-    #[test]
-    fn a_batch_is_judged_member_by_member() {
-        let reply = |id: u8, refused: bool| {
-            format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"x\"}}],\"isError\":{refused}}}}}")
-        };
-        let batch = format!("[{},{}]", reply(1, false), reply(2, true));
-        let plugin = |states: &str| both(&Fake::new(""), &Fake::new(&batch), &scenario("plugin", states));
-        let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {}", serde_json::from_str::<Value>(&batch).unwrap());
-        let at = |pointer: &str, equals: &str| format!("[[scenario.expect]]\nstep = 0\npointer = \"{pointer}\"\nequals = {equals}\n");
-        assert_eq!(plugin(""), [said.as_str()], "the second member's refusal, stated nowhere");
-        assert!(plugin(&at("/1/result/isError", "true")).is_empty(), "stated at the member's own field");
-        assert_eq!(plugin(&at("/0/result/isError", "false")), [said.as_str()], "what is held of the first member says nothing of the second");
-    }
-
-    /// A failure is stated only by what its scenario holds of the answer it is in: an expectation of one document of
-    /// a step that answers several, as an MCP step answers one for each line, says nothing of a failure another
-    /// document reports.
-    #[test]
-    fn a_failure_is_stated_only_by_what_its_scenario_holds_of_the_answer_it_is_in() {
-        let refused =
-            |id: u8| format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"no\"}}],\"isError\":true}}}}");
-        let lines = format!("{}\n{}", refused(1), refused(2));
-        let plugin = |states: &str| both(&Fake::new(""), &Fake::new(&lines), &scenario("plugin", states));
-        let second = "[[scenario.expect]]\nstep = 0\noutput = 1\npointer = \"/result/isError\"\nequals = true\n";
-        let first_text = "[[scenario.expect]]\nstep = 0\npointer = \"/result/content/0/text\"\nequals = \"no\"\n";
-        let first = serde_json::from_str::<Value>(&refused(1)).unwrap();
-        let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {first}");
-        assert_eq!(plugin(second), [said.as_str()], "what the second reply is held to says nothing of the first");
-        assert!(plugin(&format!("{first_text}{second}")).is_empty(), "each reply stated, the first by the text that says why");
+        let refused = both(&Fake::new("{\"ok\":true}"), &Fake::new("{\"ok\":false}"), &scenario("both", ""));
+        assert_eq!(refused, ["plug-in: step 0: the answer reports a failure the scenario states nothing of: {\"ok\":false}"]);
     }
 
     #[test]
@@ -665,7 +590,7 @@ mod tests {
         let found = both(&oracle, &plugin, &scenario("both", "[[scenario.same]]\nkind = \"output\"\nstep = 0\n"));
         assert_eq!(found, ["step 0 document 0, the document: only the actual has `engine`"]);
         let other = Fake::new("{\"a\":2,\"engine\":\"effectcraft\",\"dir\":\"<HERE>/x\"}\n{\"b\":[2]}");
-        assert_eq!(both(&oracle, &other, &scenario("both", aside)), ["step 0 document 0, /a: 2 against 1.0"]);
+        assert_eq!(both(&oracle, &other, &scenario("both", aside)), ["step 0 document 0, /a: 2 against 1"]);
         let fewer = Fake::new("{\"a\":1}");
         assert!(both(&oracle, &fewer, &scenario("both", aside)).iter().any(|f| f.contains("printed 1 documents, the command line 2")));
         assert!(both(&oracle, &Fake::new("nope"), &scenario("both", aside)).iter().any(|f| f.contains("the plug-in's the output is not JSON")));
@@ -839,6 +764,21 @@ mod tests {
         assert!(place(&fixture(true, "x"), &corpus.path().join("absent"), side.path()).is_err_and(|error| error.contains("cannot copy the fixture")));
     }
 
+    /// Every folder rule of the table `folder` of `runner-rules.toml` holds or fails as it says.
+    #[test]
+    fn every_folder_rule_is_held_as_the_table_says() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            names: Vec<String>,
+            rule: Folder,
+            fails: Option<String>,
+        }
+        for case in crate::rules::runner_rules::<Case>("folder").expect("the table reads") {
+            assert_eq!(held(&case.rule, counted(case.names)), case.fails);
+        }
+    }
+
     const FOLDER: &str = "[[scenario.folder]]\npath = \".\"\nholds = [\"b\", \"a\"]\n";
 
     #[test]
@@ -847,9 +787,9 @@ mod tests {
         oracle.files = vec![("a", vec![1]), ("b", vec![2]), (".config/x", vec![3])];
         assert!(alone(&oracle, &scenario("oracle", FOLDER)).is_empty(), "the order of the names is no matter, and a dot name is not counted");
         oracle.files = vec![("a", vec![1])];
-        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\"], expected [\"a\", \"b\"]"]);
+        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\"], expected [\"a\",\"b\"]"]);
         oracle.files = vec![("a", vec![1]), ("b", vec![2]), ("c", vec![3])];
-        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\", \"b\", \"c\"], expected [\"a\", \"b\"]"]);
+        assert_eq!(alone(&oracle, &scenario("oracle", FOLDER)), ["oracle: . holds [\"a\",\"b\",\"c\"], expected [\"a\",\"b\"]"]);
         // A rule that holds nothing is a folder with no output in it, the cancelled export's.
         let nothing = "[[scenario.folder]]\npath = \".\"\nholds = []\n";
         oracle.files = vec![("a", vec![1])];
@@ -884,9 +824,9 @@ mod tests {
         a.files = vec![("seq/f0", vec![1]), ("seq/f1", vec![9])];
         assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq/f1 is not byte-identical to seq/f1"]);
         a.files = vec![("seq/f0", vec![1])];
-        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\"], where seq holds [\"f0\", \"f1\"]"]);
+        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\"], where seq holds [\"f0\",\"f1\"]"]);
         a.files = vec![("seq/f0", vec![1]), ("seq/f1", vec![2]), ("seq/f2", vec![3])];
-        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\", \"f1\", \"f2\"], where seq holds [\"f0\", \"f1\"]"]);
+        assert_eq!(both(&b, &a, &scenario("both", compare)), ["seq holds [\"f0\",\"f1\",\"f2\"], where seq holds [\"f0\",\"f1\"]"]);
         // The first few differing files are named and the rest counted, as a movie's frames are.
         const NAMES: [&str; 6] = ["seq/f0", "seq/f1", "seq/f2", "seq/f3", "seq/f4", "seq/f5"];
         a.files = NAMES.iter().map(|name| (*name, vec![1])).collect();

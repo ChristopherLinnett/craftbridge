@@ -3523,6 +3523,39 @@ mod tests {
         assert_eq!(from_sourcer, [format!("early-pipes: tools/lib.sh:3: {GREP_ENV}"), format!("early-pipes: tools/user.sh:4: {GREP_ENV}")]);
     }
 
+    /// Every script the rule reads in this tree.
+    fn listed_scripts() -> Vec<Script> {
+        let root = crate::repo_root();
+        let listed = crate::files::listed(&root, "shell").unwrap();
+        listed.iter().map(|name| script(name, &std::fs::read_to_string(root.join(name)).unwrap())).collect()
+    }
+
+    /// Each of a script's own top-level commands: where it starts, and its words, the program's first.
+    fn top_level(script: &Script) -> Vec<(u64, Vec<&Value>)> {
+        script.tree["Stmts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|statement| statement["Cmd"]["Type"] == "CallExpr")
+            .map(|statement| {
+                (statement["Pos"]["Offset"].as_u64().unwrap(), statement["Cmd"]["Args"].as_array().map(|words| words.iter().collect()).unwrap_or_default())
+            })
+            .collect()
+    }
+
+    /// Whether the command of `words` runs a program of one of `names`.
+    fn named(words: &[&Value], names: &[&str]) -> bool {
+        words.first().and_then(|word| program(word)).is_some_and(|name| names.contains(&name.as_str()))
+    }
+
+    /// Where `script` sources `tools/env.sh` at its own top level.
+    fn sources_env(script: &Script) -> Option<u64> {
+        top_level(script)
+            .into_iter()
+            .find(|(_, words)| named(words, &["source", "."]) && words.get(1).and_then(|word| program(word)).as_deref() == Some("env.sh"))
+            .map(|(at, _)| at)
+    }
+
     /// The rule reads a grep's words under none of [`GREP_ENV_VARS`], which is what the gate's own
     /// environment stands for: `tools/env.sh` takes each out of the environment with an `unset` of its own
     /// top level, which runs whenever it is sourced, once, and every other script the rule reads sources it
@@ -3531,22 +3564,7 @@ mod tests {
     /// taken out the same way, by one top-level `export -n SHELLOPTS` of env.sh's own.
     #[test]
     fn the_gate_clears_what_the_grep_reading_assumes() {
-        let root = crate::repo_root();
-        let listed = crate::files::listed(&root, "shell").unwrap();
-        let read: Vec<Script> = listed.iter().map(|name| script(name, &std::fs::read_to_string(root.join(name)).unwrap())).collect();
-        // Each of a script's own top-level commands: where it starts, and its words, the program's first.
-        fn top_level(script: &Script) -> Vec<(u64, Vec<&Value>)> {
-            script.tree["Stmts"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|statement| statement["Cmd"]["Type"] == "CallExpr")
-                .map(|statement| {
-                    (statement["Pos"]["Offset"].as_u64().unwrap(), statement["Cmd"]["Args"].as_array().map(|words| words.iter().collect()).unwrap_or_default())
-                })
-                .collect()
-        }
-        let named = |words: &[&Value], names: &[&str]| words.first().and_then(|word| program(word)).is_some_and(|name| names.contains(&name.as_str()));
+        let read = listed_scripts();
         let env = read.iter().find(|script| script.name == "tools/env.sh").expect("tools/env.sh is among the scripts the rule reads");
         let unsets: Vec<Vec<String>> = top_level(env)
             .into_iter()
@@ -3578,10 +3596,7 @@ mod tests {
             .count();
         assert_eq!(take_backs, 1, "tools/env.sh must take SHELLOPTS out of the environment with one top-level `export -n` of its own");
         for script in read.iter().filter(|script| script.name != "tools/env.sh") {
-            let sourced_at = top_level(script)
-                .into_iter()
-                .find(|(_, words)| named(words, &["source", "."]) && words.get(1).and_then(|word| program(word)).as_deref() == Some("env.sh"))
-                .map(|(at, _)| at);
+            let sourced_at = sources_env(script);
             let mut found = Vec::new();
             pipelines(&script.tree, &script.text, &mut found);
             let first_pipe = found.iter().filter_map(|stages| stages.first()).map(|stage| stage["Pos"]["Offset"].as_u64().unwrap()).min();
@@ -3591,6 +3606,22 @@ mod tests {
                 script.name
             );
         }
+    }
+
+    /// A script that drops git's variables drops them before it sources `tools/env.sh`, which sets the one that
+    /// keeps git's file system monitor off again under a run that wants none (`craftbridge_start_no_git_monitor`):
+    /// dropped after it, they would be gone for every git the script starts. So whichever script a run under a
+    /// lock comes to start, one added later among them, starts no daemon of git's that `crate::lock_run`'s next
+    /// run would wait for.
+    #[test]
+    fn a_script_drops_gits_variables_before_it_sources_env_sh() {
+        let mut drops = 0;
+        for script in listed_scripts().iter().filter(|script| script.name != "tools/env.sh") {
+            let Some(dropped) = script.text.rfind("--local-env-vars") else { continue };
+            assert!(sources_env(script).is_some_and(|at| (dropped as u64) < at), "{} drops git's variables after it has sourced tools/env.sh", script.name);
+            drops += 1;
+        }
+        assert!(drops > 0, "no script drops git's variables, so nothing here was checked");
     }
 
     /// A `head` a pipe feeds quits early, at the end or in the middle; a `tail` reads to the end.
