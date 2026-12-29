@@ -40,6 +40,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+/// The slash after a folder's name, plain or escaped as JSON writes it (`\/`), however often the escape is
+/// escaped again, as JSON inside JSON or a debug print of it writes it (`\\/`), as an extended expression.
+macro_rules! slash {
+    () => {
+        "\\\\*/"
+    };
+}
+
 /// The pattern `git grep` matches, case-insensitively, as one POSIX extended expression: its groups in
 /// order, each optional one apart, since an option glues to whichever path it takes.
 const HOME_FOLDER: &str = concat!(
@@ -51,12 +59,14 @@ const HOME_FOLDER: &str = concat!(
     "(-[a-z]+)?",
     // A folder above the home folders, optional: macOS's firmlink, and `/var` and `/usr`.
     "(/system/volumes/data|/var|/usr)?",
-    // The home folders, the slash after each plain or escaped as JSON writes it (`\/`), however often the
-    // escape is escaped again, as JSON inside JSON or a debug print of it writes it (`\\/`), then the first
-    // character of an account name. Under `home` any name. Under `Users` any name but `Shared`, spelt out
-    // letter by letter, since an extended expression has no look-ahead.
-    "/(home\\\\*/[a-z0-9_]",
-    "|users\\\\*/([a-rt-z0-9_]|s($|[^h])|sh($|[^a])|sha($|[^r])|shar($|[^e])|share($|[^d])|shared[a-z0-9._-]))",
+    // The home folders, the slash after each, then the first character of an account name. Under `home` any
+    // name. Under `Users` any name but `Shared`, spelt out letter by letter, since an extended expression has
+    // no look-ahead.
+    "/(home",
+    slash!(),
+    "[a-z0-9_]|users",
+    slash!(),
+    "([a-rt-z0-9_]|s($|[^h])|sh($|[^a])|sha($|[^r])|shar($|[^e])|share($|[^d])|shared[a-z0-9._-]))",
 );
 
 /// What every line the pattern matches holds, in any case. `git grep` finds a fixed string without the
@@ -92,15 +102,15 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>, String> {
     if !crate::git::is_checkout(root) {
         return Ok(Vec::new());
     }
-    grepped(root, &grep_args()).map(|printed| found(&printed))
+    grepped(root, &grep_args(), &grep_args().join(" ")).map(|printed| found(&printed))
 }
 
-/// What the `git grep` of `args` prints in `root`. It exits 0 when a line matches and 1 when none does. A file
-/// it could not read is named on its error output, whichever of the two it exits with, and then the answer
-/// leaves that file unread.
-fn grepped(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+/// What the `git grep` of `args`, which a failure names as `shown`, prints in `root`. It exits 0 when a line
+/// matches and 1 when none does. A file it could not read is named on its error output, whichever of the two it
+/// exits with, and then the answer leaves that file unread.
+fn grepped(root: &Path, args: &[&str], shown: &str) -> Result<Vec<u8>, String> {
     let answered = |output: &std::process::Output| matches!(output.status.code(), Some(0 | 1)) && output.stderr.is_empty();
-    crate::git::run_judged(grep_command(root), args, answered)
+    crate::git::run_judged(grep_command(root), args, shown, answered)
 }
 
 /// One error per matching line of what `git grep -z -n` printed.
@@ -156,13 +166,18 @@ pub(crate) fn run_shipped(jar: &str, folder: &str, names: &[&str]) -> ExitCode {
 /// How many files were read, and a line for each that holds an absolute home-folder path, naming the file and
 /// how many paths it holds and never one of them: of each of `names`, a file or a folder inside `folder`, and
 /// of everything the archives among them pack, archives inside those too, which `jar`, the JDK's own, unpacks.
+/// Nor does a failure name one: a release is staged inside the home folder, so what fails there is named from
+/// `$HOME`.
 fn shipped(jar: &str, folder: &Path, names: &[&str], home: &Path) -> Result<(usize, Vec<String>), String> {
-    let folder = std::fs::canonicalize(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    let home = spelt(home)?;
-    let unpacked = crate::scratch::create("home-paths")?;
-    let read = read_through(Path::new(jar), folder, names, &home, &unpacked);
-    let _ = std::fs::remove_dir_all(&unpacked);
-    read
+    let home = spellings(home)?;
+    let read = || {
+        let folder = std::fs::canonicalize(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
+        let unpacked = crate::scratch::create("home-paths")?;
+        let read = read_through(Path::new(jar), folder, names, &home, &unpacked);
+        let _ = std::fs::remove_dir_all(&unpacked);
+        read
+    };
+    read().map_err(|failure| home.iter().fold(failure, |said, spelling| said.replace(spelling, "$HOME")))
 }
 
 fn read_through(jar: &Path, folder: PathBuf, names: &[&str], home: &[String], unpacked: &Path) -> Result<(usize, Vec<String>), String> {
@@ -218,17 +233,18 @@ fn begins_as_a_zip(file: &Path) -> std::io::Result<bool> {
 }
 
 /// How many paths each file of `folder` holds, of those `names` name or of all, by what `git grep` finds of the
-/// pattern and of the expressions `home`, in files it need not track. `-o` has it print each match and not the
-/// line, of which a library may hold one a megabyte long; on a line that holds a path it prints the lone
+/// pattern and of the `home` folder's spellings, in files it need not track. `-o` has it print each match and not
+/// the line, of which a library may hold one a megabyte long; on a line that holds a path it prints the lone
 /// [`FOLDERS`] there too, as the source `src/home/x.rs` has one, which are no path of their own.
 fn counted(folder: &Path, names: &[&str], home: &[String]) -> Result<BTreeMap<String, usize>, String> {
+    let home: Vec<String> = home.iter().map(|spelling| expression(spelling)).collect();
     let mut args = vec!["grep", "--no-index", "-o"];
     args.extend(grep_args().iter().skip(1));
     args.extend(home.iter().flat_map(|spelling| ["--or", "-e", spelling]));
     args.push("--");
     args.extend(names);
     let mut counted = BTreeMap::new();
-    for (file, _, matched) in records(&grepped(folder, &args)?) {
+    for (file, _, matched) in records(&grepped(folder, &args, "grep --no-index")?) {
         if !FOLDERS.iter().any(|folder| matched.eq_ignore_ascii_case(folder.as_bytes())) {
             let paths: &mut usize = counted.entry(file).or_default();
             *paths = paths.saturating_add(1);
@@ -237,17 +253,26 @@ fn counted(folder: &Path, names: &[&str], home: &[String]) -> Result<BTreeMap<St
     Ok(counted)
 }
 
-/// `home` as it is given and as the system resolves it, since a build may write either, each as an extended
-/// expression that matches those characters and no others.
-fn spelt(home: &Path) -> Result<Vec<String>, String> {
+/// `home` as it is given and as the system resolves it, since a build may write either, the longer first: one may
+/// stand inside the other.
+fn spellings(home: &Path) -> Result<Vec<String>, String> {
     let mut spellings = vec![home.to_path_buf()];
     spellings.extend(std::fs::canonicalize(home).ok().filter(|resolved| resolved != home));
-    let expression = |spelling: &PathBuf| {
-        let name =
-            spelling.to_str().filter(|_| spelling.file_name().is_some()).ok_or_else(|| format!("{} is no home folder to search for", spelling.display()))?;
-        Ok(name.chars().flat_map(|character| r".[\()*+?{|^$".contains(character).then_some('\\').into_iter().chain([character])).collect())
+    let named = |spelling: &PathBuf| spelling.to_str().filter(|_| spelling.file_name().is_some()).map(str::to_string);
+    let mut spellings: Vec<String> =
+        spellings.iter().map(named).collect::<Option<_>>().ok_or("this machine's home folder has no name to search for".to_string())?;
+    spellings.sort_by_key(|spelling| std::cmp::Reverse(spelling.len()));
+    Ok(spellings)
+}
+
+/// The extended expression that matches the path `name`, with each slash as [`slash`] has it, and no other path.
+fn expression(name: &str) -> String {
+    let matched = |character: char| match character {
+        '/' => slash!().to_string(),
+        special if r".[\()*+?{|^$".contains(special) => format!("\\{special}"),
+        plain => plain.to_string(),
     };
-    spellings.iter().map(expression).collect()
+    name.chars().map(matched).collect()
 }
 
 #[cfg(test)]
@@ -501,21 +526,54 @@ mod tests {
 
     /// The home folder of the machine that builds is found wherever it stands, outside the usual places and right
     /// behind another string, where a path has no beginning the pattern knows; by both names of one reached through a
-    /// link; and by its own characters alone.
+    /// link; with JSON's escaped slashes, escaped again or not; and by its own characters alone.
     #[test]
     fn the_home_folder_of_the_machine_is_found_by_its_name_wherever_it_stands() {
         let (scratch, jar) = staged("home-elsewhere");
-        let real = scratch.0.canonicalize().unwrap().join("kept/a.b+c");
-        std::fs::create_dir_all(&real).unwrap();
-        std::fs::create_dir(scratch.0.join("homes")).unwrap();
-        let link = scratch.0.join("homes/me");
+        let real = scratch.0.canonicalize().unwrap().join("kept");
+        std::fs::create_dir(&real).unwrap();
+        let link = real.with_file_name("me");
         std::os::unix::fs::symlink(&real, &link).unwrap();
-        for (tool, holds) in [(&link, 1), (&real, 1), (&real.with_file_name("aXb+c"), 0), (&real.with_file_name("a.bbc"), 0)] {
-            scratch.write("release/tool", format!("a string{}/x.rs", tool.display()));
-            let (_, found) = shipped(&jar, &scratch.0.join("release"), &["tool"], &link).unwrap();
-            let expected: Vec<String> = (0..holds).map(|_| "1 absolute home-folder path in tool".to_string()).collect();
-            assert_eq!(found, expected, "{}", tool.display());
+        // One that stands nowhere, since the temporary folder may stand where the pattern finds every path.
+        let elsewhere = Path::new("/srv/my homes/a.b+c");
+        let others = ["aXb+c", "a.bbc"].map(|name| elsewhere.with_file_name(name));
+        for (home, written, holds) in [(elsewhere, elsewhere, 1), (elsewhere, &others[0], 0), (elsewhere, &others[1], 0), (&link, &link, 1), (&link, &real, 1)]
+        {
+            for slash in ["/", r"\/", r"\\/"] {
+                let written = format!("a string{}/x.rs", written.display()).replace('/', slash);
+                scratch.write("release/tool", &written);
+                let (_, found) = shipped(&jar, &scratch.0.join("release"), &["tool"], home).unwrap();
+                let expected: Vec<String> = (0..holds).map(|_| "1 absolute home-folder path in tool".to_string()).collect();
+                assert_eq!(found, expected, "{written}");
+            }
         }
+    }
+
+    /// A failure repeats the home folder's path no more than a finding does, though a release is staged inside it: a
+    /// file git cannot open, a name that is not there and an archive the JDK's tool cannot unpack are each named without
+    /// it, whichever of its names a home folder reached through a link is given by, one of which may hold the other, as
+    /// macOS's `/private/var` holds `/var`. A user the file system lets read every file, as root is, reads the first.
+    #[test]
+    fn a_failed_search_names_no_home_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let (scratch, _) = staged("home-failed");
+        let real = scratch.0.canonicalize().unwrap();
+        let link = real.join("me");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        scratch.write("release/locked", "nothing");
+        scratch.write("release/broken.aar", packed("not-there"));
+        let locked = real.join("release/locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable = std::fs::read(&locked).is_ok();
+        for home in [&real, &link, &scratch.0] {
+            for (name, says) in [("locked", "`git grep --no-index` failed: "), ("gone", "$HOME/release/gone: "), ("broken.aar", "$HOME/jar exited with ")] {
+                match shipped(home.join("jar").to_str().unwrap(), &home.join("release"), &[name], home) {
+                    Err(failure) => assert!(failure.starts_with(says) && !failure.contains(real.to_str().unwrap()), "{failure}"),
+                    Ok(_) => assert!(name == "locked" && readable, "{name} was read"),
+                }
+            }
+        }
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
     }
 
     /// The check passes nothing it did not read: a name that is not there or holds no file, an archive that cannot be
@@ -530,7 +588,7 @@ mod tests {
         assert_eq!(refused(&["empty"], me), "empty holds no file to read");
         assert!(refused(&["gone"], me).contains("release/gone: "), "{}", refused(&["gone"], me));
         assert!(refused(&["broken.aar"], me).starts_with(&format!("{jar} exited with ")), "{}", refused(&["broken.aar"], me));
-        assert_eq!(refused(&["broken.aar"], Path::new("/")), "/ is no home folder to search for");
+        assert_eq!(refused(&["broken.aar"], Path::new("/")), "this machine's home folder has no name to search for");
     }
 
     /// The parser reads each record to its own separators, so a path with a newline in it and a line with

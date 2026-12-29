@@ -1228,6 +1228,40 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         }
     }
 
+    /// The words that set the flags of a target and print them.
+    const TARGET_FLAGS: &str = "craftbridge_target_env some-target; printf %s \"$CARGO_TARGET_SOME_TARGET_RUSTFLAGS\"";
+
+    /// What `words` do in a script under `bash` that has sourced `tools/env.sh`, on a machine whose home, Cargo's and
+    /// rustup's folders are these.
+    fn shell_with_folders(bash: &std::path::Path, words: &str, [home, cargo, rustup]: [&std::path::Path; 3]) -> std::process::Output {
+        let mut shell = std::process::Command::new(bash);
+        shell.args(["-c", &format!("set -euo pipefail; source \"$1\"; {words}"), "bash"]).arg(crate::repo_root().join("tools/env.sh"));
+        craftbridge_process::output_of(shell.env("HOME", home).env("CARGO_HOME", cargo).env("RUSTUP_HOME", rustup)).unwrap()
+    }
+
+    /// The path the compiler writes for the source of [`names_itself`] in `folder`, given `flags` as cargo reads them
+    /// from a target's variable, split at each space. A line break in the name, escaped by [`names_itself`] to keep
+    /// the report one line, is read back.
+    fn compiled_name(scratch: &crate::scratch::Scratch, flags: &str, folder: &std::path::Path) -> String {
+        let test = scratch.0.join("test");
+        let mut rustc = std::process::Command::new("rustc");
+        rustc.args(["--edition=2024", "--test", "--crate-name", "named", "-o"]).arg(&test).args(flags.split_whitespace()).arg(folder.join("lib.rs"));
+        let built = craftbridge_process::output_of(&mut rustc).unwrap();
+        assert!(built.status.success(), "{flags}: {}", String::from_utf8_lossy(&built.stderr));
+        let said = String::from_utf8(craftbridge_process::output_of(std::process::Command::new(&test).arg("--nocapture")).unwrap().stdout).unwrap();
+        said.lines().find_map(|line| line.strip_prefix("named ")).unwrap_or_else(|| panic!("the source names itself nowhere: {said}")).replace("\\n", "\n")
+    }
+
+    /// A source in `folder` of the scratch that says by what path it was compiled. A folder's name may hold a line
+    /// break, so the path is reported with each written escaped: the report is one line, which `compiled_name` reads.
+    fn names_itself(scratch: &crate::scratch::Scratch, folder: &str) {
+        scratch.mkdir(folder);
+        scratch.write(
+            &format!("{folder}/lib.rs"),
+            "pub const FILE: &str = file!();\n#[test]\nfn named() {\n    println!(\"\\nnamed {}\", FILE.replace('\\n', \"\\\\n\"));\n}\n",
+        );
+    }
+
     /// A library names its sources by no folder of the machine wherever its home, Cargo's and rustup's stand: each is
     /// renamed as it is set and as the system resolves it, since cargo writes the first and rustc may write the
     /// second, and one that lies in another stands after it, since the last flag that fits a path is the one rustc
@@ -1237,38 +1271,56 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         let scratch = crate::scratch::Scratch::new("remapped");
         let real = scratch.0.canonicalize().unwrap();
         for folder in ["disk/cargo/registry", "home/dev", "home/tools/rustup/toolchains"] {
-            scratch.mkdir(folder);
-            scratch.write(&format!("{folder}/lib.rs"), "pub const FILE: &str = file!();\n#[test]\nfn named() {\n    println!(\"named {FILE}\");\n}\n");
+            names_itself(&scratch, folder);
         }
         let cargo = real.join("home/tools/cargo");
         std::os::unix::fs::symlink(real.join("disk/cargo"), &cargo).unwrap();
         let rustup = real.join("home/tools/rustup");
-        let source = "set -euo pipefail; source \"$1\"; craftbridge_target_env some-target; printf %s \"$CARGO_TARGET_SOME_TARGET_RUSTFLAGS\"";
         for bash in the_bashes_the_gate_runs_under() {
-            let flags = craftbridge_process::output_of(
-                std::process::Command::new(&bash)
-                    .args(["-c", source, "bash"])
-                    .arg(crate::repo_root().join("tools/env.sh"))
-                    .env("HOME", real.join("home"))
-                    .env("CARGO_HOME", &cargo)
-                    .env("RUSTUP_HOME", &rustup),
-            )
-            .unwrap();
-            let flags = String::from_utf8(flags.stdout).unwrap();
+            let flags = String::from_utf8(shell_with_folders(&bash, TARGET_FLAGS, [&real.join("home"), &cargo, &rustup]).stdout).unwrap();
             for (written, named) in [
                 (cargo.join("registry"), "/cargo/registry"),
                 (real.join("disk/cargo/registry"), "/cargo/registry"),
                 (rustup.join("toolchains"), "/rustup/toolchains"),
                 (real.join("home/dev"), "~/dev"),
             ] {
-                let test = scratch.0.join("test");
-                let mut rustc = std::process::Command::new("rustc");
-                rustc.args(["--edition=2024", "--test", "--crate-name", "named", "-o"]).arg(&test).args(flags.split(' ')).arg(written.join("lib.rs"));
-                let built = craftbridge_process::output_of(&mut rustc).unwrap();
-                assert!(built.status.success(), "{flags}: {}", String::from_utf8_lossy(&built.stderr));
-                let said = craftbridge_process::output_of(std::process::Command::new(&test).arg("--nocapture")).unwrap();
-                let said = String::from_utf8(said.stdout).unwrap();
-                assert!(said.contains(&format!("named {named}/lib.rs\n")), "under {}, {} by {flags}: {said}", bash.display(), written.display());
+                let shown = format!("under {}, {} by {flags}", bash.display(), written.display());
+                assert_eq!(compiled_name(&scratch, &flags, &written), format!("{named}/lib.rs"), "{shown}");
+            }
+        }
+    }
+
+    /// A folder whose path holds a whitespace character builds as it did before any folder was renamed, whichever of
+    /// the three it is, and whichever the character: cargo splits a target's flags at a space, a tab or a line break,
+    /// and half a flag stops the compiler, so that folder alone keeps its path. The run says so once, however many
+    /// scripts it starts, by the variable that names the folder and never by the path. An accented letter is no
+    /// whitespace, though a byte of its own stands for one in other encodings.
+    #[test]
+    fn a_folder_whose_path_holds_a_space_builds_under_its_own_name_and_the_run_says_so_once() {
+        let scratch = crate::scratch::Scratch::new("spaced");
+        let real = scratch.0.canonicalize().unwrap();
+        let folders = [("HOME", "~"), ("CARGO_HOME", "/cargo"), ("RUSTUP_HOME", "/rustup")];
+        let nested = "\"$BASH\" -c 'source \"$1\"; craftbridge_refuse_switches' bash \"$1\"";
+        let words = format!("craftbridge_refuse_switches; {nested}; {TARGET_FLAGS}");
+        for bash in the_bashes_the_gate_runs_under() {
+            for space in [' ', '\t', '\n'] {
+                for (spaced, _) in folders {
+                    let named = |variable: &str| format!("{variable}{}", if variable == spaced { format!("{space}à{space}b") } else { "-à".to_string() });
+                    let [home, cargo, rustup] = folders.map(|(variable, _)| real.join(named(variable)));
+                    folders.iter().for_each(|(variable, _)| names_itself(&scratch, &named(variable)));
+                    let ran = shell_with_folders(&bash, &words, [&home, &cargo, &rustup]);
+                    let (flags, told) = (String::from_utf8(ran.stdout).unwrap(), String::from_utf8(ran.stderr).unwrap());
+                    let shown = format!("a space in {spaced} under {}: {told}", bash.display());
+                    assert!(ran.status.success(), "{shown}");
+                    for (variable, name) in folders {
+                        let folder = real.join(named(variable));
+                        let expected = if variable == spaced { folder.display().to_string() } else { name.to_string() };
+                        assert_eq!(compiled_name(&scratch, &flags, &folder), format!("{expected}/lib.rs"), "{shown}");
+                    }
+                    assert_eq!(told.lines().count(), 1, "{shown}");
+                    assert!(told.starts_with(&format!("bash: a space in the path of {spaced}: ")), "{shown}");
+                    assert!(!told.contains(real.to_str().unwrap()), "{shown}");
+                }
             }
         }
     }

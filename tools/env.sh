@@ -232,12 +232,15 @@ craftbridge_refused_environment() {
 # below) and the iPhone's device runner (tools/ios-device-test.sh) all build this way; the doctor reports the
 # same lines as gaps. Cargo reads a `RUSTFLAGS` or a profile of the shell's over the flags
 # craftbridge_target_env sets and over rust/Cargo.toml, so what a builder made under one would differ from
-# what the gate tested without a word.
+# what the gate tested without a word. What the machine's folders make of the build is said here too, before it.
 craftbridge_refuse_switches() {
   local refused name
   name="$(basename "$0" .sh)"
   refused="$(craftbridge_refused_environment)"
-  [ -n "$refused" ] || return 0
+  if [ -z "$refused" ]; then
+    craftbridge_say_unnamed_folders "$name"
+    return 0
+  fi
   printf '%s\n' "$refused" | sed "s/^/$name: /" >&2
   echo "$name: the gate runs the pinned toolchain as rust/Cargo.toml and rust/clippy.toml configure it: unset it and run again" >&2
   return 1
@@ -705,6 +708,13 @@ export CRAFTBRIDGE_XCODE="26.6"
 # and stands after every folder it lies in, which is how the C locale sorts them: a tab comes before a
 # slash.
 #
+# A folder whose path holds a space, tab or line break is left out, and the run says so once
+# (craftbridge_say_unnamed_folders): cargo splits the variable at each whitespace character, whatever
+# quotes stand around it, and half a flag stops the compiler. It takes a flag whole from a configuration
+# alone, and no build here is handed one, by
+# `--config` or in rust/.cargo/config.toml, since a configuration can also replace the pinned engine
+# (rust/xtask/src/upstream.rs). Such a build is the build without the flag, and holds the folder's path.
+#
 # The iOS device: gemm-f16 (through candle-core, from EffectCraft) assembles fp16 instructions, which rustc's
 # default CPU for `aarch64-apple-ios`, the A7, lacks (`instruction requires: fullfp16`). The device code is
 # built for the A12, the oldest chip iOS 17 runs on (the package's minimum, `ios/sdk/Package.swift`), which
@@ -722,17 +732,11 @@ export CRAFTBRIDGE_XCODE="26.6"
 # them loads with none of its pointers relocated and crashes at the first one used. `cargo xtask
 # android-library` reads the packing and its tags back from each library built.
 craftbridge_target_env() {
-  local folder name flags=""
-  while IFS=$'\t' read -r folder name; do
-    flags="$flags --remap-path-prefix=$folder=$name"
-  done < <(
-    LC_ALL=C sort -u < <(
-      while IFS=$'\t' read -r folder name; do
-        printf '%s\t%s\n' "$folder" "$name"
-        if folder="$(cd "$folder" 2>/dev/null && pwd -P)"; then printf '%s\t%s\n' "$folder" "$name"; fi
-      done < <(printf '%s\t%s\n' "$HOME" "~" "${CARGO_HOME:-$HOME/.cargo}" /cargo "${RUSTUP_HOME:-$HOME/.rustup}" /rustup)
-    )
-  )
+  local folder named variable flags=""
+  while IFS=$'\t' read -r folder named variable; do
+    # A line with no second column names a variable whose path no flag can carry: there is nothing to rename.
+    [ -n "$named" ] && flags="$flags --remap-path-prefix=$folder=$named"
+  done < <(craftbridge_source_folders)
   # A build for the host alone reads no pins, and no host is an Android target.
   if [ -n "${CRAFTBRIDGE_ANDROID_TARGETS:-}" ] && craftbridge_is_android_target "$1"; then
     flags="$flags -C link-arg=-Wl,--pack-dyn-relocs=relr,--use-android-relr-tags"
@@ -742,6 +746,51 @@ craftbridge_target_env() {
     aarch64-linux-android) flags="$flags -C target-feature=+fp16" ;;
   esac
   export "CARGO_TARGET_$(craftbridge_target_in_capitals "$1")_RUSTFLAGS=${flags# }"
+}
+# The folders a source can stand in, in the order craftbridge_target_env gives them: on each line a folder,
+# what a library names it and the variable that says where it is, a tab between them. A line with no tab
+# names only a variable, whose path holds a character no flag can carry: `read` would split such a line
+# on its own tabs before any reader could look at it whole, so it is never written. The raw values are
+# checked here, before any of them is written, because a folder's own tab or line break would cut its
+# line to pieces before anything could see it.
+craftbridge_source_folders() {
+  local triples=(
+    "$HOME" "~" HOME
+    "${CARGO_HOME:-$HOME/.cargo}" /cargo CARGO_HOME
+    "${RUSTUP_HOME:-$HOME/.rustup}" /rustup RUSTUP_HOME
+  )
+  local i folder named variable resolved
+  LC_ALL=C sort -u < <(
+    for ((i = 0; i < ${#triples[@]}; i += 3)); do
+      folder=${triples[i]}
+      named=${triples[i + 1]}
+      variable=${triples[i + 2]}
+      resolved="$(cd "$folder" 2>/dev/null && pwd -P || true)"
+      for spelling in "$folder" "$resolved"; do
+        [ -n "$spelling" ] || continue
+        if craftbridge_holds_a_space "$spelling"; then printf '%s\n' "$variable"; else printf '%s\t%s\t%s\n' "$spelling" "$named" "$variable"; fi
+      done
+    done
+  )
+}
+craftbridge_holds_a_space() {
+  case "$1" in *[[:space:]]*) return 0 ;; *) return 1 ;; esac
+}
+# Says for the script `$1` which of those folders its builds leave under their own path, by the variable and
+# never by the path, once for that script and every one it starts.
+craftbridge_say_unnamed_folders() {
+  local folder named variable unnamed=""
+  [ -z "${CRAFTBRIDGE_SAID_UNNAMED:-}" ] || return 0
+  while IFS=$'\t' read -r folder named variable; do
+    # A line with no tab names its variable in the first column and nothing after it: the marker that
+    # craftbridge_source_folders writes for a path no flag can carry.
+    if [ -z "$named" ]; then
+      case "$unnamed, " in *", $folder, "*) ;; *) unnamed="$unnamed, $folder" ;; esac
+    fi
+  done < <(craftbridge_source_folders)
+  [ -n "$unnamed" ] || return 0
+  echo "$1: a space in the path of ${unnamed#, }: cargo splits a compiler's flags at one, so what is built for a target may hold that path, and tools/release.sh publishes no file that holds the home folder's" >&2
+  export CRAFTBRIDGE_SAID_UNNAMED=1
 }
 # A target as Cargo writes it in the names of the variables it reads for that target alone.
 craftbridge_target_in_capitals() {

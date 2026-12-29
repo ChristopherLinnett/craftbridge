@@ -35,12 +35,11 @@ fn the_runner_holds_every_reply_to_the_repositorys_descriptions_and_writes_them_
 #[test]
 fn the_corpus_is_the_one_of_the_checkout_the_runner_is_started_in() {
     let scratch = tempfile::tempdir().expect("scratch");
-    let listed = |folder: &str| {
-        let folder = scratch.path().join(folder);
-        std::fs::create_dir_all(&folder).expect("a folder to start in");
+    let listed = |folder: &Path| {
         Command::new(env!("CARGO_BIN_EXE_craftbridge-effects-conformance")).arg("--list").current_dir(folder).output().expect("start the runner")
     };
-    let none = listed("elsewhere");
+    // The one folder with none above it: the temporary one may stand inside a checkout.
+    let none = listed(Path::new("/"));
     let said = String::from_utf8_lossy(&none.stderr);
     assert_eq!(none.status.code(), Some(2), "{said}");
     assert!(said.contains("conformance/effects/figures/generated/pin-figures.json"), "{said}");
@@ -50,7 +49,9 @@ fn the_corpus_is_the_one_of_the_checkout_the_runner_is_started_in() {
     std::fs::copy(repository, data.join("figures/generated/pin-figures.json")).expect("the figures");
     let step = "[[scenario.step]]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n";
     std::fs::write(data.join("corpus.toml"), format!("[[scenario]]\nid = \"R\"\ntitle = \"its own\"\nsides = \"plugin\"\n{step}")).expect("the corpus");
-    let own = listed("checkout/rust/effects");
+    let inside = scratch.path().join("checkout/rust/effects");
+    std::fs::create_dir_all(&inside).expect("a folder to start in");
+    let own = listed(&inside);
     assert_eq!(String::from_utf8_lossy(&own.stdout), "R  its own\n", "{}", String::from_utf8_lossy(&own.stderr));
 }
 
