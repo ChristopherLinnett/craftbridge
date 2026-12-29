@@ -56,7 +56,8 @@
 # whatever builds against the release where its Android libraries and its Swift package stand. Beside them
 # stand the release's notes, which say what ships and how large each thing is, what the acceptance phones
 # recorded, and the release's own rows from CHANGELOG.md, or where they stand when they are more than GitHub
-# takes. Where each of them stands in the run's folder is
+# takes. The last step before the tag reads all of it, and stops the run at a file that holds an absolute
+# home-folder path. Where each of them stands in the run's folder is
 # named once, and the run's last lines name them in the commands that publish them. Every step takes the
 # version from `version`, which one step reads once and no
 # step can change, so a release runs this one script start to finish and no step moves for their coming.
@@ -102,6 +103,13 @@ usage() {
 
 # Every line the script says, in its one shape. A rehearsal says so in the shape.
 say() { printf 'release%s: %s\n' "$run_kind" "$1"; }
+# Each line of a text, which may be empty, said as a line of its own.
+say_each() {
+  local line
+  while IFS= read -r line; do
+    [ -z "$line" ] || say "$line"
+  done <<<"$1"
+}
 fail() { say "$1"; exit 1; }
 
 run_kind="" mode="" repo=""
@@ -1172,7 +1180,7 @@ release_figures_section() {
 # instead of quoting them, rather than fail the owner's command when the tag is already pushed.
 notes_limit=125000
 writing_the_release_notes() {
-  local baseline entry kind fields allowance allowance_runs records artifacts runs id platform phone system recorded line row name path asked bytes growth said changed rows
+  local baseline entry kind fields allowance allowance_runs records artifacts runs id platform phone system recorded line row name path asked bytes growth changed rows
   the_checks_are_built
   baseline="$(cd "$repo" && env -u CRAFTBRIDGE_ROOT "$checks_tool" baseline)" ||
     fail "the baseline the release's notes quote could not be read from $repo"
@@ -1240,14 +1248,27 @@ writing_the_release_notes() {
   say "the notes of the release are written in ${notes_file#"$run/"}: each artifact weighed, the baseline of both phones read, and CHANGELOG.md's $changelog_rows rows $rows"
   # What the notes say of growth the run says too, in the notes' own words: a rehearsal's notes go with its
   # folder, so its own lines are all it leaves to read a flag in.
-  while IFS= read -r said; do
-    [ -z "$said" ] || say "$said"
-  done <<<"$growth"
+  say_each "$growth"
   # So is what it says of the release's own figures: a measured release's flags, or that it was not measured. A
   # release measured and found within says nothing here, as a release that grew nothing says nothing of growth.
-  while IFS= read -r said; do
-    [ -z "$said" ] || say "$said"
-  done <<<"$figures_said"
+  say_each "$figures_said"
+}
+
+# No file of the release names the user of the machine that built it by an absolute home-folder path (AGENTS.md
+# §1): the gate holds that of the files git tracks, and nobody can take a published one back. Every file the run
+# made for others is read, and what its archives pack: the assets, the proof repository, the notes and the root
+# manifest the tag's commit adds. The check names each file that holds such a path, and never the path.
+refusing_a_home_folder_path() {
+  local found
+  the_checks_are_built
+  found="$(
+    cd "$repo" && with_the_run_temporary env -u CRAFTBRIDGE_ROOT "$checks_tool" home-paths "$JAVA_HOME/bin/jar" "$run" \
+      "${assets_folder#"$run/"}" "${proof_repository#"$run/"}" "${notes_file#"$run/"}" "${checkout#"$run/"}/$root_manifest"
+  )" || {
+    say_each "$found"
+    fail "the release is not tagged: every file it publishes must be read and hold no absolute home-folder path"
+  }
+  say "$found"
 }
 
 # The checks were borrowed, not shipped: the build of them is no part of a release, so it goes from the run's
@@ -1339,6 +1360,7 @@ writing_the_root_manifest
 making_the_release_commit
 writing_the_places
 writing_the_release_notes
+refusing_a_home_folder_path
 removing_the_checks_build
 tagging_the_release
 saying_what_was_staged

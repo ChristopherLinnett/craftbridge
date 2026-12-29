@@ -33,6 +33,9 @@ pub(crate) struct Plan {
     /// reads' replies. None on every other run.
     #[serde(default)]
     pub(crate) reads: Option<PathBuf>,
+    /// The failures an answer can report, each of which ends the step ([`crate::check::reports_a_failure`]): the
+    /// runner reads them in the checkout it is started in, and the step is started in its scenario's folder.
+    pub(crate) failures: Vec<crate::check::Failure>,
 }
 
 /// The variant of an error, as the plug-in's callers tell failures apart, by the name the SDKs' error types
@@ -137,7 +140,7 @@ fn printed(app: &mut EffectCraftApp, plan: &Plan, stdin: &str, container: &Path,
     for call in &plan.calls {
         let (answer, failed) = match make(app, call, &printed, stdin, container, hold, sent) {
             Ok(text) => {
-                let failed = crate::check::reports_a_failure(&text)?;
+                let failed = crate::check::reports_a_failure(&text, &plan.failures);
                 (text, failed)
             }
             Err(Unanswered::Plugin(error)) => (failure(&error).to_string(), true),
@@ -286,7 +289,9 @@ mod tests {
         let text = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\nsides = \"plugin\"\n[[scenario.step]]\n{host}{calls}");
         let corpus = corpus_of(&text).expect("parses");
         let step = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).expect("a step");
-        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), under_way: step.under_way, reads: None }).expect("serialises")
+        let failures = crate::check::failures().expect("the rows read").to_vec();
+        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), under_way: step.under_way, reads: None, failures })
+            .expect("serialises")
     }
 
     /// A container with the plan's step run in it: what it printed.

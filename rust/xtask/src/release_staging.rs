@@ -154,13 +154,14 @@ impl Release {
         self.repository.join("release").join(VERSION)
     }
 
-    /// The run fails, says `why` and leaves neither a tag nor a staged release.
-    fn is_refused(&self, why: &str) {
+    /// The run fails, says `why` and leaves neither a tag nor a staged release: what it said.
+    fn is_refused(&self, why: &str) -> String {
         let run = self.stage();
         assert!(!run.passed, "the run passed: {}", run.said);
         assert!(run.said.contains(why), "the run did not say {why:?}: {}{}", run.said, run.errors);
         assert_eq!(self.git(&["tag", "--list"]), "", "a refused run left its tag");
         assert!(!self.staged().exists(), "a refused run left a staged release");
+        run.said + &run.errors
     }
 }
 
@@ -379,6 +380,47 @@ fn an_asset_no_app_could_find_is_refused() {
         ),
     ] {
         Release::planted(tag, plants).is_refused(why);
+    }
+}
+
+/// A file that holds an absolute home-folder path stops the release before its tag, named with how many it holds and
+/// never the path: an asset that ships as it is, one inside the XCFramework's zip, which the JDK's own `jar` opens, one
+/// that only Gradle's repository holds, the notes and the root manifest.
+#[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "the release asks SwiftPM, which only macOS has")]
+fn a_staged_file_that_holds_a_home_folder_path_is_refused() {
+    // Built here, so that this file, which git tracks, holds none itself.
+    let path = format!("/{}/somebody/.cargo/registry/src/x.rs", "Users");
+    for (tag, plants, why) in [
+        (
+            "release-home-raw",
+            &[("tools/answers.sh", "the host command line", format!("{path} and {path}"))],
+            "2 absolute home-folder paths in assets/craftbridge-effects-conformance-0.1.0-",
+        ),
+        (
+            "release-home-packed",
+            &[("tools/build-xcframework.sh", "the native library", path.clone())],
+            "1 absolute home-folder path in CraftBridgeFFIBinary.xcframework/Info.plist in assets/CraftBridgeFFIBinary-0.1.0.xcframework.zip",
+        ),
+        (
+            "release-home-repository",
+            &[(
+                "android/sdk/gradlew",
+                "echo \"the POM of $module\" >\"$file.pom\"",
+                format!("echo \"the POM of $module\" >\"$file.pom\"; echo {path} >\"$repository/left\""),
+            )],
+            "1 absolute home-folder path in maven/left",
+        ),
+        ("release-home-notes", &[("CHANGELOG.md", ROW, format!("- The first of {path}."))], "1 absolute home-folder path in notes.md"),
+        (
+            "release-home-manifest",
+            &[("ios/sdk/Package.swift", "    name: \"CraftBridge\",\n    platforms", format!("    name: \"{path}\",\n    platforms"))],
+            "1 absolute home-folder path in tmp/checkout/Package.swift",
+        ),
+    ] {
+        let plants: Vec<_> = plants.iter().map(|(file, from, to)| (*file, *from, to.as_str())).collect();
+        let said = Release::planted(tag, &plants).is_refused(why);
+        assert!(!said.contains("somebody"), "{tag}: the run repeated the path: {said}");
     }
 }
 

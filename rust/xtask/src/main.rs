@@ -312,6 +312,7 @@ fn dispatch(arguments: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
         ["release-figures", "judge", file, commit] => release_figures::run_judge(&root, file, commit),
         ["android-library", readelf, libraries @ ..] => android_library::run(readelf, libraries),
         ["aar-native-libraries", jar, module, aar] => aar_native_libraries::run(&root, jar, module, aar),
+        ["home-paths", jar, folder, names @ ..] if !names.is_empty() => home::run_shipped(jar, folder, names),
         ["swift-builds"] => pins::builds(&root),
         ["swift-suite"] => pins::suite(&root),
         ["swift-products"] => pins::products(&root),
@@ -366,6 +367,9 @@ fn usage() {
     );
     eprintln!(
         "       cargo xtask aar-native-libraries <jar> <module> <aar>   (the AAR of the module that packages the SDK's native library holds it under every Android ABI the toolchain names)"
+    );
+    eprintln!(
+        "       cargo xtask home-paths <jar> <folder> <name>...   (no file a release staged in the folder, inside an archive too, holds an absolute home-folder path)"
     );
     eprintln!("       cargo xtask swift-builds   (every build the Swift package ships: a configuration, a destination and its architectures per line)");
     eprintln!("       cargo xtask swift-suite   (the build the Swift Testing suite runs on, read from that same table)");
@@ -474,13 +478,14 @@ mod tests {
 
     /// A misused command exits 64, never 2, which the upstream update keeps for a breaking API change:
     /// an argument that is not Unicode, which `tools/update-upstream.sh` passes through, and a command
-    /// missing a word.
+    /// missing a word, a search for home-folder paths that names no file of the release among them.
     #[test]
     fn a_misused_command_exits_64() {
         use std::os::unix::ffi::OsStringExt;
         let not_unicode = OsString::from_vec(vec![0xff]);
         assert_eq!(super::dispatch([OsString::from("upstream"), OsString::from("update"), not_unicode].into_iter()), ExitCode::from(64));
         assert_eq!(super::dispatch([OsString::from("upstream"), OsString::from("update")].into_iter()), ExitCode::from(64));
+        assert_eq!(super::dispatch(["home-paths", "jar", "."].map(OsString::from).into_iter()), ExitCode::from(64));
     }
 
     /// `upstream pin` is a command a script runs on the tree as it stands: it answers with the tree's pin,
@@ -805,10 +810,10 @@ mod tests {
     /// and its first word (`cargo build`, `xtask pins`). Told a call to stand on
     /// (`CRAFTBRIDGE_STANDIN_STEP`), it walks every other call as the real tool would leave a builder to go
     /// on: a build leaves this script as the xtask binary under the `--target-dir` it is given, an ndk build
-    /// writes the library under its `-o` folder for each `-t` target, and beside the record its own words and
-    /// the flags each target's compiler is given (`<record>.ndk`), and `xtask pins` and `xtask sdk-library`
+    /// writes the library under its `-o` folder for each `-t` target, and `xtask pins` and `xtask sdk-library`
     /// answer in the shapes xtask answers, so the script's own parsing is what runs; each walked call is
-    /// recorded as `ran <call>`. Told nothing, it stands on every call, which is the first.
+    /// recorded as `ran <call>`, and beside the record its own words and the flags each target's compiler is
+    /// given (`<record>.<call>`). Told nothing, it stands on every call, which is the first.
     /// Everything a standing call would signal through stands before the record it writes of starting — its
     /// own trap, and the sleep and neighbour it starts as its children and names through its own handles —
     /// so a builder that reads that record and ends the build the moment it sees it finds a build able to
@@ -839,11 +844,11 @@ if [ -n "${CRAFTBRIDGE_STANDIN_STEP:-}" ] && [ "$call" != "$CRAFTBRIDGE_STANDIN_
     "cargo build") mkdir -p "$dir/debug" && cp "$0" "$dir/debug/xtask" ;;
     "cargo ndk")
       for target in $targets; do mkdir -p "$out/$target" && : > "$out/$target/libstandin.so"; done
-      { echo "$*"; env | grep '^CARGO_TARGET_.*_RUSTFLAGS=' | sort; } > "$rec.ndk"
       ;;
-    "xtask pins") printf '%s\n' {rust,android}-target={aarch64,x86_64}-linux-android android-compileSdk=35 android-minSdk=26 android-buildTools=35.0.0 jdk=17 ;;
+    "xtask pins") printf '%s\n' rust-target=aarch64-apple-ios{,-sim} {rust,android}-target={aarch64,x86_64}-linux-android android-compileSdk=35 android-minSdk=26 android-buildTools=35.0.0 jdk=17 ;;
     "xtask sdk-library") printf '%s\n' package=craftbridge-standin android-file=libstandin.so ;;
   esac
+  { echo "$*"; env | grep '^CARGO_TARGET_.*_RUSTFLAGS=' | sort; } > "$rec.$call"
   exit 0
 fi
 if [ -n "${CRAFTBRIDGE_STANDIN_EXIT:-}" ]; then
@@ -932,18 +937,20 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         }
 
         /// The same stand-ins, and a copy of the tree a builder runs in whole: its scripts and the files
-        /// of `tools/` they read, an empty `rust/`, a stand-in `cargo-ndk` for the Android builder's check
-        /// that one is installed, and a stand-in NDK of the major `tools/env.sh` pins, read by running the
-        /// shell that sets it, holding the one `llvm-readelf` the script finds. A run in the copy writes its
-        /// libraries and its run folder there alone, and the work tree keeps every byte.
+        /// of `tools/` they read, an empty `rust/`, a stand-in `rustc` that names the host, a stand-in
+        /// `cargo-ndk` for the Android builder's check that one is installed, and a stand-in NDK of the major
+        /// `tools/env.sh` pins, read by running the shell that sets it, holding the one `llvm-readelf` the
+        /// script finds. A run in the copy writes its libraries and its run folder there alone, and the work
+        /// tree keeps every byte.
         fn walking(tag: &str) -> Self {
             let standin = Self::new(tag);
             let tools = crate::repo_root().join("tools");
-            for name in ["build-android.sh", "build-xcframework.sh", "env.sh", "refused-switches.tsv"] {
+            for name in ["build-android.sh", "build-xcframework.sh", "answers.sh", "env.sh", "refused-switches.tsv"] {
                 standin.scratch.write(&format!("tree/tools/{name}"), std::fs::read(tools.join(name)).unwrap());
             }
             standin.scratch.mkdir("tree/rust");
             standin.scratch.program("bin/cargo-ndk", "#!/bin/sh\nexit 0\n");
+            standin.scratch.program("bin/rustc", "#!/bin/sh\necho standin-host\n");
             let major = craftbridge_process::output_of(
                 std::process::Command::new("bash").args(["-c", "source \"$1\" && printf %s \"$CRAFTBRIDGE_NDK_MAJOR\"", "bash"]).arg(tools.join("env.sh")),
             )
@@ -982,11 +989,13 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
 
         /// Run the copy's `tools/<script>` with `args`, as [`Self::start`] runs the work tree's, its
         /// stand-ins walking every call but `step`, which stands, or takes `exit` when one is given; a
-        /// standing step ended by a signal ends with [`STEP_ENDED_WITH`].
+        /// standing step ended by a signal ends with [`STEP_ENDED_WITH`]. Its home folder is `<scratch>/home`,
+        /// which is not there.
         fn walk(&self, bash: &std::path::Path, script: &str, args: &[&str], step: &str, exit: Option<u8>) -> std::process::Child {
             let mut command = self.cleared(bash, &self.scratch.0.join("tree/tools").join(script));
             command
                 .args(args)
+                .env("HOME", self.scratch.0.join("home"))
                 .env("ANDROID_HOME", self.scratch.0.join("android"))
                 .env("CRAFTBRIDGE_STANDIN_STEP", step)
                 .env("CRAFTBRIDGE_STANDIN_ENDED", STEP_ENDED_WITH.to_string());
@@ -1152,7 +1161,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
     /// written out so a run that is never stopped is held to them, and so a stop is aimed at each in turn.
     const BUILDER_STEPS: [(&str, &[&str]); 2] = [
         ("build-android.sh", &["cargo build", "xtask pins", "xtask sdk-library", "cargo ndk", "xtask android-library", "xtask generate"]),
-        ("build-xcframework.sh", &["cargo build", "xtask generate", "xtask xcframework"]),
+        ("build-xcframework.sh", &["cargo build", "xtask pins", "xtask generate", "xtask xcframework"]),
     ];
 
     /// A builder sent SIGTERM during any step that starts a process ends that step's process, waits for it,
@@ -1183,26 +1192,84 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         }
     }
 
-    /// The Android builder asks for the one kind of library the AAR holds and hands every Android target's
-    /// linker the flags that pack its relative relocations as API 29 reads them. The built library shows both
-    /// (`cargo xtask android-library`), but only once somebody has made the release build, which no stage of
-    /// the gate does; this holds what the builder asks for in every run of the tests.
+    /// What each builder of a file that ships asks of the build it starts, and every flag it hands a target's
+    /// compiler. All of them name the sources by no home folder. The Android builder asks for the one kind of
+    /// library the AAR holds, its relative relocations packed as API 29 reads them and the aarch64 one with its
+    /// CPU feature, and the iOS device's slice is built for its CPU target: Cargo reads a target's flags from one
+    /// variable, so a flag set beside these would take their place without a word. The built files show it, but
+    /// only once somebody has made the release builds, which no stage of the gate does; this holds what the
+    /// builders ask for in every run of the tests.
     #[test]
-    fn the_android_builder_asks_for_the_cdylib_alone_with_its_relative_relocations_packed() {
+    fn each_builder_of_what_ships_hands_every_target_all_its_flags() {
+        let packed = "-C link-arg=-Wl,--pack-dyn-relocs=relr,--use-android-relr-tags";
+        let android = [("AARCH64_LINUX_ANDROID", format!(" {packed} -C target-feature=+fp16")), ("X86_64_LINUX_ANDROID", format!(" {packed}"))];
+        let ios = [("AARCH64_APPLE_IOS", " -C target-cpu=apple-a12".to_string()), ("AARCH64_APPLE_IOS_SIM", String::new())];
+        let ndk = "ndk -t aarch64-linux-android -t x86_64-linux-android -o ../android/sdk/effects/src/main/jniLibs \
+                   rustc --release --locked -p craftbridge-standin --crate-type cdylib";
+        let answers = "build --package craftbridge-effects-conformance --release --locked --target standin-host --target-dir ";
+        for (script, args, step, asked, targets) in [
+            ("build-android.sh", &["--keep-bindings"][..], "cargo ndk", ndk, &android[..]),
+            ("build-xcframework.sh", &["--keep-bindings"][..], "xtask xcframework", "xcframework", &[&ios[..], &android[..]].concat()[..]),
+            ("answers.sh", &[][..], "cargo build", answers, &[("STANDIN_HOST", String::new())][..]),
+        ] {
+            for bash in the_bashes_the_gate_runs_under() {
+                let shown = format!("{script} under {}", bash.display());
+                let standin = StoppedBuildStandin::walking("asked-flags");
+                let status = standin.walk(&bash, script, args, "no call a builder makes", None).wait().unwrap();
+                assert_eq!(status.code(), Some(0), "{shown}");
+                let home = standin.scratch.0.join("home").display().to_string();
+                let sources = format!("--remap-path-prefix={home}=~ --remap-path-prefix={home}/.cargo=/cargo --remap-path-prefix={home}/.rustup=/rustup");
+                let flags: Vec<_> = targets.iter().map(|(target, own)| format!("CARGO_TARGET_{target}_RUSTFLAGS={sources}{own}")).collect();
+                let said = std::fs::read_to_string(standin.record.with_extension(step)).unwrap();
+                let (call, given) = said.split_once('\n').unwrap();
+                assert!(call.starts_with(asked), "{shown} asked for {call:?}");
+                assert_eq!(given.lines().collect::<Vec<_>>(), flags, "{shown}");
+            }
+        }
+    }
+
+    /// A library names its sources by no folder of the machine wherever its home, Cargo's and rustup's stand: each is
+    /// renamed as it is set and as the system resolves it, since cargo writes the first and rustc may write the
+    /// second, and one that lies in another stands after it, since the last flag that fits a path is the one rustc
+    /// takes. A build is told of these through its flags alone, so the compiler itself is asked here what it writes.
+    #[test]
+    fn the_flags_of_a_target_rename_every_spelling_of_each_folder_a_source_stands_in() {
+        let scratch = crate::scratch::Scratch::new("remapped");
+        let real = scratch.0.canonicalize().unwrap();
+        for folder in ["disk/cargo/registry", "home/dev", "home/tools/rustup/toolchains"] {
+            scratch.mkdir(folder);
+            scratch.write(&format!("{folder}/lib.rs"), "pub const FILE: &str = file!();\n#[test]\nfn named() {\n    println!(\"named {FILE}\");\n}\n");
+        }
+        let cargo = real.join("home/tools/cargo");
+        std::os::unix::fs::symlink(real.join("disk/cargo"), &cargo).unwrap();
+        let rustup = real.join("home/tools/rustup");
+        let source = "set -euo pipefail; source \"$1\"; craftbridge_target_env some-target; printf %s \"$CARGO_TARGET_SOME_TARGET_RUSTFLAGS\"";
         for bash in the_bashes_the_gate_runs_under() {
-            let standin = StoppedBuildStandin::walking("asked-ndk");
-            let status = standin.walk(&bash, "build-android.sh", &["--keep-bindings"], "no call a builder makes", None).wait().unwrap();
-            assert_eq!(status.code(), Some(0), "under {}", bash.display());
-            let packed = "-C link-arg=-Wl,--pack-dyn-relocs=relr,--use-android-relr-tags";
-            let asked = [
-                "ndk -t aarch64-linux-android -t x86_64-linux-android -o ../android/sdk/effects/src/main/jniLibs \
-                 rustc --release --locked -p craftbridge-standin --crate-type cdylib"
-                    .to_string(),
-                format!("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS={packed} -C target-feature=+fp16"),
-                format!("CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS={packed}"),
-            ];
-            let said = std::fs::read_to_string(standin.record.with_extension("ndk")).unwrap();
-            assert_eq!(said.lines().collect::<Vec<_>>(), asked, "under {}", bash.display());
+            let flags = craftbridge_process::output_of(
+                std::process::Command::new(&bash)
+                    .args(["-c", source, "bash"])
+                    .arg(crate::repo_root().join("tools/env.sh"))
+                    .env("HOME", real.join("home"))
+                    .env("CARGO_HOME", &cargo)
+                    .env("RUSTUP_HOME", &rustup),
+            )
+            .unwrap();
+            let flags = String::from_utf8(flags.stdout).unwrap();
+            for (written, named) in [
+                (cargo.join("registry"), "/cargo/registry"),
+                (real.join("disk/cargo/registry"), "/cargo/registry"),
+                (rustup.join("toolchains"), "/rustup/toolchains"),
+                (real.join("home/dev"), "~/dev"),
+            ] {
+                let test = scratch.0.join("test");
+                let mut rustc = std::process::Command::new("rustc");
+                rustc.args(["--edition=2024", "--test", "--crate-name", "named", "-o"]).arg(&test).args(flags.split(' ')).arg(written.join("lib.rs"));
+                let built = craftbridge_process::output_of(&mut rustc).unwrap();
+                assert!(built.status.success(), "{flags}: {}", String::from_utf8_lossy(&built.stderr));
+                let said = craftbridge_process::output_of(std::process::Command::new(&test).arg("--nocapture")).unwrap();
+                let said = String::from_utf8(said.stdout).unwrap();
+                assert!(said.contains(&format!("named {named}/lib.rs\n")), "under {}, {} by {flags}: {said}", bash.display(), written.display());
+            }
         }
     }
 

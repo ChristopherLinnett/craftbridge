@@ -850,14 +850,14 @@ run_swift_suite() {
 total_tests=0
 status=0
 echo "ios-device-test: the output of each launch is kept in $logs"
-# The XCFramework's own build sets the device CPU target, which the gate refuses to find already set.
+# The XCFramework's own build sets each target's flags, which the gate refuses to find already set.
 if [ "$swift_mode" = yes ]; then
   echo "swift-tests"
   run_swift_suite
   craftbridge_passed=1
   exit 0
 fi
-craftbridge_ios_target_env "$target"
+craftbridge_target_env "$target"
 for package in "${packages[@]}"; do
   build="$(craftbridge_cargo test --no-run --locked --target "$target" --package "$package" --message-format=json-render-diagnostics)" ||
     die "the build of $package for $target failed"

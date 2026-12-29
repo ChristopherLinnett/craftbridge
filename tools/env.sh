@@ -227,9 +227,12 @@ craftbridge_refused_environment() {
 }
 # The refusal itself, for a script that builds what it checks: each refused variable on a line of its own
 # under the script's name, and status 1, so `craftbridge_refuse_switches || exit 1` stops it before any
-# build. The gate (tools/ci.sh), the Android build (tools/build-android.sh), a test run on an Android
-# device (craftbridge_android_test, below) and the iPhone's device runner (tools/ios-device-test.sh) all
-# build this way; the doctor reports the same lines as gaps.
+# build. The gate (tools/ci.sh), the builders of what ships (tools/build-android.sh,
+# tools/build-xcframework.sh, tools/answers.sh), a test run on an Android device (craftbridge_android_test,
+# below) and the iPhone's device runner (tools/ios-device-test.sh) all build this way; the doctor reports the
+# same lines as gaps. Cargo reads a `RUSTFLAGS` or a profile of the shell's over the flags
+# craftbridge_target_env sets and over rust/Cargo.toml, so what a builder made under one would differ from
+# what the gate tested without a word.
 craftbridge_refuse_switches() {
   local refused name
   name="$(basename "$0" .sh)"
@@ -684,21 +687,65 @@ export CRAFTBRIDGE_SIMULATOR_LOCKS="${CRAFTBRIDGE_SIMULATOR_LOCKS:-$HOME/.cache/
 # The Xcode release the iOS build is made and tested with.
 export CRAFTBRIDGE_XCODE="26.6"
 
-# What building for the iOS device takes, written once for every run that compiles or runs one: the gate's
-# rust_mobile stage, tools/build-xcframework.sh and tools/ios-device-test.sh. gemm-f16 (through
-# candle-core, from EffectCraft) assembles fp16 instructions, which rustc's default CPU for
-# `aarch64-apple-ios`, the A7, lacks (`instruction requires: fullfp16`). The device code is built for the
-# A12, the oldest chip iOS 17 runs on (the package's minimum, `ios/sdk/Package.swift`), which has them: a
-# newer CPU lets LLVM use instructions the A12 lacks (the A13's dot products, for one), which stop an app
-# with an illegal instruction on a phone the package supports, so this moves only with that minimum. The
-# Simulator target defaults to a newer CPU, so the other triples need nothing. A target-specific flag, never
-# `target-cpu=native`, which is the host's. The gate refuses the variable in the environment it starts in,
-# so each run sets it itself, for the triple it names, in the shell that starts cargo:
-# `craftbridge_ios_target_env <triple>`.
-craftbridge_ios_target_env() {
+# The flags every build for a target is compiled with, `craftbridge_target_env <triple>`, written once for
+# every run that compiles or runs one: the gate's rust_mobile stage, the builders of what ships
+# (tools/build-android.sh, tools/build-xcframework.sh, tools/answers.sh) and the test runs on a device. Cargo
+# reads a target's flags from one variable and joins it with nothing, so all of a target's flags are set
+# here, in one value: a second place that set the variable would drop these without a word. The gate refuses
+# the variable in the environment it starts in, so each run sets it itself, for the triple it names, in the
+# shell that starts cargo.
+#
+# Every target's panics name their source from the cargo or the rustup folder, never from the home folder
+# those stand in: a compiled library holds the path of each source file it can report a panic of, and what
+# ships would name the user of the machine that built it (AGENTS.md §1).
+# `/cargo/registry/src/…/image-0.25.10/src/…` still says the crate, its version and the file. Cargo's own
+# setting for it, a profile's `trim-paths`, is not stable in the pinned release. The home folder itself is
+# named `~`, for a source that stands elsewhere in it. rustc knows a folder by the spelling it is given
+# and takes the last flag that fits, so each folder is given as it is set and as the system resolves it,
+# and stands after every folder it lies in, which is how the C locale sorts them: a tab comes before a
+# slash.
+#
+# The iOS device: gemm-f16 (through candle-core, from EffectCraft) assembles fp16 instructions, which rustc's
+# default CPU for `aarch64-apple-ios`, the A7, lacks (`instruction requires: fullfp16`). The device code is
+# built for the A12, the oldest chip iOS 17 runs on (the package's minimum, `ios/sdk/Package.swift`), which
+# has them: a newer CPU lets LLVM use instructions the A12 lacks (the A13's dot products, for one), which stop
+# an app with an illegal instruction on a phone the package supports, so this moves only with that minimum.
+# The Simulator target defaults to a newer CPU. A target-specific flag, never `target-cpu=native`, which is
+# the host's.
+#
+# Android: the aarch64 library carries the `fp16` target feature, Rust's name for LLVM's `fullfp16`, for the
+# same assembly; rustc passes LLVM's own spelling through only as an unknown feature it warns may be unsound.
+# The other target's code takes no such feature. Every Android target links with its relative relocations
+# packed (RELR), which the loader reads as a bitmap in place of 24 bytes each, and packed under Android's own
+# tags: those are the ones the minSdk's loader knows (API 28 and later), while the ELF standard's, which the
+# linker writes unless it is told otherwise, are read from API 30, so on an API 29 phone a library linked with
+# them loads with none of its pointers relocated and crashes at the first one used. `cargo xtask
+# android-library` reads the packing and its tags back from each library built.
+craftbridge_target_env() {
+  local folder name flags=""
+  while IFS=$'\t' read -r folder name; do
+    flags="$flags --remap-path-prefix=$folder=$name"
+  done < <(
+    LC_ALL=C sort -u < <(
+      while IFS=$'\t' read -r folder name; do
+        printf '%s\t%s\n' "$folder" "$name"
+        if folder="$(cd "$folder" 2>/dev/null && pwd -P)"; then printf '%s\t%s\n' "$folder" "$name"; fi
+      done < <(printf '%s\t%s\n' "$HOME" "~" "${CARGO_HOME:-$HOME/.cargo}" /cargo "${RUSTUP_HOME:-$HOME/.rustup}" /rustup)
+    )
+  )
+  # A build for the host alone reads no pins, and no host is an Android target.
+  if [ -n "${CRAFTBRIDGE_ANDROID_TARGETS:-}" ] && craftbridge_is_android_target "$1"; then
+    flags="$flags -C link-arg=-Wl,--pack-dyn-relocs=relr,--use-android-relr-tags"
+  fi
   case "$1" in
-    aarch64-apple-ios) export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="-C target-cpu=apple-a12" ;;
+    aarch64-apple-ios) flags="$flags -C target-cpu=apple-a12" ;;
+    aarch64-linux-android) flags="$flags -C target-feature=+fp16" ;;
   esac
+  export "CARGO_TARGET_$(craftbridge_target_in_capitals "$1")_RUSTFLAGS=${flags# }"
+}
+# A target as Cargo writes it in the names of the variables it reads for that target alone.
+craftbridge_target_in_capitals() {
+  printf '%s' "$1" | tr '[:lower:]-' '[:upper:]_'
 }
 
 # SwiftLint runs the Swift stage's built-in rules from `ios/sdk/.swiftlint.yml` (`missing_docs`). The gate
@@ -739,22 +786,13 @@ craftbridge_android_targets() {
   for target in $CRAFTBRIDGE_ANDROID_TARGETS; do printf '%s\n' "$target"; done
 }
 
-# What building for an Android target takes, written once for every run that compiles or runs one: the
-# gate's rust_mobile stage, tools/build-android.sh and a test run on a device or an emulator. The NDK is the
-# installed one of the pinned major; the platform level is the module's minSdk, below which the NDK's own
-# libraries (the media and image reader calls) lack symbols the library links. The aarch64 library carries
-# the `fp16` target feature, Rust's name for LLVM's `fullfp16`, which gemm-f16's half-precision assembly
-# assembles only with; rustc passes LLVM's own spelling through only as an unknown feature it warns may be
-# unsound. A target-specific flag, never `target-cpu=native`, which is the host's, and none for the other
-# target, whose code takes no such feature. Every Android target links with its relative relocations packed
-# (RELR), which the loader reads as a bitmap in place of 24 bytes each, and packed under Android's own tags:
-# those are the ones the minSdk's loader knows (API 28 and later), while the ELF standard's, which the
-# linker writes unless it is told otherwise, are read from API 30, so on an API 29 phone a library linked
-# with them loads with none of its pointers relocated and crashes at the first one used. `cargo xtask
-# android-library` reads the packing and its tags back from each library built. Must run in the shell that
-# starts cargo.
+# What building for an Android target takes beside its flags (craftbridge_target_env, above, which this calls
+# for each), written once for every run that compiles or runs one: the gate's rust_mobile stage,
+# tools/build-android.sh and a test run on a device or an emulator. The NDK is the installed one of the pinned
+# major; the platform level is the module's minSdk, below which the NDK's own libraries (the media and image
+# reader calls) lack symbols the library links. Must run in the shell that starts cargo.
 craftbridge_android_env() {
-  local ndk target flags
+  local ndk target
   if ! ndk="$(craftbridge_ndk_home)"; then
     echo "$(basename "$0" .sh): no Android NDK r$CRAFTBRIDGE_NDK_MAJOR under $ANDROID_HOME/ndk: run tools/doctor.sh for the fix" >&2
     return 1
@@ -765,14 +803,8 @@ craftbridge_android_env() {
   fi
   export ANDROID_NDK_HOME="$ndk" CARGO_NDK_PLATFORM="$CRAFTBRIDGE_ANDROID_MIN_SDK"
   for target in $CRAFTBRIDGE_ANDROID_TARGETS; do
-    flags="-C link-arg=-Wl,--pack-dyn-relocs=relr,--use-android-relr-tags"
-    case "$target" in aarch64-linux-android) flags="$flags -C target-feature=+fp16" ;; esac
-    export "CARGO_TARGET_$(craftbridge_target_in_capitals "$target")_RUSTFLAGS=$flags"
+    craftbridge_target_env "$target"
   done
-}
-# A target as Cargo writes it in the names of the variables it reads for that target alone.
-craftbridge_target_in_capitals() {
-  printf '%s' "$1" | tr '[:lower:]-' '[:upper:]_'
 }
 # cargo-ndk, the official tool, names the NDK's compilers and archiver for a target, and only it links: the
 # linker it names is cargo-ndk itself, which links with the NDK when `cargo ndk` started the build and not

@@ -26,7 +26,8 @@ impl Plugin {
     pub(crate) fn plan(folder: &Path, step: &Step, reads: bool) -> Result<String, String> {
         let reads = reads.then(|| crate::replies::beside(folder));
         let calls = step.calls.iter().map(|call| call.in_folder(folder)).collect();
-        let plan = Plan { host: step.host.in_folder(folder), calls, under_way: step.under_way, reads };
+        let failures = crate::check::failures()?.to_vec();
+        let plan = Plan { host: step.host.in_folder(folder), calls, under_way: step.under_way, reads, failures };
         serde_json::to_string(&plan).map_err(|error| format!("cannot write the step's calls: {error}"))
     }
 }

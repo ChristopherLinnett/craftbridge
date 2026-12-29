@@ -5,7 +5,7 @@ use crate::documents::{canonical, difference, same, set_aside, stream, without_f
 use crate::frames::{Clip, Closeness, NAMED, conform, pixels};
 use crate::oracle::{Outcome, Side};
 use crate::timings;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -108,15 +108,18 @@ pub(crate) fn unheld(scenario: &Scenario, side: &Ran) -> Vec<String> {
 
 /// A failure a step can answer inside its output: a row of the table `failure` of `runner-rules.toml`, which says how
 /// one is reported and where it is stated. The rows are the rule, and every runner reads them there.
-#[derive(Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Failure {
+pub(crate) struct Failure {
     reports: BTreeMap<String, String>,
     fields: Vec<String>,
 }
 
 /// The rows of the table, read once, or why they do not read: a runner without them can judge no step.
-static FAILURES: LazyLock<Result<Vec<Failure>, String>> = LazyLock::new(|| crate::rules::runner_rules("failure"));
+pub(crate) fn failures() -> Result<&'static [Failure], String> {
+    static ROWS: LazyLock<Result<Vec<Failure>, String>> = LazyLock::new(|| crate::rules::runner_rules("failure"));
+    ROWS.as_deref().map_err(Clone::clone)
+}
 
 impl Failure {
     /// Whether `answer` reports the failure.
@@ -131,27 +134,25 @@ impl Failure {
     }
 }
 
-/// The failures `document` reports, each as its own fields, with the index of its answer in front where the document
-/// is a list of them. None for a document that reports no failure. Only the corpus reads these: they are an answer,
-/// not a run that ended, so nothing outside this rule holds a step to them.
-fn reported(document: &Value) -> Result<Vec<Vec<String>>, String> {
-    let failures = FAILURES.as_ref().map_err(Clone::clone)?;
+/// The failures of `rows` that `document` reports, each as its own fields, with the index of its answer in front where
+/// the document is a list of them. None for a document that reports no failure. Only the corpus reads these: they are
+/// an answer, not a run that ended, so nothing outside this rule holds a step to them.
+fn reported(document: &Value, rows: &[Failure]) -> Vec<Vec<String>> {
     let answers: Vec<(String, &Value)> = match document {
         Value::Array(members) => members.iter().enumerate().map(|(index, member)| (format!("/{index}"), member)).collect(),
         answer => vec![(String::new(), answer)],
     };
     let of = |(at, answer): (String, &Value)| {
-        let reported = failures.iter().filter(|failure| failure.reported_by(answer));
+        let reported = rows.iter().filter(|failure| failure.reported_by(answer));
         reported.map(|failure| failure.fields.iter().map(|field| format!("{at}{field}")).collect()).collect::<Vec<_>>()
     };
-    Ok(answers.into_iter().flat_map(of).collect())
+    answers.into_iter().flat_map(of).collect()
 }
 
-/// Whether a call's answer, as its step prints it, reports a failure in any of its documents: such a call ends its
-/// step, as a refused call does ([`crate::host::run`]).
-pub(crate) fn reports_a_failure(answer: &str) -> Result<bool, String> {
-    let documents = stream(answer).unwrap_or_default();
-    documents.iter().try_fold(false, |failed, document| Ok(failed || !reported(document)?.is_empty()))
+/// Whether a call's answer, as its step prints it, reports a failure of `rows` in any of its documents: such a call
+/// ends its step, as a refused call does ([`crate::host::run`]).
+pub(crate) fn reports_a_failure(answer: &str, rows: &[Failure]) -> bool {
+    stream(answer).unwrap_or_default().iter().any(|document| !reported(document, rows).is_empty())
 }
 
 /// Whether an expectation of `pointer` is at the failure's own `field` or below it: a replay's failure is stated by
@@ -169,16 +170,18 @@ fn stated_by(pointer: &str, field: &str) -> bool {
 /// the side with the command line, and a run that gathers the reads compares a step with nothing, so without this a
 /// document left by calls that ended in a failure would be described as readily as one a whole step answered.
 fn unstated(scenario: &Scenario, outputs: &[Outcome]) -> Vec<String> {
+    let rows = match failures() {
+        Ok(rows) => rows,
+        Err(unread) => return vec![unread],
+    };
     let mut failures = Vec::new();
     for (step, output) in outputs.iter().enumerate() {
         // An output that is no JSON reports nothing: the expectation that reads it names it in its own words.
         for (index, document) in stream(&output.stdout).unwrap_or_default().iter().enumerate() {
             let held: Vec<&Expect> = scenario.expects.iter().filter(|expect| expect.step == step && expect.output == index).collect();
             let stated = |fields: &Vec<String>| fields.iter().any(|field| held.iter().any(|expect| stated_by(&expect.pointer, field)));
-            match reported(document) {
-                Ok(reported) if reported.iter().all(stated) => {}
-                Ok(_) => failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {}", canonical(document))),
-                Err(unread) => return vec![unread],
+            if !reported(document, rows).iter().all(stated) {
+                failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {}", canonical(document)));
             }
         }
     }

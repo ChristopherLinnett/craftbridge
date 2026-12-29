@@ -21,8 +21,7 @@ unset $(git rev-parse --local-env-vars 2>/dev/null)
 # shellcheck source=tools/env.sh
 source "$(dirname "$0")/env.sh"
 cd "$CRAFTBRIDGE_ROOT"
-# What ships is built as the gate builds: a `RUSTFLAGS` or a profile in the shell's environment, which cargo
-# reads over the CPU target tools/env.sh sets, would change the library without a word.
+# What ships is built as the gate builds it, for the reason tools/env.sh gives with the refusal.
 craftbridge_refuse_switches || exit 1
 
 regenerate="$(craftbridge_regenerates_bindings "$@")" || exit 64
@@ -35,11 +34,13 @@ craftbridge_remove_on_exit "$work"
 # run of it that is ended ends that step's process with it and waits for it, as tools/env.sh says where the
 # guard stands.
 craftbridge_guarded_run craftbridge_xtask_build_exec "$work"
+craftbridge_guarded_run craftbridge_xtask_exec "$work" pins >"$work/pins"
+craftbridge_load_pins <"$work/pins"
 
 if [ "$regenerate" = yes ]; then craftbridge_guarded_run craftbridge_xtask_exec "$work" generate; fi
-# The device slice is built for the CPU target tools/env.sh sets once for every build for the iOS device,
-# and says why, so the library that ships is the code the gate's iOS clippy and the device runner compile;
-# xtask hands the variable on to the cargo it starts.
-craftbridge_ios_target_env aarch64-apple-ios
+# Each slice is built with the flags tools/env.sh sets once for every build for its target, and says why, so
+# the library that ships is the code the gate's iOS clippy and the device runner compile; xtask hands the
+# variables on to the cargo it starts.
+for target in $CRAFTBRIDGE_RUST_TARGETS; do craftbridge_target_env "$target"; done
 craftbridge_guarded_run craftbridge_xtask_exec "$work" xcframework
 craftbridge_passed=1

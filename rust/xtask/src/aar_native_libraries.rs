@@ -43,11 +43,12 @@ fn missing(listing: &str, want: &[String]) -> Vec<String> {
     want.iter().filter(|entry| !listing.lines().any(|line| line == **entry)).cloned().collect()
 }
 
-/// The listing `jar` prints of `aar`, or why it could not be had.
-fn listing(jar: &Path, aar: &Path) -> Result<String, String> {
-    let output = Command::new(jar).args(["--list", "--file"]).arg(aar).output().map_err(|error| format!("cannot run {}: {error}", jar.display()))?;
+/// What `jar`, a call of the JDK's own tool, printed, or why it could not be had.
+pub(crate) fn printed_by(jar: &mut Command) -> Result<String, String> {
+    let tool = Path::new(jar.get_program()).display().to_string();
+    let output = jar.output().map_err(|error| format!("cannot run {tool}: {error}"))?;
     if !output.status.success() {
-        return Err(format!("{} exited with {}: {}", jar.display(), output.status, String::from_utf8_lossy(&output.stderr).trim()));
+        return Err(format!("{tool} exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
@@ -69,7 +70,7 @@ fn check(jar: &Path, root: &Path, module: &str, aar: &Path) -> Result<Report, St
     };
     let library = crate::layers::android_library_file()?;
     let want: Vec<String> = abis.iter().map(|abi| entry(abi, &library)).collect();
-    let absent = missing(&listing(jar, aar)?, &want);
+    let absent = missing(&printed_by(Command::new(jar).args(["--list", "--file"]).arg(aar))?, &want);
     if !absent.is_empty() {
         return Err(format!("its jni/ holds no {}: an app that installs it has no engine to load", absent.join(", no ")));
     }
