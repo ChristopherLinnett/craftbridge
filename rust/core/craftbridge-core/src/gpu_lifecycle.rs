@@ -13,7 +13,7 @@ use crate::error::CraftError;
 use crate::gpu::{GpuChoice, GpuDevice};
 use crate::gpu_refusal::{need_device, need_surface};
 use crate::platform::memory::give_back_freed_memory;
-use crate::preview::{Attaching, Surface, SurfaceMaker};
+use crate::preview::{Attaching, FramesBefore, Surface, SurfaceMaker};
 use crate::surface::Presented;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -48,6 +48,8 @@ pub(crate) struct GpuLifecycle {
     /// The device the app was handed, kept for its failure notice: `Some` only while the app holds
     /// a real device, so the engine is on the GPU exactly when this is.
     held: Option<GpuDevice>,
+    /// The frames the presents left on that device.
+    frames: FramesBefore,
 }
 
 impl GpuLifecycle {
@@ -56,7 +58,7 @@ impl GpuLifecycle {
     /// the CPU with `info.gpu` saying why: no GPU with `Preferred` is not a failure to start (plan
     /// §16).
     pub(crate) fn start(app: &mut dyn CraftApp, choice: GpuChoice) -> Self {
-        let mut lifecycle = Self { choice, preview: None, slots: HashMap::new(), next_slot: 0, held: None };
+        let mut lifecycle = Self { choice, preview: None, slots: HashMap::new(), next_slot: 0, held: None, frames: FramesBefore::default() };
         if let Err(refused) = guarded(|| lifecycle.attach(app)).flatten() {
             // A start has no caller to throw the refusal to, so the app is handed it as its CPU note
             // and `info.gpu` names it, rather than a note that says nothing of why.
@@ -128,12 +130,15 @@ impl GpuLifecycle {
     /// a present is never answered with the answer of a present before it, and one that failed
     /// leaves none to read. Every answer of [`GpuLifecycle::present_preview`] is here too, and means
     /// the same: the app, the surface and the session are touched in no other way. The app is asked for
-    /// its frame only once the GPU has finished the frames before it ([`Surface::caught_up`]), and on no
-    /// device lost by then: such a present answers as every one after it does.
+    /// its frame only once the GPU has at most one before it left to finish ([`Surface::caught_up`]), and on
+    /// no device lost by then: such a present answers as every one after it does.
     pub(crate) fn present_shown(&mut self, slot: Slot, app: &mut dyn CraftApp, params: Value) -> Result<Presented> {
-        let surface = self.surface(slot)?;
-        let _ = surface.take_answer();
-        let caught_up = surface.caught_up();
+        let mut frames = std::mem::take(&mut self.frames);
+        let caught_up = self.surface(slot).and_then(|surface| {
+            let _ = surface.take_answer();
+            surface.caught_up(&mut frames)
+        });
+        self.frames = frames;
         // wgpu may tell of a lost device only in that wait, and answers the wait as met all the same.
         self.settle(app);
         let surface = self.surface(slot)?;
@@ -270,6 +275,7 @@ impl GpuLifecycle {
     pub(crate) fn release(&mut self, app: &mut dyn CraftApp) -> Result<()> {
         let surfaces: Vec<Surface> = self.preview.take().into_iter().chain(self.slots.drain().map(|(_, surface)| surface)).collect();
         let device = self.held.take();
+        self.frames = FramesBefore::default();
         let mut released = Ok(());
         for surface in surfaces {
             released = dispose(released, move || drop(surface));
@@ -361,9 +367,11 @@ mod tests {
         /// While set, each tick renders where the app is, as a call does, and logs where it rendered.
         log_ticks: AtomicBool,
         /// While set, each present submits a frame the GPU is slow to finish, and notes first in
-        /// `idle_at_present` whether the GPU had finished everything before it.
+        /// `left_at_present` how many of those before it the GPU had not finished, and whether the surface
+        /// says it had finished them all.
         slow_frames: AtomicBool,
-        idle_at_present: Mutex<Vec<bool>>,
+        left_at_present: Mutex<Vec<(usize, bool)>>,
+        slow_frames_done: Arc<AtomicUsize>,
         /// What each tick answers: whether work runs, so that the engine ticks again at its next beat.
         running: AtomicBool,
         /// While set, an export stops after its first beat until the test opens `release`, and after
@@ -495,9 +503,18 @@ mod tests {
             self.shared.log("present".to_string());
             if self.shared.slow_frames.load(Ordering::SeqCst) {
                 let device = self.shared.devices.lock().unwrap().last().cloned().expect("the test keeps the device");
-                let idle = device.poll(wgpu::PollType::Poll).is_ok_and(|status| status.is_queue_empty());
-                self.shared.idle_at_present.lock().unwrap().push(idle);
-                slow_frame(&device, self.queue.as_ref().expect("the app holds the device's queue"));
+                // A poll calls back the work that is done.
+                device.poll(wgpu::PollType::Poll).expect("the device answers");
+                let mut left = self.shared.left_at_present.lock().unwrap();
+                let before = left.len();
+                left.push((before - self.shared.slow_frames_done.load(Ordering::SeqCst), surface.gpu_idle()));
+                drop(left);
+                let queue = self.queue.as_ref().expect("the app holds the device's queue");
+                slow_frame(&device, queue);
+                let done = self.shared.slow_frames_done.clone();
+                queue.on_submitted_work_done(move || {
+                    done.fetch_add(1, Ordering::SeqCst);
+                });
             }
             surface.present_frame(&FrameBytes::new(1, 1, PixelFormat::Rgba8Straight, vec![0, 0, 0, 255])?).map(drop)
         }
@@ -1199,25 +1216,50 @@ mod tests {
         Scripted::new((0, 0), []).maker()
     }
 
-    /// The app is asked for a frame only once the GPU has finished every one before it, whichever surface
-    /// took it: one that takes no frame holds the caller back in no way, and several in turn have one frame
-    /// on the GPU between them and not one each.
+    /// The maker of the surface `make` builds, with `change` made to it.
+    fn changed(make: SurfaceMaker, change: impl FnOnce(&mut Surface) + Send + 'static) -> SurfaceMaker {
+        Box::new(move |gpu: &GpuDevice| {
+            let mut surface = make(gpu)?;
+            change(&mut surface);
+            Ok(surface)
+        })
+    }
+
+    /// A phone's memory with room for any frame, and one with none for another.
+    const PLENTY: fn() -> std::result::Result<u64, String> = || Ok(8 << 30);
+    const SHORT: fn() -> std::result::Result<u64, String> = || Ok(1 << 30);
+
+    /// The app is asked for a frame with at most one before it left on the GPU, whichever surface took it: one
+    /// that takes no frame holds the caller back in no way, and several in turn have one frame on the GPU
+    /// between them and not one each. That one is really left there while the memory has room for another, so the
+    /// GPU draws as the CPU renders, and with less memory, or none known of, the GPU has finished every frame. The
+    /// surface says that it has, and never while one is left.
     #[test]
-    fn a_present_renders_only_once_the_gpu_has_finished_the_frames_before_it() {
-        let timing_out = || Scripted::new((8, 8), timeouts(6)).maker();
-        let shown: [(&str, Vec<SurfaceMaker>); 4] = [
-            ("a surface with no size", vec![of_no_size()]),
-            ("a surface whose frames time out", vec![timing_out()]),
-            ("three surfaces in turn", vec![of_no_size(), timing_out(), of_no_size()]),
-            ("a surface and an app's texture in turn", vec![of_no_size(), on_texture_held_by(Box::new(()))]),
+    fn a_present_renders_with_at_most_one_frame_left_on_the_gpu_and_with_none_where_memory_is_short() {
+        type Makers = fn() -> Vec<SurfaceMaker>;
+        const TIMING_OUT: fn() -> SurfaceMaker = || Scripted::new((8, 8), timeouts(6)).maker();
+        let shown: [(&str, Makers); 4] = [
+            ("a surface with no size", || vec![of_no_size()]),
+            ("a surface whose frames time out", || vec![TIMING_OUT()]),
+            ("three surfaces in turn", || vec![of_no_size(), TIMING_OUT(), of_no_size()]),
+            ("a surface and an app's texture in turn", || vec![of_no_size(), on_texture_held_by(Box::new(()))]),
         ];
         for (what, makers) in shown {
-            let (engine, shared) = engine_of_slow_frames();
-            let slots: Vec<_> = makers.into_iter().map(|make| attach_slot(&engine, make)).collect();
-            for slot in slots.iter().cycle().take(6) {
-                present_into(&engine, *slot).expect(what);
+            for (memory, memory_left, beside) in
+                [("plenty of memory", PLENTY, true), ("memory short", SHORT, false), ("memory unknown", || Err("no figure".to_string()), false)]
+            {
+                let (engine, shared) = engine_of_slow_frames();
+                let slots: Vec<_> =
+                    makers().into_iter().map(|make| attach_slot(&engine, changed(make, move |surface| surface.memory_left = memory_left))).collect();
+                for slot in slots.iter().cycle().take(6) {
+                    present_into(&engine, *slot).expect(what);
+                }
+                let left = shared.left_at_present.lock().unwrap();
+                let none = left.iter().filter(|left| left.0 == 0).count();
+                let one = left.iter().filter(|left| **left == (1, false)).count();
+                assert_eq!((none + one, one > 0), (6, beside), "{what}, {memory}: the frames left at each present, and whether the GPU was idle: {left:?}");
+                assert!(beside || left.iter().all(|left| left.1), "{what}, {memory}: the GPU was idle at every present, and the surface said {left:?}");
             }
-            assert_eq!(*shared.idle_at_present.lock().unwrap(), [true; 6], "{what}: a frame was rendered with the last still on the GPU");
         }
     }
 
@@ -1232,15 +1274,15 @@ mod tests {
             [("a surface", of_no_size(), Ok(Presented::Skipped)), ("an app's texture", on_texture_held_by(Box::new(())), Err(out_of_time))]
         {
             let (engine, shared) = engine_of_slow_frames();
-            let rendered = || shared.idle_at_present.lock().unwrap().len();
+            let rendered = || shared.left_at_present.lock().unwrap().len();
             let patient = attach_slot(&engine, of_no_size());
+            // Short of memory, so that it waits for the frame just submitted.
             let impatient = attach_slot(
                 &engine,
-                Box::new(move |gpu: &GpuDevice| {
-                    let mut surface = make(gpu)?;
+                changed(make, |surface| {
                     surface.frames_bound = Duration::ZERO;
-                    Ok(surface)
-                }) as SurfaceMaker,
+                    surface.memory_left = SHORT;
+                }),
             );
             // On a loaded machine the GPU may be done before the next present asks, which then renders.
             let ran_out = eventually(|| {
@@ -1258,14 +1300,15 @@ mod tests {
         }
     }
 
-    /// A device lost after a present, whose frame a surface leaves on it, is told of only by the next present's
-    /// wait, which wgpu answers as met. The GPU is given up there and then: that present renders nothing, and is
-    /// refused as every one after it is.
+    /// A device lost after a present, whose frame a surface leaves on it, is told of only once the GPU is done
+    /// with that frame, in a wait which wgpu answers as met. The next present makes that wait even where the
+    /// memory has room for another frame, and the GPU is given up there and then: that present renders nothing,
+    /// and is refused as every one after it is.
     #[test]
     fn a_device_lost_after_a_present_goes_before_the_app_renders_the_next() {
         for (what, make) in [("a surface", of_no_size()), ("an app's texture", on_texture_held_by(Box::new(())))] {
             let (engine, shared) = engine_of_slow_frames();
-            let surface = attach_slot(&engine, make);
+            let surface = attach_slot(&engine, changed(make, |surface| surface.memory_left = PLENTY));
             present_into(&engine, surface).expect(what);
             shared.devices.lock().unwrap().last().expect("the test keeps the device").destroy();
             assert!(!shared.notice(0).failed(), "{what}: the loss was told of before the wait");
@@ -1276,20 +1319,27 @@ mod tests {
     }
 
     /// The GPU given up right after a present, with its frame still on it, goes with nothing left to wait
-    /// for, and the engine previews again on the device it is given back.
+    /// for, and the engine previews again on the device it is given back, busy with other work as its first
+    /// preview is asked for: that one waits for no frame of the device before, which had many more submissions.
     #[test]
     fn a_suspend_right_after_a_present_leaves_the_next_device_nothing_to_wait_for() {
-        let (engine, shared) = engine_of_slow_frames();
-        let surface = attach_slot(&engine, of_no_size());
-        assert_eq!(present_into(&engine, surface), Ok(Presented::Skipped));
+        let (engine, _shared) = engine_of_slow_frames();
+        let surface = attach_slot(&engine, changed(of_no_size(), |surface| surface.memory_left = PLENTY));
+        for _ in 0..12 {
+            assert_eq!(present_into(&engine, surface), Ok(Presented::Skipped));
+        }
         assert_eq!(engine.suspend_gpu(), Ok(()));
         assert_eq!(refusal(present_into(&engine, surface)), Some(GpuRefusal::NoDevice));
         assert_eq!(engine.resume_gpu(), Ok(None));
-        let surface = attach_slot(&engine, of_no_size());
+        let busy: SurfaceMaker = Box::new(|gpu: &GpuDevice| {
+            let (_, device, queue) = gpu.parts().expect("a maker runs only on a device");
+            slow_frame(device, queue);
+            of_no_size()(gpu)
+        });
+        let surface = attach_slot(&engine, changed(busy, |surface| surface.memory_left = PLENTY));
         for _ in 0..2 {
             assert_eq!(present_into(&engine, surface), Ok(Presented::Skipped));
         }
-        assert_eq!(*shared.idle_at_present.lock().unwrap(), [true; 3]);
     }
 
     /// One of two surfaces attached by handle is resized: its next present answers the resize and

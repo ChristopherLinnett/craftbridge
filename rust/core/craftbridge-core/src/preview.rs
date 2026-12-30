@@ -15,7 +15,10 @@ use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat, check_raw_length, premultiply_rgba};
 use crate::gpu::{GpuDevice, validated};
 use crate::gpu_refusal::need_device;
-use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain, WRITE_BOUND, gpu_waited, wait_for_gpu};
+use crate::platform::memory::available_memory;
+use crate::surface::{
+    Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain, WRITE_BOUND, gpu_waited, unless_the_device_fails, wait_for_gpu,
+};
 use std::time::Duration;
 
 /// A platform's call to make its preview surface on the engine's device. It is built on the
@@ -78,6 +81,34 @@ pub struct Surface {
     /// How long a present waits for the frames before its own ([`Surface::caught_up`]): [`WRITE_BOUND`], and
     /// less in a test that has the wait run out.
     pub(crate) frames_bound: Duration,
+    /// The memory the app may still take: [`available_memory`], and a figure of its own in a test.
+    pub(crate) memory_left: fn() -> std::result::Result<u64, String>,
+    /// What [`Surface::gpu_idle`] answers, as the last [`Surface::caught_up`] found it.
+    gpu_idle: bool,
+}
+
+/// What the engine keeps of the frames before a present, into whichever slot: it belongs to the device they
+/// were submitted on, and goes with it.
+#[derive(Debug, Default)]
+pub(crate) struct FramesBefore {
+    /// The end of the frames before the last one, as the last present marked it.
+    ended: Option<wgpu::SubmissionIndex>,
+    /// The memory left when the GPU last held no frame.
+    free: Option<u64>,
+}
+
+/// The memory a frame rendered beside the last is to leave the app: 1 GiB for the app's own work, and half of
+/// that again, since the frame may be larger than the last, and has to take new textures where the last had those
+/// its compositor kept.
+const MEMORY_KEPT: u64 = 3 << 29;
+
+impl FramesBefore {
+    /// Whether another frame as large as the last fits beside it with [`MEMORY_KEPT`] to spare, when `left` is
+    /// what the last leaves. What is missing since the GPU held none is what the last took, or more. Without both
+    /// figures none is known to fit.
+    fn leave_room(&self, left: Option<u64>) -> bool {
+        left.zip(self.free).is_some_and(|(left, free)| left >= MEMORY_KEPT.saturating_add(free.saturating_sub(left)))
+    }
 }
 
 /// What a [`Surface`] draws its frames into, each through the same blit: the swapchain the platform
@@ -106,29 +137,59 @@ impl Surface {
         self.answer.take()
     }
 
-    /// Wait for the GPU to finish every frame before the next is rendered, and answer whether it has. An app
-    /// submits a frame and does not wait for it, and wgpu holds every texture the frame used until the GPU is
-    /// done with it, hundreds of megabytes for a 4K one. Nothing else holds a caller back: a swapchain hands out its
-    /// next image while the GPU still works on the last, and a surface that takes no frame hands out none, so
-    /// without this wait the frames of a caller faster than the GPU pile up until the system ends the app.
+    /// Wait until the GPU has at most one frame left to finish, or none where the memory left is short of another,
+    /// and answer whether it came to that. An app submits a frame and does not wait for it, and wgpu holds every
+    /// texture the frame used until the GPU is done with it, hundreds of megabytes for a 4K one. Nothing else holds
+    /// a caller back: a swapchain hands out its next image while the GPU still works on the last, and a surface
+    /// that takes no frame hands out none, so without this wait the frames of a caller faster than the GPU pile up
+    /// until the system ends the app.
     ///
-    /// The wait is for all that was submitted on the device, which is the previews' own work, into whichever
-    /// slot: an export has the engine to itself until it ends, and another engine has a device of its own.
-    /// Whatever else were submitted would run before the next frame in any case, on the device's one queue.
+    /// The frame that may be left lets the GPU draw it while the CPU makes the next: with none, each waits for the
+    /// other, and a preview takes as long as both. What decides is the memory left ([`FramesBefore::leave_room`]),
+    /// which costs a present about a tenth of a millisecond to read.
+    ///
+    /// The wait is for all that was submitted on the device before that frame, which is the previews' own work,
+    /// into whichever slot: an export has the engine to itself until it ends, and another engine has a device of
+    /// its own. Whatever else were submitted would run before the next frame in any case, on the device's one queue.
     ///
     /// A wait that runs out answers `false` for a platform's surface, which goes on showing its last frame: a
     /// frame the GPU takes long over is no fault, and the present after it waits again. An app's texture has
     /// no last frame to show, so its present answers [`CraftError::Gpu`], as it does when its own write is not
     /// done in time, and the app does not hand its compositor a texture nothing was drawn into.
     ///
-    /// The empty submission takes with it the upload of a frame the surface did not take, which wgpu
-    /// otherwise keeps for a submission that never comes.
-    pub(crate) fn caught_up(&self) -> Result<bool> {
-        validated(&self.device, "submitting the preview's last upload", || self.queue.submit([]))?;
-        match (wait_for_gpu(&self.device, None, self.frames_bound)?, &self.target) {
-            (Err(wgpu::PollError::Timeout), Target::Swapchain(_)) => Ok(false),
-            (waited, _) => gpu_waited(waited, "waiting for the GPU before rendering the next preview").map(|()| true),
+    /// The empty submission marks the end of the frames before this present, for the next one to wait for, and
+    /// takes with it the upload of a frame the surface did not take, which wgpu otherwise keeps for a submission
+    /// that never comes.
+    pub(crate) fn caught_up(&mut self, frames: &mut FramesBefore) -> Result<bool> {
+        // Read before the poll, which lets go of what the GPU is done with, so that the last frame counts whole.
+        let left = (self.memory_left)().ok();
+        let polled = unless_the_device_fails(|| self.device.poll(wgpu::PollType::Poll))?;
+        self.gpu_idle = polled.is_ok_and(|status| status.is_queue_empty());
+        let before = validated(&self.device, "submitting the preview's last upload", || frames.ended.replace(self.queue.submit([])))?;
+        if !self.gpu_idle {
+            // A lost device refuses a submission in silence and tells of its loss once it has nothing left to do,
+            // so there the wait is for everything, and the engine hears of it before the app renders.
+            let marked = wait_for_gpu(&self.device, frames.ended.clone(), Duration::ZERO)?;
+            let lost = matches!(marked, Err(wgpu::PollError::WrongSubmissionIndex(..)));
+            let beside = !lost && frames.leave_room(left);
+            match (wait_for_gpu(&self.device, before.filter(|_| beside), self.frames_bound)?, &self.target) {
+                (Err(wgpu::PollError::Timeout), Target::Swapchain(_)) => return Ok(false),
+                (waited, _) => gpu_waited(waited, "waiting for the GPU before rendering the next preview")?,
+            }
+            self.gpu_idle = !beside;
         }
+        if self.gpu_idle {
+            frames.free = (self.memory_left)().ok();
+        }
+        Ok(true)
+    }
+
+    /// Whether the GPU had finished every frame before the one a present asks the app for. What waits for the
+    /// GPU, as a compositor's upkeep between two frames may, costs nothing then, and otherwise the time the
+    /// frame still on the GPU takes.
+    #[must_use]
+    pub const fn gpu_idle(&self) -> bool {
+        self.gpu_idle
     }
 
     /// Upload a CPU-rendered frame and present it as [`Surface::present`] does (§17's CPU step).
@@ -239,7 +300,7 @@ impl Surface {
     }
 
     fn with_target(target: Target, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        Self { target, device, queue, upload: None, answer: None, identity: None, frames_bound: WRITE_BOUND }
+        Self { target, device, queue, upload: None, answer: None, identity: None, frames_bound: WRITE_BOUND, memory_left: available_memory, gpu_idle: false }
     }
 
     /// Upload straight-RGBA `data`, premultiplied, to the reusable texture sized for a `width` by
@@ -336,6 +397,28 @@ mod tests {
         assert_eq!((wider.width(), wider.height()), (4, 5));
     }
 
+    /// Another frame has room beside the last while one as large would leave [`MEMORY_KEPT`]: not on the memory
+    /// left alone, which a large frame may take whole. Memory that others have given back since the GPU was
+    /// last idle is no frame's.
+    #[test]
+    fn a_frame_has_room_beside_the_last_while_one_as_large_would_leave_the_memory_kept() {
+        const MIB: u64 = 1 << 20;
+        for (what, free, left, room) in [
+            ("a frame of 500 MiB, of 3,050", Some(3050), Some(2550), true),
+            ("a frame of 1,350 MiB, of 3,050", Some(3050), Some(1700), false),
+            ("one as large, of 6,150", Some(6150), Some(4800), true),
+            ("just room", Some(2536), Some(2036), true),
+            ("a MiB less than room", Some(2535), Some(2035), false),
+            ("more left than when the GPU was idle", Some(1000), Some(1536), true),
+            ("little left, and more than when the GPU was idle", Some(1000), Some(1535), false),
+            ("what the GPU leaves idle not known", None, Some(8000), false),
+            ("what is left not known", Some(8000), None, false),
+        ] {
+            let frames = FramesBefore { ended: None, free: free.map(|free| free * MIB) };
+            assert_eq!(frames.leave_room(left.map(|left| left * MIB)), room, "{what}");
+        }
+    }
+
     /// wgpu keeps a frame's upload until something is submitted, and a surface that takes no frame has nothing
     /// submitted for it, so the wait before the next frame lets the last one's go. What a process holds is
     /// the work of every test in it, so a process of its own holds the frames.
@@ -354,15 +437,16 @@ mod tests {
         let rig = rig();
         let mut preview = surface(&rig.device, &rig.queue, Scripted::new((0, 0), []));
         let frame = cpu_frame(SIDE, SIDE, [255, 0, 0, 255]);
+        let mut before = FramesBefore::default();
         let mut held_after = |frames| {
             for _ in 0..frames {
-                assert_eq!(preview.caught_up(), Ok(true));
+                assert_eq!(preview.caught_up(&mut before), Ok(true));
                 assert_eq!(preview.present_frame(&frame), Ok(Presented::Skipped));
             }
             crate::platform::memory::app_memory().unwrap().0
         };
-        let before = held_after(4);
-        let grown = held_after(FRAMES).saturating_sub(before);
+        let held = held_after(4);
+        let grown = held_after(FRAMES).saturating_sub(held);
         let one = u64::try_from(frame.data.len()).unwrap();
         assert!(grown < 8 * one, "{FRAMES} frames of {} MiB each left {} MiB more held", one >> 20, grown >> 20);
     }

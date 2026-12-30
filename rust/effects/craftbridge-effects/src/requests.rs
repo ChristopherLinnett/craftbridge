@@ -417,14 +417,15 @@ pub(crate) fn frame(backend: &mut Backend, params: &Value, format: PixelFormat) 
 /// resolved the same way, so a refusal of it is the `frame` call's, and drawn as [`picture`] makes it.
 /// `gpu` is the compositor's device when the app holds one.
 pub(crate) fn present(backend: &mut Backend, gpu: Option<&Gpu>, params: &Value, surface: &mut Surface) -> Result<()> {
-    let picture = picture(backend, gpu, params, surface.device().limits().max_texture_dimension_2d);
-    // Ended as EffectCraft's `passes::comp_frame` ends each of the frames it renders one after another, one
-    // that failed included: the compositor's texture pool ages its sizes by it. A pool never told so keeps
-    // the first sizes it held and drops the others, and each frame makes its large textures anew.
-    if let Some(gpu) = gpu {
+    // The end of the frame before, one that failed included, as EffectCraft's `passes::comp_frame` tells it of each
+    // frame it renders: the compositor's texture pool ages its sizes by it, and one never told keeps the first
+    // sizes it held and makes the textures of every other anew. It is told once the GPU has nothing left to draw
+    // and not as the frame is submitted, since the compositor waits there for the GPU to be done with the
+    // textures it has just let go, which after a growing blur is every frame.
+    if let Some(gpu) = gpu.filter(|_| surface.gpu_idle()) {
         gpu.frame_end();
     }
-    match picture? {
+    match picture(backend, gpu, params, surface.device().limits().max_texture_dimension_2d)? {
         Picture::Display(display) => surface.present(&display.texture)?,
         Picture::Pixels(frame) => surface.present_frame(&frame)?,
     };

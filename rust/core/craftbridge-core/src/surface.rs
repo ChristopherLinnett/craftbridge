@@ -329,8 +329,8 @@ pub enum Presented {
     /// size, is covered, or a wait ran out its bound and gave up. A wait on the platform gives up after
     /// a second: the wait for a free buffer, or for the platform to take the surface's new
     /// configuration, which then goes on apart and every present skips until the platform has taken
-    /// it. The wait for the GPU to finish the frames before this one gives up after five, and the frame
-    /// is not rendered. An app that drew no frame answers so too, having shown nothing either, and that
+    /// it. The wait for the GPU to be done with the frames before this one, all or all but the last, gives
+    /// up after five, and the frame is not rendered. An app that drew no frame answers so too, having shown nothing either, and that
     /// is the one way a texture the app owns answers it.
     Skipped,
 }
@@ -802,7 +802,7 @@ pub(crate) fn wait_for_gpu(device: &wgpu::Device, submission: Option<wgpu::Submi
 /// 30's `Device::poll` panics with a device's failure (`wgpu: src/backend/wgpu_core.rs:1916-1926`), which
 /// past here would answer as `Internal`, a fault of the engine's, where a caller is to draw again or attach
 /// once the GPU is back.
-fn unless_the_device_fails(wait: impl FnOnce() -> Waited) -> Result<Waited> {
+pub(crate) fn unless_the_device_fails(wait: impl FnOnce() -> Waited) -> Result<Waited> {
     guarded(wait).map_err(|failure| CraftError::gpu(format!("the device failed while the GPU was waited for: {failure}")))
 }
 
