@@ -12,6 +12,7 @@ use crate::gpu::GpuChoice;
 use crate::gpu_lifecycle::{GpuLifecycle, Slot};
 use crate::journal::{Journal, Recovery};
 use crate::platform::cpu;
+use crate::platform::memory::{give_back_freed_memory, give_back_freed_memory_when_it_runs_short};
 use crate::preview::{Attaching, SurfaceMaker};
 use crate::surface::Presented;
 use crate::tasks::{TaskListener, Tasks};
@@ -446,7 +447,7 @@ impl Engine {
     /// first; then the app, built where the start says; then the journal; then the hardware decoders,
     /// registered from what the platform answers (plan §18): on Android the codec list the app handed over
     /// before it started, so a start there with no list leaves every stream to the software decoders; then
-    /// the thread.
+    /// the ask to be told when memory runs short, which an engine at rest has to act on too; then the thread.
     fn launch<A: CraftApp + 'static>(folders: Option<&Folders>, build: impl FnOnce() -> Result<A>, gpu: GpuChoice) -> Result<Engine> {
         cpu::require_fp16(cpu::kernel_hwcap())?;
         let prepared = match folders {
@@ -463,6 +464,7 @@ impl Engine {
             None => (None, Recovery::default()),
         };
         craftbridge_media::register(true);
+        give_back_freed_memory_when_it_runs_short();
         Self::spawn(app, journal, recovery, gpu)
     }
 
@@ -1127,7 +1129,14 @@ fn run(
     let released = guarded(|| gpu.release(&mut *app)).flatten();
     // The listener is the caller's code, let go of through the disposer, before the session it heard of.
     let ended = dispose(ended.and(released), move || drop(tasks));
-    dispose(ended, move || drop(app))
+    let ended = dispose(ended, move || drop(app));
+    // The session holds the app's largest buffers, and a phone counts what the library an iOS app links keeps of
+    // what it was given back as the app's still: a freed mapping may wait there for the next block of its size.
+    // An export asks for what waits as it is let in; a close asks here, so an app that has let go of a session has
+    // its memory back even with no export to follow it. Where another engine is still running, the ask costs its
+    // next buffers a remap, which a process that had no such waiting would pay anyway.
+    give_back_freed_memory();
+    ended
 }
 
 /// The app, for work of its own the engine thread runs on it: a call or a tick. A device that failed since the app
@@ -2052,6 +2061,31 @@ mod tests {
         assert_eq!(closer.join().unwrap(), Ok(()));
         assert_eq!(blocked.join().unwrap(), Ok(Value::Null), "the call in flight was not finished before the thread stopped");
         assert_eq!(call(&engine, "echo"), Err(closed()), "the engine answered after it was closed");
+    }
+
+    /// A freed mapping of a size the allocator has seen waits for the next block of it, and a phone counts
+    /// what waits as the app's. An engine's close is where the app's largest buffers go with no export to
+    /// follow them, so the close asks for what waits: an app that has closed has its memory back.
+    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    #[test]
+    fn a_close_gives_back_what_the_sessions_freeing_left_waiting() {
+        // A size no other test of this crate frees.
+        crate::platform::allocator::gives_back_what_waits(6 << 20, || {
+            Engine::start(EchoApp, GpuChoice::CpuOnly).expect("the engine starts").close().expect("the engine closes");
+        });
+    }
+
+    /// An idle app frees and asks for nothing, so what waits stays with it until the system asks for memory. A start has
+    /// the system say so to the process itself, and the word gives back what waits.
+    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    #[test]
+    fn what_waits_goes_back_when_the_system_says_that_memory_runs_short() {
+        use crate::platform::memory::pressure;
+
+        let _engine = Engine::start(EchoApp, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(pressure::HEARS.get(), Some(&true), "the start left the system unasked");
+        // A size no other test of this crate frees.
+        crate::platform::allocator::gives_back_what_waits(7 << 20, || pressure::heard(std::ptr::null_mut()));
     }
 
     /// A close racing calls and another close keeps every promise `close` makes: a call handed over

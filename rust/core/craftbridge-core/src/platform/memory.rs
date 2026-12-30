@@ -10,7 +10,7 @@
 //! a caller holding work to the memory cannot tell a guess from a reading, and a guess too high lets the
 //! system end the app mid-export. Every decision is plain safe code that the host tests run: what a
 //! `/proc/meminfo` line says and in what unit, how the kernel's answers read, what an iPhone's two numbers
-//! come to, and the words of each failure. Only the calls into the system, which answer numbers, are `unsafe`.
+//! come to, and the words of each failure. Only the calls into the system are `unsafe`.
 
 use std::time::Duration;
 
@@ -42,16 +42,72 @@ pub fn available_memory() -> Result<u64, String> {
 /// for the next allocations, and the phone counts that as the app's: an iPhone ends an app past its limit with
 /// freed memory still in the allocator's hands.
 ///
-/// - On an iPhone nothing asks for it outright: `malloc_zone_pressure_relief` finds nothing to give there. The
-///   allocator lets go of what it keeps a share at a time, about once a second, and of large blocks only as the
+/// - On an iPhone nothing asks the system's allocator for it outright: `malloc_zone_pressure_relief` finds nothing to
+///   give there. It lets go of what it keeps a share at a time, about once a second, and of large blocks only as the
 ///   app allocates and frees: an idle app's stay with it. So each call allocates and frees a small block, and a
 ///   caller that waits for the memory calls this until [`available_memory`] shows it, for as long as
-///   [`FREED_MEMORY_SHOWS_WITHIN`] says.
+///   [`FREED_MEMORY_SHOWS_WITHIN`] says. The library an app links has `ReturningAllocator` for its large blocks, which
+///   gives back at once the few it keeps.
 /// - On Android the allocator returns a large block as it is freed, and this has it return the small ones it
 ///   keeps (`mallopt` with `M_PURGE`), at once.
-/// - Anywhere else this does nothing: the figure there is a whole machine's.
+/// - Anywhere else nothing is asked of the system's allocator: the figure there is a whole machine's.
 pub fn give_back_freed_memory() {
+    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    super::allocator::give_back();
     platform_give_back();
+}
+
+/// Has the system's own word that memory runs short give back the memory the app has freed ([`give_back_freed_memory`]),
+/// from now on and for as long as the process runs, whether an engine is at work or idle. The system tells it to the process
+/// itself, so no app has a warning to pass on. Asked again, it changes nothing.
+///
+/// Only an Apple phone's library keeps large freed blocks to give back then: anywhere else this does nothing.
+pub(crate) fn give_back_freed_memory_when_it_runs_short() {
+    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    pressure::hear();
+}
+
+/// The system's word that memory runs short, from `<dispatch/source.h>`.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+pub(crate) mod pressure {
+    use std::ffi::{c_ulong, c_void};
+    use std::ptr::null_mut;
+    use std::sync::OnceLock;
+
+    /// `DISPATCH_MEMORYPRESSURE_WARN` and `DISPATCH_MEMORYPRESSURE_CRITICAL`: the kinds of word that ask for memory.
+    const SHORT: c_ulong = 0x02 | 0x04;
+
+    /// Whether the system took the ask, once it was made.
+    pub(crate) static HEARS: OnceLock<bool> = OnceLock::new();
+
+    // In the system library every Apple process links.
+    unsafe extern "C" {
+        static _dispatch_source_type_memorypressure: c_void;
+        fn dispatch_source_create(kind: *const c_void, handle: usize, mask: c_ulong, queue: *mut c_void) -> *mut c_void;
+        fn dispatch_source_set_event_handler_f(source: *mut c_void, handler: extern "C" fn(*mut c_void));
+        fn dispatch_activate(source: *mut c_void);
+    }
+
+    /// What the system calls, on a thread of its own.
+    pub(crate) extern "C" fn heard(_: *mut c_void) {
+        super::give_back_freed_memory();
+    }
+
+    pub(super) fn hear() {
+        HEARS.get_or_init(|| {
+            // SAFETY: the kind is the system's own, its handle is 0 as the header asks, and no queue is the system's default
+            // one. The source is null, and then left alone, or a new one, which gets its handler before it starts and is
+            // never let go. The handler takes nothing and is there for as long as the process.
+            unsafe {
+                let source = dispatch_source_create(&raw const _dispatch_source_type_memorypressure, 0, SHORT, null_mut());
+                if !source.is_null() {
+                    dispatch_source_set_event_handler_f(source, heard);
+                    dispatch_activate(source);
+                }
+                !source.is_null()
+            }
+        });
+    }
 }
 
 /// How long [`available_memory`] may take to count memory the app has freed, while [`give_back_freed_memory`] is called
@@ -314,7 +370,7 @@ fn app_memory_left() -> usize {
 /// says this call answers as well. A Mac's kernel answers the same question of a process of its own, so a Mac's
 /// tests, and the Simulator's, make the call an iPhone's figure rests on.
 #[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
-fn app_memory() -> Result<(u64, u64), String> {
+pub(super) fn app_memory() -> Result<(u64, u64), String> {
     let mut info = task_vm_info::default();
     let mut count = words(size_of::<task_vm_info>());
     // SAFETY: `mach_task_self` names this process's own task and takes nothing; `task_info` writes at most

@@ -259,6 +259,14 @@ pub(crate) fn reached<'a>(command: &'a str, params: &'a Value) -> impl Iterator<
     }))
 }
 
+/// The command by which an app empties the caches.
+const PURGE: &str = "edit.purge";
+
+/// Whether one call reaches a purge of the caches.
+pub(crate) fn purges(command: &str, params: &Value) -> bool {
+    reached(command, params).any(|(reached, _)| reached == PURGE)
+}
+
 /// The model download, if any, that one call reaches.
 fn wants_a_process<'a>(command: &'a str, params: &'a Value) -> Option<&'a str> {
     reached(command, params).map(|(reached, _)| reached).find(|reached| NO_PROCESS.contains(reached))

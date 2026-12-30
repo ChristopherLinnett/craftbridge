@@ -181,3 +181,93 @@ fn a_cpu_only_start_answers_the_cpu_note() {
     let cpu = craftbridge_core::GpuDevice::request(GpuChoice::CpuOnly);
     assert_eq!(gpu_of_a_start_with(GpuChoice::CpuOnly), cpu.summary());
 }
+
+/// An app that purges its caches wants the memory, so what they held is not to wait for more buffers of its size, as it
+/// does after an edit that empties them. The tests beside this one close engines and free large buffers, and either has all
+/// that waits given back, so the buffers are looked at in a process of their own.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+#[test]
+fn a_purge_of_the_caches_gives_back_the_freed_buffers_that_wait() {
+    craftbridge_process::rerun("tests::child_that_empties_the_caches", &[], "a purge left freed buffers waiting, or an edit gave them back").unwrap();
+}
+
+/// A freed buffer that waits is at its address still, where no other can be, and once it went back the next few smaller
+/// ones find the room it left.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+#[test]
+#[ignore = "run by a_purge_of_the_caches_gives_back_the_freed_buffers_that_wait, in a process where nothing else gives back what waits"]
+fn child_that_empties_the_caches() {
+    use serde_json::Value;
+
+    const SIZE: usize = 48 << 20;
+    let scratch = tempfile::tempdir().expect("a scratch container");
+    let engine = start_effects_engine(folders(scratch.path()), GpuChoice::CpuOnly).expect("the engine starts");
+    let request = |method: &str, params: Value| pollster::block_on(engine.request(method.to_string(), params.to_string()));
+    let step = |command: &str, params: Value| json!({ "command": command, "params": params });
+    for (command, params) in [
+        ("comp.new", json!({ "name": "Main", "width": 1920, "height": 1080, "duration": 1.0, "frameRate": 10 })),
+        ("layer.newSolid", json!({ "comp": "Main", "name": "A", "color": "#ff8040", "width": 1920, "height": 1080 })),
+        ("effect.apply", json!({ "comp": "Main", "layers": ["A"], "effect": "ec.blur.gaussian" })),
+        ("prop.set", json!({ "comp": "Main", "layer": "A", "path": "effects/#1/blurriness", "value": 20.0 })),
+    ] {
+        request("exec", step(command, params)).expect(command);
+    }
+    pollster::block_on(engine.frame(json!({ "comp": "Main", "time": 0.0 }).to_string(), craftbridge_core_ffi::PixelFormat::Bgra8Premultiplied))
+        .expect("the frame renders");
+
+    let address = |buffer: &Vec<u8>| buffer.as_ptr().addr();
+    let freed = || address(&std::hint::black_box(Vec::with_capacity(SIZE)));
+    // The first of these fill the gaps there are, so that the next find the room of a buffer that goes back.
+    let smaller = |count| std::iter::repeat_with(|| std::hint::black_box(Vec::<u8>::with_capacity(4 << 20))).take(count);
+    let mut small: Vec<_> = smaller(128).collect();
+
+    // The picture the caches hold is freed as the purge runs, so its room is there only if what waits goes back after that.
+    let purge = || step("edit.purge", json!({ "what": "memory" }));
+    request("exec", purge()).expect("the caches are purged");
+    let highest = small.iter().map(address).max();
+    small.extend(smaller(10));
+    assert!(small.iter().rev().take(10).any(|buffer| Some(address(buffer)) < highest), "the picture the caches held still waits");
+
+    let mut found = |waits| {
+        small.extend(smaller(10));
+        small.iter().any(|buffer| (waits..waits + SIZE).contains(&address(buffer)))
+    };
+
+    let call = |tool: &str, arguments: Value| {
+        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": arguments } });
+        pollster::block_on(engine.mcp(line.to_string())).map(Option::unwrap_or_default)
+    };
+    // Every way an app has a command run. Two of them fail, once the command has run.
+    let failing = step("no.such.command", json!({}));
+    let ways: [(&str, &dyn Fn(Value) -> Result<String, CraftError>); 6] = [
+        ("a command", &|step| request("exec", step)),
+        ("a batch", &|one| request("exec", step("engine.batch", json!({ "steps": [one] })))),
+        ("a run that fails after it", &|step| request("run", json!({ "steps": [step, failing] }))),
+        ("a replay that fails after it", &|step| request("replay", json!({ "script": format!("{step}\n{failing}") }))),
+        ("a tool call", &|step| call("execute_command", step)),
+        ("a tool call of a list", &|step| call("command_batch", json!({ "steps": [step] }))),
+    ];
+    for (count, (way, sent)) in ways.into_iter().enumerate() {
+        // The first of its size makes it known, and the second waits.
+        freed();
+        let waits = freed();
+        let _ = sent(step("prefs.set", json!({ "key": "general.switchesAffectNestedComps", "value": count % 2 == 0 })));
+        assert!(!found(waits), "an edit that empties the caches gave the freed buffer back, sent as {way}");
+        let _ = sent(purge());
+        assert!(found(waits), "a purge sent as {way} left the freed buffer waiting");
+    }
+    pollster::block_on(engine.shut_down()).expect("stopping the engine answers");
+}
+
+/// Large buffers that grow from one to the next, each written and freed, leave an app the memory it had. An iPhone's own
+/// allocator would keep the last 16 of these, which are 1,016 MiB.
+#[cfg(all(target_os = "ios", not(target_env = "sim")))]
+#[test]
+fn a_phone_has_large_buffers_back_as_they_are_freed() {
+    let left = || craftbridge_core::available_memory().expect("a phone reports its figure");
+    let before = left();
+    (32..72).for_each(|mib| drop(std::hint::black_box(vec![1_u8; mib << 20])));
+    let after = left();
+    eprintln!("{before} bytes were available before the buffers, and {after} are after them");
+    assert!(before.saturating_sub(after) < 192 << 20, "{before} bytes were available, and {after} are");
+}

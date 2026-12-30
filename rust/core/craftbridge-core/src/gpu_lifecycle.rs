@@ -12,6 +12,7 @@ use crate::engine::{dispose, guarded};
 use crate::error::CraftError;
 use crate::gpu::{GpuChoice, GpuDevice};
 use crate::gpu_refusal::{need_device, need_surface};
+use crate::platform::memory::give_back_freed_memory;
 use crate::preview::{Attaching, Surface, SurfaceMaker};
 use crate::surface::Presented;
 use serde_json::Value;
@@ -214,13 +215,16 @@ impl GpuLifecycle {
 
     /// Give up the GPU for the background, as [`GpuLifecycle::release`] does, so nothing of the engine
     /// holds a device that could take a submission. Every render answers on the CPU until
-    /// [`GpuLifecycle::resume`]. Suspending twice is not an error.
+    /// [`GpuLifecycle::resume`]. Suspending twice is not an error. The memory the app has freed goes back as
+    /// well: the system ends the apps in the background that hold the most of it first.
     ///
     /// # Errors
     ///
     /// What [`GpuLifecycle::release`] answers.
     pub(crate) fn suspend(&mut self, app: &mut dyn CraftApp) -> Result<()> {
-        self.release(app)
+        let released = self.release(app);
+        give_back_freed_memory();
+        released
     }
 
     /// Ask for a device again and hand it to `app`, as the start does, answering `None` once the app
@@ -709,6 +713,15 @@ mod tests {
         assert_eq!(shared.submissions.load(Ordering::SeqCst), 1, "no GPU work was submitted after the suspend");
         engine.suspend_gpu().expect("suspending twice is not an error");
         assert_eq!(rendered(&engine), json!("cpu"));
+    }
+
+    /// An app in the background has no picture to make, so no freed buffer waits for the next of its size there.
+    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    #[test]
+    fn suspending_gives_back_the_freed_memory_that_waits() {
+        let engine = Engine::start(Probe::new().0, GpuChoice::CpuOnly).expect("the engine starts");
+        // A size no other test of this crate frees.
+        crate::platform::allocator::gives_back_what_waits(14 << 20, || engine.suspend_gpu().expect("the engine suspends"));
     }
 
     #[test]
