@@ -8,11 +8,13 @@
 //! So a block of [`LARGE_BLOCK`] or more is a mapping of its own, and every other is the system allocator's. Which of the
 //! two a block is follows from its layout alone, which whoever frees it has to give, so nothing is noted of it.
 //!
-//! The system clears every page of a new mapping as it is first touched, which costs a plain picture a tenth of its time.
+//! The system clears every page of a new mapping as it is first touched, which is what a mapping that waits buys: where
+//! none were reused a warm preview took a tenth longer and a plain 4K export about a hundredth, its frames being far longer.
 //! So a freed mapping waits for the next block of its size where there was one of that size before ([`Kept`]), and goes
 //! back once one of a new size is freed: the buffers of pictures that are alike are reused, and those of pictures that
 //! differ are not kept. The sizes go in steps ([`mapped_size`]), so that a buffer which grows a little with every picture
-//! is of a new size at some of them only, and the others reuse it and all that is beside it.
+//! is of a new size at some of them only, and the others reuse it and all that is beside it. Where the system leaves the
+//! app little more ([`LEAST_LEFT`]) none waits: what does goes back as the next is freed or mapped.
 //!
 //! The mappings carry a tag of their own ([`TAG`]), by which `vmmap`, `footprint` and Instruments show them in a row of
 //! their own. `leaks` looks at the system allocator's blocks alone: one of these that is lost is in no report of it.
@@ -33,6 +35,12 @@ const LARGE_BLOCK: usize = 4 << 20;
 /// The most bytes of freed mappings that wait: what one plain frame of 4K takes, 308 MiB, and not much more.
 const MOST_KEPT: usize = 320 << 20;
 
+/// What the app has to have left for a freed mapping to wait. An export and another engine's preview that began after it
+/// take most of what an iPhone gives an app at 4K, and at their peak up to 300 MiB of it only waited. The system counts a
+/// mapping as its pages are written, so two buffers of a picture of 4K, 127 MiB each, may be taken at the line before it
+/// shows, and 500 MiB are left then.
+const LEAST_LEFT: u64 = 768 << 20;
+
 /// How many sizes are known at a time, a size as often as there were blocks of it free at once. An export of 1080p on every
 /// thread of a phone frees more than 16 of its buffers, which are 8 MiB each, before it takes them again.
 const PLACES: usize = 32;
@@ -44,7 +52,7 @@ const PAGE: usize = 16 << 10;
 const TAG: u32 = VM_MEMORY_APPLICATION_SPECIFIC_1;
 
 /// The freed mappings of the process that wait for a block of their size.
-static KEPT: Kept = Kept::new();
+static KEPT: Kept = Kept::new(super::memory::left_to_the_app);
 
 /// The system's allocator, but for large blocks, which go back to the system once they are freed: what the library an iOS
 /// app links allocates by. A process has one allocator, so no crate below that library chooses it, and a Rust app that
@@ -103,11 +111,13 @@ struct Kept {
     bytes: AtomicUsize,
     /// The place the next new size goes to. They go around in turn, so it is the one that has stood longest.
     next: AtomicUsize,
+    /// The bytes the app may still take.
+    left: fn() -> u64,
 }
 
 impl Kept {
-    const fn new() -> Self {
-        Self { places: [const { AtomicUsize::new(0) }; PLACES], bytes: AtomicUsize::new(0), next: AtomicUsize::new(0) }
+    const fn new(left: fn() -> u64) -> Self {
+        Self { places: [const { AtomicUsize::new(0) }; PLACES], bytes: AtomicUsize::new(0), next: AtomicUsize::new(0), left }
     }
 
     /// The first place that `held` finds right goes from what it holds to what is answered.
@@ -124,14 +134,16 @@ impl Kept {
     }
 
     /// Has the freed mapping of `size` bytes at `at` wait where a mapping of its size did, if there is room for it. Else it
-    /// goes back, and with it, where its size is a new one, all that waits: the work has changed, or its sizes do.
+    /// goes back, and with it all that waits, where its size is a new one, as the work has changed or its sizes do, and where
+    /// the app runs short.
     ///
     /// # Safety
     ///
     /// As for [`unmap`].
     unsafe fn keep(&self, at: usize, size: usize) {
         let pages = size / PAGE;
-        let fits = self.bytes.fetch_add(size, Ordering::Relaxed) + size <= MOST_KEPT;
+        let short = self.runs_short();
+        let fits = self.bytes.fetch_add(size, Ordering::Relaxed) + size <= MOST_KEPT && !short;
         if fits && self.change(Ordering::Release, |held| (held == pages).then_some(at + pages)).is_some() {
             return;
         }
@@ -139,7 +151,7 @@ impl Kept {
         // SAFETY: the caller's word.
         unsafe { unmap(at, size) };
         let known = self.places.iter().filter(|place| place.load(Ordering::Relaxed) % PAGE == pages).count();
-        if known == 0 {
+        if known == 0 || short {
             self.give_back();
         }
         // A size that has every place gains none by one more, and one that waits would go for it. A size of 256 MiB or more
@@ -150,6 +162,39 @@ impl Kept {
         {
             self.drop_held(place.swap(pages, Ordering::AcqRel));
         }
+    }
+
+    /// Whether the app may take little more, by the system's figure.
+    fn runs_short(&self) -> bool {
+        (self.left)() < LEAST_LEFT
+    }
+
+    /// [`map`] for a block. What waits is no use to it, and is the first to go where the app runs short: work that takes many
+    /// blocks before it frees one would hold them beside it. The system is asked only where one waits.
+    fn map(&self, at: Option<usize>, size: usize) -> Option<usize> {
+        if self.bytes.load(Ordering::Relaxed) > 0 && self.runs_short() {
+            self.give_back();
+        }
+        map(at, size)
+    }
+
+    /// A mapping for a block of `size` bytes, and whether it is all zero, as only a new one is.
+    fn mapping(&self, size: usize) -> Option<(usize, bool)> {
+        let size = mapped_size(size);
+        let kept = self.take(size).map(|at| (at, false));
+        let new = || {
+            self.map(None, size).or_else(|| {
+                // What waits may be the room the system lacks.
+                self.give_back();
+                map(None, size)
+            })
+        };
+        kept.or_else(|| new().map(|at| (at, true)))
+    }
+
+    /// Whether the mapping of `has` bytes at `at` was made one of `wants` where it is: nothing was mapped after it.
+    fn grew(&self, at: usize, has: usize, wants: usize) -> bool {
+        wants > has && self.map(Some(at + has), wants - has).is_some()
     }
 
     /// Gives back the mapping that was in what a place held, if one was.
@@ -216,26 +261,12 @@ pub(crate) fn gives_back_what_waits(size: usize, mut what: impl FnMut()) {
     }
 }
 
-/// A mapping for a block of `size` bytes, and whether it is all zero, as only a new one is.
-fn mapping(size: usize) -> Option<(*mut u8, bool)> {
-    let size = mapped_size(size);
-    let kept = KEPT.take(size).map(|at| (at, false));
-    let new = || {
-        map(None, size).or_else(|| {
-            // What waits may be the room the system lacks.
-            KEPT.give_back();
-            map(None, size)
-        })
-    };
-    kept.or_else(|| new().map(|at| (at, true))).map(|(at, zero)| (with_exposed_provenance_mut(at), zero))
-}
-
 // SAFETY: a block is the system allocator's, which keeps this contract, or a mapping of at least its size, aligned to a page,
 // that nothing else has until it is freed. Nothing here unwinds.
 unsafe impl GlobalAlloc for ReturningAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if is_mapped(layout) {
-            return mapping(layout.size()).map_or(null_mut(), |(block, _)| block);
+            return KEPT.mapping(layout.size()).map_or(null_mut(), |(at, _)| with_exposed_provenance_mut(at));
         }
         // SAFETY: the caller's word, passed on.
         unsafe { System.alloc(layout) }
@@ -243,7 +274,8 @@ unsafe impl GlobalAlloc for ReturningAllocator {
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         if is_mapped(layout) {
-            return mapping(layout.size()).map_or(null_mut(), |(block, zero)| {
+            return KEPT.mapping(layout.size()).map_or(null_mut(), |(at, zero)| {
+                let block: *mut u8 = with_exposed_provenance_mut(at);
                 if !zero {
                     // SAFETY: the mapping holds as many bytes, and is this block's alone.
                     unsafe { block.write_bytes(0, layout.size()) };
@@ -280,7 +312,7 @@ unsafe impl GlobalAlloc for ReturningAllocator {
                     return block;
                 }
                 // Where nothing is mapped after it the block grows with no byte copied.
-                if wants > has && map(Some(at + has), wants - has).is_some() {
+                if KEPT.grew(at, has, wants) {
                     return block;
                 }
             }
@@ -306,6 +338,7 @@ mod tests {
     use mach2::vm::mach_vm_region_recurse;
     use mach2::vm_region::vm_region_submap_info_64;
     use std::sync::Mutex;
+    use std::sync::atomic::AtomicU64;
 
     /// A block with a mark on each of its pages, which no other block has there.
     struct Block {
@@ -523,7 +556,7 @@ mod tests {
 
     #[test]
     fn a_freed_mapping_waits_where_one_of_its_size_came_before_until_one_of_a_new_size_does() {
-        let kept = Kept::new();
+        let kept = Kept::new(|| u64::MAX);
         let keep = |pages: usize| {
             let at = map(None, pages * PAGE).unwrap();
             // SAFETY: the mapping is new and nothing uses it.
@@ -583,11 +616,101 @@ mod tests {
         assert_eq!((take(1), waiting()), (None, 0));
     }
 
+    #[test]
+    fn what_waits_goes_back_as_another_is_freed_or_mapped_where_the_app_runs_short() {
+        static LEFT: AtomicU64 = AtomicU64::new(0);
+        // SAFETY: the pages are this test's, which is done with them.
+        let free = |kept: &Kept, at: usize, pages: usize| unsafe { kept.keep(at, pages * PAGE) };
+        let free_new = |kept: &Kept, pages: usize| free(kept, map(None, pages * PAGE).unwrap(), pages);
+        let grow = |kept: &Kept| {
+            let at = map(None, 4 * PAGE).unwrap();
+            let pages = if kept.grew(at, 4 * PAGE, 5 * PAGE) { 5 } else { 4 };
+            // SAFETY: as above.
+            unsafe { unmap(at, pages * PAGE) };
+        };
+        let ways: [(&str, &dyn Fn(&Kept)); 3] = [
+            ("one of a size that is known is freed", &|kept| free_new(kept, 1)),
+            ("a new one is mapped", &|kept| assert!(kept.mapping(3 * PAGE).is_some_and(|(_, new)| new))),
+            ("one grows where it is", &grow),
+        ];
+        for (way, done) in ways {
+            for (left, waits) in [(LEAST_LEFT, true), (LEAST_LEFT - 1, false)] {
+                let kept = Kept::new(|| LEFT.load(Ordering::Relaxed));
+                LEFT.store(LEAST_LEFT, Ordering::Relaxed);
+                for pages in [2, 1, 2] {
+                    free_new(&kept, pages);
+                }
+                LEFT.store(left, Ordering::Relaxed);
+                done(&kept);
+                assert_eq!(kept.take(2 * PAGE).is_some(), waits, "{way}, with {left} bytes left");
+                kept.give_back();
+            }
+        }
+    }
+
+    #[test]
+    fn a_block_has_the_mapping_that_waits_for_it_and_the_system_is_not_asked() {
+        let kept = Kept::new(|| panic!("the system was asked what is left"));
+        assert!(kept.mapping(PAGE).is_some_and(|(_, new)| new), "nothing waits");
+        kept.bytes.store(PAGE, Ordering::Relaxed);
+        kept.places[0].store(map(None, PAGE).unwrap() + 1, Ordering::Relaxed);
+        assert!(kept.mapping(PAGE).is_some_and(|(_, new)| !new));
+    }
+
+    /// Six threads map, write, grow and free blocks of four sizes while the app crosses the line, so that one
+    /// thread's giving back lands as another frees, takes or grows, and one of them gives back on its own as the
+    /// system's word that memory runs short does. A mapping holds what its own thread wrote to it until that
+    /// thread gives it up, none is handed to two of them, and what waits is what is counted: once every thread
+    /// is done and all has gone back, no byte is owed and no mapping stands in a place.
+    #[test]
+    fn threads_at_the_line_hand_no_mapping_twice_and_lose_none() {
+        static LEFT: AtomicU64 = AtomicU64::new(LEAST_LEFT);
+        let kept = Kept::new(|| LEFT.load(Ordering::Relaxed));
+        std::thread::scope(|together| {
+            for thread in 0..6_usize {
+                let kept = &kept;
+                together.spawn(move || {
+                    // Each thread marks within a band of its own, so two handed one mapping never mark alike.
+                    let mark = |step: usize| (thread * 32 + step % 32) as u8;
+                    for step in 0..240 {
+                        // Short one step in three, so a giving back falls where another is mapping.
+                        LEFT.store(if (step + thread) % 3 == 0 { LEAST_LEFT - 1 } else { LEAST_LEFT }, Ordering::Relaxed);
+                        let mut size = [PAGE, 2 * PAGE, 3 * PAGE, 5 * PAGE][(step + thread) % 4];
+                        let Some((at, _)) = kept.mapping(size) else { continue };
+                        // SAFETY: the mapping is this thread's alone and holds these bytes.
+                        unsafe {
+                            for n in (0..size).step_by(PAGE) {
+                                with_exposed_provenance_mut::<u8>(at + n).write(mark(step));
+                            }
+                        }
+                        if thread == 5 && step % 5 == 0 {
+                            kept.give_back();
+                        }
+                        // A block grown where it is maps a page past its end, where another's may already stand.
+                        if step % 5 == 4 && kept.grew(at, size, size + PAGE) {
+                            size += PAGE;
+                            // SAFETY: the page the grow added is the mapping's now.
+                            unsafe { with_exposed_provenance_mut::<u8>(at + size - PAGE).write(mark(step)) };
+                        }
+                        // SAFETY: each place is one of the mapping this thread still holds, written just above.
+                        let whole = unsafe { (0..size).step_by(PAGE).all(|n| with_exposed_provenance_mut::<u8>(at + n).read() == mark(step)) };
+                        assert!(whole, "thread {thread} read another's mark at step {step}");
+                        // SAFETY: the thread is done with this mapping and no other thread holds it.
+                        unsafe { kept.keep(at, size) };
+                    }
+                });
+            }
+        });
+        kept.give_back();
+        assert_eq!(kept.bytes.load(Ordering::Relaxed), 0, "bytes are counted for mappings that are gone");
+        assert!(kept.places.iter().all(|place| held_size(place.load(Ordering::Relaxed)) == 0), "a mapping waits after all went back");
+    }
+
     /// Pictures of seven buffers that stay as they are and two that grow with each. Those are of a new size every time, by
     /// a few pages, and were each of them to send all back, no picture would have a buffer of the one before it.
     #[test]
     fn a_buffer_that_grows_with_every_picture_leaves_the_others_to_be_reused_and_does_not_fill_the_memory() {
-        let kept = Kept::new();
+        let kept = Kept::new(|| u64::MAX);
         let (mut new, mut most) = (0, 0);
         for picture in 0..60 {
             let sizes = [[8 * LARGE_BLOCK; 7].as_slice(), &[2 * LARGE_BLOCK + picture * 3 * PAGE; 2]].concat();
