@@ -489,6 +489,7 @@ pub(crate) mod tests {
     use super::*;
     use std::collections::BTreeSet;
     use std::path::Path;
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, AtomicU64};
 
     use craftbridge_core::folders::Folders;
@@ -499,6 +500,7 @@ pub(crate) mod tests {
 
     use crate::exporter::PooledExporter;
     use crate::exporter::tests::{Cache, HANGS_AFTER, ITEM, WITHIN, let_in, until};
+    use crate::frame_need::tests::Clock;
     use crate::outputs::tests::{EARLIER, OWN_FOLDER, earlier_file, files_below, held_in};
 
     /// How long the fake exporter takes over a frame: the code under test is slowed, never the
@@ -816,6 +818,63 @@ pub(crate) mod tests {
         }
     }
 
+    /// What `exported` answers, and what `stop` does, which is called once `begun`, or once the export ended without.
+    fn stopped_once<T>(exported: impl FnOnce() -> Result<Value> + Send, what: &str, begun: impl Fn() -> bool, stop: impl FnOnce() -> T) -> (Result<Value>, T) {
+        std::thread::scope(|together| {
+            let export = together.spawn(exported);
+            let waited = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| until(what, || begun() || export.is_finished())));
+            let stopped = stop();
+            let answered = export.join().expect("the export answers");
+            waited.unwrap_or_else(|why| std::panic::resume_unwind(why));
+            (answered, stopped)
+        })
+    }
+
+    /// Every frame of an export is counted before the first is drawn, which takes seconds for a long one. The app hears
+    /// meanwhile that nothing is done yet, and whoever stops the export is heard: the app, or an engine that closes.
+    #[test]
+    fn an_export_ends_where_it_is_stopped_while_its_frames_are_counted() {
+        const FRAMES: usize = 100;
+        for closes in [false, true] {
+            let Rig { mut backend, dir, started, .. } = rig_on(1, |slow| Arc::new(PooledExporter::over(Arc::new(slow), || Ok(1 << 40))));
+            for (command, params) in [
+                ("comp.new", serde_json::json!({"name": "Long", "width": 16, "height": 16, "duration": FRAMES / 10, "frameRate": 10})),
+                ("layer.newSolid", serde_json::json!({"comp": "Long", "name": "A"})),
+                ("effect.apply", serde_json::json!({"comp": "Long", "layers": ["A"], "effect": "ec.blur.gaussian"})),
+                ("prop.setExpression", serde_json::json!({"comp": "Long", "layer": "A", "path": "effects/#1/blurriness", "expression": "time * 10"})),
+            ] {
+                backend.exec(command, params).expect("the project builds");
+            }
+            let clock = Arc::new(Clock::that_takes(Duration::from_millis(60)));
+            session(&mut backend).expect("a session").expr = Some(clock.clone());
+            let folders = folders_in(&dir);
+            let engine = Engine::start_in(&folders, Behind::over(backend), GpuChoice::CpuOnly).expect("the engine starts");
+            let before = held_in(&folders.container);
+            let request = serde_json::json!({"output": folders.container.join("a.mp4"), "format": "h264"});
+            let (cancel, heard) = (CancelToken::new(), Arc::new(Mutex::new(Vec::new())));
+            let listener = {
+                let heard = heard.clone();
+                move |done, total, left| heard.lock().unwrap().push((done, total, left))
+            };
+            let exported = || engine.request_with_progress("export runs", request, listener, &cancel);
+            let stop = || {
+                if closes {
+                    return engine.close();
+                }
+                cancel.cancel();
+                Ok(())
+            };
+            let (answered, stopped) = stopped_once(exported, "the frames are counted", || clock.asked() >= 5, stop);
+            assert_eq!((answered, stopped), (Err(CraftError::Cancelled), Ok(())), "the engine closes: {closes}");
+            let heard = std::mem::take(&mut *heard.lock().unwrap());
+            assert!(!heard.is_empty() && heard.iter().all(|report| *report == (0, 0, None)), "the engine closes: {closes}, and it reported {heard:?}");
+            assert!(clock.asked() < FRAMES, "all of its frames were counted, and the engine closes: {closes}");
+            assert_eq!(started.load(Ordering::SeqCst), 0, "the export never began");
+            assert_eq!((held_in(&folders.container), journal_of(&folders)), (before, String::new()), "it left something, or its entries");
+            engine.close().expect("the engine closes");
+        }
+    }
+
     #[test]
     fn an_engine_closes_while_its_export_waits_for_another_engines_to_end() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
@@ -831,15 +890,9 @@ pub(crate) mod tests {
         let earlier = earlier_file(folders.container.join("a.mp4"));
         let before = held_in(&folders.container);
         let request = serde_json::json!({"output": &earlier, "format": "h264"});
-        let (answered, closed) = std::thread::scope(|together| {
-            let export = together.spawn(|| engine.request_with_progress("export runs", request, |_, _, _| {}, &CancelToken::new()));
-            // Closed either way, since an export nobody stops waits for the other as long as this test holds it.
-            let waited = std::panic::catch_unwind(|| until("the export waits", || LOOKS.load(Ordering::SeqCst) >= 4));
-            let closed = engine.close();
-            let answered = export.join().expect("the export answers");
-            waited.unwrap_or_else(|why| std::panic::resume_unwind(why));
-            (answered, closed)
-        });
+        let exported = || engine.request_with_progress("export runs", request, |_, _, _| {}, &CancelToken::new());
+        // An export nobody stops waits for the other as long as this test holds it.
+        let (answered, closed) = stopped_once(exported, "the export waits", || LOOKS.load(Ordering::SeqCst) >= 4, || engine.close());
         assert_eq!((answered, closed), (Err(CraftError::Cancelled), Ok(())));
         assert_eq!(started.load(Ordering::SeqCst), 0, "the export never began");
         assert_eq!((held_in(&folders.container), journal_of(&folders)), (before, String::new()), "it left something, or its entries");

@@ -61,7 +61,7 @@ fn read_limit(path: &str) -> u64 {
 /// hands them to EffectCraft's public model probe, `probe_model` (AD26). A file the services refuse
 /// is a file the probe does not have, and EffectCraft's own handling of a missing resource decides
 /// what the model comes to.
-struct MediaImporter {
+pub(crate) struct MediaImporter {
     /// The file services every file of a model is read through: the session's own, from before any
     /// confinement. The confined services EffectCraft puts in their place override no bounded read, so
     /// the trait's default would read a file whole before weighing it against its bound
@@ -74,7 +74,7 @@ struct MediaImporter {
 
 impl MediaImporter {
     /// The importer of a session that is not confined, over the file services `session` holds.
-    fn over(session: &Session) -> Arc<dyn Importer> {
+    pub(crate) fn over(session: &Session) -> Arc<dyn Importer> {
         Arc::new(MediaImporter { services: session.services.clone(), confinement: None })
     }
 

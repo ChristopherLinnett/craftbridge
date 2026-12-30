@@ -1621,6 +1621,7 @@ dependencies = [
  "craftbridge-process",
  "effectcraft-automation",
  "effectcraft-engine",
+ "effectcraft-export",
  "effectcraft-expr",
  "effectcraft-gpu",
  "effectcraft-host",

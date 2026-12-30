@@ -47,7 +47,7 @@ pub use gpu_start::{GPU_STARTING, GpuBuild};
 pub use journal::{JOURNAL_FILE, Recovery};
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
 pub use platform::allocator::ReturningAllocator;
-pub use platform::memory::{FREED_MEMORY_SHOWS_WITHIN, TotalMemory, available_memory, give_back_freed_memory, total_memory};
+pub use platform::memory::{BesideTheAllocator, FREED_MEMORY_SHOWS_WITHIN, TotalMemory, available_memory, give_back_freed_memory, total_memory};
 pub use preview::{Attaching, Surface, SurfaceMaker};
 pub use surface::{Presented, PreviewAlpha, PreviewSurface, PreviewTexture};
 pub use tasks::{TaskEvent, TaskListener};

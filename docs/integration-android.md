@@ -148,7 +148,7 @@ Two engines in one app share one budget, the budget of the one called last. The 
 
 While an export runs, the kept layers take no more memory than there is past all that the export may take, whatever the budget, so that they do not take what its frames count on. An export renders no more frames at once than the memory there is for it and them holds past a third of it, or past their whole budget where that is less, but one at the least: the layers of a picture that stands still then find a place, and are rendered once and not again on each frame.
 
-Two engines' exports may run at the same time where there is memory for all that both may take, a frame on each of their threads. Where there is not, the one started later waits for the other to end, as a second 4K export does on most phones. An export that waits can be stopped as at any other time.
+Two engines' exports may run at the same time where there is memory for all that both may take on their threads. Where there is not, the one started later waits for the other to end, as a second 4K export does on most phones. An export that waits can be stopped as at any other time.
 
 ### When a preview call waits
 

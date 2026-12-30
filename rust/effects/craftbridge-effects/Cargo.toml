@@ -19,6 +19,7 @@ craftbridge-media.workspace = true
 effectcraft-engine.workspace = true
 effectcraft-host.workspace = true
 effectcraft-automation.workspace = true
+effectcraft-export.workspace = true
 effectcraft-gpu.workspace = true
 effectcraft-render.workspace = true
 effectcraft-time.workspace = true

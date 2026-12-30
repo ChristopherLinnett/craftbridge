@@ -269,15 +269,52 @@ fn child_that_empties_the_caches() {
     pollster::block_on(engine.shut_down()).expect("stopping the engine answers");
 }
 
+/// What the phone says it has left for the app.
+#[cfg(all(target_os = "ios", not(target_env = "sim")))]
+fn left() -> u64 {
+    craftbridge_core::available_memory().expect("a phone reports its figure")
+}
+
 /// Large buffers that grow from one to the next, each written and freed, leave an app the memory it had. An iPhone's own
 /// allocator would keep the last 16 of these, which are 1,016 MiB.
 #[cfg(all(target_os = "ios", not(target_env = "sim")))]
 #[test]
 fn a_phone_has_large_buffers_back_as_they_are_freed() {
-    let left = || craftbridge_core::available_memory().expect("a phone reports its figure");
     let before = left();
     (32..72).for_each(|mib| drop(std::hint::black_box(vec![1_u8; mib << 20])));
     let after = left();
     eprintln!("{before} bytes were available before the buffers, and {after} are after them");
     assert!(before.saturating_sub(after) < 192 << 20, "{before} bytes were available, and {after} are");
+}
+
+/// A 4K export finds the memory that the one right before it was let in on, and so has as many threads: they go by what the
+/// phone has left once the freed memory that waits is given back. With iOS's own allocator a sequence left 490 to 960 MiB
+/// missing, and one frame takes 540.
+#[cfg(all(target_os = "ios", not(target_env = "sim")))]
+#[test]
+fn a_phone_has_the_memory_of_a_4k_export_back_as_it_ends() {
+    let scratch = tempfile::tempdir().expect("a scratch container");
+    let folders = craftbridge_core::folders::Folders::from(folders(scratch.path()));
+    let engine = craftbridge_core::Engine::start_in_with(&folders, craftbridge_effects::EffectCraftApp::new, GpuChoice::CpuOnly).expect("the engine starts");
+    for (command, params) in [
+        ("comp.new", json!({ "name": "Main", "width": 3840, "height": 2160, "duration": 2.0, "frameRate": 10 })),
+        ("layer.newSolid", json!({ "comp": "Main", "name": "A", "color": "#ff8040", "width": 3840, "height": 2160 })),
+        ("prop.addKey", json!({ "comp": "Main", "layer": "A", "path": "transform/rotation", "time": 0.0, "value": 0.0 })),
+        ("prop.addKey", json!({ "comp": "Main", "layer": "A", "path": "transform/rotation", "time": 2.0, "value": 90.0 })),
+    ] {
+        engine.request("exec", json!({ "command": command, "params": params })).expect(command);
+    }
+    let sequence = json!({ "comp": "Main", "output": scratch.path().join("a_[####].png"), "format": "png" });
+    let found = || {
+        craftbridge_core::give_back_freed_memory();
+        left()
+    };
+    let before = found();
+    let after = [(); 3].map(|()| {
+        engine.request_with_progress("export", sequence.clone(), |_, _, _| {}, &craftbridge_core::CancelToken::new()).expect("the export ends");
+        found()
+    });
+    eprintln!("{before} bytes were available before the first export, and {after:?} right after each");
+    assert!(after.iter().all(|&after| before.saturating_sub(after) < 192 << 20), "{before} bytes were available, and {after:?} are");
+    engine.close().expect("the engine closes");
 }

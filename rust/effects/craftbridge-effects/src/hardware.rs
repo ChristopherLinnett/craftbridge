@@ -44,7 +44,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-use crate::exporter::{PooledExporter, need_of_a_frame};
+use crate::exporter::{PooledExporter, frame_need, frame_of};
 use crate::strict_footage::{StrictFootage, vectors_apart};
 
 /// Whether the request being answered chose hardware encoding: set for the length of one export, and false
@@ -589,8 +589,9 @@ impl Exporter for HardwareExporter {
         // with the frames, since nothing is weighed again after this: an export the device declines keeps that part
         // until it ends, unused.
         let plan = self.choice.chosen().then(|| Plan::of(job).ok()).flatten();
-        let sound = plan.as_ref().map_or(0, |plan| plan.sound_beside(need_of_a_frame(job)));
-        let admitted = Self::over(self.pooled.admit(job, sound, progress)?, self.choice.clone());
+        let frame = frame_of(job, progress)?;
+        let sound = plan.as_ref().map_or(0, |plan| plan.sound_beside(frame.as_ref().map_or(0, frame_need)));
+        let admitted = Self::over(self.pooled.admit(frame.as_ref(), sound, progress)?, self.choice.clone());
         if let Some(plan) = plan.filter(|_| admitted.pooled.may_hold(sound))
             && let Some(done) = admitted.hardware(&plan, job, progress)
         {
@@ -607,8 +608,10 @@ impl Exporter for HardwareExporter {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::sync::atomic::AtomicUsize;
     use std::sync::mpsc::Receiver;
+    use std::time::Duration;
 
     use craftbridge_media::{Failover, Packet, Software, SoftwareEncoder};
     use effectcraft_engine::project::render_queue::{AudioFormat, ProxyUse};
@@ -617,9 +620,13 @@ mod tests {
     use effectcraft_render::{EvalCtx, ExprHost, FootageSource, Image};
     use effectcraft_time::{FrameRate, Tick};
     use image::ImageEncoder;
+    use serde_json::json;
 
     use super::*;
-    use crate::exporter::tests::{Cache, HANGS_AFTER, ITEM, WITHIN, claimed, ending, phone, project_with_comp, recording, with_job, with_job_at};
+    use crate::exporter::tests::{
+        Cache, HANGS_AFTER, ITEM, WITHIN, claimed, counted, ending, phone, project_of, project_with_comp, recording, with_job, with_job_at,
+    };
+    use crate::frame_need::tests::{Clock, layers};
     use crate::session::tests::backend_running;
 
     /// The plan the job for `item` over a `width` by `height` composition gets.
@@ -944,8 +951,9 @@ mod tests {
             let (inner, choice) = (recording(1), HardwareChoice::default());
             let exporter = HardwareExporter::over(PooledExporter::over(inner.clone(), figure), choice.clone());
             if fits {
-                let sound = with_job(&project, &item, |job| plan.sound_beside(need_of_a_frame(job)));
-                let admitted = with_job(&project, &item, |job| exporter.pooled.admit(job, sound, &mut |_, _| true)).expect("it fits");
+                let frame = with_job(&project, &item, counted).expect("a movie has frames");
+                let sound = plan.sound_beside(frame_need(&frame));
+                let admitted = exporter.pooled.admit(Some(&frame), sound, &mut |_, _| true).expect("it fits");
                 assert_eq!(claimed(&admitted) as u64, figure().unwrap(), "what another export finds claimed, for frames of {side}");
             }
             let _chosen = choice.scope(true);
@@ -958,6 +966,95 @@ mod tests {
         let beside = |audio, rate| plan_of(64, 64, |item| (item.output.audio, item.output.audio_sample_rate) = (audio, rate)).unwrap().sound_beside(0);
         assert_eq!(beside(AudioOutput::Off, 48_000), 0, "a movie without sound asks for none");
         assert!(beside(AudioOutput::On, 96_000) > 2 * MAKING, "a second at twice the rate takes twice as much to make");
+    }
+
+    /// `body` with each way a job comes to have its frames counted: EffectCraft's exporter alone, and the hardware path as it
+    /// takes the job, leaves it to that exporter, or was never chosen. The job is of twenty frames, each of which asks
+    /// `clock` once as it is counted, and it has sound, which the device has no room for where the path leaves it. What the
+    /// body is given last is how many exports EffectCraft's exporter was handed.
+    fn counted_by_each_path(clock: &Clock, mut body: impl FnMut(&str, &dyn Exporter, &ExportJob, &dyn Fn() -> usize)) {
+        let expression = json!({"comp": "Main", "layer": "A", "path": "effects/#1/blurriness", "expression": "time * 10"});
+        let (project, mut item) = project_of([layers((64, 64), &[("ec.blur.gaussian", &[])]), vec![("prop.setExpression", expression)]].concat());
+        item.output.audio = AudioOutput::On;
+        type Figure = fn() -> Result<u64, String>;
+        let (plenty, too_little): (Figure, Figure) = (|| Ok(1 << 40), || Ok(1 << 20));
+        for (path, chosen, figure) in
+            [("alone", None, plenty), ("taken", Some(true), plenty), ("left", Some(true), too_little), ("not chosen", Some(false), plenty)]
+        {
+            let (inner, choice, scratch) = (recording(1), HardwareChoice::default(), tempfile::tempdir().expect("a scratch folder"));
+            let pooled = PooledExporter::over(inner.clone(), figure);
+            let hardware = HardwareExporter::over(pooled.clone(), choice.clone());
+            let _chosen = choice.scope(chosen == Some(true));
+            let exporter: &dyn Exporter = if chosen.is_some() { &hardware } else { &pooled };
+            let movie = scratch.path().join("out.mp4");
+            with_job_at(&project, &item, None, movie.to_str().expect("a scratch path is text"), |job| {
+                body(path, exporter, &ExportJob { expr: Some(clock), label: job.label.clone(), ..*job }, &|| inner.exports());
+            });
+        }
+    }
+
+    /// A long job's frames take seconds to count, in which nothing of it is there yet that a stop could end.
+    #[test]
+    fn a_stop_is_heard_between_two_frames_as_they_are_counted_whichever_path_counts_them() {
+        // Longer than a count goes on without looking whether it is still wanted.
+        let clock = Clock::that_takes(Duration::from_millis(60));
+        counted_by_each_path(&clock, |path, exporter, job, exports| {
+            let (before, mut reports) = (clock.asked(), Vec::new());
+            let ended = exporter.export(job, &mut |done, total| {
+                reports.push((done, total));
+                reports.len() < 3
+            });
+            assert_eq!(ended.expect_err("the third answer stops it"), CANCELLED, "{path}");
+            assert_eq!((clock.asked() - before, reports), (3, vec![(0, 0); 3]), "{path}: the frames counted, and what was reported");
+            assert_eq!((exports(), Path::new(job.path).exists()), (0, false), "{path}: nothing was started");
+        });
+    }
+
+    #[test]
+    fn the_frames_of_a_job_are_counted_once_whichever_path_makes_its_movie() {
+        let clock = Clock::default();
+        counted_by_each_path(&clock, |path, exporter, job, exports| {
+            // A device that takes the job draws its frames, and asks again for that.
+            if path == "taken" && Resilient::start(Plan::of(job).unwrap().spec).is_ok() {
+                return;
+            }
+            let before = clock.asked();
+            exporter.export(job, &mut |_, _| true).expect("the export runs");
+            assert_eq!((clock.asked() - before, exports()), (20, 1), "{path}: the frames counted, and the exports of EffectCraft's exporter");
+        });
+    }
+
+    /// Counting a long job takes seconds, and every asking of it is a report the app must handle. So a stop is offered
+    /// about twenty times a second while the frames are counted, not once a frame however fast they are counted.
+    #[test]
+    fn a_long_count_offers_a_stop_about_twenty_times_a_second() {
+        use std::time::Instant;
+        // Two hundred frames, each of which asks the clock once and is answered three milliseconds later.
+        let clock = Clock::that_takes(Duration::from_millis(3));
+        let steps = vec![
+            ("comp.new", json!({"name": "Main", "width": 64, "height": 64, "duration": 20, "frameRate": 10})),
+            ("layer.newSolid", json!({"comp": "Main", "name": "A", "color": "#ff8040", "width": 64, "height": 64})),
+            ("effect.apply", json!({"comp": "Main", "layers": ["A"], "effect": "ec.blur.gaussian"})),
+            ("prop.setExpression", json!({"comp": "Main", "layer": "A", "path": "effects/#1/blurriness", "expression": "time * 10"})),
+        ];
+        let (project, item) = project_of(steps);
+        let inner = recording(1);
+        let pooled = PooledExporter::over(inner.clone(), || Ok(1u64 << 40));
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let movie = scratch.path().join("long.mp4");
+        let (started, mut offered) = (Instant::now(), 0);
+        let answered = with_job_at(&project, &item, None, movie.to_str().expect("the scratch path is text"), |job| {
+            pooled.export(&ExportJob { expr: Some(&clock), label: job.label.clone(), ..*job }, &mut |_, _| {
+                offered += 1;
+                true
+            })
+        });
+        let seconds = started.elapsed().as_secs_f64();
+        answered.expect("the export runs");
+        assert!(seconds > 0.4, "the count ran no longer than {seconds:.2} seconds, which stops nothing testing");
+        // The same again to spare over the frames, and no faster than one asking every fifty milliseconds.
+        assert!((seconds * 5.0..=seconds * 25.0).contains(&(offered as f64)), "{offered} stops offered of a count of {seconds:.2} seconds");
+        assert_eq!(inner.exports(), 1, "and the export ran once the count had run");
     }
 
     #[test]

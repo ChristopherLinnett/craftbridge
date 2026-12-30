@@ -12,6 +12,7 @@
 //! `/proc/meminfo` line says and in what unit, how the kernel's answers read, what an iPhone's two numbers
 //! come to, and the words of each failure. Only the calls into the system are `unsafe`.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 #[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
@@ -367,14 +368,59 @@ fn app_memory_left() -> usize {
 
 /// The same for the allocator, which has no more to say than that the app runs short.
 #[cfg(all(target_os = "ios", not(target_env = "sim")))]
-pub(super) fn left_to_the_app() -> u64 {
+fn system_leaves() -> u64 {
     u64::try_from(app_memory_left()).unwrap_or(u64::MAX)
 }
 
 /// No limit: nothing but an iPhone holds the app to one that its freed memory counts against.
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64", not(all(target_os = "ios", not(target_env = "sim")))))]
-pub(super) fn left_to_the_app() -> u64 {
+fn system_leaves() -> u64 {
     u64::MAX
+}
+
+/// What the system leaves the app past what it is about to take beside its allocator.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+pub(super) fn left_to_the_app() -> u64 {
+    past_what_is_told(system_leaves())
+}
+
+/// What stays of `left` once the app has taken all it said it may take beside its allocator.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+fn past_what_is_told(left: u64) -> u64 {
+    left.saturating_sub(BesideTheAllocator::in_all())
+}
+
+/// What the app may take, while this lives, with no call to its allocator: the GPU's memory is taken without one, and a
+/// block's as it is first written, which may be long after it was mapped.
+///
+/// An iPhone's allocator has freed blocks wait only where the app has room for them, and it looks as a block is freed or
+/// mapped. Between two such looks an export of heavy frames on the GPU took over 700 MiB, with 300 MiB of freed blocks
+/// waiting beside it, and the system ended the app. One on four threads of the CPU came within 160 MiB of it so. So work
+/// that takes much says first how much that may be, and blocks wait only where there is room for it and them. Nothing else
+/// holds an app to a limit, and nothing reads it there.
+#[derive(Debug)]
+pub struct BesideTheAllocator(u64);
+
+static BESIDE_THE_ALLOCATOR: AtomicU64 = AtomicU64::new(0);
+
+impl BesideTheAllocator {
+    #[must_use]
+    pub fn up_to(bytes: u64) -> Self {
+        BESIDE_THE_ALLOCATOR.fetch_add(bytes, Ordering::Relaxed);
+        Self(bytes)
+    }
+
+    /// What all of the app may take so now.
+    #[must_use]
+    pub fn in_all() -> u64 {
+        BESIDE_THE_ALLOCATOR.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for BesideTheAllocator {
+    fn drop(&mut self) {
+        BESIDE_THE_ALLOCATOR.fetch_sub(self.0, Ordering::Relaxed);
+    }
 }
 
 /// What the app holds now and what it may still allocate, in bytes, as the system counts both against the app's
@@ -439,6 +485,19 @@ mod tests {
         let words = format!("/proc/meminfo could not be read: {refused}");
         assert_eq!(meminfo_figure(Err(refused), "MemTotal"), Err(words));
         assert_eq!(meminfo_figure(Ok("MemAvailable: 10 kB\n".to_string()), "MemTotal"), Err("/proc/meminfo holds no MemTotal figure in kB".to_string()));
+    }
+
+    #[test]
+    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+    fn what_the_app_may_take_beside_its_allocator_is_not_left_for_freed_blocks() {
+        let first = BesideTheAllocator::up_to(3);
+        let second = BesideTheAllocator::up_to(4);
+        assert_eq!(past_what_is_told(10), 3, "both are told");
+        assert_eq!(past_what_is_told(6), 0, "more is told than the system leaves");
+        drop(first);
+        assert_eq!(past_what_is_told(10), 6);
+        drop(second);
+        assert_eq!(past_what_is_told(10), 10, "nothing is told once the work has ended");
     }
 
     #[test]
