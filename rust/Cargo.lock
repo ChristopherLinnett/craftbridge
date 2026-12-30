@@ -1685,6 +1685,7 @@ dependencies = [
  "craftbridge-core",
  "craftbridge-core-ffi",
  "craftbridge-effects",
+ "craftbridge-process",
  "pollster",
  "serde_json",
  "tempfile",

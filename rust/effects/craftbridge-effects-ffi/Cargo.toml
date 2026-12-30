@@ -24,6 +24,9 @@ craftbridge-core-ffi.workspace = true
 uniffi.workspace = true
 
 [dev-dependencies]
+# The test of what a purge gives back runs in a process of its own, through the support crate the core's
+# tests use.
+craftbridge-process.workspace = true
 # The tests drive the handle's async calls to their answer without a runtime.
 pollster.workspace = true
 # The scratch container the engine starts in.

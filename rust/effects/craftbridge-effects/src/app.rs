@@ -1,10 +1,11 @@
 //! [`EffectCraftApp`]: the construction of plan §19 and the dispatch of the §14 method table.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use craftbridge_core::folders::Folders;
 use craftbridge_core::former_roots::FormerRoots;
-use craftbridge_core::{CraftApp, CraftError, FrameBytes, GpuDevice, GpuFailure, PixelFormat, Platform, Result, Surface, TaskEvent};
+use craftbridge_core::{CraftApp, CraftError, FrameBytes, GpuDevice, GpuFailure, PixelFormat, Platform, Result, Surface, TaskEvent, give_back_freed_memory};
 // The core and the engine both call their type `Confinement`: the core's carries the roots the app's
 // folders make, the engine's checks every access against those same roots. They meet in this file
 // alone, so the engine's is renamed here to keep the two apart.
@@ -79,16 +80,26 @@ pub(crate) struct Kept {
 /// wherever the settings stand at EffectCraft's own share of the memory, as each command is reached and as the call
 /// ends, the session has its own ([`session::keep_back_own_share`]). `kept` is what the app keeps, which a server no
 /// app holds has none of.
+///
+/// An app that purges the caches wants the memory, so once a call that did has ended, whether or not a later command of
+/// it failed, what they held goes back to the phone and does not wait in the allocator for the next buffers of its size.
+/// Only such a call gives it back: an edit empties caches as well, and the next picture takes the same buffers again.
 pub(crate) fn watching<H: OnSession, T>(host: &mut H, kept: Option<&Kept>, gate: Option<CommandGate>, call: impl FnOnce(&mut H) -> T) -> T {
     let Some(kept) = kept else { return open_check::watching(host, None, gate, call) };
     let own_share = kept.kept_back_gb;
+    let purged = Arc::new(AtomicBool::new(false));
+    let noted = Arc::clone(&purged);
     let keeping: CommandGate = Arc::new(move |session: &mut Session, command: &str, params: &Value| {
         session::keep_back_own_share(session, own_share);
+        noted.fetch_or(methods::purges(command, params), Ordering::Relaxed);
         gate.as_ref().map_or(Ok(()), |gate| gate(session, command, params))
     });
     let answered = open_check::watching(host, Some(&kept.former), Some(keeping), call);
     if let Some(session) = host.on_session() {
         session::keep_back_own_share(session, own_share);
+    }
+    if purged.load(Ordering::Relaxed) {
+        give_back_freed_memory();
     }
     answered
 }

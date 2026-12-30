@@ -183,40 +183,78 @@ fn a_cpu_only_start_answers_the_cpu_note() {
 }
 
 /// An app that purges its caches wants the memory, so what they held is not to wait for more buffers of its size, as it
-/// does after an edit that empties them. A freed buffer that waits is at its address still, where no other can be, and once
-/// it went back the next few smaller ones find the room it left.
+/// does after an edit that empties them. The tests beside this one close engines and free large buffers, and either has all
+/// that waits given back, so the buffers are looked at in a process of their own.
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
 #[test]
 fn a_purge_of_the_caches_gives_back_the_freed_buffers_that_wait() {
+    craftbridge_process::rerun("tests::child_that_empties_the_caches", &[], "a purge left freed buffers waiting, or an edit gave them back").unwrap();
+}
+
+/// A freed buffer that waits is at its address still, where no other can be, and once it went back the next few smaller
+/// ones find the room it left.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+#[test]
+#[ignore = "run by a_purge_of_the_caches_gives_back_the_freed_buffers_that_wait, in a process where nothing else gives back what waits"]
+fn child_that_empties_the_caches() {
+    use serde_json::Value;
+
     const SIZE: usize = 48 << 20;
     let scratch = tempfile::tempdir().expect("a scratch container");
     let engine = start_effects_engine(folders(scratch.path()), GpuChoice::CpuOnly).expect("the engine starts");
-    let run = |command: &str, params: serde_json::Value| {
-        pollster::block_on(engine.request("exec".to_string(), json!({ "command": command, "params": params }).to_string())).expect(command)
-    };
-    run("comp.new", json!({ "name": "Main", "width": 640, "height": 360, "duration": 1.0, "frameRate": 10 }));
-    run("layer.newSolid", json!({ "comp": "Main", "name": "A", "color": "#ff8040", "width": 640, "height": 360 }));
-    run("effect.apply", json!({ "comp": "Main", "layers": ["A"], "effect": "ec.blur.gaussian" }));
-    run("prop.set", json!({ "comp": "Main", "layer": "A", "path": "effects/#1/blurriness", "value": 20.0 }));
+    let request = |method: &str, params: Value| pollster::block_on(engine.request(method.to_string(), params.to_string()));
+    let step = |command: &str, params: Value| json!({ "command": command, "params": params });
+    for (command, params) in [
+        ("comp.new", json!({ "name": "Main", "width": 1920, "height": 1080, "duration": 1.0, "frameRate": 10 })),
+        ("layer.newSolid", json!({ "comp": "Main", "name": "A", "color": "#ff8040", "width": 1920, "height": 1080 })),
+        ("effect.apply", json!({ "comp": "Main", "layers": ["A"], "effect": "ec.blur.gaussian" })),
+        ("prop.set", json!({ "comp": "Main", "layer": "A", "path": "effects/#1/blurriness", "value": 20.0 })),
+    ] {
+        request("exec", step(command, params)).expect(command);
+    }
     pollster::block_on(engine.frame(json!({ "comp": "Main", "time": 0.0 }).to_string(), craftbridge_core_ffi::PixelFormat::Bgra8Premultiplied))
         .expect("the frame renders");
 
     let address = |buffer: &Vec<u8>| buffer.as_ptr().addr();
     let freed = || address(&std::hint::black_box(Vec::with_capacity(SIZE)));
-    let mut small = Vec::new();
+    // The first of these fill the gaps there are, so that the next find the room of a buffer that goes back.
+    let smaller = |count| std::iter::repeat_with(|| std::hint::black_box(Vec::<u8>::with_capacity(4 << 20))).take(count);
+    let mut small: Vec<_> = smaller(128).collect();
+
+    // The picture the caches hold is freed as the purge runs, so its room is there only if what waits goes back after that.
+    let purge = || step("edit.purge", json!({ "what": "memory" }));
+    request("exec", purge()).expect("the caches are purged");
+    let highest = small.iter().map(address).max();
+    small.extend(smaller(10));
+    assert!(small.iter().rev().take(10).any(|buffer| Some(address(buffer)) < highest), "the picture the caches held still waits");
+
     let mut found = |waits| {
-        small.extend((0..64).map(|_| std::hint::black_box(Vec::<u8>::with_capacity(4 << 20))));
+        small.extend(smaller(10));
         small.iter().any(|buffer| (waits..waits + SIZE).contains(&address(buffer)))
     };
-    let what = json!({ "what": "memory" });
-    for (purge, params) in [("edit.purge", what.clone()), ("engine.batch", json!({ "steps": [{ "command": "edit.purge", "params": what }] }))] {
+
+    let call = |tool: &str, arguments: Value| {
+        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": arguments } });
+        pollster::block_on(engine.mcp(line.to_string())).map(Option::unwrap_or_default)
+    };
+    // Every way an app has a command run. Two of them fail, once the command has run.
+    let failing = step("no.such.command", json!({}));
+    let ways: [(&str, &dyn Fn(Value) -> Result<String, CraftError>); 6] = [
+        ("a command", &|step| request("exec", step)),
+        ("a batch", &|one| request("exec", step("engine.batch", json!({ "steps": [one] })))),
+        ("a run that fails after it", &|step| request("run", json!({ "steps": [step, failing] }))),
+        ("a replay that fails after it", &|step| request("replay", json!({ "script": format!("{step}\n{failing}") }))),
+        ("a tool call", &|step| call("execute_command", step)),
+        ("a tool call of a list", &|step| call("command_batch", json!({ "steps": [step] }))),
+    ];
+    for (count, (way, sent)) in ways.into_iter().enumerate() {
         // The first of its size makes it known, and the second waits.
         freed();
         let waits = freed();
-        run("prefs.set", json!({ "key": "general.switchesAffectNestedComps", "value": purge != "edit.purge" }));
-        assert!(!found(waits), "an edit that empties the caches gave the freed buffer back");
-        run(purge, params);
-        assert!(found(waits), "{purge} left the freed buffer waiting");
+        let _ = sent(step("prefs.set", json!({ "key": "general.switchesAffectNestedComps", "value": count % 2 == 0 })));
+        assert!(!found(waits), "an edit that empties the caches gave the freed buffer back, sent as {way}");
+        let _ = sent(purge());
+        assert!(found(waits), "a purge sent as {way} left the freed buffer waiting");
     }
     pollster::block_on(engine.shut_down()).expect("stopping the engine answers");
 }

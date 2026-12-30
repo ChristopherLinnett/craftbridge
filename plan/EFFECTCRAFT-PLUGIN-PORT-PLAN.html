@@ -2160,12 +2160,12 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
 <tr>
 <td><code>src/<wbr>app.rs</code></td>
 <td>NEW</td>
-<td><code>EffectCraftApp</code>: construction and its confinement (AD9), GPU attach, the method table of §14</td>
+<td><code>EffectCraftApp</code>: construction and its confinement (AD9), GPU attach, the method table of §14, and what every call that runs an app&#39;s commands runs inside (<code>watching</code>), which has the phone given back what a purge of the caches (<code>edit.purge</code>) let go of (<code>give_back_freed_memory()</code>) once the call has ended</td>
 </tr>
 <tr>
 <td><code>src/<wbr>methods.rs</code></td>
 <td>NEW</td>
-<td><code>commands</code>, <code>exec</code> and <code>run</code>, each calling the upstream function named in §14&#39;s table, the one door every command passes, which has the phone given back what a purge of the caches (<code>edit.purge</code>) let go of (<code>give_back_freed_memory()</code>), the one mapping of EffectCraft&#39;s failures onto §14&#39;s rows (AD10), the model downloads withheld at the door (AD11) and the renders and fills nothing has listed (AD19, AD20), and <code>withheld_outright</code>, the door&#39;s answer of what it refuses whatever it is given, which the API surface marks (§21)</td>
+<td><code>commands</code>, <code>exec</code> and <code>run</code>, each calling the upstream function named in §14&#39;s table, the one door every command passes, the one mapping of EffectCraft&#39;s failures onto §14&#39;s rows (AD10), the model downloads withheld at the door (AD11) and the renders and fills nothing has listed (AD19, AD20), and <code>withheld_outright</code>, the door&#39;s answer of what it refuses whatever it is given, which the API surface marks (§21)</td>
 </tr>
 <tr>
 <td><code>src/<wbr>plugins.rs</code></td>

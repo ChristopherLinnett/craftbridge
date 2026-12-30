@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::app::Kept;
 use crate::shape::{Kind, Param, names};
 
-use craftbridge_core::{CraftError, Result, give_back_freed_memory};
+use craftbridge_core::{CraftError, Result};
 use effectcraft_automation::tools::{self, Reply};
 use effectcraft_automation::{Backend, Error};
 use effectcraft_engine::commands::check_params;
@@ -137,18 +137,9 @@ pub(crate) fn execute_listed(backend: &mut Backend, command: &str, params: Value
     exec_on_engine(backend, command, &params, None)
 }
 
-/// The command by which an app empties the caches.
-const PURGE: &str = "edit.purge";
-
-/// Run one command on the engine and map its failure. An app that purges the caches wants the memory, so what they held
-/// goes back to the phone, and does not wait in the allocator for the next buffer of its size. An edit empties caches as
-/// well, and the next picture takes the same buffers again.
+/// Run one command on the engine and map its failure.
 fn exec_on_engine(backend: &mut Backend, command: &str, params: &Value, step: Option<u32>) -> Result<Value> {
-    let answered = backend.exec(command, params.clone()).map_err(|error| map_error(error, &Call { command, params, step, tool: false }));
-    if reached(command, params).any(|(reached, _)| reached == PURGE) {
-        give_back_freed_memory();
-    }
-    answered
+    backend.exec(command, params.clone()).map_err(|error| map_error(error, &Call { command, params, step, tool: false }))
 }
 
 /// The model downloads fetch their weights by starting the system's `curl`
@@ -266,6 +257,14 @@ pub(crate) fn reached<'a>(command: &'a str, params: &'a Value) -> impl Iterator<
         let inner = step.get("command").or_else(|| step.get("id")).and_then(Value::as_str)?;
         Some((inner, step.get("params").unwrap_or(&Value::Null)))
     }))
+}
+
+/// The command by which an app empties the caches.
+const PURGE: &str = "edit.purge";
+
+/// Whether one call reaches a purge of the caches.
+pub(crate) fn purges(command: &str, params: &Value) -> bool {
+    reached(command, params).any(|(reached, _)| reached == PURGE)
 }
 
 /// The model download, if any, that one call reaches.
