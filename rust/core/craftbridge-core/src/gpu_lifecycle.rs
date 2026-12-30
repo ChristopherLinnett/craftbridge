@@ -128,18 +128,28 @@ impl GpuLifecycle {
     /// a present is never answered with the answer of a present before it, and one that failed
     /// leaves none to read. Every answer of [`GpuLifecycle::present_preview`] is here too, and means
     /// the same: the app, the surface and the session are touched in no other way. The app is asked for
-    /// its frame only once the GPU has finished the frames before it ([`Surface::caught_up`]).
+    /// its frame only once the GPU has finished the frames before it ([`Surface::caught_up`]), and on no
+    /// device lost by then: such a present answers as every one after it does.
     pub(crate) fn present_shown(&mut self, slot: Slot, app: &mut dyn CraftApp, params: Value) -> Result<Presented> {
+        let surface = self.surface(slot)?;
+        let _ = surface.take_answer();
+        let caught_up = surface.caught_up();
+        // wgpu may tell of a lost device only in that wait, and answers the wait as met all the same.
+        self.settle(app);
+        let surface = self.surface(slot)?;
+        if caught_up? {
+            app.present(params, surface)?;
+        }
+        Ok(surface.take_answer().unwrap_or(Presented::Skipped))
+    }
+
+    /// The surface `slot` holds, or the refusal of a present that has no device or no surface there.
+    fn surface(&mut self, slot: Slot) -> Result<&mut Surface> {
         let held = match slot {
             Slot::Default => self.preview.as_mut(),
             Slot::Handled(number) => self.slots.get_mut(&number),
         };
-        let surface = need_surface(self.held.as_ref(), held)?;
-        let _ = surface.take_answer();
-        if surface.caught_up()? {
-            app.present(params, surface)?;
-        }
-        Ok(surface.take_answer().unwrap_or(Presented::Skipped))
+        need_surface(self.held.as_ref(), held)
     }
 
     /// Drop the default slot's surface, and the platform handle and frame upload it holds. A detach
@@ -1248,17 +1258,21 @@ mod tests {
         }
     }
 
-    /// A device lost with a frame on it ends the next present's wait, which shows nothing, and is given up before
-    /// the call after that.
+    /// A device lost after a present, whose frame a surface leaves on it, is told of only by the next present's
+    /// wait, which wgpu answers as met. The GPU is given up there and then: that present renders nothing, and is
+    /// refused as every one after it is.
     #[test]
-    fn a_device_lost_with_a_frame_on_it_ends_the_wait_and_goes_before_the_next_call() {
-        let (engine, shared) = engine_of_slow_frames();
-        let surface = attach_slot(&engine, of_no_size());
-        assert_eq!(present_into(&engine, surface), Ok(Presented::Skipped));
-        shared.devices.lock().unwrap().last().expect("the test keeps the device").destroy();
-        assert_eq!(present_into(&engine, surface), Ok(Presented::Skipped));
-        assert!(shared.notice(0).failed(), "the wait heard of the loss");
-        assert_eq!(refusal(present_into(&engine, surface)), Some(GpuRefusal::NoDevice));
+    fn a_device_lost_after_a_present_goes_before_the_app_renders_the_next() {
+        for (what, make) in [("a surface", of_no_size()), ("an app's texture", on_texture_held_by(Box::new(())))] {
+            let (engine, shared) = engine_of_slow_frames();
+            let surface = attach_slot(&engine, make);
+            present_into(&engine, surface).expect(what);
+            shared.devices.lock().unwrap().last().expect("the test keeps the device").destroy();
+            assert!(!shared.notice(0).failed(), "{what}: the loss was told of before the wait");
+            let answers = [(); 2].map(|()| refusal(present_into(&engine, surface)));
+            assert_eq!(shared.events(), [attached_host(), "present".to_string(), "drop_gpu".to_string()], "{what}: the app rendered on the lost device");
+            assert_eq!(answers, [Some(GpuRefusal::NoDevice); 2], "{what}: the present whose wait hears of the loss, and the one after");
+        }
     }
 
     /// The GPU given up right after a present, with its frame still on it, goes with nothing left to wait
