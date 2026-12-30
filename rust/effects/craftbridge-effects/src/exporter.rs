@@ -94,6 +94,18 @@ const FINISHED_COPIES: u64 = 3;
 /// Metal's cannot, and its own limit on any other.
 const GPU_AT_ONCE: usize = if cfg!(target_vendor = "apple") { 1 } else { effectcraft_export::GPU_INFLIGHT_MAX };
 
+/// The variable of the environment that has EffectCraft draw so many at once whatever a job says
+/// (`crates/export/src/pipeline.rs`, `GPU_INFLIGHT_ENV`).
+const GPU_AT_ONCE_SET_BY: &str = "EFFECTCRAFT_GPU_INFLIGHT";
+
+/// How many frames EffectCraft draws at once on the GPU at the most for a job that `said` so many, where the environment
+/// has `set` so many. EffectCraft keeps its own rule to itself (`crates/export/src/pipeline.rs`, `resolve_gpu_frames`): the
+/// environment, then the job, each only where it names one frame or more, and then what the device's memory holds.
+fn gpu_at_once(set: Option<&str>, said: Option<usize>) -> usize {
+    let set = set.and_then(|frames| frames.trim().parse().ok());
+    [set, said].into_iter().flatten().find(|frames| *frames > 0).unwrap_or(GPU_AT_ONCE)
+}
+
 impl Compositor {
     /// The compositor EffectCraft's exporter renders a job on: the GPU's when the project asks for GPU
     /// acceleration and the job has an accelerator, the CPU's otherwise.
@@ -134,6 +146,8 @@ impl Compositor {
     /// | A nested composition, two deep | 4.5 | 6 | 8.6 | 12 |
     /// | Four deep | 6.5 | 8 | 8.6 | 12 |
     /// | Four deep, with a layer in each and a large blur in the last | 10.9 | 12.4 | 24.4 | 30.4 |
+    /// | One that keeps its resolution, exported at half the size | 9.5 | 11 | 28.7 | 33 |
+    /// | The same with a large blur in it | 27.2 | 28.7 | 64.6 | 67.6 |
     /// | Collapsed transformations | 2.5 | 4 | 7.5 | 10 |
     /// | Collapsed, and multiplied | 3.5 | 5 | 8.6 | 11 |
     /// | Motion blur | 3.5 | 5 | 8.6 | 11 |
@@ -170,7 +184,7 @@ impl Compositor {
     /// | A plain effect, moved by 8 pixels a frame | 37.7 | 45.6 |
     /// | Moved by half the frame | 51.6 | 65 |
     /// | A large channel blur, moved by 8 pixels a frame | 49.8 | 56.7 |
-    /// | Moved by half the frame | 100.2 | 141.4 |
+    /// | Moved by half the frame | 100.2 | 141.5 |
     /// | A plain effect in a collapsed composition, each moved by an eighth of the frame, of 16 samples | 141.3 | 190.7 |
     ///
     /// EffectCraft draws such a buffer smaller rather than larger than 16 million pixels, before what its effects grow it by.
@@ -357,7 +371,7 @@ fn frame_on(job: &ExportJob, on: Compositor, progress: &mut dyn FnMut(u64, u64) 
     let bytes = pixels((width, height)).saturating_mul(BYTES_PER_PIXEL);
     let mut asked = Instant::now();
     let past = past_a_plain_frame(job, on == Compositor::Gpu, &mut || {
-        // Whoever listens is woken by every report, and a frame takes far less time to count than that is worth.
+        // Whoever listens is woken by every report, and a layer takes far less time to count than that is worth.
         if asked.elapsed() < LOOKS_AGAIN {
             return Ok(());
         }
@@ -365,7 +379,7 @@ fn frame_on(job: &ExportJob, on: Compositor, progress: &mut dyn FnMut(u64, u64) 
         wanted(progress)
     })?;
     let [held, on_the_cpu, layers] = [past.held, past.on_the_cpu, past.layers].map(|pixels| pixels.saturating_mul(BYTES_PER_PIXEL));
-    let at_once = job.gpu_frames.unwrap_or(GPU_AT_ONCE).max(1);
+    let at_once = gpu_at_once(std::env::var(GPU_AT_ONCE_SET_BY).ok().as_deref(), job.gpu_frames);
     let on_the_gpu = (on == Compositor::Gpu).then_some(OnTheGpu { past: held, at_once });
     Ok(Some(Frame { width, height, bytes, past: on_the_cpu, on_the_gpu, layers }))
 }
@@ -1249,13 +1263,81 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_job_that_says_how_many_frames_the_gpu_draws_at_once_is_counted_with_as_many() {
-        let (project, item) = project_with_comp(16, 16);
-        for (said, at_once) in [(None, GPU_AT_ONCE), (Some(2), 2), (Some(0), 1)] {
-            let frame =
-                with_job(&project, &item, |job| frame_on(&ExportJob { gpu_frames: said, ..derived(job, &item, job.path) }, Compositor::Gpu, &mut |_, _| true));
-            let on_the_gpu = frame.expect("nothing stops the count").expect("a frame").on_the_gpu;
-            assert_eq!(on_the_gpu.map(|gpu| gpu.at_once), Some(at_once), "{said:?}");
+    fn the_environment_says_before_the_job_how_many_frames_the_gpu_draws_at_once() {
+        // EffectCraft takes none, and what is no number, as a word for as many as it finds best.
+        let kinds = [(None, None, GPU_AT_ONCE), (None, Some(2), 2), (None, Some(0), GPU_AT_ONCE), (Some("3"), Some(2), 3), (Some(" 4 "), None, 4)];
+        let unread = [Some("0"), Some("-1"), Some("two"), Some("")].map(|set| (set, Some(2), 2));
+        for (set, said, at_once) in kinds.into_iter().chain(unread) {
+            assert_eq!(gpu_at_once(set, said), at_once, "{set:?} in the environment, and {said:?} by the job");
+        }
+    }
+
+    /// EffectCraft tells how many frames it draws at once only by drawing them, and a variable of the environment may say it as
+    /// well as the job, so each is counted in a process that has it set. (An iPhone starts no process.)
+    #[cfg(not(target_os = "ios"))]
+    #[test]
+    fn as_many_frames_are_counted_at_once_as_effectcraft_draws_whoever_says_how_many() {
+        for set in ["3", " 2 ", "0", "-1", "two"] {
+            let child = "exporter::tests::child_that_draws_on_an_accelerator_of_its_own";
+            craftbridge_process::rerun(child, &[(GPU_AT_ONCE_SET_BY, set.as_ref())], &format!("{set:?} is counted otherwise than it is drawn")).unwrap();
+        }
+    }
+
+    #[cfg(not(target_os = "ios"))]
+    #[test]
+    #[ignore = "run by as_many_frames_are_counted_at_once_as_effectcraft_draws_whoever_says_how_many, once for each value of the variable"]
+    fn child_that_draws_on_an_accelerator_of_its_own() {
+        /// Draws nothing, and notes how many frames are asked of it at once. Each waits for as many as are looked for, since a busy
+        /// machine may come to the second long after the first.
+        #[derive(Default)]
+        struct Noting {
+            looked_for: AtomicUsize,
+            /// How many there are now, and how many there were at the most.
+            at_once: Mutex<(usize, usize)>,
+            another: std::sync::Condvar,
+        }
+        impl effectcraft_render::Accelerator for Noting {
+            fn name(&self) -> String {
+                "a test's".into()
+            }
+            fn comp_frame(&self, _: &effectcraft_render::Renderer, _: ItemId, _: effectcraft_engine::time::Tick) -> Option<Image> {
+                let looked_for = self.looked_for.load(Ordering::SeqCst);
+                let mut at_once = self.at_once.lock().unwrap();
+                at_once.0 += 1;
+                at_once.1 = at_once.1.max(at_once.0);
+                self.another.notify_all();
+                drop(self.another.wait_timeout_while(at_once, Duration::from_secs(10), |at_once| at_once.1 < looked_for).unwrap());
+                // One more than are looked for has the time to come in.
+                std::thread::sleep(Duration::from_millis(30));
+                self.at_once.lock().unwrap().0 -= 1;
+                Some(Image::new(16, 16))
+            }
+            fn supports_effect(&self, _: &str) -> bool {
+                false
+            }
+            fn effects(&self, _: &[effectcraft_render::FxStep], buffer: &Buf, _: Option<f32>) -> Option<Buf> {
+                Some(buffer.clone())
+            }
+        }
+        let (mut project, mut item) = project_with_comp(16, 16);
+        Arc::make_mut(&mut project).settings.gpu_acceleration = true;
+        item.output.format = OutputFormat::PngSequence;
+        let folder = tempfile::tempdir().expect("a folder");
+        for said in [None, Some(0), Some(1), Some(2)] {
+            let (accelerator, path) = (Noting::default(), folder.path().join("frame_[####].png").display().to_string());
+            let set = std::env::var(GPU_AT_ONCE_SET_BY).ok().and_then(|set| set.trim().parse().ok());
+            let named = [set, said].into_iter().flatten().any(|frames| frames > 0);
+            let counted = with_job_at(&project, &item, Some(&accelerator), &path, |job| {
+                let job = ExportJob { gpu_frames: said, ..derived(job, &item, &path) };
+                let frame = frame_on(&job, Compositor::Gpu, &mut |_, _| true).expect("nothing stops the count").expect("a frame");
+                let counted = frame.on_the_gpu.expect("one on the GPU").at_once;
+                accelerator.looked_for.store(if named { counted } else { 1 }, Ordering::SeqCst);
+                build_pool(6).expect("the threads").install(|| effectcraft_host::FileExporter::default().export(&job, &mut |_, _| true)).expect("the export");
+                counted
+            });
+            let (_, drawn) = accelerator.at_once.into_inner().unwrap();
+            // Where nobody says how many, it is as many as the device's memory holds, up to so many: here nothing tells of that.
+            assert!(if named { drawn == counted } else { (1..=counted).contains(&drawn) }, "{said:?}: {drawn} are drawn at once, and {counted} counted");
         }
     }
 

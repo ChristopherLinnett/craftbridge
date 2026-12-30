@@ -13,7 +13,12 @@
 //! buffers each step takes and gives back ([`Walk`], [`Ledger`]). Nothing is drawn and nothing decoded. The largest frame
 //! is the one that counts, and none is passed over: a count that is too low has the system end the app. An export may
 //! have hundreds of thousands of them, so what is the same on every frame is read once, and whoever waits for the count
-//! can stop it between two frames.
+//! can stop it between two layers.
+//!
+//! A few compositions, each of which shows the next one many times, come to more layers than any memory holds. So a
+//! composition is walked by itself as soon as it is read, and only what it came to is kept ([`Walked`]): that is added for
+//! every layer of the frame that shows it alike ([`Showing`]). Of those that show it each in a way of its own a frame has no
+//! more than are read in some seconds ([`Asked`]).
 //!
 //! Some of what a frame holds has no bound that can be read without drawing it, and is left out: what a plugin's
 //! effect allocates itself ([`PLUGIN`]), the pictures a decoder has in hand beside its layer's, and a text or a shape
@@ -22,7 +27,7 @@
 
 use std::borrow::Cow;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use effectcraft_engine::color::BlendMode;
@@ -32,12 +37,13 @@ use effectcraft_engine::keyframe::Value;
 use effectcraft_engine::project::essential::with_overrides;
 use effectcraft_engine::project::render_queue::{CurrentOrOff, EffectsMode, FrameSample, RenderQuality, RenderSettings, SwitchOverride};
 use effectcraft_engine::project::{
-    Comp, FootageKind, GroupKind, ItemId, ItemKind, Layer, LayerId, LayerSource, Node, Project, PropGroup, Property, styles::GROUP as STYLE_GROUP,
+    Comp, FootageKind, FrameBlend, GroupKind, ItemId, ItemKind, Layer, LayerId, LayerSource, Node, Project, PropGroup, Property, styles::GROUP as STYLE_GROUP,
 };
 use effectcraft_engine::render_queue::ExportJob;
 use effectcraft_engine::time::Tick;
 use effectcraft_render::{
-    EvalCtx, Image, RenderOpts, Renderer, adaptive_samples, cache, content_bounds, continuously_rasterised, essential_overrides, is_vector_footage, styles,
+    Collapsed, EvalCtx, Image, MAX_COLLAPSE_DEPTH, RenderOpts, Renderer, adaptive_samples, cache, content_bounds, continuously_rasterised, essential_overrides,
+    frame_position, is_vector_footage, styles,
 };
 
 use crate::exporter::{BYTES_PER_PIXEL, CPU_COPIES, GPU_COPIES};
@@ -123,11 +129,23 @@ const READ: u64 = 1 << 28;
 /// The longest side of a vector that is drawn as large as it stands on the canvas: a longer one is cut there.
 const VECTOR_SIDE: u32 = 16_384;
 
+/// The planes of a quarter of a frame's bytes that the motion between two is searched for in: one of each, and one for the
+/// smaller copies of both and the motion found.
+const MOTION: u64 = 3;
+
 /// The scale of an export below which what was read is made as small before anything else is done to it.
 const REDUCED: f64 = 0.75;
 
-/// The most layers whose effects are remembered, each once for every buffer it was drawn into.
+/// The most layers whose effects are remembered, each once for every buffer it was drawn into, and the most compositions of
+/// a frame.
 const STILL: usize = 1024;
+
+/// The most layers of a frame that are read, a composition that several show alike once. That takes a few seconds, and
+/// EffectCraft takes longer to draw so many, however small they are.
+const READ_A_FRAME: u64 = 1 << 20;
+
+/// How many compositions deep in the frame's EffectCraft draws the last one: of one that is deeper it has an empty canvas.
+const DEEPEST: usize = 16;
 
 /// The pixels left free at two edges of a buffer together that a text or a shape is drawn or placed into. With them one
 /// that fills the canvas is of a size of its own, and is no use to a canvas once it is given back.
@@ -237,11 +255,32 @@ fn scaled((width, height): (u32, u32), scale: f64) -> (u32, u32) {
     (side(width), side(height))
 }
 
+/// The size one buffer or one texture serves again for: a buffer goes by its pixels alone, and a texture is no use to one
+/// that is turned on its side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Area {
+    pixels: u64,
+    /// The width of a texture.
+    width: u32,
+}
+
+impl From<u64> for Area {
+    fn from(pixels: u64) -> Self {
+        Self { pixels, width: 0 }
+    }
+}
+
+impl From<(u32, u32)> for Area {
+    fn from(size: (u32, u32)) -> Self {
+        Self { pixels: pixels(size), width: size.0 }
+    }
+}
+
 /// Buffers of one kind.
 #[derive(Default)]
 struct Buffers {
-    /// How many of each size in pixels are held, and how many were at once at the most.
-    sizes: BTreeMap<u64, (u64, u64)>,
+    /// How many of each size are held, and how many were at once at the most.
+    sizes: BTreeMap<Area, (u64, u64)>,
     /// The pixels of all of them where each stays held once it was taken, for the next of its size.
     kept: u64,
     /// The pixels held in all, and the most there were at once.
@@ -250,20 +289,35 @@ struct Buffers {
 }
 
 impl Buffers {
-    fn take(&mut self, size: u64, buffers: u64) {
+    fn take(&mut self, size: impl Into<Area>, buffers: u64) {
+        let size = size.into();
         let (now, most) = self.sizes.entry(size).or_default();
         *now = now.saturating_add(buffers);
-        self.kept = self.kept.saturating_add(size.saturating_mul(now.saturating_sub(*most)));
+        self.kept = self.kept.saturating_add(size.pixels.saturating_mul(now.saturating_sub(*most)));
         *most = (*most).max(*now);
-        self.held = self.held.saturating_add(size.saturating_mul(buffers));
+        self.held = self.held.saturating_add(size.pixels.saturating_mul(buffers));
         self.most = self.most.max(self.held);
     }
 
-    fn give(&mut self, size: u64, buffers: u64) {
+    fn give(&mut self, size: impl Into<Area>, buffers: u64) {
+        let size = size.into();
         if let Some((now, _)) = self.sizes.get_mut(&size) {
             *now = now.saturating_sub(buffers);
         }
-        self.held = self.held.saturating_sub(size.saturating_mul(buffers));
+        self.held = self.held.saturating_sub(size.pixels.saturating_mul(buffers));
+    }
+
+    /// What `others` are and were beside these.
+    fn add(&mut self, others: &Self) {
+        for (&size, &(held, most)) in &others.sizes {
+            let (now, before) = self.sizes.entry(size).or_default();
+            let at_once = now.saturating_add(most);
+            self.kept = self.kept.saturating_add(size.pixels.saturating_mul(at_once.saturating_sub(*before)));
+            *before = at_once.max(*before);
+            *now = now.saturating_add(held);
+        }
+        self.most = self.most.max(self.held.saturating_add(others.most));
+        self.held = self.held.saturating_add(others.held);
     }
 
     /// The pixels of those given back that are kept for the next of their size beside the most held at once, where no
@@ -276,10 +330,10 @@ impl Buffers {
     fn left(self, within: u64) -> Self {
         let mut left = Self::default();
         for (size, (_, most)) in self.sizes {
-            let buffers = most.min(within.saturating_sub(left.kept) / size.max(1));
+            let buffers = most.min(within.saturating_sub(left.kept) / size.pixels.max(1));
             // A size there is no place for is forgotten, or a long export would have one more to look at on every frame.
             if buffers > 0 {
-                left.kept = left.kept.saturating_add(size.saturating_mul(buffers));
+                left.kept = left.kept.saturating_add(size.pixels.saturating_mul(buffers));
                 left.sizes.insert(size, (0, buffers));
             }
         }
@@ -290,9 +344,7 @@ impl Buffers {
 /// What a frame holds, as the walk takes it and gives it back.
 #[derive(Default)]
 struct Ledger {
-    /// The pixels of the largest buffer the app's allocator keeps when it is given it back ([`KEPT`]).
-    keeps: u64,
-    /// The buffers of the app's memory that are no larger.
+    /// The buffers of the app's memory that its allocator keeps when it is given them back ([`KEPT`]).
     kept: Buffers,
     /// The GPU's textures, and the buffers it is uploaded to and read back through.
     textures: Buffers,
@@ -314,23 +366,24 @@ impl Ledger {
         self.held = self.held.saturating_sub(pixels);
     }
 
-    /// Buffers of the app's memory.
-    fn take(&mut self, size: u64, buffers: u64) {
-        if size > self.keeps { self.hold(size.saturating_mul(buffers)) } else { self.kept.take(size, buffers) }
+    /// What another holds beside this one.
+    fn add(&mut self, other: &Self) {
+        self.kept.add(&other.kept);
+        self.textures.add(&other.textures);
+        self.staged.add(&other.staged);
+        self.read_back.add(&other.read_back);
+        self.most = self.most.max(self.held.saturating_add(other.most));
+        self.held = self.held.saturating_add(other.held);
     }
 
-    fn give(&mut self, size: u64, buffers: u64) {
-        if size > self.keeps { self.release(size.saturating_mul(buffers)) } else { self.kept.give(size, buffers) }
-    }
-
-    fn borrow(&mut self, size: u64, textures: u64) {
+    fn borrow(&mut self, size: Area, textures: u64) {
         self.textures.take(size, textures);
-        self.hold(size.saturating_mul(textures));
+        self.hold(size.pixels.saturating_mul(textures));
     }
 
-    fn give_back(&mut self, size: u64, textures: u64) {
+    fn give_back(&mut self, size: Area, textures: u64) {
         self.textures.give(size, textures);
-        self.release(size.saturating_mul(textures));
+        self.release(size.pixels.saturating_mul(textures));
     }
 
     /// A buffer to upload through, which its texture is made beside.
@@ -345,7 +398,8 @@ impl Ledger {
     }
 }
 
-/// The layers of a composition as one frame shows them, in the order they are drawn, as far as their memory goes.
+/// The layers of a composition as one frame shows them, in the order they are drawn, as far as their memory goes. What
+/// they show in turn is walked already.
 type Layers = Vec<Shown>;
 
 /// A layer as one frame shows it.
@@ -377,8 +431,8 @@ struct Placed {
 
 /// What a layer that is placed has to place.
 enum Source {
-    /// The layers of the composition it shows, drawn straight onto the canvas it is on.
-    Collapsed(Layers),
+    /// The layers of the composition it shows, drawn straight onto the canvas it is on, if it shows any.
+    Collapsed(Option<Box<Walked>>),
     /// A buffer of its own, and whether that is drawn at every sample of the layer's motion.
     Buffer(Buffer, bool),
 }
@@ -390,11 +444,89 @@ struct Buffer {
     picture: u64,
     /// The buffers its styles hold.
     styled: u64,
-    /// The composition the layer shows: the pixels of the canvas it is drawn onto, and its layers.
-    nested: Option<(u64, Layers)>,
+    /// The composition the layer shows.
+    nested: Option<Rc<Nested>>,
     /// Its size before the layer's effects.
     size: (u32, u32),
     steps: Steps,
+}
+
+/// The composition a layer shows, flattened onto a canvas of its own.
+struct Nested {
+    canvas: Area,
+    /// Whether nothing is drawn onto it: the GPU's compositor has the clear one of its size for all of those.
+    blank: bool,
+    walked: Walked,
+}
+
+/// What a composition came to as it was walked by itself: as the CPU's compositor draws it and, for a job on the GPU, as that
+/// one does.
+struct Walked {
+    on_the_cpu: Walk,
+    on_the_gpu: Option<Walk>,
+}
+
+/// What a composition is drawn onto.
+#[derive(Clone, Copy)]
+struct Onto {
+    canvas: Area,
+    /// Whether the GPU has it where the job renders there: its compositor draws some compositions on the CPU too.
+    resident: bool,
+    /// How many compositions deep the one drawn is nested in the frame's.
+    depth: usize,
+}
+
+/// All that tells what one layer of a frame shows of a composition from what another does.
+#[derive(PartialEq, Eq, Hash)]
+struct Showing {
+    item: ItemId,
+    at: Tick,
+    /// The scale it is drawn at.
+    scale: u64,
+    resident: bool,
+    depth: usize,
+    /// How its frames are blended.
+    blend: u8,
+    /// The values its layer gives it, in the words EffectCraft has them in.
+    values: String,
+}
+
+/// What an export is refused with that has a frame of more than [`READ_A_FRAME`] layers.
+fn too_many() -> String {
+    format!("a frame shows more than {READ_A_FRAME} layers through the compositions nested in it, which are more than can be counted")
+}
+
+/// Whoever waits for the count, who is asked at every layer whether it goes on.
+struct Asked<'g> {
+    goes_on: RefCell<&'g mut dyn FnMut() -> Result<(), String>>,
+    /// The layers read of the frame so far.
+    read: Cell<u64>,
+    /// Why the count ended before it was done, if it did.
+    ended: RefCell<Option<String>>,
+}
+
+impl<'g> Asked<'g> {
+    fn new(goes_on: &'g mut dyn FnMut() -> Result<(), String>) -> Self {
+        Self { goes_on: RefCell::new(goes_on), read: Cell::new(0), ended: RefCell::default() }
+    }
+
+    /// Whether another layer is to be read.
+    fn another(&self) -> bool {
+        let mut ended = self.ended.borrow_mut();
+        if ended.is_none() {
+            let read = self.read.get().saturating_add(1);
+            self.read.set(read);
+            *ended = if read > READ_A_FRAME { Some(too_many()) } else { (self.goes_on.borrow_mut())().err() };
+        }
+        ended.is_none()
+    }
+
+    /// Another frame begins, unless the count has ended.
+    fn next(&self) -> Result<(), String> {
+        self.read.set(0);
+        self.another();
+        self.ended.borrow().clone().map_or(Ok(()), Err)
+    }
 }
 
 /// The shutter the layers of a composition are blurred by.
@@ -473,7 +605,7 @@ impl<'s> Shutter<'s> {
         let places: Vec<(Mat3, Mat3)> = self.moments(PROBES, ctx).iter().map(|moment| (outer(moment), own(moment))).collect();
         let way = |place: &dyn Fn(&(Mat3, Mat3)) -> Mat3| farthest(visit.painted(), places.iter().map(place));
         let alone = way(&|(_, own)| *own);
-        let sizes = |samples: u64| (samples, samples.min((alone * renderer.opts.scale).ceil() as u64 + 1));
+        let sizes = |samples: u64| (samples, samples.min(((alone * renderer.opts.scale).ceil() as u64).saturating_add(1)));
         if renderer.opts.draft {
             return sizes(u64::from(least));
         }
@@ -639,7 +771,7 @@ impl Visit<'_, '_> {
             let scale = self.scale();
             // What its edges are smoothed over is within its buffer.
             let smoothed = if matches!(self.layer.source, LayerSource::Text) { 2.0 } else { 1.0 };
-            let side = |from: f64, to: f64| ((to - from + smoothed * 2.0) * scale).ceil().max(0.0) as u32 + EDGES;
+            let side = |from: f64, to: f64| (((to - from + smoothed * 2.0) * scale).ceil().max(0.0) as u32).saturating_add(EDGES);
             let start = |from: f64| f64::from(EDGES) / 2.0 - (from - smoothed) * scale;
             let img = Image { width: side(left, right), height: side(top, bottom), data: Vec::new() };
             Buf { img, offset: [start(left), start(top)], scale }
@@ -654,24 +786,37 @@ impl Visit<'_, '_> {
         if source.0 == 0 {
             return at(scale);
         }
-        let item = match layer.source {
-            LayerSource::Footage { item } => ctx.media_item(layer, item),
+        // A proxy is read in the place of what it is of, where the job uses that, and keeps its own size where it is the smaller.
+        let read = match layer.source {
             // It is all of one colour, so one that is too large is made smaller.
             LayerSource::Solid { .. } => return at(scale.min((PLACED / pixels(source) as f64).sqrt())),
+            LayerSource::Comp { item } => {
+                let comp = renderer.project.comp(item)?;
+                if renderer.project.comp_contains(item, ctx.comp_id) || !comp.covers(ctx.nested_time(layer)) {
+                    return None;
+                }
+                let Some(proxy) = renderer.proxy_for(item) else {
+                    // One that keeps its resolution is as large in a smaller export.
+                    return at(if comp.preserve_resolution { scale.max(1.0) } else { scale });
+                };
+                proxy
+            }
+            LayerSource::Footage { item } => {
+                let item = ctx.media_item(layer, item);
+                let ItemKind::Footage(footage) = &renderer.project.item(item)?.kind else { return at(scale) };
+                if !footage.missing && continuously_rasterised(layer, footage) {
+                    // As large as it stands on the canvas, whatever size it says it has.
+                    let scale = renderer.raster_scale(ctx, layer);
+                    let (width, height) = scaled(source, scale);
+                    let drawn = (width.min(VECTOR_SIDE), height.min(VECTOR_SIDE));
+                    if pixels(drawn) <= VECTOR {
+                        return Some((drawn, scale));
+                    }
+                }
+                renderer.proxy_for(item).unwrap_or(footage)
+            }
             _ => return at(scale),
         };
-        let ItemKind::Footage(footage) = &renderer.project.item(item)?.kind else { return at(scale) };
-        if !footage.missing && continuously_rasterised(layer, footage) {
-            // As large as it stands on the canvas, whatever size it says it has.
-            let scale = renderer.raster_scale(ctx, layer);
-            let (width, height) = scaled(source, scale);
-            let drawn = (width.min(VECTOR_SIDE), height.min(VECTOR_SIDE));
-            if pixels(drawn) <= VECTOR {
-                return Some((drawn, scale));
-            }
-        }
-        // Its proxy is read in its place, where the job uses that, and keeps its own size where it is the smaller.
-        let read = renderer.proxy_for(item).unwrap_or(footage);
         let own = (read.width, read.height);
         let most = match read.kind {
             _ if is_vector_footage(read) => VECTOR,
@@ -739,7 +884,7 @@ impl Visit<'_, '_> {
         }
         // On the composition's own pixels, in EffectCraft's own steps: another way to round may be a pixel less.
         let [first, last] = [|from: f64, scale: f64| (from * scale).floor() / scale, |to: f64, scale: f64| (to * scale).ceil() / scale];
-        let side = |from: f64, to: f64| ((last(to, scale) - first(from, scale)) * scale).ceil().max(0.0) as u32 + EDGES;
+        let side = |from: f64, to: f64| (((last(to, scale) - first(from, scale)) * scale).ceil().max(0.0) as u32).saturating_add(EDGES);
         let start = |from: f64| f64::from(EDGES) / 2.0 - first(from, scale) * scale;
         drawn_into((side(left, right), side(top, bottom)), [start(left), start(top)], scale)
     }
@@ -752,8 +897,13 @@ impl Visit<'_, '_> {
 }
 
 /// Reads what the frames of a job show, and keeps what is the same on every one of them.
-struct Reader<'a> {
+struct Reader<'a, 'g> {
     project: &'a Project,
+    asked: &'g Asked<'g>,
+    /// How a job is walked on its own compositor.
+    terms: Terms,
+    /// What the frame has shown of each composition so far.
+    shown: HashMap<Showing, Rc<Nested>>,
     /// What the texts and the shapes are made of.
     contents: HashMap<(ItemId, LayerId), Rc<Content<'a>>>,
     /// What the effects of a layer hold where nothing about them is animated, by the layer, the size of the buffer it is
@@ -761,20 +911,34 @@ struct Reader<'a> {
     still: HashMap<(ItemId, LayerId, (u32, u32), [u64; 3]), Steps>,
 }
 
-impl<'a> Reader<'a> {
-    fn new(project: &'a Project) -> Self {
-        Self { project, contents: HashMap::new(), still: HashMap::new() }
+impl<'a, 'g> Reader<'a, 'g> {
+    fn new(project: &'a Project, asked: &'g Asked<'g>, terms: Terms) -> Self {
+        Self { project, asked, terms, shown: HashMap::new(), contents: HashMap::new(), still: HashMap::new() }
     }
 
     /// What the frame at `ctx` shows of the composition a job renders.
     fn frame(&mut self, renderer: &Renderer<'a>, ctx: &EvalCtx<'a>) -> Layers {
         let on = renderer.opts.motion_blur && ctx.comp.enable_motion_blur;
-        self.composition(renderer, ctx, &Shutter::new(ctx.comp, on, None, &|later, _| (Mat3::IDENTITY, ctx.time + Tick::from_seconds_f64(later))))
+        let onto = Onto { canvas: self.terms.frame, resident: self.terms.on_the_gpu, depth: 0 };
+        self.shown.clear();
+        self.composition(renderer, ctx, &Shutter::new(ctx.comp, on, None, &|later, _| (Mat3::IDENTITY, ctx.time + Tick::from_seconds_f64(later))), onto)
     }
 
-    fn composition<'c>(&mut self, renderer: &Renderer<'c>, ctx: &EvalCtx<'c>, shutter: &Shutter) -> Layers {
-        let shown = |layer: &'c Layer| self.layer(renderer, ctx, layer, shutter).map(|drawn| Shown { in_3d: layer.is_3d(), drawn });
-        renderer.visible_layers(ctx).into_iter().filter_map(shown).collect()
+    fn composition<'c>(&mut self, renderer: &Renderer<'c>, ctx: &EvalCtx<'c>, shutter: &Shutter, onto: Onto) -> Layers {
+        let asked = self.asked;
+        let shown = |layer: &'c Layer| self.layer(renderer, ctx, layer, shutter, onto).map(|drawn| Shown { in_3d: layer.is_3d(), drawn });
+        renderer.visible_layers(ctx).into_iter().take_while(|_| asked.another()).filter_map(shown).collect()
+    }
+
+    /// What `walk` takes, by itself, of a composition that is drawn onto a canvas the GPU has or, if it is not `resident`,
+    /// the app's memory.
+    fn walked(&self, resident: bool, walk: impl Fn(&mut Walk)) -> Walked {
+        let by = |terms: Terms| {
+            let mut walked = Walk::new(terms);
+            walk(&mut walked);
+            walked
+        };
+        Walked { on_the_cpu: by(self.terms.on_the_cpu()), on_the_gpu: self.terms.on_the_gpu.then(|| by(Terms { resident, ..self.terms })) }
     }
 
     fn visit<'v, 'c>(&mut self, renderer: &'v Renderer<'c>, ctx: &'v EvalCtx<'c>, layer: &'v Layer, collapsed: Option<Mat3>) -> Visit<'v, 'c>
@@ -791,7 +955,7 @@ impl<'a> Reader<'a> {
     }
 
     /// How `layer` gets onto the canvas, if it has anything to place there.
-    fn layer<'c>(&mut self, renderer: &Renderer<'c>, ctx: &EvalCtx<'c>, layer: &'c Layer, shutter: &Shutter) -> Option<Drawing> {
+    fn layer<'c>(&mut self, renderer: &Renderer<'c>, ctx: &EvalCtx<'c>, layer: &'c Layer, shutter: &Shutter, onto: Onto) -> Option<Drawing> {
         if layer.switches.adjustment {
             let size = scaled((ctx.comp.width, ctx.comp.height), renderer.opts.scale);
             return Some(Drawing::Adjusts(size, self.steps(ctx, layer, drawn_into(size, [0.0; 2], renderer.opts.scale))));
@@ -801,33 +965,47 @@ impl<'a> Reader<'a> {
         let apart = matte.is_some() || layer.preserve_transparency;
         let (drawings, sizes) = shutter.drawings(&visit);
         let picture = if drawings > 1 { pixels(size_of(visit.painted())) } else { 0 };
-        let (source, apart) = if let Some(collapsed) = renderer.collapsed(ctx, layer) {
-            let layers = renderer.collapse_into(ctx, layer, &collapsed, 1.0).map(|(inner, within)| {
-                let blurred = shutter.on && layer.switches.motion_blur;
-                let place = ctx.layer_to_comp(layer).0;
-                let stands = shutter.collapsed.map_or(place, |outer| outer * place);
-                let at = |later: f64, read: &EvalCtx| {
-                    let (outer, time) = (shutter.at)(later, read);
-                    let then = EvalCtx { time, property_overrides: read.property_overrides, media_overrides: read.media_overrides, ..*ctx };
-                    let place = if blurred { then } else { then.at(ctx.time) }.layer_to_comp(layer).0;
-                    (outer * place, then.nested_time(layer))
-                };
-                self.composition(&inner, &within, &Shutter::new(shutter.comp, shutter.on_within(renderer, within.comp), Some(stands), &at))
-            });
-            (Source::Collapsed(layers.unwrap_or_default()), apart || layer.blend_mode != BlendMode::Normal)
+        let (source, apart) = if let Some(collapsed) = renderer.collapsed(ctx, layer).filter(|_| onto.depth <= MAX_COLLAPSE_DEPTH) {
+            let layers = self.collapsed(renderer, ctx, layer, &collapsed, shutter, onto);
+            let walked = layers.map(|layers| Box::new(self.walked(onto.resident, |walk| walk.composition(&layers, onto.canvas, false))));
+            (Source::Collapsed(walked), apart || layer.blend_mode != BlendMode::Normal)
         } else {
             let blurred = drawings == 1 && shutter.on && layer.switches.motion_blur && visit.moves();
-            (Source::Buffer(self.buffer(&visit, layer, shutter)?, blurred), apart)
+            (Source::Buffer(self.buffer(&visit, layer, shutter, onto)?, blurred), apart)
         };
         let matte = matte.and_then(|matte| {
             let visit = self.visit(renderer, ctx, matte, shutter.collapsed);
-            self.buffer(&visit, matte, shutter)
+            self.buffer(&visit, matte, shutter, onto)
         });
         Some(Drawing::Placed(Placed { drawings, sizes, picture, apart, source, matte }))
     }
 
+    /// The layers of the composition that `layer` shows `collapsed`, drawn onto what the layer itself is.
+    fn collapsed<'c>(
+        &mut self,
+        renderer: &Renderer<'c>,
+        ctx: &EvalCtx<'c>,
+        layer: &'c Layer,
+        collapsed: &Collapsed,
+        shutter: &Shutter,
+        onto: Onto,
+    ) -> Option<Layers> {
+        let (inner, within) = renderer.collapse_into(ctx, layer, collapsed, 1.0)?;
+        let blurred = shutter.on && layer.switches.motion_blur;
+        let place = ctx.layer_to_comp(layer).0;
+        let stands = shutter.collapsed.map_or(place, |outer| outer * place);
+        let at = |later: f64, read: &EvalCtx| {
+            let (outer, time) = (shutter.at)(later, read);
+            let then = EvalCtx { time, property_overrides: read.property_overrides, media_overrides: read.media_overrides, ..*ctx };
+            let place = if blurred { then } else { then.at(ctx.time) }.layer_to_comp(layer).0;
+            (outer * place, then.nested_time(layer))
+        };
+        let shutter = Shutter::new(shutter.comp, shutter.on_within(renderer, within.comp), Some(stands), &at);
+        Some(self.composition(&inner, &within, &shutter, Onto { depth: onto.depth + 1, ..onto }))
+    }
+
     /// The buffer of the `layer` that `visit` is of, if it has one.
-    fn buffer<'c>(&mut self, visit: &Visit<'_, 'c>, layer: &'c Layer, shutter: &Shutter) -> Option<Buffer> {
+    fn buffer<'c>(&mut self, visit: &Visit<'_, 'c>, layer: &'c Layer, shutter: &Shutter, onto: Onto) -> Option<Buffer> {
         let Visit { renderer, ctx, .. } = *visit;
         let pictures = shutter.pictures(visit);
         let picture = if pictures > 0 { pixels(size_of(visit.painted())) } else { 0 };
@@ -836,43 +1014,73 @@ impl<'a> Reader<'a> {
         } else {
             0
         };
-        let nested = if let LayerSource::Comp { item } = layer.source { Some(self.nested(renderer, ctx, layer, item, shutter)) } else { None };
-        let drawn = match &nested {
-            Some((size, _)) => drawn_into(*size, [0.0; 2], renderer.opts.scale),
-            None => visit.drawn_at(styled > 0, shutter)?,
-        };
+        let drawn = visit.drawn_at(styled > 0, shutter)?;
         let size = size_of(&drawn);
-        let steps = self.steps(ctx, layer, drawn);
-        Some(Buffer { pictures, picture, styled, nested: nested.map(|(size, layers)| (pixels(size), layers)), size, steps })
-    }
-
-    /// The composition a layer shows: the size of the canvas it is drawn onto, and its layers.
-    fn nested<'c>(&mut self, renderer: &Renderer<'c>, ctx: &EvalCtx<'c>, layer: &'c Layer, item: ItemId, shutter: &Shutter) -> ((u32, u32), Layers) {
-        let Some(comp) = renderer.project.comp(item).filter(|_| !renderer.project.comp_contains(item, ctx.comp_id)) else {
-            return Default::default();
+        let nested = match layer.source {
+            LayerSource::Comp { item } if renderer.proxy_for(item).is_none() => Some(self.nested(visit, layer, item, &drawn, shutter, onto)),
+            _ => None,
         };
-        let on = shutter.on_within(renderer, comp);
-        if let Some((inner, _, at, _)) = renderer.precomp_source(ctx, layer) {
-            return self.canvas(&inner, item, at, on);
-        }
-        // One EffectCraft draws in a way of its own: by the values its layer gives it, or more than one of its frames.
-        let values = essential_overrides(ctx, layer);
-        let given = if values.is_empty() { None } else { with_overrides(renderer.project, item, &values) };
-        let mut inner = Renderer::new(given.as_ref().unwrap_or(renderer.project), renderer.footage, renderer.opts);
-        inner.expr = renderer.expr;
-        let at = ctx.nested_time(layer);
-        // What is kept of its layers is of the values they have themselves.
-        given.as_ref().map_or_else(|| self.canvas(&inner, item, at, on), |project| Reader::new(project).canvas(&inner, item, at, on))
+        let steps = self.steps(ctx, layer, drawn);
+        Some(Buffer { pictures, picture, styled, nested, size, steps })
     }
 
-    /// The size of the canvas the composition `item` is drawn onto on its own, and its layers `at` a time.
-    fn canvas(&mut self, renderer: &Renderer, item: ItemId, at: Tick, on: bool) -> ((u32, u32), Layers) {
-        let Some(comp) = renderer.project.comp(item) else { return Default::default() };
-        let layers = renderer.eval_ctx(item, at).filter(|_| comp.covers(at)).map(|ctx| {
-            let at = |later: f64, _: &EvalCtx| (Mat3::IDENTITY, at + Tick::from_seconds_f64(later));
-            self.composition(renderer, &ctx, &Shutter::new(comp, on, None, &at))
-        });
-        (scaled((comp.width, comp.height), renderer.opts.scale), layers.unwrap_or_default())
+    /// The composition `item` as `layer` shows it on what that is drawn `onto`: `drawn` into such a buffer, at its scale.
+    fn nested<'c>(&mut self, visit: &Visit<'_, 'c>, layer: &'c Layer, item: ItemId, drawn: &Buf, shutter: &Shutter, onto: Onto) -> Rc<Nested> {
+        let Visit { renderer, ctx, .. } = *visit;
+        let comp = renderer.project.comp(item);
+        let on = comp.is_some_and(|comp| shutter.on_within(renderer, comp));
+        // The GPU's compositor has what it cannot draw in one go drawn on the CPU: a composition of more than one frame or with
+        // values its layer gives it, and one its layer has masks or styles for.
+        let alone = renderer.precomp_source(ctx, layer).map(|(inner, ..)| inner);
+        let values = if alone.is_some() { Vec::new() } else { essential_overrides(ctx, layer) };
+        let blend = if alone.is_none() && ctx.comp.enable_frame_blending { layer.switches.frame_blend } else { FrameBlend::Off };
+        let masked = layer.masks().is_some_and(|masks| !masks.children.is_empty()) || styles::active(ctx, layer);
+        let onto = Onto { canvas: size_of(drawn).into(), resident: onto.resident && alone.is_some() && !masked, depth: onto.depth + 1 };
+        let at = ctx.nested_time(layer);
+        let showing = Showing {
+            item,
+            at,
+            scale: drawn.scale.to_bits(),
+            resident: onto.resident,
+            depth: onto.depth,
+            blend: blend as u8,
+            values: if values.is_empty() { String::new() } else { format!("{values:?}") },
+        };
+        if let Some(nested) = self.shown.get(&showing) {
+            return Rc::clone(nested);
+        }
+        let times = match comp.map(|comp| (comp.frame_rate, frame_position(at, comp.frame_rate))) {
+            Some((rate, (frame, past))) if blend != FrameBlend::Off && past > 1e-6 => vec![rate.tick_of(frame), rate.tick_of(frame.saturating_add(1))],
+            _ => vec![at],
+        };
+        let read = |reader: &mut Reader, renderer: &Renderer| times.iter().map(|at| reader.alone(renderer, item, *at, on, onto)).collect::<Vec<_>>();
+        let frames = if let Some(inner) = alone {
+            read(self, &inner)
+        } else {
+            let given = if values.is_empty() { None } else { with_overrides(renderer.project, item, &values) };
+            let opts = RenderOpts { scale: drawn.scale, guides: false, ..renderer.opts };
+            let mut inner = Renderer::new(given.as_ref().unwrap_or(renderer.project), renderer.footage, opts);
+            inner.expr = renderer.expr;
+            // What is kept of its layers is of the values they have themselves.
+            match &given {
+                Some(project) => read(&mut Reader::new(project, self.asked, self.terms), &inner),
+                None => read(self, &inner),
+            }
+        };
+        let walked = self.walked(onto.resident, |walk| walk.flattened(&frames, onto.canvas, blend == FrameBlend::PixelMotion));
+        let nested = Rc::new(Nested { canvas: onto.canvas, blank: frames.iter().all(Vec::is_empty), walked });
+        if self.shown.len() >= STILL {
+            self.shown.clear();
+        }
+        self.shown.insert(showing, Rc::clone(&nested));
+        nested
+    }
+
+    /// The layers of the composition `item`, drawn on its own `at` a time.
+    fn alone(&mut self, renderer: &Renderer, item: ItemId, at: Tick, on: bool, onto: Onto) -> Layers {
+        let Some(ctx) = renderer.eval_ctx(item, at).filter(|_| onto.depth <= DEEPEST) else { return Layers::default() };
+        let at = |later: f64, _: &EvalCtx| (Mat3::IDENTITY, at + Tick::from_seconds_f64(later));
+        self.composition(renderer, &ctx, &Shutter::new(ctx.comp, on, None, &at), onto)
     }
 
     /// What the effects of a layer that is `drawn` into such a buffer do to the memory. A layer that adjusts the canvas grows
@@ -946,7 +1154,7 @@ impl<'a> Reader<'a> {
 #[derive(Clone, Copy, Default)]
 struct Drawn {
     memory: u64,
-    texture: u64,
+    texture: Area,
 }
 
 /// What a frame hands to the GPU, in pixels, and what is still there of it as the next one begins.
@@ -962,10 +1170,38 @@ struct Uploads {
     largest: u64,
 }
 
-/// The walk through the frames of a job as one compositor draws them.
+/// What a walk goes by, all through a job but for `resident`.
+#[derive(Clone, Copy, Default)]
+struct Terms {
+    /// The size of the frame's own canvas.
+    frame: Area,
+    /// The pixels of the largest buffer the app's allocator keeps when it is given it back ([`KEPT`]).
+    keeps: u64,
+    /// Whether the job renders on the GPU, where the effects run then.
+    on_the_gpu: bool,
+    /// Whether what is walked is drawn there too, onto canvases it has: its compositor draws some compositions on the CPU.
+    resident: bool,
+}
+
+impl Walked {
+    /// What it came to on the compositor of a walk that goes by such `terms`.
+    fn on(&self, terms: Terms) -> &Walk {
+        self.on_the_gpu.as_ref().filter(|_| terms.on_the_gpu).unwrap_or(&self.on_the_cpu)
+    }
+}
+
+impl Terms {
+    /// The same for a job, or a part of one, that the CPU draws.
+    fn on_the_cpu(self) -> Self {
+        Self { on_the_gpu: false, resident: false, ..self }
+    }
+}
+
+/// The walk through the frames of a job as one compositor draws them, or through a composition by itself, which is
+/// [`Walk::add`]ed to that of what shows it.
 #[derive(Default)]
 struct Walk {
-    on_the_gpu: bool,
+    terms: Terms,
     /// The app's memory, and the GPU's textures beside it: on a phone they are the same memory.
     memory: Ledger,
     /// The most a frame on the GPU held before it gave the GPU its first work, once it has: what is drawn on the CPU, and
@@ -993,20 +1229,57 @@ struct Walk {
     useless: u64,
     /// Whether a layer is drawn at several sizes in one frame, so that the pool has none of them.
     apart: bool,
+    /// The textures of nested compositions of another size than the frame's: their canvases, and what the effects of the layer
+    /// that shows one leave. And the pixels of those of the frame before.
+    canvases: Buffers,
+    canvases_before: u64,
+    /// The sizes of those canvases. For each the GPU's compositor has a clear one from then on, which every other begins as.
+    clear: BTreeSet<Area>,
     /// The pixels its layers take in the caches, which take in each as it is drawn.
     layers: u64,
 }
 
 impl Walk {
-    fn new(on_the_gpu: bool, keeps: u64) -> Self {
-        Self { on_the_gpu, memory: Ledger { keeps, ..Ledger::default() }, ..Self::default() }
+    fn new(terms: Terms) -> Self {
+        Self { terms, ..Self::default() }
+    }
+
+    /// The composition `walked` drawn now: all it holds comes on top of what is held.
+    fn add(&mut self, walked: &Walk) {
+        let held = self.memory.held;
+        if let Some(drawn) = walked.drawn {
+            let most = self.memory.most.max(held.saturating_add(drawn));
+            self.drawn.get_or_insert(most.saturating_add(self.memory.staged.kept));
+        }
+        if let Some(unwaited) = walked.unwaited {
+            let most = self.memory.most.max(held.saturating_add(unwaited));
+            // What is held after the first wait counts by itself.
+            self.memory.most = if self.unwaited.is_some() { most } else { 0 };
+            self.unwaited.get_or_insert(most);
+        }
+        self.memory.add(&walked.memory);
+        let Uploads { unwaited, textures, staged, largest } = walked.uploads;
+        self.uploads = Uploads {
+            unwaited: self.uploads.unwaited.or(unwaited.map(|before| self.uploaded.saturating_add(before))),
+            textures: self.uploads.textures.saturating_add(textures),
+            staged: if unwaited.is_some() { staged } else { self.uploads.staged.saturating_add(staged) },
+            largest: self.uploads.largest.max(largest),
+        };
+        self.uploaded = self.uploaded.saturating_add(walked.uploaded);
+        self.stays = self.stays.saturating_add(walked.stays);
+        self.returns |= walked.returns;
+        self.apart |= walked.apart;
+        self.runs.add(&walked.runs);
+        self.canvases.add(&walked.canvases);
+        self.clear.extend(&walked.clear);
+        self.layers = self.layers.saturating_add(walked.layers);
     }
 
     /// The walk as the next frame begins: with nothing held but the buffers the GPU's compositor keeps from the frames
     /// before.
     fn next(self) -> Self {
-        let Ledger { staged, read_back, keeps, .. } = self.memory;
-        let memory = Ledger { keeps, staged: staged.left(STAGED), read_back: read_back.left(POOLED), ..Ledger::default() };
+        let Ledger { staged, read_back, .. } = self.memory;
+        let memory = Ledger { staged: staged.left(STAGED), read_back: read_back.left(POOLED), ..Ledger::default() };
         // A texture of a size no later frame asks for stays in the pool until it has no room for another, and so does what
         // was uploaded into one.
         let changed = self.runs.sizes != self.runs_before.sizes;
@@ -1014,24 +1287,28 @@ impl Walk {
         let useless = self.useless.saturating_add(older).min(POOLED);
         let staged_before = memory.staged.kept;
         Self {
-            on_the_gpu: self.on_the_gpu,
+            terms: self.terms,
             memory,
             useless,
             uploaded_before: self.uploaded.saturating_sub(self.stays),
             uploads_before: self.uploads,
             staged_before,
             runs_before: self.runs,
+            canvases_before: self.canvases.kept,
+            clear: self.clear,
             ..Self::default()
         }
     }
 
-    /// The pixels a frame that shows `layers` on a canvas of so many pixels holds past a plain frame of its size.
-    fn past_a_plain_frame(&mut self, layers: &[Shown], canvas: u64) -> u64 {
+    /// The pixels a frame that shows `layers` holds past a plain frame of its size.
+    fn past_a_plain_frame(&mut self, layers: &[Shown]) -> u64 {
         *self = std::mem::take(self).next();
+        let Terms { frame, on_the_gpu, .. } = self.terms;
+        let canvas = frame.pixels;
         // The GPU's own canvas is in the count of its plain frame.
-        self.memory.take(canvas, u64::from(!self.on_the_gpu));
-        self.composition(layers, canvas, false);
-        let (held, plain) = if self.on_the_gpu { (self.held_on_the_gpu(canvas), PLAIN_ON_THE_GPU) } else { (self.memory.most, PLAIN_ON_THE_CPU) };
+        self.take(canvas, u64::from(!on_the_gpu));
+        self.composition(layers, frame, false);
+        let (held, plain) = if on_the_gpu { (self.held_on_the_gpu(canvas), PLAIN_ON_THE_GPU) } else { (self.memory.most, PLAIN_ON_THE_CPU) };
         self.memory.kept.kept.saturating_add(held).saturating_sub(canvas.saturating_mul(plain))
     }
 
@@ -1067,60 +1344,94 @@ impl Walk {
         // and has only the buffers it uploads through again. Its textures take nothing before the GPU begins with it.
         let Uploads { textures, staged, .. } = self.uploads_before;
         let copied = self.uploads.unwaited.unwrap_or(self.uploaded).saturating_sub(self.staged_before);
-        let resumed = textures.saturating_add(staged).saturating_add(copied).saturating_add(self.uploads.largest).saturating_sub(unreturned);
-        first.max(later).saturating_add(read_back).max(undone).max(resumed)
+        let canvases = self.canvases.kept.saturating_add(self.canvases_before);
+        let resumed = textures.saturating_add(staged).saturating_add(copied).saturating_add(self.uploads.largest).saturating_add(canvases);
+        // The canvases it had serve again only where the pool had a place for them beside what the effects worked in.
+        let canvases_before = self.canvases_before.saturating_sub(POOLED.saturating_sub(self.runs_before.kept));
+        let clear = self.clear.iter().fold(0, |clear: u64, size| clear.saturating_add(size.pixels));
+        let held = first.max(later).saturating_add(read_back).saturating_add(canvases_before);
+        held.max(undone).max(resumed.saturating_sub(unreturned)).saturating_add(clear)
     }
 
-    /// Canvases of so many pixels each, taken where the compositor has its canvases.
-    fn take_canvases(&mut self, size: u64, canvases: u64) {
-        if self.on_the_gpu { self.memory.borrow(size, canvases) } else { self.memory.take(size, canvases) }
+    /// Buffers of the app's memory. Those its allocator keeps when it is given them back are counted by their sizes.
+    fn take(&mut self, size: u64, buffers: u64) {
+        if size > self.terms.keeps { self.memory.hold(size.saturating_mul(buffers)) } else { self.memory.kept.take(size, buffers) }
     }
 
-    fn give_canvases(&mut self, size: u64, canvases: u64) {
-        if self.on_the_gpu { self.memory.give_back(size, canvases) } else { self.memory.give(size, canvases) }
+    fn give(&mut self, size: u64, buffers: u64) {
+        if size > self.terms.keeps { self.memory.release(size.saturating_mul(buffers)) } else { self.memory.kept.give(size, buffers) }
     }
 
-    /// A buffer of so many pixels handed to the GPU, so many `times`: its texture and the buffer it is uploaded through,
+    /// Canvases of such a size, taken where the compositor has its canvases.
+    fn take_canvases(&mut self, size: Area, canvases: u64) {
+        if !self.terms.resident {
+            return self.take(size.pixels, canvases);
+        }
+        self.memory.borrow(size, canvases);
+        if canvases > 0 && size != self.terms.frame {
+            self.canvases.take(size, canvases);
+            self.clear.insert(size);
+        }
+    }
+
+    fn give_canvases(&mut self, size: Area, canvases: u64) {
+        if !self.terms.resident {
+            return self.give(size.pixels, canvases);
+        }
+        self.memory.give_back(size, canvases);
+        if size != self.terms.frame {
+            self.canvases.give(size, canvases);
+        }
+    }
+
+    /// A buffer of such a size handed to the GPU, so many `times`: its texture and the buffer it is uploaded through,
     /// which stay with the GPU until the frame's commands are done.
-    fn upload(&mut self, size: u64, times: u64) {
+    fn upload(&mut self, size: Area, times: u64) {
         self.works(times);
         self.memory.borrow(size, times);
-        self.memory.stage(size, times);
-        let uploaded = size.saturating_mul(times);
+        self.memory.stage(size.pixels, times);
+        let uploaded = size.pixels.saturating_mul(times);
         self.uploaded = self.uploaded.saturating_add(uploaded);
         let Uploads { unwaited, textures, staged, largest } = self.uploads;
-        let largest = if times > 0 { largest.max(size) } else { largest };
+        let largest = if times > 0 { largest.max(size.pixels) } else { largest };
         self.uploads = Uploads { unwaited, textures: textures.saturating_add(uploaded), staged: staged.saturating_add(uploaded), largest };
     }
 
     /// The GPU is given work, so many `times`.
     fn works(&mut self, times: u64) {
-        if times > 0 && self.on_the_gpu {
+        if times > 0 && self.terms.on_the_gpu {
             self.drawn.get_or_insert(self.memory.most.saturating_add(self.memory.staged.kept));
         }
     }
 
     /// What a layer was drawn from, let go of.
     fn let_go(&mut self, drawn: Drawn) {
-        self.memory.give(drawn.memory, 1);
+        self.give(drawn.memory, 1);
         self.memory.give_back(drawn.texture, 1);
     }
 
-    /// The layers of a composition, each drawn onto a canvas of `canvas` pixels and let go of before the next. 3D layers
+    /// The layers of a composition, each drawn onto a `canvas` of that size and let go of before the next. 3D layers
     /// next to each other are drawn as one scene, which holds the buffers of all of them at once. The GPU makes a nested
     /// composition its canvas only once there is a layer to draw onto it, which is after that layer's own: such a canvas
     /// is `awaited`.
-    fn composition(&mut self, layers: &[Shown], canvas: u64, awaited: bool) {
+    fn composition(&mut self, layers: &[Shown], canvas: Area, awaited: bool) {
         let mut awaited = awaited;
+        // The GPU draws each layer onto a canvas made of the one before. For another of the frame's size its count has the room.
+        let another = u64::from(self.terms.resident && canvas != self.terms.frame);
         for run in layers.chunk_by(|one, next| one.in_3d && next.in_3d) {
             let drawn: Vec<Drawn> = run.iter().map(|layer| self.layer(&layer.drawn, canvas)).collect();
-            self.take_canvases(canvas, u64::from(std::mem::take(&mut awaited)));
-            if self.on_the_gpu && run.iter().any(|layer| layer.in_3d) {
+            if std::mem::take(&mut awaited) {
+                self.take_canvases(canvas, 1);
+            } else {
+                self.take_canvases(canvas, another);
+                self.give_canvases(canvas, another);
+            }
+            if self.terms.resident && run.iter().any(|layer| layer.in_3d) {
                 // The scene reads its layers from one texture they are packed into on shelves, the last of which they
                 // may leave empty, and which stays with the GPU as what is uploaded does. It is drawn onto a canvas of
                 // its own, which takes the other's place.
-                let sizes = || drawn.iter().map(|drawn| drawn.memory.max(drawn.texture));
-                self.memory.borrow(sizes().fold(sizes().skip(1).max().unwrap_or(0), u64::saturating_add), 1);
+                let sizes = || drawn.iter().map(|drawn| drawn.memory.max(drawn.texture.pixels));
+                self.memory.borrow(sizes().fold(sizes().skip(1).max().unwrap_or(0), u64::saturating_add).into(), 1);
                 self.memory.borrow(canvas, 1);
                 self.memory.give_back(canvas, 1);
             }
@@ -1129,7 +1440,7 @@ impl Walk {
     }
 
     /// One layer drawn onto the canvas, and what it was drawn from, which is still held.
-    fn layer(&mut self, layer: &Drawing, canvas: u64) -> Drawn {
+    fn layer(&mut self, layer: &Drawing, canvas: Area) -> Drawn {
         let placed = match layer {
             Drawing::Adjusts(size, steps) => {
                 self.adjustment(*size, steps, canvas);
@@ -1141,12 +1452,14 @@ impl Walk {
         // picture of the layer that all of them place.
         let summed = u64::from(placed.drawings > 1);
         self.take_canvases(canvas, summed * 3);
-        self.memory.take(placed.picture, summed);
+        self.take(placed.picture, summed);
         let apart = u64::from(placed.apart);
         let drawn = match &placed.source {
-            Source::Collapsed(layers) => {
+            Source::Collapsed(walked) => {
                 self.take_canvases(canvas, apart);
-                self.composition(layers, canvas, false);
+                if let Some(walked) = walked {
+                    self.add(walked.on(self.terms));
+                }
                 Drawn::default()
             }
             Source::Buffer(buffer, blurred) => {
@@ -1165,20 +1478,21 @@ impl Walk {
             self.give_canvases(canvas, 1);
         }
         self.give_canvases(canvas, apart);
-        self.memory.give(placed.picture, summed);
+        self.give(placed.picture, summed);
         self.give_canvases(canvas, summed * 3);
         drawn
     }
 
     /// An adjustment layer: its shape, the matte made of that, and a copy of the canvas its effects work on, which none of
     /// them grows.
-    fn adjustment(&mut self, size: (u32, u32), steps: &[((u32, u32), Held)], canvas: u64) {
-        self.upload(canvas, u64::from(self.on_the_gpu));
-        self.memory.take(canvas, 1);
+    fn adjustment(&mut self, size: (u32, u32), steps: &[((u32, u32), Held)], canvas: Area) {
+        let resident = self.terms.resident;
+        self.upload(canvas, u64::from(resident));
+        self.take(canvas.pixels, 1);
         self.take_canvases(canvas, 2);
-        self.effects(steps, size, false);
+        self.effects(steps, size, !resident);
         self.give_canvases(canvas, 2);
-        self.memory.give(canvas, 1);
+        self.give(canvas.pixels, 1);
     }
 
     /// What a layer is drawn from, with its effects and its styles, so many times, of so many sizes.
@@ -1186,19 +1500,31 @@ impl Walk {
         let &Buffer { pictures, picture, styled, ref nested, size, ref steps } = buffer;
         if pictures > 0 {
             let averaged = pictures + u64::from(drawings == 1);
-            self.memory.take(picture, averaged);
-            self.memory.give(picture, averaged);
+            self.take(picture, averaged);
+            self.give(picture, averaged);
         }
-        match nested.as_ref().map(|(canvas, layers)| self.nested(*canvas, layers)) {
-            Some(canvas) if canvas.texture > 0 && steps.is_empty() && styled == 0 => return canvas,
-            // The canvas is the layer's buffer. One on the GPU is counted as if it were read back for what is done to it.
+        let stays = styled == 0 && drawings == 1 && steps.iter().all(|(_, held)| held.gpu.is_some());
+        match nested.as_deref().map(|nested| self.nested(nested)) {
+            Some(canvas) if canvas.texture.pixels > 0 && steps.is_empty() && styled == 0 => return canvas,
+            // The GPU's compositor has the canvas, and nothing of what is done to it leaves the GPU.
+            Some(canvas) if canvas.texture.pixels > 0 && stays => {
+                let done = Area::from(self.effects(steps, size, false));
+                self.layers = self.layers.saturating_add(done.pixels);
+                self.memory.borrow(done, 1);
+                self.canvases.take(done, 1);
+                self.canvases.give(done, 1);
+                self.let_go(canvas);
+                return Drawn { memory: 0, texture: done };
+            }
+            // The canvas is the layer's buffer. One the GPU has is counted as if it were read back before anything is done to it.
             Some(canvas) if canvas.memory > 0 => {}
             nested => {
-                self.memory.take(pixels(size), 1);
+                self.take(pixels(size), 1);
                 self.let_go(nested.unwrap_or_default());
             }
         }
-        let done = pixels(self.effects(steps, size, true));
+        let after = self.effects(steps, size, true);
+        let done = pixels(after);
         if styled == 0 && steps.iter().all(|(_, held)| held.gpu.is_some()) {
             self.stays = self.stays.saturating_add(if steps.is_empty() { 0 } else { done });
         } else {
@@ -1208,55 +1534,73 @@ impl Walk {
         // buffer for each group of its styles at the most.
         let kept = styled.checked_sub(STYLED).map_or(1, |styles| 2 + styles);
         self.layers = self.layers.saturating_add(done.saturating_mul(kept.saturating_mul(drawings)));
-        self.memory.take(done, styled.saturating_sub(1));
-        self.memory.give(done, styled.saturating_sub(1));
+        self.take(done, styled.saturating_sub(1));
+        self.give(done, styled.saturating_sub(1));
         // The body of a styled layer is one, and what of its styles falls outside it another.
-        self.upload(done, if self.on_the_gpu { 1 + u64::from(styled > 0) } else { 0 });
-        if self.on_the_gpu && drawings > 1 {
+        self.upload(after.into(), if self.terms.resident { 1 + u64::from(styled > 0) } else { 0 });
+        if self.terms.resident && drawings > 1 {
             // Every other time it is uploaded again, and for each size its effects hand on there are a copy of what they
             // were given and what they made of it, which stay until the GPU is waited for. What else they work in serves
             // the next time it is drawn, but only one of the same size.
-            self.upload(pixels(size), drawings - 1);
+            self.upload(size.into(), drawings - 1);
             let own = sizes.min(drawings - 1);
             self.apart |= own > 1;
             steps.chunk_by(|(one, _), (next, _)| one == next).for_each(|same| {
                 let all = same.iter().filter_map(|(_, held)| held.gpu).fold(COVERED, u64::max);
                 let textures = own.saturating_mul(all).saturating_add((drawings - 1 - own).saturating_mul(2));
-                self.memory.borrow(same.first().map_or(0, |(after, _)| pixels(*after)), textures);
+                self.memory.borrow(same.first().map_or(Area::default(), |(after, _)| (*after).into()), textures);
             });
         }
-        Drawn { memory: done, texture: 0 }
+        Drawn { memory: done, texture: Area::default() }
     }
 
-    /// The composition a layer shows, drawn onto a canvas of its own of so many pixels, which is handed on.
-    fn nested(&mut self, canvas: u64, layers: &[Shown]) -> Drawn {
-        self.memory.take(canvas, u64::from(!self.on_the_gpu));
-        self.composition(layers, canvas, self.on_the_gpu);
-        match (self.on_the_gpu, layers.is_empty()) {
-            (false, _) => Drawn { memory: canvas, texture: 0 },
-            (true, false) => Drawn { memory: 0, texture: canvas },
+    /// The composition a layer shows, drawn onto a canvas of its own, which is handed on.
+    fn nested(&mut self, nested: &Nested) -> Drawn {
+        let walked = nested.walked.on(self.terms);
+        self.add(walked);
+        match (walked.terms.resident, nested.blank) {
+            (false, _) => Drawn { memory: nested.canvas.pixels, texture: Area::default() },
+            (true, false) => Drawn { memory: 0, texture: nested.canvas },
             (true, true) => Drawn::default(),
         }
     }
 
-    /// The effects of a layer, in turn, over the buffer of `size` the memory holds, and the size of the one it holds after.
+    /// The `frames` of a composition that a layer is drawn from, one or the two it blends, each drawn onto a `canvas` of that
+    /// size, of which one is held after: the frame's or, of two, what they are blended into, `by_motion` or not.
+    fn flattened(&mut self, frames: &[Layers], canvas: Area, by_motion: bool) {
+        let pixels = canvas.pixels;
+        for layers in frames {
+            self.take(pixels, u64::from(!self.terms.resident));
+            self.composition(layers, canvas, self.terms.resident);
+        }
+        if frames.len() > 1 {
+            let planes = if by_motion { MOTION } else { 0 };
+            self.take(pixels / 4, planes);
+            self.give(pixels / 4, planes);
+            self.take(pixels, 1);
+            self.give(pixels, frames.len() as u64);
+        }
+    }
+
+    /// The effects of a layer, in turn, over the buffer of `size` the memory holds, and the size of the one it holds after. Those
+    /// over a canvas of the GPU's, which nothing `uploads`, take none of the app's memory.
     fn effects(&mut self, steps: &[((u32, u32), Held)], size: (u32, u32), uploads: bool) -> (u32, u32) {
         let mut before = size;
         // A run of effects on the GPU keeps every texture until it is read back; those of one size serve again.
-        let mut run: BTreeMap<u64, u64> = BTreeMap::new();
+        let mut run: BTreeMap<(u32, u32), u64> = BTreeMap::new();
         for &(after, held) in steps {
             let (from, to) = (pixels(before), pixels(after));
-            if from != to {
-                self.memory.take(to, 1);
-                self.memory.give(from, 1);
+            if from != to && uploads {
+                self.take(to, 1);
+                self.give(from, 1);
             }
-            if let Some(textures) = held.gpu.filter(|_| self.on_the_gpu) {
-                let most = run.entry(to).or_default();
+            if let Some(textures) = held.gpu.filter(|_| self.terms.on_the_gpu) {
+                let most = run.entry(after).or_default();
                 // One that is given a larger buffer than the last handed on has the copy of it and its own.
                 *most = (*most).max(textures).max(if from == to { 0 } else { 2 });
-            } else if !self.on_the_gpu || to <= self.memory.keeps {
-                self.memory.take(to, held.cpu - 1);
-                self.memory.give(to, held.cpu - 1);
+            } else if !self.terms.on_the_gpu || to <= self.terms.keeps {
+                self.take(to, held.cpu - 1);
+                self.give(to, held.cpu - 1);
             }
             // The GPU is done and nothing is written while an effect works on the CPU, so in a frame on the GPU what that
             // gives back again takes no more than it does of a frame on the CPU, which is counted beside this one.
@@ -1266,20 +1610,25 @@ impl Walk {
         run.iter().for_each(|(size, textures)| self.runs.give(*size, *textures));
         let waits = uploads && !run.is_empty();
         self.works(run.len() as u64);
+        // The layer as it was is there until what the GPU made of it is read back. The plain frame's count has the room for one
+        // of its own size.
+        let beside = if waits { pixels(size).saturating_sub(self.terms.frame.pixels) } else { 0 };
+        self.memory.hold(beside);
         if waits {
             // Uploaded before the first of them, and read back after the last, which waits for the GPU.
-            *run.entry(pixels(size)).or_default() += 1;
+            *run.entry(size).or_default() += 1;
             self.memory.stage(pixels(size), 1);
             self.memory.read_back.take(pixels(before), 1);
             self.uploaded = self.uploaded.saturating_add(pixels(size));
             self.uploads.unwaited.get_or_insert(self.uploaded);
             self.uploads.staged = 0;
         }
-        run.iter().for_each(|(size, textures)| self.memory.borrow(*size, *textures));
-        run.iter().for_each(|(size, textures)| self.memory.give_back(*size, *textures));
+        run.iter().for_each(|(size, textures)| self.memory.borrow((*size).into(), *textures));
+        run.iter().for_each(|(size, textures)| self.memory.give_back((*size).into(), *textures));
         if waits {
             self.memory.unstage(pixels(size), 1);
             self.memory.read_back.give(pixels(before), 1);
+            self.memory.release(beside);
             if self.unwaited.is_none() {
                 self.unwaited = Some(std::mem::replace(&mut self.memory.most, self.memory.held));
             }
@@ -1328,8 +1677,8 @@ pub(crate) struct Past {
 }
 
 /// What a frame of `job` holds past a plain frame of its size at the most, on the CPU or on the GPU's compositor. Every
-/// frame the job writes is looked at, since any one of them may be the largest, and `goes_on` is asked after each: what
-/// it fails with ends the count.
+/// frame the job writes is looked at, since any one of them may be the largest, and `goes_on` is asked at every layer: what
+/// it fails with ends the count, and so does a frame of more layers than can be counted ([`READ_A_FRAME`]).
 pub(crate) fn past_a_plain_frame(job: &ExportJob, on_the_gpu: bool, goes_on: &mut dyn FnMut() -> Result<(), String>) -> Result<Past, String> {
     walked(job, on_the_gpu, KEPT / BYTES_PER_PIXEL, goes_on)
 }
@@ -1350,10 +1699,12 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, goes_on: &mut dyn FnMut
     };
     let mut renderer = Renderer::new(&project, job.footage, opts);
     renderer.expr = job.expr;
-    let canvas = pixels(scaled((comp.width, comp.height), opts.scale));
+    let canvas = Area::from(scaled((comp.width, comp.height), opts.scale));
     // A frame the GPU draws has what it cannot do there done on the CPU, and has this much more counted for a plain one.
-    let more = canvas.saturating_mul(if on_the_gpu { GPU_COPIES - CPU_COPIES } else { 0 });
-    let (mut reader, mut cpu, mut gpu) = (Reader::new(&project), Walk::new(false, keeps), on_the_gpu.then(|| Walk::new(true, keeps)));
+    let more = canvas.pixels.saturating_mul(if on_the_gpu { GPU_COPIES - CPU_COPIES } else { 0 });
+    let terms = Terms { frame: canvas, keeps, on_the_gpu, resident: on_the_gpu };
+    let asked = Asked::new(goes_on);
+    let (mut reader, mut cpu, mut gpu) = (Reader::new(&project, &asked, terms), Walk::new(terms.on_the_cpu()), on_the_gpu.then(|| Walk::new(terms)));
     let mut past = Past::default();
     for frame in 0..settings.frame_count(comp) {
         let (first, second) = match settings.sample(comp, frame) {
@@ -1362,13 +1713,13 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, goes_on: &mut dyn FnMut
         };
         for ctx in std::iter::once(first).chain(second).filter_map(|at| renderer.eval_ctx(job.item.comp, at)) {
             let layers = reader.frame(&renderer, &ctx);
-            let on_the_gpu = gpu.as_mut().map_or(0, |gpu| gpu.past_a_plain_frame(&layers, canvas));
-            let on_the_cpu = cpu.past_a_plain_frame(&layers, canvas);
+            let on_the_gpu = gpu.as_mut().map_or(0, |gpu| gpu.past_a_plain_frame(&layers));
+            let on_the_cpu = cpu.past_a_plain_frame(&layers);
             past.held = past.held.max(on_the_gpu).max(on_the_cpu.saturating_sub(more));
             past.on_the_cpu = past.on_the_cpu.max(on_the_cpu);
             past.layers = past.layers.max(gpu.as_ref().map_or(0, |gpu| gpu.layers)).max(cpu.layers);
         }
-        goes_on()?;
+        asked.next()?;
     }
     Ok(past)
 }
@@ -1380,7 +1731,7 @@ pub(crate) mod tests {
     use crate::test_plugin;
     use effectcraft_automation::Backend;
     use effectcraft_engine::effects::{EffectCtx, EffectEnv};
-    use effectcraft_engine::project::render_queue::{RenderQueueItem, TimeSpan};
+    use effectcraft_engine::project::render_queue::{ProxyUse, RenderQueueItem, TimeSpan};
     use effectcraft_media::MediaPool;
     use serde_json::{Value, json};
     use std::sync::Arc;
@@ -1449,6 +1800,31 @@ pub(crate) mod tests {
         [vec![comp("Main", size)], names.iter().zip(effects).flat_map(layer).collect()].concat()
     }
 
+    /// A composition of `size` that shows as many solids of that size, the first of them `blurred`.
+    fn filled(name: &str, size: (u32, u32), solids: usize, blurred: bool) -> Vec<Step> {
+        let mut steps = vec![comp(name, size)];
+        steps.extend((0..solids).map(|layer| solid(name, &format!("A{layer}"), size)));
+        steps.extend(if blurred { effect(name, "A0", "ec.blur.gaussian", LARGE) } else { Vec::new() });
+        steps
+    }
+
+    /// So many `deep` compositions, each of which shows the one before it alone, over one that shows a blurred solid.
+    fn chain(prefix: &str, deep: usize, collapsed: bool) -> Vec<Step> {
+        let name = |level: usize| format!("{prefix}{level}");
+        let mut steps = filled(&name(0), (64, 36), 1, true);
+        for level in 1..=deep {
+            steps.extend(showing(&name(level), (64, 36), &[&name(level - 1)]));
+            steps.push(("layer.setSwitch", json!({"comp": name(level), "layers": [1], "switch": "collapse", "value": collapsed})));
+        }
+        steps
+    }
+
+    /// A composition of `size` that shows each of `items`.
+    fn showing(name: &str, size: (u32, u32), items: &[&str]) -> Vec<Step> {
+        let shown = items.iter().map(|item| ("layer.addItem", json!({"comp": name, "item": item, "time": 0.0})));
+        std::iter::once(comp(name, size)).chain(shown).collect()
+    }
+
     /// Compositions nested so many `deep` under `Main`, the innermost of which shows a solid, blurred as `blurred` says.
     /// With `filled` each of the others shows one below the composition it holds.
     fn nest(deep: usize, filled: bool, blurred: bool) -> Vec<Step> {
@@ -1481,12 +1857,18 @@ pub(crate) mod tests {
     /// what it is given back up to `keeps` pixels.
     fn copies((project, item): &(Arc<Project>, RenderQueueItem), keeps: u64) -> [f64; 2] {
         let comp = project.comp(item.comp).expect("the composition");
-        let frame = f64::from(comp.width) * f64::from(comp.height);
+        let frame = pixels(scaled((comp.width, comp.height), item.settings.effective_scale(comp))) as f64;
         let past = |on_the_gpu| with_job(project, item, |job| most_past(job, on_the_gpu, keeps)).held as f64 / frame;
         [CPU_COPIES as f64 + past(false), GPU_COPIES as f64 + past(true)]
     }
 
     const A_MAC: u64 = (128 << 20) / BYTES_PER_PIXEL;
+
+    /// A reader that nobody stops.
+    fn reader_of(project: &Project) -> Reader<'_, 'static> {
+        let asked = Asked::new(Box::leak(Box::new(|| Ok(()))));
+        Reader::new(project, Box::leak(Box::new(asked)), Terms::default())
+    }
 
     /// No less than was measured, so an export that is let in has its memory; and not much more, so none is refused that
     /// has room.
@@ -1564,6 +1946,284 @@ pub(crate) mod tests {
             let [on_the_cpu, on_the_gpu] = copies(&project_of(steps), A_MAC);
             assert!(on_the_cpu > cpu + FORMAT && on_the_gpu > gpu + FORMAT, "{kind} took {cpu} and {gpu}, and are counted at {on_the_cpu} and {on_the_gpu}");
         }
+    }
+
+    /// A composition that keeps its resolution is drawn whole in an export at half the size, so such a frame holds as much as
+    /// one of half the size that shows it. Each was measured over one frame and over four, as an export at half the size.
+    #[test]
+    fn a_composition_that_keeps_its_resolution_is_counted_at_no_less_than_it_was_measured_to_take() {
+        const HALF: f64 = 0.5;
+        let blended = |mode: &str| {
+            let switch = ("comp.setSwitch", json!({"comp": "Main", "switch": "frameBlending", "value": true}));
+            vec![switch, ("layer.frameBlending", json!({"comp": "Main", "layers": ["N0"], "mode": mode}))]
+        };
+        let given = || vec![("essential.set", json!({"comp": "Main", "layer": 1, "control": "Seen", "value": 60}))];
+        let blurred = || effect("Main", "N0", "ec.blur.gaussian", LARGE);
+        let kinds = [
+            ("one layer", false, vec![], 9.46, 28.68),
+            ("one layer, blurred", true, vec![], 27.20, 64.63),
+            ("blurred by the layer that shows it", false, blurred(), 27.20, 47.40),
+            ("both blurred", true, blurred(), 27.21, 64.62),
+            ("given a value", false, given(), 9.46, 25.16),
+            ("given a value, and blurred by the layer that gives it", false, [given(), blurred()].concat(), 27.20, 44.78),
+            ("one layer, blurred, given a value", true, given(), 27.20, 54.65),
+            ("two frames mixed", false, blended("frameMix"), 13.46, 29.99),
+            ("two blurred ones mixed", true, blended("frameMix"), 27.20, 62.19),
+            ("two with a value mixed", false, [given(), blended("frameMix")].concat(), 13.47, 28.62),
+            ("two blended by their motion", false, blended("pixelMotion"), 16.62, 30.92),
+            ("two blurred ones blended by their motion", true, blended("pixelMotion"), 30.32, 62.10),
+        ];
+        for (kind, blurs, more, cpu, gpu) in kinds {
+            // Its frames are 0.4 s apart, so those of `Main` lie between two of them.
+            let scene = |keeps: bool, main: (u32, u32)| {
+                let mut steps = filled("N0", FOUR_K, 1, blurs);
+                steps[0].1["preserveResolution"] = json!(keeps);
+                steps[0].1["frameRate"] = json!(4);
+                steps.push(("essential.addProperty", json!({"comp": "N0", "layer": "A0", "path": "transform/opacity", "name": "Seen"})));
+                [steps, showing("Main", main, &["N0"]), more.clone()].concat()
+            };
+            let mut halved = project_of(scene(true, FOUR_K));
+            halved.1.settings.resolution = HALF;
+            let counted = copies(&halved, A_MAC);
+            for (took, counted) in [cpu, gpu].into_iter().zip(counted) {
+                assert!((took + 0.9..took * 1.65).contains(&counted), "{kind} took {took} and is counted at {counted}");
+            }
+            // The layer that shows it is drawn from it as it is, and so are the layer's own effects.
+            assert_eq!(counted, copies(&project_of(scene(false, FULL_HD)), A_MAC), "{kind}, and the same in a frame of half the size");
+        }
+    }
+
+    /// The GPU's compositor has canvases, clear ones and textures to work in for every size there is, and nothing of the frame
+    /// before serves for another. Each was measured over one frame and over eight, with the allocator keeping what it is given
+    /// back and with it keeping nothing.
+    #[test]
+    fn compositions_of_other_sizes_than_the_frame_are_counted_at_no_less_than_they_took_on_the_gpu() {
+        const SMALLER: (u32, u32) = (1440, 810);
+        const LARGER: (u32, u32) = (2880, 1620);
+        const TURNED: (u32, u32) = (1080, 1920);
+        let one = |size: (u32, u32), solids: usize, blurs: bool, over: Vec<Step>| {
+            [filled("N0", size, solids, blurs), showing("Main", FULL_HD, &["N0"]), over].concat()
+        };
+        let beside = |sizes: &[(u32, u32)], solids: usize, blurs: bool| {
+            let names = ["N0", "N1", "N2"];
+            let each = names.iter().zip(sizes).flat_map(|(name, size)| filled(name, *size, solids, blurs));
+            each.chain(showing("Main", FULL_HD, &names[..sizes.len()])).collect::<Vec<_>>()
+        };
+        let within = |outer: (u32, u32), inner: (u32, u32), blurs: bool| {
+            [filled("N0", inner, 1, blurs), showing("N1", outer, &["N0"]), showing("Main", FULL_HD, &["N1"])].concat()
+        };
+        let over = |id: &str, values: &[(&str, f64)]| effect("Main", "N0", id, values);
+        let blur = || over("ec.blur.gaussian", LARGE);
+        let kinds = [
+            ("one", one(FOUR_K, 1, false, vec![]), 28.67, 27.23),
+            ("one of two layers", one(FOUR_K, 2, false, vec![]), 41.31, 39.36),
+            ("one of seven", one(FOUR_K, 7, false, vec![]), 105.18, 83.67),
+            ("one of a blurred layer", one(FOUR_K, 1, true, vec![]), 64.64, 57.69),
+            ("one of seven, one of which is blurred", one(FOUR_K, 7, true, vec![]), 100.92, 93.58),
+            ("a smaller one of a blurred layer", one(SMALLER, 1, true, vec![]), 15.76, 15.30),
+            ("one, turned on its side, of a blurred layer", one(TURNED, 1, true, vec![]), 22.77, 21.62),
+            ("one that is blurred", one(FOUR_K, 1, false, blur()), 46.95, 45.51),
+            ("one that is inverted", one(FOUR_K, 1, false, over(INVERT[0], &[])), 36.87, 35.37),
+            ("one that glows", one(FOUR_K, 1, false, over("ec.stylize.glow", &[("radius", 200.0)])), 52.97, 51.45),
+            ("one of the frame's size that is blurred", one(FULL_HD, 1, false, blur()), 13.82, 13.81),
+            ("two alike", beside(&[FOUR_K; 2], 1, false), 38.22, 36.31),
+            ("two sizes", beside(&[FOUR_K, LARGER], 1, false), 39.35, 37.35),
+            ("two sizes, blurred", beside(&[FOUR_K, LARGER], 1, true), 77.43, 69.15),
+            ("three sizes", beside(&[LARGER, FOUR_K, SMALLER], 1, false), 45.23, 39.66),
+            ("two, one of which is turned on its side", beside(&[TURNED, FULL_HD], 1, false), 14.58, 14.57),
+            ("the same of two layers each, one of them blurred", beside(&[TURNED, FULL_HD], 2, true), 33.66, 31.19),
+            ("one in another", within(LARGER, FOUR_K, false), 33.26, 31.81),
+            ("one in a larger one", within(FOUR_K, LARGER, false), 26.22, 24.78),
+            ("one in another, blurred", within(LARGER, FOUR_K, true), 69.22, 62.69),
+        ];
+        for (kind, steps, kept, dropped) in kinds {
+            let project = project_of(steps);
+            for (took, keeps) in [(kept, A_MAC), (dropped, 0)] {
+                let counted = copies(&project, keeps)[1];
+                assert!((took + 0.9..took * 1.65).contains(&counted), "{kind} took {took} and is counted at {counted}");
+            }
+        }
+    }
+
+    /// Twenty compositions that each show the next one twenty times come to more layers than any memory holds. A composition is
+    /// read once for all the layers that show it alike, and the walk of it is added for each.
+    #[test]
+    fn a_composition_that_many_layers_show_is_read_once() {
+        const TIMES: usize = 20;
+        let deep = |levels: usize, collapsed: bool| {
+            let mut steps = filled("N0", (64, 36), TIMES, false);
+            for level in 1..levels {
+                let name = if level + 1 == levels { "Main".to_string() } else { format!("N{level}") };
+                let shown = format!("N{}", level - 1);
+                steps.extend(showing(&name, (64, 36), &[shown.as_str(); TIMES]));
+                let layers = (1..=TIMES).collect::<Vec<_>>();
+                steps.push(("layer.setSwitch", json!({"comp": name, "layers": layers, "switch": "collapse", "value": collapsed})));
+            }
+            let (project, mut item) = project_of(steps);
+            item.settings.time_span = TimeSpan::Custom { start: Tick::ZERO, end: Tick::from_seconds_f64(0.1) };
+            (project, item)
+        };
+        let read = |(project, item): &(Arc<Project>, RenderQueueItem), on_the_gpu: bool, most: usize| {
+            let mut asked = 0;
+            let mut goes_on = || {
+                asked += 1;
+                if asked < most { Ok(()) } else { Err("stopped".to_string()) }
+            };
+            let counted = with_job(project, item, |job| walked(job, on_the_gpu, 0, &mut goes_on));
+            (counted, asked)
+        };
+        let small = pixels((64, 36));
+        for (levels, on_the_gpu) in [(3, false), (4, false), (4, true)] {
+            let project = deep(levels, false);
+            let (counted, asked) = read(&project, on_the_gpu, 1000);
+            let past = counted.expect("a layer is read once for all that show it");
+            assert_eq!(asked, TIMES * levels + 1, "each layer of each composition is read, and the frame is one more");
+            // As much as each of them read by itself comes to: a canvas for each level, and all of the layers in the caches.
+            assert_eq!((past.on_the_cpu, past.layers), (small * (levels as u64 - 1), small * layers_of(TIMES, levels)));
+        }
+        // Compositions that are collapsed are each read where they stand, so whoever waits is asked at each of their layers.
+        let (counted, asked) = read(&deep(4, true), false, 100);
+        assert_eq!((counted, asked), (Err("stopped".into()), 100), "a frame is stopped while it is read");
+    }
+
+    /// The layers that so many levels of compositions come to which each show `times` layers.
+    fn layers_of(times: usize, levels: usize) -> u64 {
+        (1..=levels as u32).map(|level| (times as u64).pow(level)).sum()
+    }
+
+    #[test]
+    fn a_frame_with_more_layers_than_can_be_counted_ends_the_count_in_words() {
+        let (project, item) = project_of(filled("Main", (64, 36), 20, false));
+        let renderer = Renderer::new(&project, &effectcraft_render::NoFootage, RenderOpts::default());
+        let ctx = renderer.eval_ctx(item.comp, Tick::ZERO).expect("the composition");
+        let mut goes_on = || Ok(());
+        let asked = Asked::new(&mut goes_on);
+        let mut reader = Reader::new(&project, &asked, Terms::default());
+        asked.read.set(READ_A_FRAME - 20);
+        assert_eq!(reader.frame(&renderer, &ctx).len(), 20, "as many as there may be");
+        asked.next().expect("the next frame begins with none read");
+        asked.read.set(READ_A_FRAME - 5);
+        assert_eq!(reader.frame(&renderer, &ctx).len(), 5);
+        assert_eq!(asked.next(), Err(too_many()));
+        assert_eq!(asked.next(), Err(too_many()), "it ends once");
+    }
+
+    /// One reading serves only the layers that show a composition alike: two that show it each in its own way count as two
+    /// compositions with the same in them do.
+    #[test]
+    fn a_composition_shown_in_two_ways_counts_as_two_of_them_do() {
+        let blurred = |name: &str| {
+            let mut steps = filled(name, FULL_HD, 1, true);
+            steps[0].1["frameRate"] = json!(4);
+            let radius = |(time, value): (f64, f64)| {
+                ("prop.addKey", json!({"comp": name, "layer": "A0", "path": "effects/#1/blurriness", "time": time, "value": value}))
+            };
+            steps.extend([(0.0, 200.0), (1.0, 0.0)].map(radius));
+            steps.push(("essential.addProperty", json!({"comp": name, "layer": "A0", "path": "effects/#1/blurriness", "name": "Blur"})));
+            steps
+        };
+        let of_the_first = |command, mut params: Value| {
+            params["comp"] = json!("Main");
+            params["layer"] = json!(1);
+            params["layers"] = json!([1]);
+            vec![(command, params)]
+        };
+        let ways = [
+            ("alike", vec![]),
+            ("one of them later", vec![]),
+            ("one with a value", of_the_first("essential.set", json!({"control": "Blur", "value": 20}))),
+            ("one of blended frames", of_the_first("layer.frameBlending", json!({"mode": "frameMix"}))),
+            ("one with a style", of_the_first("layer.style.add", json!({"style": "dropShadow"}))),
+            ("one that is blurred itself", of_the_first("effect.apply", json!({"effect": "ec.blur.gaussian"}))),
+            ("one that is collapsed", of_the_first("layer.setSwitch", json!({"switch": "collapse", "value": true}))),
+        ];
+        for (way, steps) in ways {
+            let blending = ("comp.setSwitch", json!({"comp": "Main", "switch": "frameBlending", "value": true}));
+            let shows = |items: [&str; 2]| {
+                let mut main = showing("Main", FULL_HD, &items);
+                main[2].1["time"] = json!(if way == "one of them later" { 0.5 } else { 0.0 });
+                project_of([blurred("N0"), blurred("N1"), main, vec![blending.clone()], steps.clone()].concat())
+            };
+            let [same, two] = [["N0", "N0"], ["N0", "N1"]].map(|items| copies(&shows(items), 0));
+            assert_eq!(same, two, "{way}");
+        }
+    }
+
+    /// A precomp layer with masks or layer styles is drawn on the CPU, not on the GPU, as EffectCraft's own compositor
+    /// has it (`crates/gpu/src/walk.rs`, `draw_precomp`). So its composition is counted as the CPU draws it, and not with
+    /// the textures a GPU keeps of a composition it draws itself: fewer of them are alive together, at any size the
+    /// composition has. A mask of the precomp layer says it on its own: a style adds a canvas of its own over the same
+    /// rule, more at the size of the layer that has it than the rule takes away.
+    #[test]
+    fn a_masked_precomp_layer_is_counted_as_the_cpu_draws_it() {
+        let shown = |extra: &[Step]| copies(&project_of([filled("N0", FOUR_K, 1, false), showing("Main", (64, 36), &["N0"]), extra.to_vec()].concat()), 0)[1];
+        let plain = shown(&[]);
+        let masked = shown(&[("mask.new", json!({"comp": "Main", "layer": 1, "vertices": [[0, 0], [60, 0], [60, 60]], "closed": true}))]);
+        assert!(masked < plain - 1000.0, "{plain} without the mask and {masked} with it, where the composition behind should be counted as the CPU draws it");
+    }
+
+    /// The same of what the compositions make of it that show it: the scale it is drawn at, and whether it is drawn at all.
+    #[test]
+    fn a_composition_shown_in_two_compositions_counts_as_two_of_them_do() {
+        let at_two_scales = |inner: &str| {
+            let mut keeping = showing("K", FULL_HD, &[inner]);
+            keeping[0].1["preserveResolution"] = json!(true);
+            [filled("N0", FULL_HD, 1, true), filled("M0", FULL_HD, 1, true), keeping, showing("L", FULL_HD, &["N0"])].concat()
+        };
+        let chains = || [chain("N", DEEPEST, false), chain("M", DEEPEST, false)].concat();
+        let (last, deeper, other) = (format!("N{}", DEEPEST - 1), format!("N{DEEPEST}"), format!("M{DEEPEST}"));
+        for (way, same, two) in [
+            ("at two scales", (at_two_scales("N0"), ["L", "K"]), (at_two_scales("M0"), ["L", "K"])),
+            ("the larger first", (at_two_scales("N0"), ["K", "L"]), (at_two_scales("M0"), ["K", "L"])),
+            ("too deep for one", (chains(), [&last, &deeper]), (chains(), [&last, &other])),
+            ("too deep for the first", (chains(), [&deeper, &last]), (chains(), [&other, &last])),
+        ] {
+            let [same, two] = [same, two].map(|(steps, items)| {
+                let mut project = project_of([steps, showing("Main", (64, 36), &items)].concat());
+                project.1.settings.resolution = 0.5;
+                copies(&project, 0)
+            });
+            assert_eq!(same, two, "{way}");
+        }
+    }
+
+    /// EffectCraft has an empty canvas of a composition that is nested deeper than it draws any.
+    #[test]
+    fn a_composition_nested_deeper_than_any_is_drawn_counts_its_canvas_alone() {
+        let [last, deeper, deepest] = [DEEPEST, DEEPEST + 1, DEEPEST + 9].map(|deep| {
+            let (project, item) = project_of(chain("N", deep, false));
+            let drawn = Renderer::new(&project, &effectcraft_render::NoFootage, RenderOpts::default()).comp_frame(item.comp, Tick::ZERO);
+            (drawn.data.iter().any(|pixel| *pixel != [0.0; 4]), copies(&(project, item), 0))
+        });
+        assert_eq!((last.0, deeper.0), (true, false), "how deep EffectCraft draws one");
+        assert_eq!(deeper.1, deepest.1);
+        assert!(last.1[0] > deeper.1[0] + 1.0, "{last:?} for one whose blur is drawn, and {deeper:?} for one whose blur is not");
+        // A collapsed one has a canvas of its own where EffectCraft no longer draws it straight onto the one it is on, whichever
+        // way the outermost of them is shown.
+        for blended in [false, true] {
+            let [flat, last, deeper] = [1, MAX_COLLAPSE_DEPTH + 1, MAX_COLLAPSE_DEPTH + 2].map(|deep| {
+                let outermost = format!("N{deep}");
+                let ways = vec![
+                    ("comp.setSwitch", json!({"comp": outermost, "switch": "frameBlending", "value": true})),
+                    ("layer.frameBlending", json!({"comp": outermost, "layers": [1], "mode": "frameMix"})),
+                    ("layer.setSwitch", json!({"comp": outermost, "layers": [1], "switch": "collapse", "value": false})),
+                ];
+                copies(&project_of([chain("N", deep, true), if blended { ways } else { vec![] }].concat()), 0)[0]
+            });
+            assert_eq!((last, deeper), (flat, flat + 1.0), "the outermost blends its frames: {blended}");
+        }
+    }
+
+    /// A project may say any number of where a layer is.
+    #[test]
+    fn a_layer_that_moves_past_every_number_is_counted() {
+        for far in [1e19, 1e25, 1e300, -1e300] {
+            let steps = collapsing((640, 360), (320, 180), INVERT, [far, far], [16, 16]);
+            assert!(copies(&project_of(steps), 0)[0] > 4.0, "{far} pixels a second");
+        }
+        // One larger than any number of pixels is not small again.
+        let [large, larger] = [1 << 20, u32::MAX].map(|side| copies(&project_of(collapsing((640, 360), (side, 360), INVERT, [8.0, 8.0], [16, 16])), 0)[0]);
+        assert!(larger > large * 4000.0, "{large} and {larger}");
     }
 
     /// What was alive at once in such an export on the CPU, where nothing is kept of what is given back: a picture of the
@@ -1666,7 +2326,7 @@ pub(crate) mod tests {
             let mut renderer = Renderer::new(&project, &effectcraft_render::NoFootage, RenderOpts::default());
             renderer.expr = Some(&clock);
             let (id, shown) = project.comps().next().expect("a composition");
-            let mut reader = Reader::new(&project);
+            let mut reader = reader_of(&project);
             let drawn = shown.layers.iter().filter(|layer| matches!(layer.source, LayerSource::Text | LayerSource::Shape));
             let mut told = Vec::new();
             for (layer, seconds) in drawn.flat_map(|layer| [0.1, 0.6, 1.5].map(|seconds| (layer, seconds))) {
@@ -1788,6 +2448,31 @@ pub(crate) mod tests {
         }
     }
 
+    /// A guide layer is drawn in the composition of the frame alone, whichever way another is shown in that.
+    #[test]
+    fn a_guide_layer_counts_only_where_its_composition_is_the_one_drawn() {
+        let guided = |guides: bool, more: Vec<Step>| {
+            let mut steps = [filled("N0", FULL_HD, 1, true), vec![solid("N0", "B", FULL_HD)]].concat();
+            steps.push(("essential.addProperty", json!({"comp": "N0", "layer": "B", "path": "transform/opacity", "name": "Seen"})));
+            let switch = if guides { ("guide", true) } else { ("video", false) };
+            steps.push(("layer.setSwitch", json!({"comp": "N0", "layers": ["A0"], "switch": switch.0, "value": switch.1})));
+            let mut project = project_of([steps, more].concat());
+            project.1.settings.guide_layers = CurrentOrOff::Current;
+            copies(&project, 0)
+        };
+        let shown = |more: Vec<Step>| [showing("Main", FULL_HD, &["N0"]), more].concat();
+        let given = ("essential.set", json!({"comp": "Main", "layer": 1, "control": "Seen", "value": 60}));
+        let collapse = ("layer.setSwitch", json!({"comp": "Main", "layers": [1], "switch": "collapse", "value": true}));
+        for (way, steps) in [("as it is", shown(vec![])), ("given a value", shown(vec![given])), ("collapsed", shown(vec![collapse]))] {
+            assert_eq!(guided(true, steps.clone()), guided(false, steps), "{way}");
+        }
+        let mut drawn = project_of(
+            [filled("Main", FULL_HD, 1, true), vec![("layer.setSwitch", json!({"comp": "Main", "layers": ["A0"], "switch": "guide", "value": true}))]].concat(),
+        );
+        drawn.1.settings.guide_layers = CurrentOrOff::Current;
+        assert!(copies(&drawn, 0)[0] > 6.0, "{:?}", copies(&drawn, 0));
+    }
+
     #[test]
     fn a_text_that_grows_counts_at_the_longest_it_becomes() {
         let text = |words: &str| {
@@ -1835,7 +2520,7 @@ pub(crate) mod tests {
         for (kind, steps, draft) in scenes {
             let (project, item) = project_of(steps);
             let renderer = Renderer::new(&project, &effectcraft_render::NoFootage, RenderOpts { draft, ..RenderOpts::default() });
-            let mut reader = Reader::new(&project);
+            let mut reader = reader_of(&project);
             for tenth in 0..12 {
                 let ctx = renderer.eval_ctx(item.comp, Tick::from_seconds_f64(f64::from(tenth) / 10.0)).expect("the composition");
                 let holder = &ctx.comp.layers[0];
@@ -1854,8 +2539,10 @@ pub(crate) mod tests {
                     };
                     inner.sample_paired_effect_motion(&within, layer, drawing).expect("it is drawn");
                 }
-                let layers = reader.frame(&renderer, &ctx);
-                let Drawing::Placed(Placed { source: Source::Collapsed(layers), .. }) = &layers[0].drawn else { panic!("{kind}: it is collapsed") };
+                let at = |later: f64, _: &EvalCtx| (Mat3::IDENTITY, ctx.time + Tick::from_seconds_f64(later));
+                let shutter = Shutter::new(ctx.comp, ctx.comp.enable_motion_blur, None, &at);
+                let onto = Onto { canvas: Area::default(), resident: false, depth: 0 };
+                let layers = reader.collapsed(&renderer, &ctx, holder, &collapsed, &shutter, onto).expect("it is shown");
                 let Drawing::Placed(placed) = &layers[0].drawn else { panic!("{kind}: a shape is placed") };
                 // The buffer the corners are measured of is counted with its edges, so a turn takes them a little farther.
                 let expected = drawn.max(1)..=drawn.max(1) + drawn / 16;
@@ -2075,6 +2762,14 @@ pub(crate) mod tests {
         let proxied = |size: (u32, u32), proxy: (u32, u32)| {
             [import("art.svg", vector(size)), vec![("file.setProxy", json!({"path": file("proxy.bmp", bitmap(proxy)), "item": "art.svg"}))]].concat()
         };
+        let from = |start: f64, keeps: bool| {
+            let mut steps = filled("N0", SMALL, 1, false);
+            steps[0].1["preserveResolution"] = json!(keeps);
+            [steps, vec![("layer.addItem", json!({"comp": "Main", "item": "N0", "time": start}))]].concat()
+        };
+        let nested = |keeps: bool| from(0.0, keeps);
+        let stood_for =
+            |keeps: bool, proxy: (u32, u32)| [nested(keeps), vec![("file.setProxy", json!({"path": file("proxy.bmp", bitmap(proxy)), "item": "N0"}))]].concat();
         for (name, steps, scale, drawn) in [
             ("a vector", import("art.svg", vector(SMALL)), 1.0, Some(SMALL)),
             ("one that is too large", import("art.svg", vector(HUGE)), 1.0, None),
@@ -2091,6 +2786,12 @@ pub(crate) mod tests {
             ("a still made little smaller", import("still.bmp", bitmap(SMALL)), 0.75, Some(SMALL)),
             ("a still that is too large", import("still.bmp", bitmap(STILL_TOO_LARGE)), 1.0, None),
             ("a solid", vec![solid("Main", "A", SMALL)], 0.5, Some((150, 100))),
+            ("a composition", nested(false), 0.5, Some((150, 100))),
+            ("one that keeps its resolution", nested(true), 0.5, Some(SMALL)),
+            ("the same in a larger export", nested(true), 2.0, Some((600, 400))),
+            ("one that has ended", from(-5.0, false), 1.0, None),
+            ("a larger proxy of a composition", stood_for(false, (600, 400)), 0.5, Some((150, 100))),
+            ("a smaller proxy of one that keeps its resolution", stood_for(true, (40, 30)), 0.5, Some((40, 30))),
         ] {
             let project = project_of([vec![comp("Main", FULL_HD)], steps].concat()).0;
             let footage = MediaPool::new();
@@ -2098,7 +2799,7 @@ pub(crate) mod tests {
             let (id, main) = project.comps().next().expect("a composition");
             let (ctx, layer) = (renderer.eval_ctx(*id, Tick::ZERO).expect("the composition"), &main.layers[0]);
             let effectcrafts = renderer.layer_buf(&ctx, layer).map(|buffer| (size_of(&buffer), buffer.scale));
-            let counted = Reader::new(&project).visit(&renderer, &ctx, layer, None).source();
+            let counted = reader_of(&project).visit(&renderer, &ctx, layer, None).source();
             assert_eq!(counted.map(|(size, _)| size), drawn, "{name}");
             assert_eq!(effectcrafts.map(|(size, _)| size), drawn, "{name}, as EffectCraft has it");
             let scales = [counted, effectcrafts].map(|buffer| buffer.map_or(0.0, |(_, scale)| scale));
@@ -2117,7 +2818,7 @@ pub(crate) mod tests {
         let (id, main) = project.comps().next().expect("a composition");
         let (ctx, layer) = (renderer.eval_ctx(*id, Tick::ZERO).expect("the composition"), &main.layers[0]);
         let drawn = size_of(&renderer.layer_buf(&ctx, layer).expect("the solid"));
-        let (counted, _) = Reader::new(&project).visit(&renderer, &ctx, layer, None).source().expect("the solid");
+        let (counted, _) = reader_of(&project).visit(&renderer, &ctx, layer, None).source().expect("the solid");
         // EffectCraft takes one that is still too large once it is rounded a little smaller.
         let near = |counted: u32, drawn: u32| (drawn..=drawn + drawn / 50).contains(&counted);
         assert!(counted.0 < 30_000 && near(counted.0, drawn.0) && near(counted.1, drawn.1), "{counted:?}, and drawn {drawn:?}");
@@ -2162,6 +2863,30 @@ pub(crate) mod tests {
         };
         assert_eq!(gone(true), copies(&alone, 0));
         assert!(gone(false)[0] > 10.0, "{:?} for the blurred vector", gone(false));
+    }
+
+    /// Of a composition that a proxy stands for EffectCraft draws the proxy, and nothing of what is in it.
+    #[test]
+    fn a_composition_that_a_proxy_stands_for_counts_as_the_proxy_alone() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let path = scratch.path().join("proxy.bmp");
+        std::fs::write(&path, bitmap((64, 36))).expect("a file");
+        let path = path.display().to_string();
+        let blurred = || effect("Main", "N0", "ec.blur.gaussian", &[("blurriness", 4.0)]);
+        let [heavy, light] =
+            [(3, true), (1, false)].map(|(solids, blurs)| [filled("N0", FOUR_K, solids, blurs), showing("Main", (64, 36), &["N0"]), blurred()].concat());
+        let proxied = |steps: &[Step], uses: ProxyUse| {
+            let mut project = project_of([steps, &[("file.setProxy", json!({"path": path, "item": "N0"}))]].concat());
+            project.1.settings.proxy_use = uses;
+            copies(&project, 0)
+        };
+        for uses in [ProxyUse::CurrentSettings, ProxyUse::UseAll, ProxyUse::UseCompOnly] {
+            let counted = proxied(&heavy, uses);
+            assert_eq!(counted, proxied(&light, uses), "whatever the composition holds");
+            assert!(counted.into_iter().all(|copies| copies < 30.0), "{counted:?}");
+        }
+        // The render settings may have every source drawn itself.
+        assert_eq!(proxied(&heavy, ProxyUse::UseNone), copies(&project_of(heavy), 0));
     }
 
     #[test]
@@ -2227,7 +2952,7 @@ pub(crate) mod tests {
     #[test]
     fn the_sizes_kept_from_frame_to_frame_are_no_more_than_there_is_a_place_for() {
         let mut buffers = Buffers::default();
-        for size in 1..=1000 {
+        for size in 1..=1000_u64 {
             buffers.take(size, 1);
             buffers = buffers.left(3000);
         }
@@ -2247,7 +2972,7 @@ pub(crate) mod tests {
         let (id, shown) = project.comps().find(|(_, comp)| !comp.layers.is_empty()).expect("the composition of the shape");
         let renderer = Renderer::new(&project, &effectcraft_render::NoFootage, RenderOpts::default());
         let (ctx, layer) = (renderer.eval_ctx(*id, Tick::ZERO).expect("the composition"), &shown.layers[0]);
-        let mut reader = Reader::new(ctx.project);
+        let mut reader = reader_of(ctx.project);
         let at = |_: f64, _: &EvalCtx| (Mat3::IDENTITY, ctx.time);
         let shutter = Shutter::new(ctx.comp, false, None, &at);
         let buffer = reader.visit(&renderer, &ctx, layer, None).drawn_at(false, &shutter).expect("a buffer");
@@ -2301,7 +3026,7 @@ pub(crate) mod tests {
             let ctx = renderer.eval_ctx(id, time).expect("the composition");
             let layer = &ctx.comp.layers[0];
             let then = |later: f64, _: &EvalCtx| (Mat3::IDENTITY, time + Tick::from_seconds_f64(later));
-            let mut reader = Reader::new(&project);
+            let mut reader = reader_of(&project);
             let buffer = reader.visit(&renderer, &ctx, layer, None).drawn_at(false, &Shutter::new(ctx.comp, blurs, None, &then)).expect("a buffer");
             let counted = reader.steps(&ctx, layer, buffer).last().expect("its effects").0;
             let drawn = size_of(&renderer.layer_buf(&ctx, layer).expect("the shape"));
@@ -2318,7 +3043,7 @@ pub(crate) mod tests {
         let still = with_job(&project, &item, |job| {
             let renderer = Renderer::new(&project, job.footage, RenderOpts::default());
             let ctx = renderer.eval_ctx(item.comp, Tick::ZERO).expect("the composition");
-            let mut reader = Reader::new(ctx.project);
+            let mut reader = reader_of(ctx.project);
             (1..=STILL as u32 * 2).for_each(|width| drop(reader.steps(&ctx, &ctx.comp.layers[0], drawn_into((width, 1), [0.0; 2], 1.0))));
             reader.still.len()
         });
