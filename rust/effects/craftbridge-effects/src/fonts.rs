@@ -5,8 +5,8 @@
 //! (`effectcraft_text::fonts::add_source`), the folders the platform's own text system answers
 //! for — iOS: the parent folders of the files CoreText reports, never a hard-coded list (§32 V1);
 //! Android: `/system/fonts` — plus the app's `Folders.fonts`. Everything registered stays
-//! registered and stays drawable, so a font of the platform's that a start has read is read by no
-//! later one; the filter below trims only what an app is *shown*.
+//! registered and stays drawable, so a font of the platform's that has given its face is read by no
+//! later start; the filter below trims only what an app is *shown*.
 //!
 //! The second half is that filter. iOS lists families from its own files' name tables, which names
 //! fonts Apple hid from apps' listings (and, in the simulator, fonts of the Mac's file system),
@@ -24,8 +24,7 @@
 //! a different product, so it is an accepted difference, which the integration guides are to state
 //! (plan §25).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fs::File;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError, RwLock};
 
@@ -69,16 +68,11 @@ impl FaceList {
 /// the registry's own life.
 static FACE_LIST: RwLock<Option<FaceList>> = const { RwLock::new(None) };
 
-/// Each file the platform has named its own fonts by to the starts so far, with how many more starts read it: none once
-/// it has given a face. Held while a start registers, so an engine started beside it has the phone's fonts too.
-/// Reading them all again is most of what a later engine's start on an iPhone would take.
-static REGISTERED: Mutex<BTreeMap<PathBuf, u8>> = const { Mutex::new(BTreeMap::new()) };
-
-/// How many starts read a font of the platform's that gives no face. EffectCraft passes over a file it could not read as
-/// it does over one with no font in it, so a file is read again, and one that never gives a face costs a few starts the
-/// reading of its folder and not every start. A start that cannot open the file is none of them after the first, so a
-/// failure that lasts loses no font.
-const MOST_READS: u8 = 3;
+/// Each font file the starts so far have had a face of. The platform's own are read by no later start: reading them all
+/// again is most of what a later engine's start on an iPhone would take. One that gave no face is read again by every
+/// start, since EffectCraft passes over a file or a folder it could not read as it does over one with no font in it. Held
+/// while a start registers, so an engine started beside it has the phone's fonts too.
+static REGISTERED: Mutex<BTreeSet<PathBuf>> = const { Mutex::new(BTreeSet::new()) };
 
 /// Register the phone's font folders with EffectCraft and set the listing filter. One engine
 /// start calls this once, before its first command; registering is how the phone's fonts arrive
@@ -86,7 +80,7 @@ const MOST_READS: u8 = 3;
 pub(crate) fn register(folders: &Folders) {
     let (named, list) = platform_fonts(folders);
     let mut registered = REGISTERED.lock().unwrap_or_else(PoisonError::into_inner);
-    register_unread(&mut registered, named, &folders.fonts, |dirs| {
+    register_unread(&mut registered, &named, &folders.fonts, |dirs| {
         let source = Noting::folders(dirs);
         text_fonts::add_source(&source);
         source.gave_a_face()
@@ -97,22 +91,15 @@ pub(crate) fn register(folders: &Folders) {
     *current = grown(known, list);
 }
 
-/// Hand `add` the folders this start reads, each once, and note which files it answers gave a face: the folders of the
-/// fonts the platform `named` that no start has read yet, but for those that still cannot be opened, and the app's `own`,
-/// whose fonts the app may have changed since.
-fn register_unread(registered: &mut BTreeMap<PathBuf, u8>, named: Vec<PathBuf>, own: &[PathBuf], add: impl FnOnce(Vec<PathBuf>) -> BTreeSet<PathBuf>) {
-    let unread: Vec<PathBuf> = named.into_iter().filter(|font| registered.get(font).is_none_or(|more| *more > 0 && File::open(font).is_ok())).collect();
+/// Hand `add` the folders this start reads, each once, and note the files it answers gave a face: the folders of the fonts
+/// the platform `named` that have given none yet, and the app's `own`, whose fonts the app may have changed since.
+fn register_unread(registered: &mut BTreeSet<PathBuf>, named: &[PathBuf], own: &[PathBuf], add: impl FnOnce(Vec<PathBuf>) -> BTreeSet<PathBuf>) {
     let mut dirs: Vec<PathBuf> = Vec::new();
-    for dir in unread.iter().filter_map(|font| font.parent()).chain(own.iter().map(PathBuf::as_path)) {
+    for dir in named.iter().filter(|font| !registered.contains(*font)).filter_map(|font| font.parent()).chain(own.iter().map(PathBuf::as_path)) {
         push_once(&mut dirs, dir.to_path_buf());
     }
-    if dirs.is_empty() {
-        return;
-    }
-    let gave = add(dirs);
-    for font in unread {
-        let more = if gave.contains(&font) { 0 } else { registered.get(&font).unwrap_or(&MOST_READS).saturating_sub(1) };
-        registered.insert(font, more);
+    if !dirs.is_empty() {
+        registered.extend(add(dirs));
     }
 }
 
@@ -336,6 +323,8 @@ fn step_is_text_fonts(step: &Value) -> bool {
 pub(crate) mod tests {
     use super::*;
     use serde_json::json;
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::sync::Once;
 
@@ -447,13 +436,13 @@ pub(crate) mod tests {
     /// read or in a new one; the app's own folders are read at every start.
     #[test]
     fn a_later_start_reads_the_apps_folders_and_only_what_is_new_of_the_platforms() {
-        let mut registered = BTreeMap::new();
+        let mut registered = BTreeSet::new();
         let mut start = |fonts: &[&str]| {
             let named: Vec<PathBuf> = fonts.iter().map(PathBuf::from).collect();
             let mut read = Vec::new();
-            register_unread(&mut registered, named.clone(), &["/app".into()], |dirs| {
+            register_unread(&mut registered, &named, &["/app".into()], |dirs| {
                 read = dirs;
-                named.into_iter().collect()
+                named.iter().cloned().collect()
             });
             read
         };
@@ -463,18 +452,22 @@ pub(crate) mod tests {
         assert_eq!(start(&["/system/a.ttf", "/assets/c.ttf", "/assets/d.ttf", "/new/e.ttf"]), paths(&["/assets", "/new", "/app"]));
     }
 
-    /// A font that cannot be opened is read by the first start that can, however many could not, and none reads its folder
-    /// meanwhile or once it has given its face. A file with no font in it has its folder read by [`MOST_READS`] starts.
+    /// However many starts could not read a font, the first that can does, and none after it. EffectCraft tells nothing of
+    /// a read that failed, and a file that opens says nothing either: its folder may not be listed.
     #[test]
-    fn a_font_that_gave_no_face_is_read_again_once_it_can_be_and_one_with_none_by_a_few_starts() {
+    fn a_font_no_start_could_read_is_read_by_the_first_that_can_whatever_failed() {
         let scratch = tempfile::tempdir().expect("a scratch folder");
-        let (late, never) = (scratch.path().join("late/Inter.ttf"), scratch.path().join("never/none.ttf"));
-        std::fs::create_dir(scratch.path().join("never")).expect("a folder");
-        std::fs::write(&never, "no font").expect("a file");
-        let mut registered = BTreeMap::new();
+        let fonts = ["folder", "file"].map(|refused| scratch.path().join(refused).join("Inter.ttf"));
+        for font in &fonts {
+            std::fs::create_dir(font.parent().expect("its folder")).expect("a folder");
+            std::fs::write(font, text_fonts::INTER_REGULAR).expect("a font");
+        }
+        let refuse = |path: &Path, mode| std::fs::set_permissions(path, Permissions::from_mode(mode)).expect("its rights");
+        let [folder, file] = [scratch.path().join("folder"), fonts[1].clone()];
+        let mut registered = BTreeSet::new();
         let mut start = || {
             let mut read = Vec::new();
-            register_unread(&mut registered, vec![late.clone(), never.clone()], &[], |dirs| {
+            register_unread(&mut registered, &fonts, &[], |dirs| {
                 read.extend(dirs.iter().filter_map(|dir| dir.file_name()).map(|dir| dir.to_string_lossy().into_owned()));
                 let source = Noting::folders(dirs);
                 source.faces();
@@ -482,16 +475,18 @@ pub(crate) mod tests {
             });
             read
         };
-        assert_eq!(start(), ["late", "never"], "the first start reads both, and finds no font in either");
-        // The further starts are counted out, not driven by [`MOST_READS`]: a start that cannot open `late`
-        // spends no try of it, so a loop over the constant would pass however long the limit is.
-        assert_eq!(start(), ["never"], "the other cannot be opened yet");
-        assert_eq!(start(), ["never"], "nor at the next start, which spends no try of it");
-        assert!(start().is_empty(), "the file with no font in it is given up");
-        std::fs::create_dir(scratch.path().join("late")).expect("a folder");
-        std::fs::write(&late, text_fonts::INTER_REGULAR).expect("a font");
-        assert_eq!(start(), ["late"], "the font can be opened by now");
-        assert!(start().is_empty(), "and has given its face");
+
+        refuse(&folder, 0o300);
+        refuse(&file, 0o000);
+        assert!(std::fs::read(&fonts[0]).is_ok() && std::fs::read_dir(&folder).is_err(), "the font opens in a folder that cannot be listed");
+        for _ in 0..5 {
+            assert_eq!(start(), ["folder", "file"], "neither has given a face");
+        }
+        refuse(&folder, 0o700);
+        assert_eq!(start(), ["folder", "file"], "the folder can be listed by now");
+        refuse(&file, 0o600);
+        assert_eq!(start(), ["file"], "and the other font can be opened");
+        assert!(start().is_empty(), "both have given their faces");
     }
 
     #[test]
