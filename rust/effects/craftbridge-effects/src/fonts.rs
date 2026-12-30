@@ -25,6 +25,7 @@
 //! (plan §25).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs::File;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError, RwLock};
 
@@ -73,9 +74,10 @@ static FACE_LIST: RwLock<Option<FaceList>> = const { RwLock::new(None) };
 /// Reading them all again is most of what a later engine's start on an iPhone would take.
 static REGISTERED: Mutex<BTreeMap<PathBuf, u8>> = const { Mutex::new(BTreeMap::new()) };
 
-/// How many starts read a font of the platform's that gives no face. EffectCraft passes over a file or a folder it could
-/// not read as it does over one with no font in it, so a file is tried again, and one that never gives a face costs a
-/// few starts the reading of its folder and not every start.
+/// How many starts read a font of the platform's that gives no face. EffectCraft passes over a file it could not read as
+/// it does over one with no font in it, so a file is read again, and one that never gives a face costs a few starts the
+/// reading of its folder and not every start. A start that cannot open the file is none of them after the first, so a
+/// failure that lasts loses no font.
 const MOST_READS: u8 = 3;
 
 /// Register the phone's font folders with EffectCraft and set the listing filter. One engine
@@ -96,9 +98,10 @@ pub(crate) fn register(folders: &Folders) {
 }
 
 /// Hand `add` the folders this start reads, each once, and note which files it answers gave a face: the folders of the
-/// fonts the platform `named` that no start has read yet, and the app's `own`, whose fonts the app may have changed since.
+/// fonts the platform `named` that no start has read yet, but for those that still cannot be opened, and the app's `own`,
+/// whose fonts the app may have changed since.
 fn register_unread(registered: &mut BTreeMap<PathBuf, u8>, named: Vec<PathBuf>, own: &[PathBuf], add: impl FnOnce(Vec<PathBuf>) -> BTreeSet<PathBuf>) {
-    let unread: Vec<PathBuf> = named.into_iter().filter(|font| registered.get(font) != Some(&0)).collect();
+    let unread: Vec<PathBuf> = named.into_iter().filter(|font| registered.get(font).is_none_or(|more| *more > 0 && File::open(font).is_ok())).collect();
     let mut dirs: Vec<PathBuf> = Vec::new();
     for dir in unread.iter().filter_map(|font| font.parent()).chain(own.iter().map(PathBuf::as_path)) {
         push_once(&mut dirs, dir.to_path_buf());
@@ -460,10 +463,10 @@ pub(crate) mod tests {
         assert_eq!(start(&["/system/a.ttf", "/assets/c.ttf", "/assets/d.ttf", "/new/e.ttf"]), paths(&["/assets", "/new", "/app"]));
     }
 
-    /// A font a start could not read is read by the next one, which reads its folder no more once it has a face of it. A
-    /// file that never gives one has its folder read by [`MOST_READS`] starts and no more.
+    /// A font that cannot be opened is read by the first start that can, however many could not, and none reads its folder
+    /// meanwhile or once it has given its face. A file with no font in it has its folder read by [`MOST_READS`] starts.
     #[test]
-    fn a_font_that_gave_no_face_is_read_again_by_a_few_later_starts() {
+    fn a_font_that_gave_no_face_is_read_again_once_it_can_be_and_one_with_none_by_a_few_starts() {
         let scratch = tempfile::tempdir().expect("a scratch folder");
         let (late, never) = (scratch.path().join("late/Inter.ttf"), scratch.path().join("never/none.ttf"));
         std::fs::create_dir(scratch.path().join("never")).expect("a folder");
@@ -479,12 +482,16 @@ pub(crate) mod tests {
             });
             read
         };
-        assert_eq!(start(), ["late", "never"], "the first start reads both, and can read neither font");
+        assert_eq!(start(), ["late", "never"], "the first start reads both, and finds no font in either");
+        // The further starts are counted out, not driven by [`MOST_READS`]: a start that cannot open `late`
+        // spends no try of it, so a loop over the constant would pass however long the limit is.
+        assert_eq!(start(), ["never"], "the other cannot be opened yet");
+        assert_eq!(start(), ["never"], "nor at the next start, which spends no try of it");
+        assert!(start().is_empty(), "the file with no font in it is given up");
         std::fs::create_dir(scratch.path().join("late")).expect("a folder");
         std::fs::write(&late, text_fonts::INTER_REGULAR).expect("a font");
-        assert_eq!(start(), ["late", "never"]);
-        assert_eq!(start(), ["never"], "the font that can be read by now has given its face");
-        assert!(start().is_empty(), "and the file with none is given up");
+        assert_eq!(start(), ["late"], "the font can be opened by now");
+        assert!(start().is_empty(), "and has given its face");
     }
 
     #[test]
