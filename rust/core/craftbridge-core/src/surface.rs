@@ -326,11 +326,12 @@ pub enum Presented {
     /// only once the GPU has finished writing the frame into it.
     Shown,
     /// The surface took no frame and the platform keeps showing its last one: the surface has no
-    /// size, is covered, or a wait on the platform ran out the engine's bound — a second — and gave
-    /// up: the wait for a free buffer, or for the platform to take the surface's new configuration,
-    /// which then goes on apart and every present skips until the platform has taken it. An app that
-    /// drew no frame answers so too, having shown nothing either, and that is the one way a texture
-    /// the app owns answers it.
+    /// size, is covered, or a wait ran out its bound and gave up. A wait on the platform gives up after
+    /// a second: the wait for a free buffer, or for the platform to take the surface's new
+    /// configuration, which then goes on apart and every present skips until the platform has taken
+    /// it. The wait for the GPU to be done with the frames before this one, all or all but the last, gives
+    /// up after five, and the frame is not rendered. An app that drew no frame answers so too, having shown nothing either, and that
+    /// is the one way a texture the app owns answers it.
     Skipped,
 }
 
@@ -637,13 +638,14 @@ impl<S: Swapchain + Send + 'static> PreviewSurface<S> {
     }
 }
 
-/// How long a wait for the GPU to finish its writes lasts at most: a present's into an app's texture,
-/// the one a target makes before it lets the texture's memory go, and those a surface makes before a
-/// configure. Each runs behind everything the queue held before it, the
+/// How long a wait for the GPU lasts at most: a present's for the frames before its own, and for its own
+/// write into an app's texture, the one a target makes before it lets the texture's memory go, and those a
+/// surface makes before a configure. Each runs behind everything the queue held before it, the
 /// composition's own render among them, so the bound is far above any one frame's work: it is there
 /// only so that a device that has stopped answering hands the waiting thread back rather than holding
-/// it for ever.
-const WRITE_BOUND: Duration = Duration::from_secs(5);
+/// it for ever. A frame that does take the GPU longer costs a platform's surface the frame after it, which
+/// is skipped, and no error.
+pub(crate) const WRITE_BOUND: Duration = Duration::from_secs(5);
 
 /// An app's texture and what keeps its memory alive, held as one from the moment the target takes
 /// them, so that the memory is let go only after the texture and only once every write into it has
@@ -670,7 +672,7 @@ impl Backing {
     /// once it has. A write wgpu says is not done is kept, so the next wait asks for it again.
     fn retire(&mut self) -> Result<()> {
         let Some((device, write)) = &self.unretired else { return Ok(()) };
-        let waited = written(device.poll(wgpu::PollType::Wait { submission_index: Some(write.clone()), timeout: Some(WRITE_BOUND) }));
+        let waited = wait_for_gpu(device, Some(write.clone()), WRITE_BOUND).and_then(written);
         if waited.is_ok() {
             self.unretired = None;
         }
@@ -681,9 +683,9 @@ impl Backing {
 impl Drop for Backing {
     /// Let the texture go, then the holder, once the last write has retired. While the wait runs the
     /// holder is set aside where nothing drops it, and handed back only once the wait was met: a wait
-    /// that runs out its bound, that wgpu refuses or that panics, or one that cannot be made because the
-    /// thread is already unwinding (a second panic would abort the process), leaves the app's memory
-    /// held for the life of the process rather than let go under a write the GPU may still make. The
+    /// that runs out its bound, that wgpu refuses or that the device fails in, or one that cannot be made
+    /// because the thread is already unwinding (a second panic would abort the process), leaves the app's
+    /// memory held for the life of the process rather than let go under a write the GPU may still make. The
     /// bound ends a wait on a device that no longer answers, so a detach is held up by it at most.
     fn drop(&mut self) {
         if self.unretired.is_none() {
@@ -752,15 +754,9 @@ impl PreviewTexture {
     /// Draw `frame` into the texture, aspect-fit, and answer [`Presented::Shown`] once the GPU has
     /// finished the draw's own submission, and so everything the queue held before it. A texture or
     /// frame the pass cannot draw with answers [`CraftError::Gpu`] in the device's words, a texture
-    /// destroyed through another handle among them, and so does a wait that runs out its bound or that
-    /// wgpu refuses. Neither leaves the target unusable: the next present draws again, and a write not
-    /// seen to retire is waited for again before the texture's memory is let go.
-    ///
-    /// A device error during the wait is not answered: wgpu 30's `Device::poll` treats one as fatal and
-    /// panics (`wgpu: src/backend/wgpu_core.rs:1916-1926`), which the engine's guard answers as
-    /// `Internal`. On Metal, the backend this target serves, reading the fence cannot fail and a wait
-    /// fails only for a value no submission covers (`wgpu-hal: src/metal/device.rs:2014-2039`), which a
-    /// submission's own index always is.
+    /// destroyed through another handle among them, and so does a wait that runs out its bound, that
+    /// wgpu refuses or that the device fails in. None leaves the target unusable: the next present draws
+    /// again, and a write not seen to retire is waited for again before the texture's memory is let go.
     pub fn present(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &wgpu::Texture) -> Result<Presented> {
         let (blit, texture, size) = (&self.blit, &self.backing.texture, self.size());
         let write = validated(device, "presenting into the preview texture", || {
@@ -784,19 +780,35 @@ fn configure_apart<S: Swapchain>(swapchain: &S, device: &wgpu::Device, configura
 
 /// Wait, for at most [`WRITE_BOUND`], for every submission on `device` to finish, before a configure.
 fn drained(device: &wgpu::Device) -> Result<()> {
-    let finished = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(WRITE_BOUND) });
-    gpu_waited(finished, "waiting for the GPU before configuring the preview surface")
+    gpu_waited(wait_for_gpu(device, None, WRITE_BOUND)?, "waiting for the GPU before configuring the preview surface")
 }
 
 /// What a wait for the GPU to finish writing an app's texture comes to: nothing when it was met, and
 /// otherwise [`CraftError::Gpu`] in wgpu's own words.
-fn written(waited: std::result::Result<wgpu::PollStatus, wgpu::PollError>) -> Result<()> {
+fn written(waited: Waited) -> Result<()> {
     gpu_waited(waited, "waiting for the GPU to write the preview texture")
+}
+
+/// How a wait for the GPU ended, as wgpu says it: met, out of time, or refused.
+pub(crate) type Waited = std::result::Result<wgpu::PollStatus, wgpu::PollError>;
+
+/// Wait, for at most `bound`, for the GPU to finish `submission` and all that went before it, or, with none
+/// named, all that was submitted on `device`.
+pub(crate) fn wait_for_gpu(device: &wgpu::Device, submission: Option<wgpu::SubmissionIndex>, bound: Duration) -> Result<Waited> {
+    unless_the_device_fails(|| device.poll(wgpu::PollType::Wait { submission_index: submission, timeout: Some(bound) }))
+}
+
+/// How `wait` ended, or [`CraftError::Gpu`] for a device that failed meanwhile, a lost one above all. wgpu
+/// 30's `Device::poll` panics with a device's failure (`wgpu: src/backend/wgpu_core.rs:1916-1926`), which
+/// past here would answer as `Internal`, a fault of the engine's, where a caller is to draw again or attach
+/// once the GPU is back.
+pub(crate) fn unless_the_device_fails(wait: impl FnOnce() -> Waited) -> Result<Waited> {
+    guarded(wait).map_err(|failure| CraftError::gpu(format!("the device failed while the GPU was waited for: {failure}")))
 }
 
 /// What a wait for the GPU comes to: nothing when it was met, and otherwise [`CraftError::Gpu`] in wgpu's
 /// own words, after what was `waiting`.
-fn gpu_waited(waited: std::result::Result<wgpu::PollStatus, wgpu::PollError>, waiting: &str) -> Result<()> {
+pub(crate) fn gpu_waited(waited: Waited, waiting: &str) -> Result<()> {
     waited.map(drop).map_err(|failure| CraftError::gpu(format!("{waiting}: {failure}")))
 }
 
@@ -1732,5 +1744,15 @@ pub(crate) mod tests {
             let wanted = CraftError::gpu(format!("waiting for the GPU to write the preview texture: {failure}"));
             assert_eq!(written(Err(failure)), Err(wanted));
         }
+    }
+
+    /// wgpu panics in a wait the device fails in, and the caller hears of its GPU rather than of a fault of
+    /// the engine's.
+    #[test]
+    fn a_device_that_fails_while_the_gpu_is_waited_for_answers_gpu() {
+        let lost = "wgpu error: Validation Error\n\nCaused by:\n  In Device::poll\n    Parent device is lost\n";
+        let answer = unless_the_device_fails(|| panic!("{lost}"));
+        assert!(matches!(&answer, Err(CraftError::Gpu { message }) if message.ends_with(lost)), "{answer:?}");
+        assert_eq!(refusal(answer), Some(GpuRefusal::DeviceError));
     }
 }

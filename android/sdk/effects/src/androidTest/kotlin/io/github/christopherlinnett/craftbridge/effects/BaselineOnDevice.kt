@@ -292,18 +292,19 @@ private fun cpuCapMhz(): Double {
 }
 
 /**
- * A surface of [side] pixels square whose consumer takes each frame as it arrives, as an app's view shows each: an
+ * A surface of [width] by [height] pixels whose consumer takes each frame as it arrives, as an app's view shows each: an
  * image reader that closes every image on a thread of its own when it comes, counting it. A reader nobody reads holds
  * the frames it was given, and once its buffers are full every present waits a second for one and draws nothing, so
  * a run's later previews would time the wait.
  */
-private class ShownSurface(
-    side: Int,
+internal class ShownSurface(
+    width: Int,
+    height: Int = width,
 ) : AutoCloseable {
-    private val thread = HandlerThread("baseline-view").apply { start() }
+    private val thread = HandlerThread("shown-surface").apply { start() }
     private val shown = Semaphore(0)
     private val reader =
-        reader(side).apply {
+        reader(width, height).apply {
             setOnImageAvailableListener({ frames -> frames.acquireNextImage()?.use { shown.release() } }, Handler(thread.looper))
         }
 
@@ -335,7 +336,7 @@ private const val SLEPT_MILLIS = 5L
  * the phone's sleep decides. The time the phone slept, which [SystemClock.elapsedRealtime] counts and
  * [SystemClock.uptimeMillis] does not, must be none.
  */
-private suspend fun <T> keptAwake(
+internal suspend fun <T> keptAwake(
     context: Context,
     measure: suspend () -> T,
 ): T {

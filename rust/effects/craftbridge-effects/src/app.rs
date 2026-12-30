@@ -446,10 +446,11 @@ mod tests {
     use super::*;
     use crate::exporter::tests::HANGS_AFTER;
     use crate::session::tests::Scratch;
-    use craftbridge_core::{Engine, GpuChoice};
+    use craftbridge_core::{Engine, GpuChoice, PreviewTexture};
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::path::Path;
+    use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
@@ -547,6 +548,111 @@ mod tests {
         assert_eq!(on_gpu.len(), on_cpu.len());
         let apart = on_gpu.iter().zip(&on_cpu).map(|(gpu, cpu)| gpu.abs_diff(*cpu)).max();
         assert!(apart <= Some(1), "the GPU's and the CPU's pictures differ by {apart:?}: {on_gpu:?} against {on_cpu:?}");
+    }
+
+    /// A preview surface over a texture of the desktop device `gpu`, which every present draws into.
+    fn preview_on(gpu: &GpuDevice) -> Surface {
+        let (_, device, _) = gpu.parts().expect("the desktop device");
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("craftbridge preview target"),
+            size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PreviewTexture::FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        Surface::new_on_texture(target, Box::new(()), gpu).expect("the texture attaches")
+    }
+
+    /// The app in an engine's hands, with its compositor shown to the test as the app takes the device.
+    struct Shown {
+        app: EffectCraftApp,
+        compositor: Arc<OnceLock<effectcraft_gpu::Gpu>>,
+    }
+
+    impl CraftApp for Shown {
+        fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+            self.app.request(method, params)
+        }
+
+        fn present(&mut self, params: Value, surface: &mut Surface) -> Result<()> {
+            self.app.present(params, surface)
+        }
+
+        fn attach_gpu(&mut self, gpu: &GpuDevice) -> Result<()> {
+            self.app.attach_gpu(gpu)?;
+            self.app.display.iter().for_each(|compositor| drop(self.compositor.set(compositor.clone())));
+            Ok(())
+        }
+    }
+
+    /// The textures `compositor` reused and those it made in the later previews of a comp, once `preview` has
+    /// drawn enough earlier ones: of a comp of one size, and then of a comp of another.
+    fn later_textures(app: &mut dyn FnMut(&str, Value), mut preview: impl FnMut(&str, u32), compositor: impl Fn() -> effectcraft_gpu::Gpu) -> [(u64, u64); 2] {
+        [("First", 2500), ("Second", 2400)].map(|(name, side)| {
+            // Another opacity in every frame, so each is rendered, and one blur, so each asks for the same sizes.
+            let steps = json!({"steps": [
+                {"command": "comp.new", "params": {"name": name, "width": side, "height": side, "duration": 4, "frameRate": 10}},
+                {"command": "layer.newSolid", "params": {"comp": name, "name": "Box", "color": "#ff8040", "width": side / 2, "height": side / 2}},
+                {"command": "effect.apply", "params": {"comp": name, "layers": ["Box"], "effect": "ec.blur.gaussian"}},
+                {"command": "prop.set", "params": {"comp": name, "layer": "Box", "path": "effects/#1/blurriness", "value": 20}},
+                {"command": "prop.addKey", "params": {"comp": name, "layer": "Box", "path": "transform/opacity", "time": 0, "value": 20}},
+                {"command": "prop.addKey", "params": {"comp": name, "layer": "Box", "path": "transform/opacity", "time": 4, "value": 90}}
+            ]});
+            app("run", steps);
+            (0..8).for_each(|frame| preview(name, frame));
+            let (reused, made) = compositor().context().pool_stats();
+            (8..16).for_each(|frame| preview(name, frame));
+            let (reused_since, made_since) = compositor().context().pool_stats();
+            (reused_since - reused, made_since - made)
+        })
+    }
+
+    /// Previews of one size and then of another come to make no texture anew in either: each preview's end, told
+    /// to the compositor as the next begins, ages the sizes it keeps, so the first size's make room for the
+    /// second's.
+    #[test]
+    fn previews_of_a_second_size_come_to_reuse_the_compositors_textures() {
+        let scratch = Scratch::new(false, None);
+        let compositor = Arc::new(OnceLock::new());
+        let engine =
+            Engine::start(Shown { app: scratch.app(Platform::Host), compositor: compositor.clone() }, GpuChoice::Preferred).expect("the engine starts");
+        engine.attach_preview(Box::new(|gpu: &GpuDevice| Ok(preview_on(gpu)))).expect("the texture attaches");
+        let compositor = || compositor.get().expect("the compositor").clone();
+        let later = later_textures(
+            &mut |method, params| drop(engine.request(method, params).expect("the comp is made")),
+            |comp, frame| {
+                engine.present(json!({"comp": comp, "frame": frame})).expect("a preview is drawn");
+                // As an app that shows its previews at a pace the GPU keeps: it is done with each before the next.
+                compositor().wait();
+            },
+            compositor,
+        );
+        for (size, (reused, made)) in ["the first size", "the second size"].into_iter().zip(later) {
+            assert_eq!(made, 0, "{size}: the later previews had textures made anew");
+            assert!(reused > 0, "{size}: the later previews were not rendered");
+        }
+    }
+
+    /// The compositor is told of no end while the GPU still has a preview to draw, since it would wait there for
+    /// the GPU: a surface no engine has found the GPU idle for tells it of none, so the first size's textures
+    /// keep their place and the second's are made anew.
+    #[test]
+    fn the_compositor_is_told_of_no_end_while_the_gpu_still_draws() {
+        let scratch = Scratch::new(false, None);
+        let (app, gpu) = on_the_desktop_gpu(&scratch);
+        let mut surface = preview_on(&gpu);
+        assert!(!surface.gpu_idle(), "no engine has looked");
+        let app = std::cell::RefCell::new(app);
+        let [(_, first), (_, second)] = later_textures(
+            &mut |method, params| drop(app.borrow_mut().request(method, params).expect("the comp is made")),
+            |comp, frame| app.borrow_mut().present(json!({"comp": comp, "frame": frame}), &mut surface).expect("a preview is drawn"),
+            || app.borrow().display.clone().expect("the compositor"),
+        );
+        assert_eq!(first, 0, "the first size's textures were not kept");
+        assert!(second > 0, "the first size's textures were let go: the compositor was told of an end");
     }
 
     /// An app's `memory.ramReservedGb` is obeyed until a `prefs.reset`, which gives the session back what it kept
