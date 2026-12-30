@@ -365,6 +365,18 @@ fn app_memory_left() -> usize {
     unsafe { os_proc_available_memory_raw() }
 }
 
+/// The same for the allocator, which has no more to say than that the app runs short.
+#[cfg(all(target_os = "ios", not(target_env = "sim")))]
+pub(super) fn left_to_the_app() -> u64 {
+    u64::try_from(app_memory_left()).unwrap_or(u64::MAX)
+}
+
+/// No limit: nothing but an iPhone holds the app to one that its freed memory counts against.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64", not(all(target_os = "ios", not(target_env = "sim")))))]
+pub(super) fn left_to_the_app() -> u64 {
+    u64::MAX
+}
+
 /// What the app holds now and what it may still allocate, in bytes, as the system counts both against the app's
 /// limit: its physical footprint, and the figure `os_proc_available_memory` answers, which Apple's `<os/proc.h>`
 /// says this call answers as well. A Mac's kernel answers the same question of a process of its own, so a Mac's
