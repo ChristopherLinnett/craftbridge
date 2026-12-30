@@ -46,6 +46,7 @@ pub(crate) const EFFECTCRAFT_CRATES: &[&str] = &[
     "effectcraft-engine",
     "effectcraft-host",
     "effectcraft-automation",
+    "effectcraft-export",
     "effectcraft-gpu",
     "effectcraft-render",
     "effectcraft-time",
@@ -1706,16 +1707,16 @@ mod tests {
     #[test]
     fn a_craft_apps_crate_the_update_does_not_pin_is_refused() {
         let refused = |extra: &str| pins_from_manifest(&format!("{}{extra}\n", workspace_manifest("10376058", "d5ead4ba"))).unwrap_err();
-        let unlisted = refused("effectcraft-export = { git = \"https://github.com/storytold/effectcraft\", rev = \"10376058\" }");
+        let unlisted = refused("effectcraft-svg = { git = \"https://github.com/storytold/effectcraft\", rev = \"10376058\" }");
         assert_eq!(
             unlisted,
             [
-                "rust/Cargo.toml: [workspace.dependencies].effectcraft-export is a Craft app's crate tools/update-upstream.sh does not pin, so it would keep its revision when the pin moves: name it in EFFECTCRAFT_CRATES in rust/xtask/src/upstream.rs"
+                "rust/Cargo.toml: [workspace.dependencies].effectcraft-svg is a Craft app's crate tools/update-upstream.sh does not pin, so it would keep its revision when the pin moves: name it in EFFECTCRAFT_CRATES in rust/xtask/src/upstream.rs"
             ]
         );
         // Known by its repository whatever it is called, and FilmCraft's crates by the layer table's list.
         assert!(
-            refused("renamed = { git = \"https://github.com/storytold/effectcraft\", rev = \"10376058\", package = \"effectcraft-export\" }")
+            refused("renamed = { git = \"https://github.com/storytold/effectcraft\", rev = \"10376058\", package = \"effectcraft-svg\" }")
                 .iter()
                 .any(|error| error.contains(".renamed is a Craft app's crate"))
         );

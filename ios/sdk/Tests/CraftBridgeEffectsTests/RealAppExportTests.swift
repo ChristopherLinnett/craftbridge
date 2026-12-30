@@ -12,6 +12,15 @@ import Testing
 import UIKit
 import os
 
+/// What EffectCraft says drew the pictures of `export`. It draws the first ones on both compositors, where it has the threads
+/// to, and goes on with the faster, so an export of an engine that holds a GPU may be the CPU's.
+private func compositor(of export: ExportJob) async throws -> String {
+    guard case .string(let name) = try await export.result.value(at: "/rendered/0/timing/renderer") else {
+        return "a compositor EffectCraft does not name"
+    }
+    return name
+}
+
 @Suite(.serialized) @MainActor struct RealAppExportTests {
     @Test(.needsTheDeviceRunner)
     func anExportRunningAsTheAppGoesToTheBackgroundFinishesOrEndsInACraftErrorAndTheEngineAnswersAfterIt() async throws
@@ -77,21 +86,29 @@ import os
             return
         }
         let kept = folder.appending(path: "foreground", directoryHint: .isDirectory)
-        _ = try await exportingPictures(of: engine, into: kept).result
+        let inFront = try await compositor(of: exportingPictures(of: engine, into: kept))
         let reference = try fingerprints(ofFilesIn: kept)
 
         let pictures = folder.appending(path: "away", directoryHint: .isDirectory)
-        let ending = try await exportCarriedIntoTheBackground(of: engine, in: folder, for: 8) {
+        let carried = try await exportCarriedIntoTheBackground(of: engine, in: folder, for: 8) {
             try await exportingPictures(of: engine, into: pictures, progress: $0)
-        }.ending
+        }
         await engine.background.settled()
         #expect(engine.background.lastFailure == nil, "the engine's hand-over across the trip failed")
-        if let failure = ending.failure {
+        if let failure = carried.ending.failure {
             #expect(
                 failure == .Cancelled,
                 "a GPU export that does not finish is cancelled, not refused by Metal: \(failure)")
         } else {
-            #expect(try fingerprints(ofFilesIn: pictures) == reference, "every picture is the foreground's")
+            let across = try await compositor(of: carried.job)
+            print("the pictures were drawn by \(inFront), and across the trip by \(across)")
+            let written = try fingerprints(ofFilesIn: pictures)
+            #expect(written.count == reference.count, "the export wrote every picture")
+            let others = written.filter { reference[$0.key] != $0.value }.keys.sorted()
+            #expect(
+                others.isEmpty,
+                "\(others.count) of \(reference.count) pictures are not the foreground's, \(others.first ?? "") to \(others.last ?? "")"
+            )
         }
         #expect(try await adapter(of: engine) == device, "the engine renders on the GPU it had before the trip")
         try await shutDown()

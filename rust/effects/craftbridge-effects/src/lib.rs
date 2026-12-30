@@ -52,6 +52,7 @@ mod exporter;
 mod files;
 mod fill;
 mod fonts;
+mod frame_need;
 mod gate;
 mod hardware;
 mod imports;

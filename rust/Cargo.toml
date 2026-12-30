@@ -105,6 +105,7 @@ sha2 = "0.10"
 effectcraft-engine = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
 effectcraft-host = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
 effectcraft-automation = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-export = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
 effectcraft-gpu = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
 effectcraft-render = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
 effectcraft-time = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264", package = "craft-time" }
