@@ -90,7 +90,7 @@ pub(crate) mod tests {
     use crate::cancel::CancelToken;
     use crate::engine::{Answer, Engine, PreviewTurn};
     use crate::export::PROGRESS_INTERVAL;
-    use crate::gpu::{GpuChoice, GpuFailure};
+    use crate::gpu::{GpuChoice, GpuFailure, Retirement};
     use crate::gpu_lifecycle::GpuLifecycle;
     use crate::gpu_lifecycle::tests::{Probe, Shared, attached_host, host_adapter, on_texture, rendered};
     use crate::gpu_refusal::GpuRefusal;
@@ -115,7 +115,7 @@ pub(crate) mod tests {
     }
 
     impl HeldBuild {
-        fn ending(ends: fn() -> Result<()>) -> Self {
+        pub(crate) fn ending(ends: fn() -> Result<()>) -> Self {
             Self { ends, begun: Arc::default(), end: Arc::default(), over: Arc::default(), cut_short: Arc::default(), in_one_program: false }
         }
 
@@ -128,7 +128,7 @@ pub(crate) mod tests {
                 build.begun.open();
                 let gone = || {
                     let _ = device.poll(wgpu::PollType::Poll);
-                    notice.failed() && !build.in_one_program
+                    notice.ended() && !build.in_one_program
                 };
                 let ended = eventually(|| build.end.is_open() || gone());
                 build.cut_short.store(ended && !build.end.is_open(), Ordering::SeqCst);
@@ -285,6 +285,23 @@ pub(crate) mod tests {
         assert_eq!(exported.wait(), Ok(json!("cpu")));
         assert_eq!(shared.submissions.load(Ordering::SeqCst), 0, "no GPU work was submitted");
         assert_eq!(shared.events(), logged(words(["call info", "drop_gpu", "call info", "call export with progress"])));
+    }
+
+    /// The word that the engine is to use its GPU no more reaches an export that waits for it, which renders on the
+    /// CPU, all of it, and ends the build. The next resume starts the GPU again.
+    #[test]
+    fn a_gpu_retired_while_an_export_waits_for_it_leaves_the_export_on_the_cpu() {
+        let (engine, shared, build) = starting(|| Ok(()));
+        let exported = export(&engine, &CancelToken::new());
+        assert_eq!(asked_inside_the_wait(&engine), Ok(Value::Null));
+        engine.retire_gpu();
+        assert_eq!(exported.wait(), Ok(json!("cpu")));
+        assert!(build.is_over() && build.cut_short.load(Ordering::SeqCst), "the build ended with the GPU given up");
+        assert_eq!(shared.submissions.load(Ordering::SeqCst), 0, "no GPU work was submitted");
+        assert_eq!(shared.events(), logged(words(["call info", "drop_gpu", "call info", "call export with progress"])));
+        hold_the_next(&shared).end.open();
+        assert_eq!(engine.resume_gpu(), Ok(None));
+        assert!(eventually(|| rendered(&engine) == json!("gpu")), "the engine never took the GPU it asked for again");
     }
 
     /// A trip to the background and back while an export waits: the suspend and the resume are answered in
@@ -451,10 +468,10 @@ pub(crate) mod tests {
     #[test]
     fn with_no_thread_to_build_on_the_app_takes_the_device_in_place() {
         let (mut app, shared) = Probe::new();
-        let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred);
+        let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred, Retirement::default());
         assert_eq!(lifecycle.suspend(&mut app), Ok(()));
         hold_the_next(&shared);
-        let answered = lifecycle.attach_beside(&mut app, |_| Err(io::Error::other("no thread to be had")));
+        let answered = lifecycle.attach_beside(&mut app, 0, |_| Err(io::Error::other("no thread to be had")));
         assert_eq!(answered, Ok(None));
         assert!(!lifecycle.starting(), "nothing is left to wait for");
         assert_eq!(shared.events(), [attached_host(), "drop_gpu".into(), format!("prepare {}", host_adapter()), attached_host()]);

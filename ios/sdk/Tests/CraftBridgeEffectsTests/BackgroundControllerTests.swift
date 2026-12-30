@@ -121,6 +121,40 @@ private final class Redraw {
         await engine.background.settled()
         try await Task.sleep(for: .milliseconds(100))
         #expect(await fake.asked.all.isEmpty)
+        #expect(fake.retired == 0, "the engine was told to use the GPU it keeps no more")
+    }
+
+    /// The engine is told to use its GPU no more before the system's callback returns: nothing the controller starts on
+    /// the main actor runs between the notification and the look at the stand-in, which wait for nothing. It is told
+    /// once each time the app leaves, and not as it returns.
+    @Test func theEngineIsToldToUseItsGpuNoMoreBeforeTheCallbackReturns() async throws {
+        let (engine, host, fake) = previewing()
+        for leave in 1...2 {
+            host.post(entering)
+            #expect(fake.retired == leave, "the callback returned before the engine was told")
+            host.post(returning)
+            #expect(fake.retired == leave, "the engine was told to use no GPU as the app returned")
+        }
+        await engine.background.settled()
+        #expect(engine.background.lastFailure == nil)
+    }
+
+    /// The word is said in the same step that takes the leave's places, under the lock a return's callback waits for:
+    /// one said after that step could reach the engine once the return has asked for the GPU again, and leave an app in
+    /// front without it.
+    @Test func theWordIsOutBeforeAnotherCallbackCanTakeItsPlaces() async throws {
+        let (engine, host, fake) = previewing()
+        let heard = OSAllocatedUnfairLock<[Int]>(initialState: [])
+        engine.background.reservationCheckpoint.withLock {
+            $0 = { stage in
+                if stage == .betweenLines { heard.withLock { $0.append(fake.retired) } }
+            }
+        }
+        host.post(entering)
+        host.post(returning)
+        await engine.background.settled()
+        #expect(heard.withLock { $0 } == [1, 1])
+        #expect(fake.hasDevice, "the app is in front without a GPU")
     }
 
     @Test func aHandOverTheEngineRefusesIsKeptForTheApp() async throws {
@@ -307,6 +341,7 @@ private final class Redraw {
         release.finish()
         await engine.background.settled()
         #expect(!fake.hasDevice, "the app is away with a GPU")
+        #expect(fake.retired == 2, "the GPU the late resume brought may be drawn on until the suspension's turn comes")
         #expect(engine.background.lastFailure == nil)
     }
 

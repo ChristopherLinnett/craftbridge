@@ -214,6 +214,13 @@ public final class PreviewTarget {
         turns.reserve()
     }
 
+    /// Has the engine use its GPU no more from this moment (``Engine/retireGpu()``), a render under way included, from
+    /// any thread and with no place in any turn: the ``BackgroundController`` says it inside the system's own callback,
+    /// before the suspension that has the engine let go of the device.
+    package nonisolated func retireGpu() {
+        engine.retireGpu()
+    }
+
     /// Gives the engine's GPU up for the background (``Engine/suspendGpu()``) at once, as the step of the target's
     /// turn that every later one waits for, in `place`, or in one taken now, and that waits for none before it, as
     /// ``PreviewTarget`` says. The engine drops its surface with its device.
@@ -236,7 +243,9 @@ public final class PreviewTarget {
             if leftAgain() { return nil }
             let note = try await self.engine.resumeGpu()
             if leftAgain() {
-                // The suspension waited for no step, so the engine may have taken it ahead of this resume.
+                // The suspension waited for no step, so the engine may have taken it ahead of this resume, and the
+                // word before it may have come as the resume was on its way to the engine, which then has a GPU again.
+                self.retireGpu()
                 try await self.engine.suspendGpu()
             } else if note == nil {
                 try await self.attachRemembered()

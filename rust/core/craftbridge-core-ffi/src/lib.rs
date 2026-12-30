@@ -13,6 +13,8 @@
 //! needs no reply answers `None`. A [`CancelToken`]'s `keep_files` and `take_back_files` are such calls too,
 //! though of no engine: they settle the files of a call that finished.
 //!
+//! `retire_gpu` takes no turn and answers at once, whatever the engine runs, since its caller stands in a callback
+//! of the system's that nothing may hold up, and it has nothing to fail with.
 //! `recovery` answers at once with what the start cleaned up after an export the system killed,
 //! [`craft_error_message`] with the words a [`CraftError`] shows the app's user, and
 //! [`craft_error_gpu_refusal`] with the [`GpuRefusal`] a GPU preview's refusal carries.

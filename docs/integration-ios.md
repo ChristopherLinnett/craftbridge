@@ -448,7 +448,7 @@ A binding's tests, or an app's, can hold their code to what the SDK answers with
 
 ## When the app leaves the foreground
 
-An export longer than a few seconds needs the platform's background machinery. For iOS — continued processing tasks on iOS 26, the engine's own background task on 17–25, and recovery from a kill — read [background-exports.md](background-exports.md).
+An export longer than a few seconds needs the platform's background machinery. For iOS — continued processing tasks on iOS 26, the engine's own background task on 17–25, and recovery from a kill — read [background-exports.md](background-exports.md). By default the engine uses its GPU no more once the app is in the background, and an export under way goes on on the CPU: that guide says what it costs, and how an app keeps the GPU.
 
 ## Credits the app carries
 

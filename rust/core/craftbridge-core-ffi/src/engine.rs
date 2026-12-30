@@ -169,12 +169,24 @@ impl Engine {
     /// Give the GPU up for the background: the engine drops its device and every slot's preview
     /// surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
     /// every render answers on the CPU. It waits its turn as every call does, so one made during an export
-    /// answers once the export has ended, which renders on its device until then. While the GPU is still
+    /// answers once the export has ended, which renders on its device until then, unless
+    /// [`Engine::retire_gpu`] took it from the export. While the GPU is still
     /// starting it ends the start, and waits for no more of it than the program being compiled, a second at
     /// the most; an export waiting for the GPU then renders on the CPU. Suspending twice is
     /// not an error; a closed engine throws `Internal`.
     pub async fn suspend_gpu(&self) -> Result<(), CraftError> {
         self.core.send_suspend_gpu()?.answered().await
+    }
+
+    /// Use the GPU no more, from this moment: what an iOS app says inside the system's own callback that it has
+    /// entered the background, where the GPU refuses its work and an export would write what was there before in
+    /// place of its pictures. It takes no turn and waits for nothing, so it answers at once on any thread, during an
+    /// export too, which draws the picture it is waiting for, and each one after it, on the CPU. The engine lets go
+    /// of its device and of every preview surface at its next call, which the [`Engine::suspend_gpu`] that follows
+    /// is. A [`Engine::resume_gpu`] made afterwards asks for a device again; one still waiting for its turn answers
+    /// the CPU note. Said twice, to an engine on the CPU or to a closed one, it changes nothing.
+    pub fn retire_gpu(&self) {
+        self.core.retire_gpu();
     }
 
     /// Ask for a device again, on return to the foreground, answering `None` once a device came and the

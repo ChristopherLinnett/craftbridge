@@ -8,7 +8,7 @@ use crate::error::CraftError;
 use crate::export::{self, ExportCall, Finished, PROGRESS_INTERVAL};
 use crate::folders::Folders;
 use crate::frames::{FrameBytes, PixelFormat};
-use crate::gpu::GpuChoice;
+use crate::gpu::{GpuChoice, Retirement};
 use crate::gpu_lifecycle::{GpuLifecycle, Slot};
 use crate::journal::{Journal, Recovery};
 use crate::platform::cpu;
@@ -48,13 +48,14 @@ static NEXT_ENGINE: AtomicU64 = AtomicU64::new(0);
 /// A call to the engine thread and where to answer it. Each call carries its own answer channel,
 /// used once: the channel a call is answered on is that call's alone, so an answer cannot reach a
 /// waiting caller by mistake. An export carries its payload as one `ExportCall`, so everything the
-/// export mechanism needs travels as one item and the export's own file owns it.
+/// export mechanism needs travels as one item and the export's own file owns it. A resume carries how many words that
+/// the engine is to use its GPU no more had been said as it was asked.
 pub(crate) enum Message {
     Request { method: String, params: Value, turn: PreviewTurn, answer: Answering<Value> },
     Frame { params: Value, format: PixelFormat, answer: Answering<FrameBytes> },
     Mcp { line: String, answer: Answering<Option<String>> },
     SuspendGpu { answer: Answering<()> },
-    ResumeGpu { answer: Answering<Option<String>> },
+    ResumeGpu { asked: u64, answer: Answering<Option<String>> },
     PreviewAttach { make: Attaching, turn: PreviewTurn, answer: Answering<()> },
     PreviewAttachSlot { make: Attaching, turn: PreviewTurn, answer: Answering<Receipt> },
     PreviewPresent { slot: Slot, params: Value, turn: PreviewTurn, answer: Answering<()> },
@@ -286,10 +287,10 @@ impl Message {
         |answer| Message::SuspendGpu { answer }
     }
 
-    /// The call that asks for the GPU again, built once the engine gives it the channel its answer
-    /// goes back on.
-    pub(crate) fn resume_gpu() -> impl FnOnce(Answering<Option<String>>) -> Message {
-        |answer| Message::ResumeGpu { answer }
+    /// The call that asks for the GPU again, made with `asked` words said that the engine is to use none, built
+    /// once the engine gives it the channel its answer goes back on.
+    pub(crate) fn resume_gpu(asked: u64) -> impl FnOnce(Answering<Option<String>>) -> Message {
+        move |answer| Message::ResumeGpu { asked, answer }
     }
 
     /// Attaching the preview surface in the default slot, built once the engine gives it the channel
@@ -378,6 +379,8 @@ pub struct Engine {
     /// The engine's number among the process's engines, which every [`PreviewHandle`] it answers
     /// carries, so a handle of another engine is told apart.
     number: u64,
+    /// The word that the engine is to use its GPU no more, which reaches it with no turn ([`Engine::retire_gpu`]).
+    retirement: Retirement,
     /// What the start did about the pending-export journal it found (empty for an engine started
     /// without folders, which keeps no journal).
     recovery: Recovery,
@@ -478,14 +481,19 @@ impl Engine {
         // Wraps only after 2^64 engines of one process, which no app starts.
         let number = NEXT_ENGINE.fetch_add(1, Ordering::Relaxed);
         let receipts = Receipts { number, inbox: inbox.clone() };
+        let retirement = Retirement::default();
         let thread = thread::Builder::new()
             .name(THREAD_NAME.to_string())
             .spawn({
-                let closing = closing.clone();
-                move || run(Box::new(app), incoming, closing, journal, gpu, receipts)
+                let (closing, retirement) = (closing.clone(), retirement.clone());
+                move || {
+                    let mut app: Box<dyn CraftApp> = Box::new(app);
+                    let gpu = GpuLifecycle::start(&mut *app, gpu, retirement);
+                    run(app, incoming, closing, journal, gpu, receipts)
+                }
             })
             .map_err(|error| CraftError::internal(format!("cannot start the engine thread: {error}")))?;
-        Ok(Engine { id: thread.thread().id(), number, inbox: Mutex::new(Some(inbox)), thread: Mutex::new(Some(thread)), closing, recovery })
+        Ok(Engine { id: thread.thread().id(), number, inbox: Mutex::new(Some(inbox)), thread: Mutex::new(Some(thread)), closing, retirement, recovery })
     }
 
     /// Make one call and wait for the engine's answer.
@@ -618,7 +626,8 @@ impl Engine {
     /// attaches its surface again ([`Engine::attach_preview`]). It waits its turn as any call does, so
     /// the calls made before it have run, and suspending twice is not an error. One made during
     /// an export waits for the export to end (plan §16 behaviour 3), since the engine cannot reach the
-    /// session while the export runs: the export renders on the device it started on until then. One made
+    /// session while the export runs: the export renders on the device it started on until then, unless the engine is
+    /// told at once to use it no more ([`Engine::retire_gpu`]). One made
     /// while the GPU is starting ends the start: it waits for the program being compiled for the device,
     /// which nothing can stop, for a second at the most, and for no other. The device has no work once this
     /// answers. That is so too for one made during an export that still waits for the GPU, which then renders
@@ -640,6 +649,28 @@ impl Engine {
     /// What [`Engine::send_request`] refuses.
     pub fn send_suspend_gpu(&self) -> Result<Answer<()>> {
         self.send(Message::suspend_gpu())
+    }
+
+    /// Tell the engine to use its GPU no more, from any thread and at once, whatever the engine runs. An app says so
+    /// the moment its system takes the GPU from it, as iOS does once the app is in the background: a command handed to
+    /// the GPU there ends in an error that reaches nobody, and what is read back is whatever was there before. The call
+    /// takes no turn and waits for nothing, so it answers while an export runs, from inside one of the engine's own
+    /// calls, and once the engine is closed.
+    ///
+    /// The render under way takes no picture from the GPU from then on. The app hears of it as it hears of a device
+    /// that failed ([`GpuFailure::tell`]): what it still waits for from the device is refused, and it draws that
+    /// picture and every later one on the CPU. The engine lets go of the device before its next call, and of every
+    /// preview surface with it, and `info.gpu` then says what it says after [`Engine::suspend_gpu`], since nothing
+    /// failed. A GPU that is starting is given up as well, and an export that waits for it renders on the CPU. A
+    /// [`Engine::resume_gpu`] made afterwards asks for a device again, and one made before this and not answered yet
+    /// asks for none. Said twice, or to an engine on the CPU, it changes nothing.
+    ///
+    /// The device itself, and the memory the engine's renders hold on it, go only at the engine's next call. So an app
+    /// that leaves for the background makes a [`Engine::suspend_gpu`] too, which is that call.
+    ///
+    /// [`GpuFailure::tell`]: crate::GpuFailure::tell
+    pub fn retire_gpu(&self) {
+        self.retirement.say();
     }
 
     /// Ask for a device again as the start did and wait for the engine to have one (plan §14, §17),
@@ -667,7 +698,7 @@ impl Engine {
     ///
     /// What [`Engine::send_request`] refuses.
     pub fn send_resume_gpu(&self) -> Result<Answer<Option<String>>> {
-        self.send(Message::resume_gpu())
+        self.send(Message::resume_gpu(self.retirement.said()))
     }
 
     /// Attach the surface `make` builds as this engine's preview in its default slot, and wait for the
@@ -1037,9 +1068,9 @@ impl Drop for Engine {
     }
 }
 
-/// The value behind `mutex`. Poisoning can only come from a panic while the lock was held, and none
-/// of the engine's locks holds more than an `Option` of a channel or thread handle, which a panic
-/// cannot leave half-written, so the poisoned guard is used rather than losing the engine.
+/// The value behind `mutex`. Poisoning can only come from a panic while the lock was held, and nothing that can
+/// panic runs between two writes under one of the engine's locks, so what each holds is whole and the poisoned
+/// guard is used rather than losing the engine.
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -1064,8 +1095,8 @@ fn answer_of<T>(waiting: oneshot::Receiver<Result<T>>) -> Result<T> {
     waiting.recv().map_err(|_| closed())?
 }
 
-/// The engine thread's loop: take one call, run it on the app, answer it, tick the app, and take the
-/// next; then end the session. Answers with how the session's drop went.
+/// The engine thread's loop, `gpu` started on `app`: take one call, run it on the app, answer it, tick the app, and
+/// take the next; then end the session. Answers with how the session's drop went.
 ///
 /// One call at a time, in inbox order, because the session is reached only here (plan §16, L1). The
 /// loop ends at `Close`, which a handle's drop sends too: `receipts` keep a way into the inbox of the
@@ -1080,11 +1111,10 @@ fn run(
     incoming: Receiver<Message>,
     closing: CancelToken,
     journal: Option<Journal>,
-    choice: GpuChoice,
+    mut gpu: GpuLifecycle,
     receipts: Receipts,
 ) -> Result<()> {
     let mut pending: VecDeque<Message> = VecDeque::new();
-    let mut gpu = GpuLifecycle::start(&mut *app, choice);
     let mut tasks = Tasks::default();
     loop {
         let message = match next_message(&mut pending, &incoming, tasks.running) {
@@ -1174,7 +1204,7 @@ pub(crate) fn answer_gpu_call(message: Message, gpu: &mut GpuLifecycle, app: &mu
     let app = entered(gpu, app);
     match message {
         Message::SuspendGpu { answer } => answer_call(answer, || gpu.suspend(app)),
-        Message::ResumeGpu { answer } => answer_call(answer, || gpu.resume(app)),
+        Message::ResumeGpu { asked, answer } => answer_call(answer, || gpu.resume(app, asked)),
         Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_default(make)),
         Message::PreviewAttachSlot { make, answer, .. } => answer_attach_slot(gpu, make, answer, receipts),
         Message::PreviewDetach { slot, answer, .. } => answer_call(answer, || {

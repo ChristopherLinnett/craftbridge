@@ -3,13 +3,12 @@
 // to the GPU's tolerance is held to the CPU's render, a plug-in that fails is no answer unless the scenario
 // reads its failure, and a stop the export did not meet is reported as a race, never passed.
 
+import CoreGraphics
 import CraftBridge
 import CraftBridgeEffects
 import CraftBridgeEffectsConformance
 import Foundation
-import ImageIO
 import Testing
-import UniformTypeIdentifiers
 
 /// The name this suite's folders are made under and removed under together, so the making and the
 /// removing cannot drift apart.
@@ -244,21 +243,19 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
                 description: "cannot read \(shown) as straight 8-bit RGBA: it holds translucent pixels, which ImageIO "
                     + "hands over premultiplied")
         ) { try straightRGBA(translucent) }
+        // A picture with no alpha, as an export writes one unless it is asked for it, is read as an opaque one.
+        let plain = held.appending(path: "plain.png")
+        try png(
+            straight: Data(shades.flatMap { $0.prefix(3) }), width: 2, height: 2, channels: 3,
+            layout: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue)
+        ).write(to: plain)
+        #expect(try straightRGBA(plain).pixels == read.pixels)
         // Sixteen bits a channel is a layout the tolerance's levels are not counted in.
         let deep = held.appending(path: "deep.png")
-        let output = NSMutableData()
-        let provider = try #require(CGDataProvider(data: Data(repeating: 255, count: 16) as CFData))
-        let sixteen = try #require(
-            CGImage(
-                width: 2, height: 1, bitsPerComponent: 16, bitsPerPixel: 64, bytesPerRow: 16,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue).union(.byteOrder16Little),
-                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
-        let destination = try #require(
-            CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, sixteen, nil)
-        #expect(CGImageDestinationFinalize(destination))
-        try (output as Data).write(to: deep)
+        try png(
+            straight: Data(repeating: 255, count: 16), width: 2, height: 1, bits: 16,
+            layout: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue).union(.byteOrder16Little)
+        ).write(to: deep)
         do {
             _ = try straightRGBA(deep)
             Issue.record("a PNG of sixteen bits a channel must be refused")
@@ -270,6 +267,18 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         #expect(throws: RunnerFailure(description: "cannot read \(absent.path(percentEncoded: false))")) {
             try straightRGBA(absent)
         }
+    }
+
+    /// A pixel counts once, at the distance of its furthest channel, whichever that is and wherever in the picture.
+    @Test func eachPixelIsCountedAtTheDistanceOfItsFurthestChannel() {
+        let ours = [UInt8](repeating: 100, count: 4 * 1_000_000)
+        var theirs = ours
+        for (at, level) in [(0, 97), (1, 105), (4 * 400_000 + 1, 91), (4 * 600_000 + 2, 255), (ours.count - 1, 0)] {
+            theirs[at] = UInt8(level)
+        }
+        let apart = pixelsByDistance(ours, theirs)
+        let counted = apart.enumerated().filter { $0.element > 0 }.map { [$0.offset, $0.element] }
+        #expect(counted == [[0, 999_996], [5, 1], [9, 1], [100, 1], [155, 1]])
     }
 
     @Test func pixelsPassWithinTheToleranceAndNameWhatIsOverIt() throws {

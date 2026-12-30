@@ -294,6 +294,29 @@ fn a_resume_with_no_device_answers_the_cpu_note_and_one_the_app_cannot_take_thro
     assert_eq!(pollster::block_on(on_a_device.request("echo".into(), "1".into())), Ok("1".to_string()), "the engine answers on");
 }
 
+/// `retire_gpu` answers while the engine is inside an export, which is held until the test has heard that answer: a
+/// call that took its turn would wait for the export, and the export for it. The engine then holds no device, though
+/// no suspend was made, and a resume brings one.
+#[test]
+fn retiring_the_gpu_answers_during_an_export_and_a_resume_brings_another() {
+    let (engine, has_started, let_go) = engine_exporting_held(true);
+    let export = export_inside(&engine, &has_started);
+    let (answered, hears) = std::sync::mpsc::channel();
+    let retiring = engine.clone();
+    std::thread::spawn(move || {
+        retiring.retire_gpu();
+        answered.send(())
+    });
+    // Half as long as the export is held for, so a call that waits for it is still waiting then.
+    assert_eq!(hears.recv_timeout(HANGS_AFTER / 2), Ok(()), "the call waited for the export");
+    let_go.send(()).expect("the export waits to be let go");
+    assert_eq!(pollster::block_on(export), Ok(r#"{"rendered":true}"#.to_string()), "the export ends as any other");
+    let no_device = Err(CraftError::gpu("there is no device to preview on"));
+    assert_eq!(pollster::block_on(engine.present("null".into())), no_device, "the engine let go of the device");
+    assert_eq!(pollster::block_on(engine.resume_gpu()), Ok(None), "the device is back");
+    empty_preview_keeps_the_session(&engine);
+}
+
 #[test]
 fn a_call_made_after_shut_down_is_refused_however_late_the_engine_thread_stops() {
     // Repeated, since a shut down that reached the engine on a thread of its own lets a call slip in
@@ -661,6 +684,8 @@ fn every_call_on_a_closed_engine_throws_internal_and_none_answers_a_reply() {
     assert_eq!(pollster::block_on(engine.mcp("ping".into())), Err(closed.clone()));
     assert_eq!(pollster::block_on(engine.suspend_gpu()), Err(closed.clone()));
     assert_eq!(pollster::block_on(engine.resume_gpu()), Err(closed.clone()));
+    // Neither answers nor throws, since an app that leaves may have closed its engine as it left.
+    engine.retire_gpu();
     assert_eq!(pollster::block_on(engine.listen_for_tasks(None)), Err(closed));
     assert_eq!(pollster::block_on(engine.shut_down()), Ok(()), "shutting down twice is no error");
 }
