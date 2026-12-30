@@ -181,3 +181,55 @@ fn a_cpu_only_start_answers_the_cpu_note() {
     let cpu = craftbridge_core::GpuDevice::request(GpuChoice::CpuOnly);
     assert_eq!(gpu_of_a_start_with(GpuChoice::CpuOnly), cpu.summary());
 }
+
+/// An app that purges its caches wants the memory, so what they held is not to wait for more buffers of its size, as it
+/// does after an edit that empties them. A freed buffer that waits is at its address still, where no other can be, and once
+/// it went back the next few smaller ones find the room it left.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+#[test]
+fn a_purge_of_the_caches_gives_back_the_freed_buffers_that_wait() {
+    const SIZE: usize = 48 << 20;
+    let scratch = tempfile::tempdir().expect("a scratch container");
+    let engine = start_effects_engine(folders(scratch.path()), GpuChoice::CpuOnly).expect("the engine starts");
+    let run = |command: &str, params: serde_json::Value| {
+        pollster::block_on(engine.request("exec".to_string(), json!({ "command": command, "params": params }).to_string())).expect(command)
+    };
+    run("comp.new", json!({ "name": "Main", "width": 640, "height": 360, "duration": 1.0, "frameRate": 10 }));
+    run("layer.newSolid", json!({ "comp": "Main", "name": "A", "color": "#ff8040", "width": 640, "height": 360 }));
+    run("effect.apply", json!({ "comp": "Main", "layers": ["A"], "effect": "ec.blur.gaussian" }));
+    run("prop.set", json!({ "comp": "Main", "layer": "A", "path": "effects/#1/blurriness", "value": 20.0 }));
+    pollster::block_on(engine.frame(json!({ "comp": "Main", "time": 0.0 }).to_string(), craftbridge_core_ffi::PixelFormat::Bgra8Premultiplied))
+        .expect("the frame renders");
+
+    let address = |buffer: &Vec<u8>| buffer.as_ptr().addr();
+    let freed = || address(&std::hint::black_box(Vec::with_capacity(SIZE)));
+    let mut small = Vec::new();
+    let mut found = |waits| {
+        small.extend((0..64).map(|_| std::hint::black_box(Vec::<u8>::with_capacity(4 << 20))));
+        small.iter().any(|buffer| (waits..waits + SIZE).contains(&address(buffer)))
+    };
+    let what = json!({ "what": "memory" });
+    for (purge, params) in [("edit.purge", what.clone()), ("engine.batch", json!({ "steps": [{ "command": "edit.purge", "params": what }] }))] {
+        // The first of its size makes it known, and the second waits.
+        freed();
+        let waits = freed();
+        run("prefs.set", json!({ "key": "general.switchesAffectNestedComps", "value": purge != "edit.purge" }));
+        assert!(!found(waits), "an edit that empties the caches gave the freed buffer back");
+        run(purge, params);
+        assert!(found(waits), "{purge} left the freed buffer waiting");
+    }
+    pollster::block_on(engine.shut_down()).expect("stopping the engine answers");
+}
+
+/// Large buffers that grow from one to the next, each written and freed, leave an app the memory it had. An iPhone's own
+/// allocator would keep the last 16 of these, which are 1,016 MiB.
+#[cfg(all(target_os = "ios", not(target_env = "sim")))]
+#[test]
+fn a_phone_has_large_buffers_back_as_they_are_freed() {
+    let left = || craftbridge_core::available_memory().expect("a phone reports its figure");
+    let before = left();
+    (32..72).for_each(|mib| drop(std::hint::black_box(vec![1_u8; mib << 20])));
+    let after = left();
+    eprintln!("{before} bytes were available before the buffers, and {after} are after them");
+    assert!(before.saturating_sub(after) < 192 << 20, "{before} bytes were available, and {after} are");
+}

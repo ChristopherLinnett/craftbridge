@@ -9,11 +9,14 @@
 //!
 //! `memory` builds on every target, since each one answers (or answers that it has no figure);
 //! `cpu` builds on every target too, and answers that there is no floor to meet everywhere but Android
-//! arm64; `coretext` is iOS's alone, because no other platform lists its fonts through the system.
+//! arm64; `coretext` is iOS's alone, because no other platform lists its fonts through the system;
+//! `allocator` is Apple's, for the library an iOS app links, and builds for a Mac so that its tests run there.
 
 #[cfg(target_os = "ios")]
 pub use coretext::{CoreTextFace, available_family_names, coretext_faces};
 
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+pub(crate) mod allocator;
 #[cfg(target_os = "ios")]
 mod coretext;
 pub(crate) mod cpu;

@@ -12,6 +12,13 @@ use craftbridge_core::engine::guarded;
 use craftbridge_core_ffi::{CraftError, Engine, Folders, GpuChoice};
 use std::sync::Arc;
 
+/// What an iOS app's Rust code allocates by, so that the system has a large buffer back once it is freed. It is declared
+/// here because a process has one, and this is the one library an app links; the crates below leave a Rust app that takes
+/// them to choose its own. This crate's tests have it on a Mac too. Android's own allocator gives large blocks back.
+#[cfg(all(any(target_os = "ios", all(test, target_os = "macos")), target_arch = "aarch64"))]
+#[global_allocator]
+static ALLOCATOR: craftbridge_core::ReturningAllocator = craftbridge_core::ReturningAllocator;
+
 // A record or an object carries its conversions into every UniFFI boundary that links it, but an
 // error declared `remote` carries its own only into the boundary that declared it. This forwarding
 // is what lets the call fail with the core's `CraftError` through the core's conversions: the library
