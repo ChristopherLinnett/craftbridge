@@ -28,7 +28,8 @@ import CraftBridgeFFI
 /// attach, and every present of the slot it answers, then take the target's turn, in which the controller takes the
 /// place of its suspension or resume the moment it hears the app leave or return. So an attach or a present asked
 /// once the app is heard back waits for the GPU the controller asks back, and one asked as the app leaves waits for
-/// the suspension and is refused for want of a device, never drawn on the GPU about to go. A slot's detach and
+/// the suspension and is refused for want of a device, never drawn on the GPU about to go, as is one asked before
+/// whose turn had not come. A slot's detach and
 /// holding check send the GPU no work and take no turn. A slot the effects engine attached keeps that engine's
 /// controller alive for as long as the slot lives, so its presents follow the background policy even once the app
 /// has let go of the effects engine; letting go of every slot and of the engine frees them all.

@@ -34,8 +34,9 @@
 use crate::Result;
 use crate::app::CraftApp;
 use crate::cancel::CancelToken;
-use crate::engine::{Answering, Message, PreviewTurn, answer_call, dispose, guarded};
+use crate::engine::{Answering, Message, PreviewTurn, Receipts, answer_call, answer_gpu_call, dispose, entered, guarded};
 use crate::error::CraftError;
+use crate::gpu_lifecycle::GpuLifecycle;
 use crate::journal::{Claim, Journal, Pending};
 use crate::own_folders::drawn;
 pub use crate::own_folders::{OwnFolders, Place};
@@ -312,24 +313,32 @@ pub(crate) struct EngineSide<'a> {
     pub(crate) closing: &'a CancelToken,
     /// Where an export lists the files it is about to write, when the engine has folders.
     pub(crate) journal: Option<&'a Journal>,
+    /// The engine's GPU, which an export waits for while it starts.
+    pub(crate) gpu: &'a mut GpuLifecycle,
+    /// What a handled attach answered while an export waits makes its slot's receipt of.
+    pub(crate) receipts: &'a Receipts,
 }
 
 /// Run one export on the engine thread (plan §16 behaviour 3, plan §19's sequence): take the
 /// `info` answer the calls during it will be given, run the app's own loop behind the never-crash
 /// guard with the engine's beat as its progress closure and the journal's list as its lister, settle
 /// what it listed ([`cleared`]), and answer the caller.
-pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineSide<'_>) {
+pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, mut side: EngineSide<'_>) {
     let ExportCall { method, params, cancel, mut progress, answer } = call;
     // A stop is asked by the caller's token, or by a close, which stops every export (plan §16
     // behaviour 4).
-    let stop_asked = || cancel.is_cancelled() || side.closing.is_cancelled();
+    let closing = side.closing;
+    let stop_asked = || cancel.is_cancelled() || closing.is_cancelled();
+    await_the_gpu(app, &method, &mut side, stop_asked);
     // An export asked to stop before its turn came is answered without running anything.
     if stop_asked() {
         answer(Err(CraftError::Cancelled));
         let_go_of_the_listener(progress);
         return;
     }
-    let info = guarded(|| app.request(INFO_METHOD, Value::Null)).flatten();
+    // Entered again: the last call answered in the wait may have lost the device.
+    let app = entered(side.gpu, app);
+    let info = info_of(app);
     // What the app lists while it runs, so a kill before it ends leaves files the next start deletes;
     // the list is settled below however the call ends, a panic included.
     LISTED.set(side.journal.map(Journal::pending));
@@ -385,6 +394,53 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
         (Err(ended), None) => Err(ended),
     });
     let_go_of_the_listener(progress);
+}
+
+/// Wait for a GPU that is still starting before the export of `method` begins, so what an export writes never
+/// depends on how far the start had come when it was asked for: begun on the CPU, the same card would be one
+/// compositor's picture today and the other's tomorrow. The wait ends with the start, however it ends, and at
+/// the first stop asked, which it hears within a beat ([`PROGRESS_INTERVAL`]). Calls made meanwhile are
+/// answered or kept waiting as those made during the export are, but for those that ask after the GPU and its
+/// surfaces alone ([`answer_gpu_calls`]): the export has taken neither yet.
+fn await_the_gpu(app: &mut dyn CraftApp, method: &str, side: &mut EngineSide<'_>, stop_asked: impl Fn() -> bool) {
+    if !side.gpu.starting() {
+        return;
+    }
+    let info = info_of(app);
+    loop {
+        answer_queued(side.inbox, side.pending, &info, method);
+        answer_gpu_calls(app, side);
+        // Looked at only here, after the calls: a suspend made in the beat the start ended in is carried out
+        // before the export begins too.
+        if !side.gpu.starting() || stop_asked() {
+            return;
+        }
+        side.gpu.settle_within(app, PROGRESS_INTERVAL);
+    }
+}
+
+/// Answer the calls that ask after the GPU and its surfaces alone, in the order they were made, while an export
+/// waits for the GPU, and keep every other waiting in its order. A present is one of the others: it draws the
+/// document as the calls before it leave it, and a job that reports progress may change it, as a fill does. So a
+/// call of this kind made after a present waits behind it, or the frame would find another surface or none.
+///
+/// A suspend waits for nothing: the app is leaving, and behind a present it would let the start end and the export
+/// begin on the GPU in the background. The calls of its kind made before it go with it, so none of them is carried
+/// out on a device asked for later, and a present it passed finds no device.
+fn answer_gpu_calls(app: &mut dyn CraftApp, side: &mut EngineSide<'_>) {
+    let suspend = side.pending.iter().rposition(|call| matches!(call, Message::SuspendGpu { .. }));
+    let mut behind_a_present = false;
+    for place in 0..side.pending.len() {
+        let Some(call) = side.pending.pop_front() else { return };
+        behind_a_present |= matches!(call, Message::PreviewPresent { .. } | Message::PreviewPresentShown { .. });
+        let waits = behind_a_present && suspend.is_none_or(|last| place > last);
+        side.pending.extend(if waits { Some(call) } else { answer_gpu_call(call, side.gpu, app, side.receipts) });
+    }
+}
+
+/// The app's `info`, which the calls that ask it while the app cannot are answered with.
+fn info_of(app: &mut dyn CraftApp) -> Result<Value> {
+    guarded(|| app.request(INFO_METHOD, Value::Null)).flatten()
 }
 
 /// Let go of an export's listener once its answer is sent. The listener is the caller's code, its drop

@@ -71,28 +71,30 @@ unheld_on = ["android"]
 # From the call that starts the engine, with the folders and the GPU an app asks for, to the return of the
 # call that draws the card's frame at 2 s into the preview target, after the template is opened and its Name
 # and Photo are set. The template is made by an engine started and shut down before the clock starts, as an app
-# bundles its template. Most of it is the engine's GPU start (`gpu_start_ms`), which builds the compositor's
-# kernels as it takes the device, so a release is held to the rest by `preview_path_ms`. On the Xiaomi it is reported
-# and never flagged: its GPU start spreads 20 % and its first path 2.6 times (see `first_path_ms`).
+# bundles its template. The engine answers while its GPU starts (`gpu_start_ms`), so on a fresh install, where that
+# takes longer than the card's open and sets, the frame is drawn on the CPU. On the Xiaomi it is reported
+# and never flagged: its first path spreads 2.6 times (see `first_path_ms`).
 what = "milliseconds from the engine's start to the first preview frame drawn"
 
 [[figure]]
 name = "gpu_start_ms"
 decimals = 1
 flagged = false
-# From the call that starts the engine to the return of the first call made on it, which waits behind the engine
-# thread's own start of the GPU: the part of `first_preview_ms` that is the platform's shader build on a fresh
-# install, which the first preview holds and the path after it does not. Reported, and held through
-# `first_preview_ms`, which it is a part of.
-what = "milliseconds from the engine's start until it answers its first call, the GPU start it waits behind"
+# From the call that starts the engine to the return of the first `info` whose `gpu` no longer says that the GPU is
+# starting, asked again and again once the first preview is drawn: how long the platform's shader build, which on a
+# fresh install is nearly all of it, leaves an engine on the CPU, and an export begun at once waiting. A GPU that has
+# started before the first preview is drawn is seen then, so the figure is never under `first_preview_ms`. Reported,
+# and not held: it is EffectCraft's shaders under the platform's compiler, and no call waits behind it but an export.
+what = "milliseconds from the engine's start until it renders on the GPU, asked once the first preview is drawn"
 
 [[figure]]
 name = "first_path_ms"
 decimals = 1
 flagged = true
 unheld_on = ["android"]
-# What is left of `first_preview_ms` after the GPU start: the first open of the card, the two sets, the layer's
-# attach and the first draw, made cold, which the GPU start's own spread (a cold shader build) is too wide to show.
+# What is left of `first_preview_ms` after the engine's first answer: the first open of the card, the two sets, the
+# layer's attach and the first draw, made cold. The difference of the two figures is the time to that first answer,
+# which holds the ask for the device and none of the shaders' build.
 # On the Xiaomi it is reported and never flagged: across 30 fresh runs of one build, which also sampled every core's
 # clock every 3 ms, it took 61.8 to 163.6 ms, 2.6 times between its fastest and its slowest, with the cap at 2880 MHz
 # and the pool at 8 threads in every run. Its time follows the processor's clock: over its open, sets and draw (52.7
@@ -100,7 +102,7 @@ unheld_on = ["android"]
 # 0.95, and the wall time fell as the prime cores' mean clock over them rose, from 1022 to 2775 MHz (a correlation of
 # -0.79). The draw, the largest part (41.0 to 107.8 ms), rose and fell with the rest; the GPU's own clock cannot be
 # read without root, so a part of the GPU in it is neither found nor ruled out.
-what = "milliseconds of the first preview after the GPU start: open, set Name and Photo, attach and draw, cold"
+what = "milliseconds of the first preview after the engine's first answer: open, set Name and Photo, attach and draw, cold"
 
 [[figure]]
 name = "preview_path_ms"

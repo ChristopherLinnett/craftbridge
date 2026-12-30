@@ -185,7 +185,7 @@ impl Drop for Receipt {
 /// What the engine thread makes each handled attach's [`Receipt`] of: the engine's number, which every
 /// handle it answers carries, and its own way into the inbox, which a receipt let go unread sends its
 /// detach through and the engine's end shuts.
-struct Receipts {
+pub(crate) struct Receipts {
     number: u64,
     inbox: Inbox,
 }
@@ -384,8 +384,12 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Start one engine with no folders: spawn its thread, and there ask for the GPU `gpu` allows and
-    /// hand it to `app`, before the first call it makes (plan §16 behaviour 1, §17). A device that
+    /// Start one engine with no folders: spawn its thread, and there ask for the GPU `gpu` allows,
+    /// before the first call it makes (plan §16 behaviour 1, §17). What `app` builds for the device
+    /// ([`CraftApp::prepare_gpu`]) is built beside the engine, which answers calls and renders on the
+    /// CPU meanwhile and hands the app its GPU between two of them; `info.gpu` says until then that the
+    /// GPU is starting ([`crate::GPU_STARTING`]). A method that reports progress waits for it instead,
+    /// so what an export renders on never depends on how early it was asked. A device that
     /// cannot be had, or that the app cannot take, is no failure to start: the engine runs on the CPU
     /// and `info.gpu` says why. Every start names its `gpu`, so no engine stays on the CPU because
     /// its caller did not choose. It keeps no pending-export journal, so a kill mid-export leaves its
@@ -612,9 +616,13 @@ impl Engine {
     /// submit GPU work while the app is in the background, which iOS ends an app for. Every render
     /// answers on the CPU until [`Engine::resume_gpu`], and a preview comes back only when the app
     /// attaches its surface again ([`Engine::attach_preview`]). It waits its turn as any call does, so
-    /// the calls made before it ran on the GPU, and suspending twice is not an error. One made during
+    /// the calls made before it have run, and suspending twice is not an error. One made during
     /// an export waits for the export to end (plan §16 behaviour 3), since the engine cannot reach the
-    /// session while the export runs: the export renders on the device it started on until then.
+    /// session while the export runs: the export renders on the device it started on until then. One made
+    /// while the GPU is starting ends the start: it waits for the program being compiled for the device,
+    /// which nothing can stop, for a second at the most, and for no other. The device has no work once this
+    /// answers. That is so too for one made during an export that still waits for the GPU, which then renders
+    /// on the CPU: it goes before the calls that wait for the export, so a present among them finds no device.
     ///
     /// # Errors
     ///
@@ -634,17 +642,20 @@ impl Engine {
         self.send(Message::suspend_gpu())
     }
 
-    /// Ask for a device again as the start did, hand it to the app and wait for the engine to have
-    /// done it (plan §14, §17), answering `None` once the app holds a device and the CPU note when
-    /// none came. An engine that never suspended, or that holds a device already, keeps it. No
+    /// Ask for a device again as the start did and wait for the engine to have one (plan §14, §17),
+    /// answering `None` once a device came and the CPU note when none did. What the app builds for the
+    /// device is built beside the engine as at the start ([`Engine::start`]): renders answer on the CPU
+    /// until it is, a surface can be attached at once, and `info.gpu` names what became of it. An engine
+    /// that never suspended, or that holds a device already, keeps it. No
     /// device is no failure: the app is handed the CPU note `info.gpu` reports and the engine stays
     /// on the CPU, so the caller hears it as an answer, never as an error.
     ///
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses, `Internal` when the app panicked, and what the app
-    /// answers when it cannot take the device (an engine that failed so stays on the CPU, and a later
-    /// resume asks again).
+    /// answers when it cannot take a device it builds nothing for beforehand (an engine that failed so
+    /// stays on the CPU, and a later resume asks again; a build that fails beside the engine leaves it so
+    /// too, with its reason in `info.gpu`).
     pub fn resume_gpu(&self) -> Result<Option<String>> {
         self.send_resume_gpu()?.wait()
     }
@@ -940,7 +951,8 @@ impl Engine {
     /// finished before the thread stops, so close waits for it, bar an export: a close stops the
     /// export running and every export waiting as a cancel does, so the wait is the running one's
     /// next progress report, not its whole length, and a waiting one answers `Cancelled` without
-    /// running (plan §16 behaviour 4). Any other call handed to the engine before the close is
+    /// running (plan §16 behaviour 4). A GPU still starting is given up as [`Engine::suspend_gpu`]
+    /// gives it up. Any other call handed to the engine before the close is
     /// answered first, in order; one that races the close is either answered whole or refused with
     /// `engine is closed`, never left waiting on a dead engine; and once any close has returned,
     /// every call is refused.
@@ -1086,23 +1098,28 @@ fn run(
             match message {
                 Message::Close => break,
                 Message::ListenForTasks { listener, answer } => answer_call(answer, || tasks.listen(listener)),
-                Message::SuspendGpu { answer } => answer_call(answer, || gpu.suspend(app)),
-                Message::ResumeGpu { answer } => answer_call(answer, || gpu.resume(app)),
                 Message::Request { method, params, answer, .. } => answer_call(answer, || app.request(&method, params)),
                 Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
                 Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
-                Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_default(make)),
-                Message::PreviewAttachSlot { make, answer, .. } => answer_attach_slot(&mut gpu, make, answer, &receipts),
                 Message::PreviewPresent { slot, params, answer, .. } => answer_call(answer, || gpu.present_preview(slot, app, params)),
                 Message::PreviewPresentShown { slot, params, answer, .. } => answer_call(answer, || gpu.present_shown(slot, app, params)),
-                Message::PreviewDetach { slot, answer, .. } => answer_call(answer, || {
-                    gpu.detach(slot);
-                    Ok(())
-                }),
-                Message::PreviewHolds { slot, answer, .. } => answer_call(answer, || Ok(gpu.holds(slot))),
                 Message::Export { call } => {
-                    export::run_export(app, call, export::EngineSide { inbox: &incoming, pending: &mut pending, closing: &closing, journal: journal.as_ref() })
+                    let side = export::EngineSide {
+                        inbox: &incoming,
+                        pending: &mut pending,
+                        closing: &closing,
+                        journal: journal.as_ref(),
+                        gpu: &mut gpu,
+                        receipts: &receipts,
+                    };
+                    export::run_export(app, call, side)
                 }
+                message @ (Message::SuspendGpu { .. }
+                | Message::ResumeGpu { .. }
+                | Message::PreviewAttach { .. }
+                | Message::PreviewAttachSlot { .. }
+                | Message::PreviewDetach { .. }
+                | Message::PreviewHolds { .. }) => drop(answer_gpu_call(message, &mut gpu, app, &receipts)),
             }
         }
         tasks.tick(entered(&mut gpu, &mut *app));
@@ -1143,10 +1160,31 @@ fn run(
 /// last ran is dropped first (plan §17, L7), whoever reported the failure meanwhile — the device on its own while
 /// the engine waited, or the app's own work in the call just answered, which the tick after it follows — so no
 /// work of the app, an export's included, starts on a lost device. Every way into the app's work goes through
-/// here; only the close does not, since the GPU goes with everything else at the end.
-fn entered<'a>(gpu: &mut GpuLifecycle, app: &'a mut dyn CraftApp) -> &'a mut dyn CraftApp {
+/// here, an export that has waited for its GPU and the calls answered meanwhile ([`answer_gpu_call`]) among them;
+/// only the close does not, since the GPU goes with everything else at the end.
+pub(crate) fn entered<'a>(gpu: &mut GpuLifecycle, app: &'a mut dyn CraftApp) -> &'a mut dyn CraftApp {
     gpu.settle(app);
     app
+}
+
+/// Answer `message` where it asks after the engine's GPU and its surfaces alone, which needs nothing the app holds
+/// but its own device, and hand any other back unanswered. It enters the app itself, so each call finds the device a
+/// call before it lost gone, from the engine's loop and from an export that waits alike.
+pub(crate) fn answer_gpu_call(message: Message, gpu: &mut GpuLifecycle, app: &mut dyn CraftApp, receipts: &Receipts) -> Option<Message> {
+    let app = entered(gpu, app);
+    match message {
+        Message::SuspendGpu { answer } => answer_call(answer, || gpu.suspend(app)),
+        Message::ResumeGpu { answer } => answer_call(answer, || gpu.resume(app)),
+        Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_default(make)),
+        Message::PreviewAttachSlot { make, answer, .. } => answer_attach_slot(gpu, make, answer, receipts),
+        Message::PreviewDetach { slot, answer, .. } => answer_call(answer, || {
+            gpu.detach(slot);
+            Ok(())
+        }),
+        Message::PreviewHolds { slot, answer, .. } => answer_call(answer, || Ok(gpu.holds(slot))),
+        other => return Some(other),
+    }
+    None
 }
 
 /// Run a handled attach and answer it with its slot's [`Receipt`], letting the slot go again in the same

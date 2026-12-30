@@ -137,13 +137,34 @@ pub trait CraftApp: Send {
         None
     }
 
+    /// What the app must build before it can render on `gpu`, a device it is about to be handed (plan §16,
+    /// §17), so its engine answers calls while that is built. The engine asks for it on its own thread at
+    /// its start and on a [`crate::Engine::resume_gpu`], and runs it on a thread of its own, behind the guard
+    /// it runs every call behind. Meanwhile the app has no GPU: the engine hands it a `CpuOnly` note
+    /// ([`crate::GPU_STARTING`]) and calls it as ever, and once the build has succeeded hands it `gpu` itself
+    /// through [`CraftApp::attach_gpu`], between two calls.
+    ///
+    /// The build only makes objects on the device and submits no work to its queue: the app may leave for the
+    /// background while it runs, where an engine submits none. From here on the app has the device's
+    /// failures reach its notice, so a device that fails under the build is dropped as any other is. A build
+    /// whose GPU is given up first has the device destroyed under it, so what it has left to make comes at
+    /// once and is worth nothing, and nobody takes it, whether the build then answers that it failed or not.
+    ///
+    /// An app that takes a device at once keeps this default, which builds nothing.
+    fn prepare_gpu(&mut self, gpu: &crate::gpu::GpuDevice) -> Option<crate::GpuBuild> {
+        let _ = gpu;
+        None
+    }
+
     /// Hand the app the engine's GPU, as [`crate::gpu::GpuDevice::request`] answered it (plan §16,
     /// §17): a device to render on, or `CpuOnly` with the reason every render runs on the CPU (L7),
     /// which the app reports in `info.gpu`. The engine calls it on its own thread between two calls,
     /// at its start (again with a `CpuOnly` note naming the refusal, when this answered an error for
     /// the device) and on every [`crate::Engine::resume_gpu`] that finds no device held, and the app
     /// installs its failure callbacks on the device so the device's notice
-    /// ([`crate::gpu::GpuDevice::device_failure_notifier`]) gets the first failure. An answer of
+    /// ([`crate::gpu::GpuDevice::device_failure_notifier`]) gets the first failure. A device the app was
+    /// prepared for ([`CraftApp::prepare_gpu`]) comes once the build has succeeded, or, where the system gave
+    /// no thread to build on, at once with nothing built: the app builds it here then. An answer of
     /// [`CraftError::Gpu`] says the device could not be taken, and the app keeps rendering on the CPU.
     ///
     /// An app that renders on no GPU keeps this default, which answers
@@ -208,5 +229,6 @@ mod tests {
             other => panic!("the default refusal must be `Unsupported`, got {other:?}"),
         }
         app.drop_gpu();
+        assert!(app.prepare_gpu(&GpuDevice::request(GpuChoice::CpuOnly)).is_none(), "an app that says nothing has nothing to build");
     }
 }

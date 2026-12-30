@@ -50,7 +50,12 @@ impl Gate {
     /// Whether the gate opened within [`DEADLINE`]: false means it never did, which the waiter
     /// answers as a failure rather than waiting for ever.
     pub(crate) fn wait(&self) -> bool {
-        eventually(|| self.open.load(Ordering::SeqCst))
+        eventually(|| self.is_open())
+    }
+
+    /// Whether the gate is open by now.
+    pub(crate) fn is_open(&self) -> bool {
+        self.open.load(Ordering::SeqCst)
     }
 }
 

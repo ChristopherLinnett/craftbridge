@@ -169,17 +169,21 @@ impl Engine {
     /// Give the GPU up for the background: the engine drops its device and every slot's preview
     /// surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
     /// every render answers on the CPU. It waits its turn as every call does, so one made during an export
-    /// answers once the export has ended, which renders on its device until then. Suspending twice is
+    /// answers once the export has ended, which renders on its device until then. While the GPU is still
+    /// starting it ends the start, and waits for no more of it than the program being compiled, a second at
+    /// the most; an export waiting for the GPU then renders on the CPU. Suspending twice is
     /// not an error; a closed engine throws `Internal`.
     pub async fn suspend_gpu(&self) -> Result<(), CraftError> {
         self.core.send_suspend_gpu()?.answered().await
     }
 
-    /// Ask for a device again and hand it to the app, on return to the foreground, answering `None`
-    /// once the app holds a device and the CPU note `info.gpu` reports when none came: that is no
-    /// failure. An engine that holds a device keeps it. It throws what the app answers when it
-    /// cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
-    /// an error's text does: no call's parameters make it grow.
+    /// Ask for a device again, on return to the foreground, answering `None` once a device came and the
+    /// CPU note `info.gpu` reports when none did: that is no failure. The GPU then starts beside the engine
+    /// as it does when the engine starts: renders answer on the CPU until it has, `info.gpu` saying so, and
+    /// a surface can be attached at once. An engine that holds a device keeps it. It throws what the app
+    /// answers when it cannot take the device, and a closed engine throws `Internal`. A GPU that fails to start once
+    /// this has answered throws nothing: the engine stays on the CPU, and `info.gpu` says why. The note crosses
+    /// unchecked, as an error's text does: no call's parameters make it grow.
     pub async fn resume_gpu(&self) -> Result<Option<String>, CraftError> {
         self.core.send_resume_gpu()?.answered().await
     }

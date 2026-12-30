@@ -66,6 +66,7 @@ private suspend fun withEffects(
 ) {
     val engine = EffectsEngine.start(context, gpu = gpu)
     try {
+        engine.core.onceTheGpuStarted()
         check(engine)
     } finally {
         engine.shutDown()

@@ -523,7 +523,9 @@ private struct FfiConverterString: FfiConverter {
 /// (plan §16, D-17); [`Engine::recovery`] reports what it did.
 ///
 /// `gpu` is the app's choice of renderer (plan §14, §17). `Preferred` has the engine ask for the
-/// machine's GPU device on its own thread, attach it, and name it in `info.gpu`; where the machine
+/// machine's GPU device on its own thread and start the GPU beside its calls, which takes a phone seconds
+/// the first time: until it has, frames and previews render on the CPU, `info.gpu` says that the GPU is
+/// starting, and an export waits for it. Then `info.gpu` names the adapter; where the machine
 /// gives none, or when it is lost, the engine renders on the CPU and `info.gpu` says why. `CpuOnly`
 /// asks for no device: every render runs on the CPU and `info.gpu` gives that as the reason.
 public func startEffectsEngine(folders: Folders, gpu: GpuChoice) throws -> Engine {
@@ -552,7 +554,7 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if uniffi_craftbridge_effects_ffi_checksum_func_start_effects_engine() != 50053 {
+    if uniffi_craftbridge_effects_ffi_checksum_func_start_effects_engine() != 31611 {
         return InitializationResult.apiChecksumMismatch
     }
 

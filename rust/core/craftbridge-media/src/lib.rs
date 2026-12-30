@@ -65,7 +65,7 @@ pub enum Availability {
 
 /// The hardware backend this device has, if any: on iOS VideoToolbox, when it reports a hardware decoder
 /// (the Simulator has none, so there every stream goes to the software decoders); on Android MediaCodec,
-/// when the device has a hardware decoder for a type the decoder takes.
+/// when the device's codec list names a hardware decoder for a type the decoder takes.
 #[cfg(target_os = "ios")]
 fn backend() -> Option<&'static str> {
     platform::videotoolbox::available().then_some(platform::videotoolbox::BACKEND)

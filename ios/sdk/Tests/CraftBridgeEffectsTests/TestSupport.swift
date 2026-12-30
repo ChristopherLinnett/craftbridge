@@ -479,6 +479,31 @@ func eventually(_ condition: @MainActor () async throws -> Bool) async rethrows 
     return false
 }
 
+/// What `info.gpu` says while an engine's GPU is starting, in the core's words.
+let gpuStarting: JSONValue = "the GPU is starting; renders run on the CPU until it is ready"
+
+/// What `info` answers once its `gpu` no longer says that the GPU is starting, asked again until then, for a minute at
+/// the most: it names the adapter by then, or why the engine renders on the CPU.
+@discardableResult
+func onceTheGPUStarted(
+    isolation: isolated (any Actor)? = #isolation, _ info: () async throws -> JSONValue
+) async throws -> JSONValue {
+    let until = ContinuousClock.now + .seconds(60)
+    while true {
+        let answer = try await info()
+        if answer.value(at: "/gpu") != gpuStarting { return answer }
+        try #require(ContinuousClock.now < until, "a minute on, `info.gpu` still says: \(gpuStarting)")
+        try await Task.sleep(for: .milliseconds(2))
+    }
+}
+
+/// An engine over `folders` whose GPU has started, so every frame a test compares is drawn on it.
+func engineOnTheGPU(in folders: Folders) async throws -> Engine {
+    let engine = try startEffectsEngine(folders: folders, gpu: .preferred)
+    try await onceTheGPUStarted { try JSONValue(jsonText: try await engine.request(method: "info", params: "{}")) }
+    return engine
+}
+
 extension Engine {
     /// Runs the commands in order through the engine's `exec`, the way a test sets a comp up.
     func exec(_ steps: [(command: String, params: JSONValue)]) async throws {

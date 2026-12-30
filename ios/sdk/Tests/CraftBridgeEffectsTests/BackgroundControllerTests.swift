@@ -41,6 +41,26 @@ private func previewing(on host: FakeHost = FakeHost()) -> (engine: EffectsEngin
     return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake)
 }
 
+/// ``previewing(on:)``'s engine, host and fake with a slot of its own, and the present into it that the fake holds, as
+/// the engine holds one behind a long job, until `release` is finished.
+@available(iOS 26.0, *)
+@MainActor
+private func previewingBehindAJob() async throws -> (
+    engine: EffectsEngine, host: FakeHost, fake: FakeEngine, slot: PreviewSlot, present: Task<Presented, any Error>,
+    release: AsyncStream<Void>.Continuation
+) {
+    let (engine, host, fake) = previewing()
+    let slot = try await engine.attachPreviewSlot(CAMetalLayer())
+    let (held, release) = AsyncStream<Void>.makeStream()
+    fake.presentedAnswer = {
+        for await _ in held {}
+        return .shown
+    }
+    let present = Task.immediate { try await engine.previewShown(into: slot) }
+    #expect(await eventually { await fake.asked.all.map(\.method) == ["attachSlot", "present_into"] })
+    return (engine, host, fake, slot, present, release)
+}
+
 /// What a test attaches into a slot of its own: a layer, or a pixel buffer.
 enum SlotObject: Sendable, CaseIterable {
     case layer, buffer
@@ -212,6 +232,84 @@ private final class Redraw {
         withExtendedLifetime(slot) {}
     }
 
+    /// The GPU's suspension passes a slot's present that the engine holds behind a long job, so it reaches an export
+    /// that still waits for its GPU before that export begins. A present asked for before the app left whose turn had
+    /// not come by then is refused for want of a device, and the resume waits for both. The stand-in holds the first
+    /// present until the GPU is given up; one that held the suspension too would be let go by the test's own bound.
+    @available(iOS 26.0, *)
+    @Test func aSuspensionPassesTheSlotPresentsThatWaitBehindAJob() async throws {
+        let (engine, host, fake, slot, first, release) = try await previewingBehindAJob()
+        let second = Task.immediate { try await engine.previewShown(into: slot) }
+        host.post(entering)
+        host.post(returning)
+        #expect(await eventually { !fake.hasDevice }, "the suspension waited for the present")
+        #expect(await fake.asked.all.map(\.method) == ["attachSlot", "present_into", "suspendGpu"])
+        release.finish()
+        #expect(try await first.value == .shown)
+        let refused = await #expect(throws: CraftError.self) { try await second.value }
+        #expect(refused?.gpuRefusal == .noDevice)
+        await engine.background.settled()
+        #expect(engine.background.lastFailure == nil)
+        #expect(await fake.asked.all.map(\.method) == ["attachSlot", "present_into", "suspendGpu", "resumeGpu"])
+        withExtendedLifetime(slot) {}
+    }
+
+    /// An app that leaves again while its return still waits for a step behind a long job gives its GPU up at once, so
+    /// an export that waits for the GPU does not take it in the background; and the return, whose turn comes with the
+    /// app away, asks for none and says nothing of how the suspension went. The first return has no leave before it, as
+    /// an app started in the background hears it.
+    @available(iOS 26.0, *)
+    @Test(arguments: [[returning, entering], [entering, returning, entering]], [false, true])
+    func aSuspensionPassesAReturnThatWaitsBehindAJob(_ heard: [Notification.Name], refused: Bool) async throws {
+        let (engine, host, fake, slot, first, release) = try await previewingBehindAJob()
+        let refusal = refused ? CraftError.Internal(detail: "the engine is closed") : nil
+        fake.gpuRefusal = refusal
+        heard.forEach(host.post)
+        let asked = ["attachSlot", "present_into"] + heard.filter { $0 == entering }.map { _ in "suspendGpu" }
+        #expect(
+            await eventually { await fake.asked.all.map(\.method) == asked }, "the suspension waited for the return")
+        release.finish()
+        #expect(try await first.value == .shown)
+        await engine.background.settled()
+        #expect(engine.background.lastFailure as? CraftError == refusal)
+        #expect(await fake.asked.all.map(\.method) == asked, "the GPU was asked for with the app away")
+        withExtendedLifetime(slot) {}
+    }
+
+    /// How the last hand-over went stands when an older one answers after it: a suspension passes one that the engine
+    /// holds, and the failure the older one then ends in says nothing of it.
+    @Test func anOlderSuspensionThatFailsLateLeavesTheLastOnesWord() async throws {
+        let (engine, host, fake) = previewing()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        fake.suspending = { for await _ in held {} }
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        fake.suspending = {}
+        host.post(returning)
+        host.post(entering)
+        #expect(await eventually { !fake.hasDevice }, "the last suspension waited for the first")
+        fake.gpuRefusal = CraftError.Internal(detail: "the engine is closed")
+        release.finish()
+        await engine.background.settled()
+        #expect(engine.background.lastFailure == nil)
+    }
+
+    /// An app that leaves while the engine has yet to answer its return ends without a GPU, whichever of the two calls
+    /// the engine takes first. The stand-in takes the suspension first.
+    @Test func anAppThatLeavesWhileTheEngineAnswersItsReturnEndsWithoutAGpu() async throws {
+        let (engine, host, fake) = previewing()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        fake.resuming = { for await _ in held {} }
+        host.post(returning)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["resumeGpu"] })
+        host.post(entering)
+        #expect(await eventually { !fake.hasDevice }, "the suspension waited for the return")
+        release.finish()
+        await engine.background.settled()
+        #expect(!fake.hasDevice, "the app is away with a GPU")
+        #expect(engine.background.lastFailure == nil)
+    }
+
     /// A slot attached through the effects engine keeps the engine's background policy alive: with the effects engine
     /// let go and only the slot kept, the controller still hears the app leave and gives the GPU up, and a present into
     /// the slot made then is refused for want of a device, nothing drawn.
@@ -293,11 +391,11 @@ private final class Redraw {
         #expect(try await turns.attempt(on: .unlessBusy, of: fake) { true })
     }
 
-    /// Two notifications whose callbacks run at once on two threads take a hand-over's two places as one step, so
-    /// both lines are taken in one order and neither hand-over waits on the other. The first callback is held
-    /// between its two reservations, and the second is let in. A second that got in there would take both its
-    /// places inside the first's pair, the two lines in the other order, and the hand-overs would wait on each
-    /// other for ever; the first is let go only once the second has taken both, so that order is the one taken.
+    /// Two notifications whose callbacks run at once on two threads each say whether the app left or returned and take
+    /// a hand-over's two places as one step, so the last word is the last in the target's turn. The first callback, the
+    /// leave's, is held between its two reservations, and the return's is let in. A return that got in there would take
+    /// its place in the turn ahead of the leave's, and the app would be in the foreground with its GPU given up; the
+    /// first is let go only once the second has taken both, so that order is the one taken.
     /// With the pair taken as one step the second cannot get in, and the first is let go at the end of a
     /// two-second hold instead. The verdict is the order the checkpoint heard the stages in: the second's either
     /// come between the first's two or after both. No delay can make a pair taken as one step fail, and a second
@@ -341,7 +439,7 @@ private final class Redraw {
             await engine.background.settled()
             _ = ended.take()
         }
-        try #require(await eventually { ended.taken }, "the two hand-overs wait on each other")
+        try #require(await eventually { ended.taken }, "the two hand-overs never ended")
         #expect(try await engine.previewShown(into: CAMetalLayer()) == .shown)
         #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "present_shown"])
     }

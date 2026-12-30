@@ -22,6 +22,7 @@ import io.github.christopherlinnett.craftbridge.core.Engine
 import io.github.christopherlinnett.craftbridge.core.GpuException
 import io.github.christopherlinnett.craftbridge.core.InvalidParamsException
 import io.github.christopherlinnett.craftbridge.core.PreviewSlot
+import io.github.christopherlinnett.craftbridge.core.jsonValue
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
@@ -388,6 +389,36 @@ internal val previewChecks: List<Case> =
                 second.close()
             }
         },
+        Case("a preview is shown while the GPU starts, and a GPU given up as it starts is back after the next resume") { context ->
+            previewing(context) { engine ->
+                val surface = reader()
+                // A phone compiles the GPU's programs at every start, so the start a resume begins is under way
+                // while the calls after it are answered. An emulator, whose adapter is software, has compiled them
+                // by then, so the run says which it was.
+                for (round in 1..2) {
+                    engine.suspendGpu()
+                    val given = jsonValueOf(engine.request("info")).valueAt("/gpu")
+                    require(
+                        given == "the GPU was detached; renders run on the CPU".jsonValue,
+                    ) { "round $round: given up, the GPU reads $given" }
+                    val note = engine.resumeGpu()
+                    require(note == null) { "round $round: the device was not taken again: $note" }
+                    engine.attachPreview(surface.surface)
+                    engine.drawsRedOn(surface)
+                    val info = jsonValueOf(engine.request("info"))
+                    val gpu = info.valueAt("/gpu")
+                    require(
+                        gpu == GPU_STARTING.jsonValue || ScenarioRunner.noAdapter(info) == null,
+                    ) { "round $round: after a preview the GPU reads $gpu" }
+                    say("round $round: after a preview info.gpu said: ${gpu?.shown}")
+                }
+                val onTheCPU = ScenarioRunner.noAdapter(engine.onceTheGpuStarted())
+                require(onTheCPU == null) { "the engine renders on the CPU once its GPU has started: $onTheCPU" }
+                engine.drawsRedOn(surface)
+                engine.detachPreview()
+                surface.close()
+            }
+        },
         Case("a Surface whose consumer is gone before it is attached is refused as Gpu, and the app attaches another") { context ->
             previewing(context) { engine ->
                 val gone = TextureSurface()
@@ -528,6 +559,7 @@ internal val previewChecks: List<Case> =
         Case("a surface attached with an ask is held under that ask, and the comp's preview attaches it again at the default") { context ->
             val engine = EffectsEngine.start(context, gpu = GpuChoice.PREFERRED)
             try {
+                engine.core.onceTheGpuStarted()
                 engine.core.request("run", HALF_RED_COMP)
                 val surface = reader()
                 engine.core.attachPreview(surface.surface, PreviewAlpha.PREMULTIPLIED)
@@ -561,6 +593,7 @@ internal val previewChecks: List<Case> =
         ) { context ->
             val engine = EffectsEngine.start(context, gpu = GpuChoice.PREFERRED)
             try {
+                engine.core.onceTheGpuStarted()
                 engine.core.request("run", HALF_RED_COMP)
                 val surface = reader()
                 // The other way round: held the default way, then attached again with the ask. It is the
@@ -584,6 +617,7 @@ internal val previewChecks: List<Case> =
                 engine.core.heldOnly(surface.surface, null, "with the GPU given up")
                 val note = engine.core.resumeGpu()
                 require(note == null) { "the device was not taken again: $note" }
+                engine.core.onceTheGpuStarted()
                 engine.core.heldOnly(surface.surface, null, "with the GPU back and nothing attached")
                 engine.preview(surface.surface)
                 surface.shows(HALF_RED_OVER_BLACK, "the comp's preview after the GPU took a window attached with the ask")
