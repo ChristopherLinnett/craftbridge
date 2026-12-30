@@ -11,11 +11,13 @@ mod window;
 mod withheld;
 
 use common::{EVERY_FORMAT, Scratch};
-use craftbridge_core::{CraftApp, CraftError, Engine, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Surface};
+use craftbridge_core::{CancelToken, CraftApp, CraftError, Engine, GPU_STARTING, GpuBuild, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Surface};
 use craftbridge_effects::EffectCraftApp;
 use serde_json::{Value, json};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 use withheld::assert_withheld_every_way;
 
 /// The methods `request` answers, as its refusal of any other name lists them.
@@ -1031,7 +1033,7 @@ fn the_states_of_the_gpu_read_through_info() {
 }
 
 /// What an engine's app saw of the GPU, kept by [`Spy`] for the test to read and to act on: the
-/// calls in the order the app made them, and for each device it was handed, its handles and notice.
+/// calls in the order the app made them, and for each device it was asked what to build for, its handles and notice.
 #[derive(Default)]
 struct Seen {
     events: Mutex<Vec<String>>,
@@ -1051,6 +1053,8 @@ fn held<T>(list: &Mutex<Vec<T>>) -> std::sync::MutexGuard<'_, Vec<T>> {
 struct Spy {
     inner: EffectCraftApp,
     seen: Arc<Seen>,
+    /// What a build of the compositor waits for before it begins: the word of a test that holds it back.
+    word: Option<mpsc::Receiver<()>>,
 }
 
 impl Spy {
@@ -1065,18 +1069,40 @@ impl CraftApp for Spy {
         self.inner.request(method, params)
     }
 
+    fn request_with_progress(
+        &mut self,
+        method: &str,
+        params: Value,
+        on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
+        list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<(), CraftError>,
+    ) -> Result<Value, CraftError> {
+        self.note(format!("call {method}"));
+        self.inner.request_with_progress(method, params, on_progress, list_outputs)
+    }
+
     fn frame(&mut self, params: Value, format: PixelFormat) -> Result<craftbridge_core::FrameBytes, CraftError> {
         self.note("call frame");
         self.inner.frame(params, format)
     }
 
-    fn attach_gpu(&mut self, gpu: &GpuDevice) -> Result<(), CraftError> {
-        self.note("attach_gpu");
+    fn prepare_gpu(&mut self, gpu: &GpuDevice) -> Option<GpuBuild> {
+        self.note("prepare_gpu");
         if let Some((_, device, queue)) = gpu.parts() {
             held(&self.seen.devices).push(device.clone());
             held(&self.seen.queues).push(queue.clone());
+            held(&self.seen.notices).push(gpu.device_failure_notifier());
         }
-        held(&self.seen.notices).push(gpu.device_failure_notifier());
+        let build = self.inner.prepare_gpu(gpu)?;
+        let word = self.word.take();
+        Some(Box::new(move || {
+            // An engine given up drops the word's sender, which lets the build go on to its end.
+            word.map(|word| word.recv());
+            build()
+        }))
+    }
+
+    fn attach_gpu(&mut self, gpu: &GpuDevice) -> Result<(), CraftError> {
+        self.note("attach_gpu");
         self.inner.attach_gpu(gpu)
     }
 
@@ -1088,11 +1114,18 @@ impl CraftApp for Spy {
 
 /// An engine on a scratch session that has one 8 by 6 comp with a blurred solid, which the
 /// compositor draws on the GPU, started as `choice` asks through the start an app's constructor
-/// makes, with what its app sees.
+/// makes, with what its app sees. A GPU it asks for has started by the time it is answered.
 fn engine_on(choice: GpuChoice) -> Result<(Scratch, Engine, Arc<Seen>), String> {
+    let (scratch, engine, seen) = engine_starting(choice, None)?;
+    gpu_once_started(&engine)?;
+    Ok((scratch, engine, seen))
+}
+
+/// [`engine_on`], answered while its GPU still starts, whose compositor is built once `word` comes.
+fn engine_starting(choice: GpuChoice, word: Option<mpsc::Receiver<()>>) -> Result<(Scratch, Engine, Arc<Seen>), String> {
     let scratch = Scratch::new().map_err(|e| e.to_string())?;
     let seen = Arc::new(Seen::default());
-    let spy = |folders: &_| Ok(Spy { inner: EffectCraftApp::new(folders)?, seen: seen.clone() });
+    let spy = |folders: &_| Ok(Spy { inner: EffectCraftApp::new(folders)?, seen: seen.clone(), word });
     let engine = Engine::start_in_with(&scratch.folders, spy, choice).map_err(|e| e.to_string())?;
     let steps = json!([
         {"command": "comp.new", "params": {"name": "C", "width": 8, "height": 6}},
@@ -1101,6 +1134,17 @@ fn engine_on(choice: GpuChoice) -> Result<(Scratch, Engine, Arc<Seen>), String> 
     ]);
     engine.request("run", json!({ "steps": steps })).map_err(|e| format!("a blurred solid is made: {e}"))?;
     Ok((scratch, engine, seen))
+}
+
+/// What `info.gpu` answers once it no longer says that the GPU is starting, asked again until then.
+fn gpu_once_started(engine: &Engine) -> Result<String, String> {
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        match gpu_of_engine(engine)? {
+            starting if starting == GPU_STARTING && Instant::now() < until => std::thread::sleep(Duration::from_millis(5)),
+            settled => return Ok(settled),
+        }
+    }
 }
 
 /// What `info.gpu` answers right now, in one string for the assertions.
@@ -1159,6 +1203,68 @@ fn an_engine_started_with_a_gpu_attaches_it_and_info_names_it() {
     assert!(held(&seen.devices).is_empty(), "a CpuOnly engine is handed no device");
 }
 
+/// An engine whose compositor is still being built answers its calls and renders on the CPU, with no work
+/// for the device, and says so in `info.gpu`; an export waits for the compositor and renders on it, as
+/// every call after it does.
+#[test]
+fn an_engine_renders_on_the_cpu_until_its_compositor_is_built_and_an_export_waits_for_it() {
+    let (word, waits) = mpsc::channel();
+    let (scratch, engine, seen) = engine_starting(GpuChoice::Preferred, Some(waits)).expect("the engine starts");
+    let queue = held(&seen.queues).first().cloned().expect("the app was asked what to build for a device");
+    assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), GPU_STARTING);
+    assert_eq!(submitted_rendering_new_frames(&engine, &queue, 1).expect("the renders are counted"), 0, "no frame is drawn on the GPU meanwhile");
+
+    let on_the_gpu = submitted_during(&queue, || {
+        let output = scratch.folders.container.join("blurred.png");
+        std::thread::scope(|scope| {
+            let export = scope
+                .spawn(|| engine.request_with_progress("export", json!({"output": output, "format": "png", "end": 0.1}), |_, _, _| {}, &CancelToken::new()));
+            assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), GPU_STARTING, "the export has begun no render");
+            word.send(()).map_err(|_| "the build waits for its word".to_string())?;
+            export.join().map_err(|_| "the export's thread panicked".to_string())?.map(drop).map_err(|e| format!("the export ends: {e}"))
+        })
+    });
+    // The compositor's own start hands the queue one write, which reaches the device with the first submission.
+    assert!(on_the_gpu.expect("the export's work is counted") > 0, "the export rendered on the GPU");
+    let named = GpuDevice::request(GpuChoice::Preferred).summary();
+    assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), named, "the export left the engine on the GPU");
+}
+
+/// A GPU given up while its compositor is built is noted as one given up later is, and a device lost
+/// meanwhile as one lost later: neither note goes on saying that the GPU is starting. The compositor is
+/// built on a device that is gone by then, which ends without a crash.
+#[test]
+fn a_gpu_given_up_or_lost_while_its_compositor_is_built_is_noted_as_a_later_one() {
+    let causes: [(&str, fn(&Engine, &GpuFailure, &wgpu::Device)); 2] = [
+        ("the GPU was detached; renders run on the CPU", |engine, _, _| engine.suspend_gpu().expect("the engine suspends")),
+        ("GPU preview retired: GPU device lost (Destroyed): ", |_, notice, device| {
+            device.destroy();
+            let _ = device.poll(wgpu::PollType::Poll);
+            assert!(notice.reason().is_some(), "the device's own notice is heard while the compositor is built");
+        }),
+    ];
+    for (words, cause) in causes {
+        let (word, waits) = mpsc::channel();
+        let (_scratch, engine, seen) = engine_starting(GpuChoice::Preferred, Some(waits)).expect("the engine starts");
+        let notice = held(&seen.notices).first().cloned().expect("the app was asked what to build for a device");
+        let device = held(&seen.devices).first().cloned().expect("the app was asked what to build for a device");
+        let noted = std::thread::scope(|scope| {
+            let noted = scope.spawn(|| {
+                cause(&engine, &notice, &device);
+                gpu_of_engine(&engine)
+            });
+            let until = Instant::now() + Duration::from_secs(60);
+            while !held(&seen.events).iter().any(|event| event == "drop_gpu") && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            drop(word);
+            noted.join().expect("the engine answers")
+        });
+        assert!(noted.as_ref().is_ok_and(|noted| noted.starts_with(words)), "{words}: {noted:?}");
+        render(&engine).expect("the CPU renders");
+    }
+}
+
 /// Both of wgpu's failure callbacks reach the notice of the engine's device, in EffectCraft's words,
 /// and the engine drops the GPU before the next call, which `info.gpu` carries as EffectCraft's
 /// desktop app notes a retired device, and every render after it answers on the CPU (§17, L7).
@@ -1211,7 +1317,7 @@ fn a_suspended_engine_submits_no_gpu_work_and_a_resumed_one_holds_a_device_again
     assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), "the GPU was detached; renders run on the CPU");
 
     assert_eq!(engine.resume_gpu(), Ok(None), "a resume that got a device answers no CPU note");
-    assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), GpuDevice::request(GpuChoice::Preferred).summary(), "the app holds a device again");
+    assert_eq!(gpu_once_started(&engine).expect("`info` answers"), GpuDevice::request(GpuChoice::Preferred).summary(), "the app holds a device again");
     let second = held(&seen.queues).get(1).cloned().expect("the engine handed the app a second device");
     assert!(submitted_rendering_new_frames(&engine, &second, 20).expect("the renders are counted") > 0, "the resumed device renders");
 }

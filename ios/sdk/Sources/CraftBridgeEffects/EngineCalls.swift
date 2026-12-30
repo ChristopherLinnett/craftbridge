@@ -14,7 +14,9 @@ extension EffectsEngine {
     /// the app enters the background and asks for it again on return (see ``BackgroundController``).
     ///
     /// The start proves it can write where the folders point and loads what they hold — fonts, models,
-    /// staged files — so it is awaited rather than run on the caller's thread.
+    /// staged files — so it is awaited rather than run on the caller's thread. It does not wait for the GPU, whose
+    /// programs a freshly installed app has seconds of compiling to do for: until they are compiled frames and
+    /// previews draw on the CPU, `info` says under `gpu` that the GPU is starting, and an export waits for it.
     public static func start(
         folders: Folders,
         gpu: GpuChoice,

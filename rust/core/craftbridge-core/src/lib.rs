@@ -16,6 +16,7 @@ pub mod frames;
 pub mod gpu;
 mod gpu_lifecycle;
 pub mod gpu_refusal;
+pub mod gpu_start;
 pub mod journal;
 mod own_folders;
 pub mod preview;
@@ -42,6 +43,7 @@ pub use export::{Finished, FinishedFiles, PROGRESS_INTERVAL};
 pub use frames::{FrameBytes, PixelFormat};
 pub use gpu::{GpuChoice, GpuDevice, GpuFailure, Platform};
 pub use gpu_refusal::GpuRefusal;
+pub use gpu_start::{GPU_STARTING, GpuBuild};
 pub use journal::{JOURNAL_FILE, Recovery};
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
 pub use platform::allocator::ReturningAllocator;

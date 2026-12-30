@@ -1,7 +1,7 @@
 // The baseline of the running example on a phone (plan §9, §29, V5): how long its first preview and its full
-// export take through the SDK as an app calls it, the part of the first preview that is the GPU's start and the path
-// of a preview on a warm engine, the most memory the process held, the threads the export ran on and what the phone
-// was doing, said on one line a script reads off by the names `conformance/effects/baseline.toml` gives, which the
+// export take through the SDK as an app calls it, how long the GPU took to start and the path of the first preview and
+// of one on a warm engine, the most memory the process held, the threads the export ran on and what the phone was
+// doing, said on one line a script reads off by the names `conformance/effects/baseline.toml` gives, which the
 // Swift test reads too. The figures are a baseline only when the check ran alone (`-e only` the measuring check's
 // name) in a run of its own on the acceptance phone.
 
@@ -604,11 +604,12 @@ internal val baselineChecks: List<Case> =
                         val started = clock.markNow()
                         val engine = EffectsEngine.start(context, gpu = GpuChoice.PREFERRED)
                         try {
-                            // The first call waits behind the engine thread's own start of the GPU, which ends when it answers.
                             engine.request("info", JSONValue.Object(emptyMap()))
-                            val gpuStart = started.elapsedNow().inWholeMicroseconds / 1000.0
+                            val firstAnswer = started.elapsedNow().inWholeMicroseconds / 1000.0
                             val card = engine.previewedCard(template, sam, target.surface, example.previewAtSeconds)
                             val firstPreview = started.elapsedNow().inWholeMicroseconds / 1000.0
+                            engine.core.onceTheGpuStarted()
+                            val gpuStart = started.elapsedNow().inWholeMicroseconds / 1000.0
 
                             var counted = 0uL
                             val exporting = clock.markNow()
@@ -647,7 +648,7 @@ internal val baselineChecks: List<Case> =
                                 mapOf(
                                     "first_preview_ms" to firstPreview,
                                     "gpu_start_ms" to gpuStart,
-                                    "first_path_ms" to firstPreview - gpuStart,
+                                    "first_path_ms" to firstPreview - firstAnswer,
                                     "preview_path_ms" to median(paths),
                                     "full_export_ms" to fullExport,
                                     "peak_memory_bytes" to peak,

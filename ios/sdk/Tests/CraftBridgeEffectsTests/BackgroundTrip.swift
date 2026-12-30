@@ -331,10 +331,11 @@ final class RecordingHost: BackgroundHost, Sendable {
     }
 }
 
-/// The adapter the engine renders on, as its session records it, or nil when it renders on the CPU.
+/// The adapter the engine renders on once a GPU that is starting has started, as its session records it, or nil
+/// when it renders on the CPU.
 @MainActor
 func adapter(of engine: EffectsEngine) async throws -> JSONValue? {
-    try await engine.request("info", [:]).value(at: "/project/renderer/adapter")
+    try await onceTheGPUStarted { try await engine.request("info", [:]) }.value(at: "/project/renderer/adapter")
 }
 
 /// An engine over `folders`, which no other test shares unless the caller names others, on `gpu`, with the

@@ -5,7 +5,8 @@
 //! (`effectcraft_text::fonts::add_source`), the folders the platform's own text system answers
 //! for — iOS: the parent folders of the files CoreText reports, never a hard-coded list (§32 V1);
 //! Android: `/system/fonts` — plus the app's `Folders.fonts`. Everything registered stays
-//! registered and stays drawable; the filter below trims only what an app is *shown*.
+//! registered and stays drawable, so the platform's folders are read once a process; the filter
+//! below trims only what an app is *shown*.
 //!
 //! The second half is that filter. iOS lists families from its own files' name tables, which names
 //! fonts Apple hid from apps' listings (and, in the simulator, fonts of the Mac's file system),
@@ -23,9 +24,9 @@
 //! a different product, so it is an accepted difference, which the integration guides are to state
 //! (plan §25).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{PoisonError, RwLock};
+use std::sync::{Mutex, PoisonError, RwLock};
 
 use craftbridge_core::folders::Folders;
 use effectcraft_text::fonts::{self as text_fonts, Face, FaceData};
@@ -67,17 +68,37 @@ impl FaceList {
 /// the registry's own life.
 static FACE_LIST: RwLock<Option<FaceList>> = const { RwLock::new(None) };
 
+/// What the platform has named its own fonts by to the starts so far, every folder of them registered: each file
+/// CoreText offered on iOS, the one folder on Android. Held while a start registers, so an engine started beside it
+/// has the phone's fonts too. Reading them all again is most of what a later engine's start on an iPhone would take.
+static REGISTERED: Mutex<BTreeSet<PathBuf>> = const { Mutex::new(BTreeSet::new()) };
+
 /// Register the phone's font folders with EffectCraft and set the listing filter. One engine
 /// start calls this once, before its first command; registering is how the phone's fonts arrive
 /// (`add_source` with a `DirectorySource` is EffectCraft's only entry that takes folders).
 pub(crate) fn register(folders: &Folders) {
-    let (dirs, list) = platform_fonts(folders);
-    if !dirs.is_empty() {
+    let (named, list) = platform_fonts(folders);
+    let mut registered = REGISTERED.lock().unwrap_or_else(PoisonError::into_inner);
+    register_unread(&mut registered, named, &folders.fonts, |dirs| {
         text_fonts::add_source(&text_fonts::DirectorySource { dirs });
-    }
+    });
+    drop(registered);
     let mut current = FACE_LIST.write().unwrap_or_else(PoisonError::into_inner);
     let known = current.take();
     *current = grown(known, list);
+}
+
+/// Hand `add` the folders this start reads, each once: the platform's that hold a font it `named` to no start before,
+/// and the app's `own`, whose fonts the app may have changed since.
+fn register_unread(registered: &mut BTreeSet<PathBuf>, named: Vec<Named>, own: &[PathBuf], add: impl FnOnce(Vec<PathBuf>)) {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    for dir in named.iter().filter(|font| !registered.contains(&font.by)).map(|font| &font.dir).chain(own) {
+        push_once(&mut dirs, dir.clone());
+    }
+    if !dirs.is_empty() {
+        add(dirs);
+    }
+    registered.extend(named.into_iter().map(|font| font.by));
 }
 
 /// The face list after one more engine start. The registry it filters only ever grows — two
@@ -120,63 +141,36 @@ fn filtered_by(list: Option<&FaceList>, command: &str, params: &Value, value: Va
     }
 }
 
-/// The folders to register, and the face list to filter with: iOS answers both from CoreText,
-/// Android names one folder and no list (its listing is its families, unfiltered), every other
-/// platform carries only `Folders.fonts` and filters nothing.
-fn platform_fonts(folders: &Folders) -> (Vec<PathBuf>, Option<FaceList>) {
-    #[cfg(target_os = "ios")]
-    {
-        ios_fonts(folders)
-    }
-    #[cfg(target_os = "android")]
-    {
-        (android_fonts(folders), None)
-    }
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
-    {
-        (app_font_dirs(folders), None)
-    }
+/// Fonts of the platform's own: what it names them by, and the folder that holds them.
+struct Named {
+    by: PathBuf,
+    dir: PathBuf,
+}
+
+/// The platform's own fonts, and the face list to filter with: iOS answers both from CoreText. Android
+/// names one folder and no list, since its listing is its families, unfiltered.
+#[cfg(target_os = "android")]
+fn platform_fonts(_: &Folders) -> (Vec<Named>, Option<FaceList>) {
+    (vec![Named { by: ANDROID_SYSTEM_FONTS.into(), dir: ANDROID_SYSTEM_FONTS.into() }], None)
+}
+
+/// A platform that names no fonts of its own: only `Folders.fonts` are registered, and nothing is filtered.
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+fn platform_fonts(_: &Folders) -> (Vec<Named>, Option<FaceList>) {
+    (Vec::new(), None)
 }
 
 /// iOS: the folders are the parents of CoreText's own face files, never a hard-coded list — in
 /// the simulator a hard-coded `/System/Library/Fonts` lands on the Mac's fonts (V1), and on a
 /// phone a hard-coded list misses fonts Apple keeps inside private frameworks.
 #[cfg(target_os = "ios")]
-fn ios_fonts(folders: &Folders) -> (Vec<PathBuf>, Option<FaceList>) {
-    let mut dirs: Vec<PathBuf> = Vec::new();
+fn platform_fonts(folders: &Folders) -> (Vec<Named>, Option<FaceList>) {
     let mut coretext: HashMap<PathBuf, HashSet<String>> = HashMap::new();
     for face in craftbridge_core::platform::coretext_faces() {
-        if let Some(dir) = face.file.parent() {
-            push_once(&mut dirs, dir.to_path_buf());
-        }
         coretext.entry(face.file).or_default().insert(face.postscript);
     }
-    for dir in &folders.fonts {
-        push_once(&mut dirs, dir.clone());
-    }
-    (dirs, Some(FaceList { coretext, fonts_dirs: folders.fonts.clone() }))
-}
-
-/// Android: `/system/fonts`, then the app's own folders. The emulator's listing is its families
-/// as registered, so no face list is set and the listing passes through.
-#[cfg(target_os = "android")]
-fn android_fonts(folders: &Folders) -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    push_once(&mut dirs, PathBuf::from(ANDROID_SYSTEM_FONTS));
-    for dir in app_font_dirs(folders) {
-        push_once(&mut dirs, dir);
-    }
-    dirs
-}
-
-/// The application's own font folders, each once.
-#[cfg(not(target_os = "ios"))]
-fn app_font_dirs(folders: &Folders) -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
-    for dir in &folders.fonts {
-        push_once(&mut dirs, dir.clone());
-    }
-    dirs
+    let named = coretext.keys().filter_map(|file| Some(Named { by: file.clone(), dir: file.parent()?.to_path_buf() })).collect();
+    (named, Some(FaceList { coretext, fonts_dirs: folders.fonts.clone() }))
 }
 
 fn push_once(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
@@ -412,6 +406,23 @@ pub(crate) mod tests {
         assert_eq!(filtered_by(None, TEXT_FONTS, &json!({}), raw.clone()), raw, "without a platform face list the listing is the registry's own");
         let batch = json!({ "steps": [{ "command": TEXT_FONTS }] });
         assert_eq!(filtered_by(None, "engine.batch", &batch, answer_of_one_listing()), answer_of_one_listing(), "and so is a batch's row");
+    }
+
+    /// The platform's fonts are read by the first start alone, but for a font it names later, in a folder already
+    /// read or in a new one; the app's own folders are read at every start.
+    #[test]
+    fn a_later_start_reads_the_apps_folders_and_only_what_is_new_of_the_platforms() {
+        let mut registered = BTreeSet::new();
+        let mut start = |fonts: &[&str]| {
+            let named = fonts.iter().map(|font| Named { by: font.into(), dir: Path::new(font).parent().expect("a folder").into() }).collect();
+            let mut read = Vec::new();
+            register_unread(&mut registered, named, &["/app".into()], |dirs| read = dirs);
+            read
+        };
+        let paths = |dirs: &[&str]| dirs.iter().map(PathBuf::from).collect::<Vec<_>>();
+        assert_eq!(start(&["/system/a.ttf", "/system/b.ttf", "/assets/c.ttf"]), paths(&["/system", "/assets", "/app"]));
+        assert_eq!(start(&["/system/a.ttf", "/system/b.ttf", "/assets/c.ttf"]), paths(&["/app"]));
+        assert_eq!(start(&["/system/a.ttf", "/assets/c.ttf", "/assets/d.ttf", "/new/e.ttf"]), paths(&["/assets", "/new", "/app"]));
     }
 
     #[test]

@@ -295,7 +295,7 @@ private let previewFolders = "preview"
 
 /// An engine on the GPU in `folders`, whose active comp is a translucent veil to preview.
 private func started(in folders: Folders = .isolated(previewFolders)) async throws -> Engine {
-    let engine = try startEffectsEngine(folders: folders, gpu: .preferred)
+    let engine = try await engineOnTheGPU(in: folders)
     try await engine.veil("Veil", width: 64, height: 36, color: "#c84d21", opacity: 50)
     return engine
 }
@@ -800,10 +800,10 @@ enum SlotPreview: Sendable, CaseIterable {
         #expect(await held.attached == [shown.object, shown.object], "the layer was not attached again")
     }
 
-    /// The app's entry into the background, arriving while a buffer attach is being refused, gives the GPU up only
-    /// once the attach's turn has ended: the refusal ran nothing, so the target keeps the layer the engine held,
-    /// and the return to the foreground attaches it again. The stand-in hands the entry to the controller as it
-    /// refuses the buffer, and gives the suspension every chance to land before the attach's turn ends.
+    /// The app's entry into the background, arriving while a buffer attach is being refused, gives the GPU up while
+    /// the attach's turn still runs, and loses no layer by it: the refusal ran nothing, so the target keeps the layer
+    /// the engine held, and the return to the foreground, which waits for the attach, attaches it again. The stand-in
+    /// hands the entry to the controller as it refuses the buffer, and refuses it only once the GPU is given up.
     @Test func anEntryIntoTheBackgroundDuringARefusedBufferAttachLeavesTheLayerToComeBack() async throws {
         let (held, fake, host) = (Held(), FakeEngine(), FakeHost())
         let (shown, refused) = (try newTarget(.layer), try newTarget(.buffer))
@@ -811,7 +811,7 @@ enum SlotPreview: Sendable, CaseIterable {
         let target = PreviewTarget(engine: fake) { attached, _ in
             if attached.object == refusedBuffer {
                 host.post(UIApplication.didEnterBackgroundNotification)
-                for _ in 0..<200 { await Task.yield() }
+                #expect(await eventually { !fake.hasDevice }, "the suspension waited for the attach")
                 throw CraftError.InvalidParams(detail: "the stand-in refuses this buffer")
             }
             try await held.attach(attached.object)
@@ -820,7 +820,6 @@ enum SlotPreview: Sendable, CaseIterable {
         try await shown.attach(through: target)
         fake.holdsPreview = true
         await #expect(throws: CraftError.self) { try await refused.attach(through: target) }
-        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] }, "the GPU was not given up")
         await engine.background.settled()
         await engine.background.returnedToForeground()
         #expect(engine.background.lastFailure == nil)
@@ -1039,7 +1038,7 @@ enum SlotPreview: Sendable, CaseIterable {
     /// and a second detach no error.
     @Test(arguments: SlotPreview.allCases)
     func twoBuffersInSlotsHoldTheirOwnFramesAndOneDetachedLeavesTheOther(_ drawing: SlotPreview) async throws {
-        let raw = try startEffectsEngine(folders: .isolated(previewFolders), gpu: .preferred)
+        let raw = try await engineOnTheGPU(in: .isolated(previewFolders))
         let comps = [("Wide", 16, 8, "#c84d21"), ("Tall", 8, 12, "#2d6fd0")]
         var frames: [[UInt8]] = []
         var buffers: [CVPixelBuffer] = []

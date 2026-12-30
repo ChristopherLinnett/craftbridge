@@ -4,5 +4,6 @@
 import CraftBridgeFFI
 
 /// What an app asks of the GPU when it starts an engine: `.preferred` takes a device when the phone gives
-/// one and renders on the CPU when it gives none, and `.cpuOnly` never asks.
+/// one, rendering on the CPU until the GPU has started beside the engine and when the phone gives none, and
+/// `.cpuOnly` never asks.
 public typealias GpuChoice = CraftBridgeFFI.GpuChoice

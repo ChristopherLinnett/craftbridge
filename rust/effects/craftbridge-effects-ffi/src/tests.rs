@@ -154,14 +154,24 @@ fn a_panic_while_the_app_is_built_is_the_start_s_internal_error() {
     assert_eq!(started.err(), Some(CraftError::internal("the session would not build")));
 }
 
-/// What `info.gpu` answers through the exported call, for a start with `gpu`.
+/// What `info.gpu` answers through the exported call once a start with `gpu` is over, asked again while the
+/// GPU is starting.
 fn gpu_of_a_start_with(gpu: GpuChoice) -> String {
     let scratch = tempfile::tempdir().expect("a scratch container");
     let engine = start_effects_engine(folders(scratch.path()), gpu).expect("the engine starts");
-    let answer = pollster::block_on(engine.request("info".to_string(), "{}".to_string())).expect("info answers");
+    let named = || {
+        let answer = pollster::block_on(engine.request("info".to_string(), "{}".to_string())).expect("info answers");
+        let info = serde_json::from_str::<serde_json::Value>(&answer).expect("the answer is JSON");
+        info.get("gpu").and_then(serde_json::Value::as_str).map(str::to_owned).expect("info carries a `gpu` string")
+    };
+    let mut gpu = named();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while gpu == craftbridge_core::GPU_STARTING && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        gpu = named();
+    }
     pollster::block_on(engine.shut_down()).expect("stopping the engine answers");
-    let info = serde_json::from_str::<serde_json::Value>(&answer).expect("the answer is JSON");
-    info.get("gpu").and_then(serde_json::Value::as_str).map(str::to_owned).expect("info carries a `gpu` string")
+    gpu
 }
 
 /// The app's `Preferred` choice reaches the engine: on a desktop the device attaches and `info.gpu`

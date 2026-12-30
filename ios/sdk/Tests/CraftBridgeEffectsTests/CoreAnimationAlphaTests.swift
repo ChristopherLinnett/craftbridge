@@ -70,7 +70,7 @@ private let alphaFolders = "alpha"
     }
 
     @Test func aTranslucentFrameIsComposedOverTheAppsViewsAsATranslucentPixel() async throws {
-        let engine = try startEffectsEngine(folders: .isolated(alphaFolders), gpu: .preferred)
+        let engine = try await engineOnTheGPU(in: .isolated(alphaFolders))
         try await engine.veil("Veil", width: 64, height: 64, color: "#ff0000", opacity: 50)
         let layer = CAMetalLayer()
         layer.contentsScale = 1

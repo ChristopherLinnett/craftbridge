@@ -26,11 +26,19 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 ///
 /// Whatever takes the engine's surface away or gives it back is a step of the target's turn: its attaches,
 /// ``reattach()``, its ending, and the ``BackgroundController``'s suspension and resume of the GPU, which it
-/// asks of the target rather than of the engine. So nothing lands between an attach and what the target
-/// remembers of it. The controller takes the place of its suspension or resume in that turn the moment the
-/// system tells it the app leaves or returns, so a preview made after that waits for the hand-over: it is never
-/// refused for a GPU about to come back, nor drawn on one about to go. The target's attaches into a slot of their
-/// own, and the presents of the slots it attached, are steps of the same turn, so the same holds of them.
+/// asks of the target rather than of the engine. The controller takes the place of its suspension or resume in
+/// that turn the moment the system tells it the app leaves or returns, so a preview made after that waits for the
+/// hand-over: it is never refused for a GPU about to come back, nor drawn on one about to go. The target's attaches
+/// into a slot of their own, and the presents of the slots it attached, are steps of the same turn, so the same
+/// holds of them.
+///
+/// The suspension alone waits for none of the steps ahead of it, since one of them may wait behind an export that
+/// has yet to take the GPU, and would keep it for the export to take with the app in the background. A step it
+/// passes, an attach or a slot's present asked for before the app left whose turn had not come, is refused for want
+/// of a device, and a resume it passes asks for none. Every other step lands whole, before or after an attach and
+/// what the target remembers of it, and a suspension that lands between the two changes nothing of that: it takes
+/// every surface the engine holds, and the resume, which waits for the attach, attaches the layer the target then
+/// remembers.
 ///
 /// A pixel buffer attached through ``attach(_:turn:)-(CVPixelBuffer,_)`` takes the slot from the layer, and the target
 /// forgets the layer, so its next layer attach attaches that layer again rather than draw into the buffer, and
@@ -207,24 +215,33 @@ public final class PreviewTarget {
         turns.reserve()
     }
 
-    /// Gives the engine's GPU up for the background (``Engine/suspendGpu()``) as a step of the target's turn, in
-    /// `place`, or in one taken now. The engine drops its surface with its device.
+    /// Gives the engine's GPU up for the background (``Engine/suspendGpu()``) at once, as the step of the target's
+    /// turn that every later one waits for, in `place`, or in one taken now, and that waits for none before it, as
+    /// ``PreviewTarget`` says. The engine drops its surface with its device.
     ///
     /// - Throws: what ``Engine/suspendGpu()`` throws.
     package func suspendGpu(in place: Ticket? = nil) async throws {
-        try await (place ?? reservePlace()).run { try await self.engine.suspendGpu() }
+        try await (place ?? reservePlace()).runAhead { try await self.engine.suspendGpu() }
     }
 
     /// Asks the engine for its GPU again (``Engine/resumeGpu()``) and, once it holds a device, attaches the layer
     /// the target remembers, as ``reattach()`` does, in one step of the target's turn, in `place`, or in one taken
     /// now. Answers the engine's note when it renders on the CPU, which is no failure and leaves nothing to attach a
-    /// layer to.
+    /// layer to. An app that has `leftAgain` by the time the turn comes asks for nothing.
     ///
     /// - Throws: what ``Engine/resumeGpu()`` throws, and what ``Engine/attachMetalLayer(_:turn:)`` throws.
-    package func resumeGpu(in place: Ticket? = nil) async throws -> String? {
+    package func resumeGpu(
+        in place: Ticket? = nil, unless leftAgain: @MainActor () -> Bool = { false }
+    ) async throws -> String? {
         try await (place ?? reservePlace()).run {
+            if leftAgain() { return nil }
             let note = try await self.engine.resumeGpu()
-            if note == nil { try await self.attachRemembered() }
+            if leftAgain() {
+                // The suspension waited for no step, so the engine may have taken it ahead of this resume.
+                try await self.engine.suspendGpu()
+            } else if note == nil {
+                try await self.attachRemembered()
+            }
             return note
         }
     }

@@ -151,7 +151,8 @@ struct ScenarioRunner: Sendable {
         }
         var rendersOn: JSONValue?
         if gpu || step.host?.gpu == true {
-            let info = try await engine.request("info", [:])
+            // The step's calls come once the GPU has started: a frame asked for sooner is the CPU's.
+            let info = try await onceTheGPUStarted { try await engine.request("info", [:]) }
             if let elsewhere = Self.failure(of: info, onTheGPU: gpu) { throw elsewhere }
             rendersOn = info.value(at: "/gpu") ?? .null
         }

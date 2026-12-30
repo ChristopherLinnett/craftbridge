@@ -74,7 +74,7 @@ enum BufferPreview: Sendable, CaseIterable {
     func aBufferOfAnotherAspectHoldsThePremultipliedFrameBetweenClearBarsOnceThePresentAnswers(
         _ drawing: BufferPreview
     ) async throws {
-        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        let engine = try await engineOnTheGPU(in: .isolated(bufferFolders))
         try await engine.veil("Holes", width: 16, height: 8, color: "#c84d21", opacity: 50, solid: (8, 4))
         let frame = try await engine.frame(params: #"{"transparent":true}"#, format: .bgra8Premultiplied)
         let pixels = [UInt8](frame.data)
@@ -95,7 +95,7 @@ enum BufferPreview: Sendable, CaseIterable {
     /// form's frame is the one `frameJSON` renders for the same text, which the typed call's time, rounded to the
     /// nanosecond, is not promised to be.
     @Test func aRequestOfOneTwentyFourthOfASecondDrawsTheFrameFrameJSONDrawsOfTheSameText() async throws {
-        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        let engine = try await engineOnTheGPU(in: .isolated(bufferFolders))
         try await engine.veil("Holes", width: 16, height: 8, color: "#c84d21", opacity: 50, solid: (8, 4))
         let text = #"{"time":0.041666666666666664,"transparent":true}"#
         let frame = try await engine.frame(params: text, format: .bgra8Premultiplied)
@@ -109,7 +109,7 @@ enum BufferPreview: Sendable, CaseIterable {
     /// A request fitted before the composition changed shape sizes the buffer only: the present draws the composition as
     /// it is by then, whole, between clear bars in the buffer the request sized.
     @Test func aRequestFittedBeforeTheCompositionChangedShapeDrawsItAsItIsBetweenClearBars() async throws {
-        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        let engine = try await engineOnTheGPU(in: .isolated(bufferFolders))
         try await engine.veil("Holes", width: 16, height: 8, color: "#c84d21", opacity: 50, solid: (8, 4))
         let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: PreviewTarget(engine: engine))
         let fitted = try await effects.previewRequest("Holes", width: 16, height: 8)
@@ -125,7 +125,7 @@ enum BufferPreview: Sendable, CaseIterable {
 
     /// Text that is not JSON is the engine's own `InvalidParams` from both JSON forms, as `frameJSON` refuses it.
     @Test func textThatIsNotJSONIsRefusedAsInvalidParamsByBothJSONForms() async throws {
-        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        let engine = try await engineOnTheGPU(in: .isolated(bufferFolders))
         let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: PreviewTarget(engine: engine))
         let buffer = try pixelBuffer(width: 16, height: 13)
         let refusal = CraftError.InvalidParams(detail: "expected ident at line 1 column 2")
@@ -152,7 +152,7 @@ enum BufferPreview: Sendable, CaseIterable {
     /// texture cache, which Swift types as a `CVPixelBuffer` too, since the two are one type there, and which Core
     /// Video answers as no format at all.
     @Test func aBufferTheEngineCannotDrawIntoIsRefusedNamingWhatItLacks() async throws {
-        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        let engine = try await engineOnTheGPU(in: .isolated(bufferFolders))
         let noSurface = CraftError.InvalidParams(
             detail: "the pixel buffer has no IOSurface for the GPU to draw into: make it with "
                 + "kCVPixelBufferIOSurfacePropertiesKey")

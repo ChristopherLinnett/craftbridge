@@ -6,13 +6,16 @@ import android.content.Context
 import io.github.christopherlinnett.craftbridge.core.CancelledException
 import io.github.christopherlinnett.craftbridge.core.Engine
 import io.github.christopherlinnett.craftbridge.core.Folders
+import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.UnsupportedException
+import io.github.christopherlinnett.craftbridge.core.jsonValue
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
 import io.github.christopherlinnett.craftbridge.ffi.effects.startEffectsEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -34,9 +37,27 @@ internal const val CANCEL_FRAMES = 3_000
 /** How long a check waits for an export to report itself rendering before giving up on it. */
 internal const val WAIT_FOR_RENDER = 120_000L
 
+/** What `info.gpu` says while an engine's GPU is starting, in the core's words. */
+internal const val GPU_STARTING = "the GPU is starting; renders run on the CPU until it is ready"
+
+/** How long to wait before asking again whether the GPU has started. */
+private const val GPU_START_PAUSE_MILLIS = 2L
+
+/**
+ * What `info` answers once its `gpu` no longer says that the GPU is starting, asked again until then: it names the
+ * adapter by then, or why the engine renders on the CPU.
+ */
+internal suspend fun Engine.onceTheGpuStarted(): JSONValue {
+    while (true) {
+        val info = jsonValueOf(request("info"))
+        if (info.valueAt("/gpu") != GPU_STARTING.jsonValue) return info
+        delay(GPU_START_PAUSE_MILLIS)
+    }
+}
+
 /**
  * The engine every engine check starts, through the SDK's own start, which hands the device's codec list over
- * first, and ended again however the checks it runs end.
+ * first, and ended again however the checks it runs end. On the GPU its checks begin once the GPU has started.
  */
 internal suspend fun onEngine(
     context: Context,
@@ -56,6 +77,7 @@ internal suspend fun onBoundary(
     lateinit var boundary: BoundaryEngine
     val engine = Engine.start(Folders.appDefault(context)) { folders -> startEffectsEngine(folders, gpu).also { boundary = it } }
     try {
+        engine.onceTheGpuStarted()
         check(boundary)
     } finally {
         engine.shutDown()

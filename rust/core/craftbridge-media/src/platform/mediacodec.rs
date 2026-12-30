@@ -139,10 +139,12 @@ pub(crate) fn listed_hardware_encoder(mime: &str, codecs: &[CodecInfo]) -> std::
     creatable(&mediacodec_input::hardware_encoders(codecs, mime), mime, "hardware encoder")
 }
 
-/// Whether this device has a hardware decoder for `mime`. It does not promise a decoder will start
-/// (resources can be taken), only that starting one is worth trying.
+/// Whether this device lists a hardware decoder for `mime`. It does not promise a decoder will start
+/// (resources can be taken), only that starting one is worth trying. None is created to find out: every engine's
+/// start asks, and the platform takes longer to make one than the rest of a later engine's start.
 pub(crate) fn has_hardware_decoder(mime: &str) -> bool {
-    hardware_codec(mime).is_ok()
+    let codecs = DEVICE_CODECS.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    codecs.as_deref().is_some_and(|codecs| !mediacodec_input::hardware_decoders(codecs, mime).is_empty())
 }
 
 /// Whether this device has a hardware decoder for a type this decoder takes ([`BACKEND_MIMES`]), which is what
@@ -720,9 +722,14 @@ pub(crate) mod tests {
         }
     }
 
+    /// A hardware H.264 decoder a list names and the platform cannot create.
+    fn missing_decoder() -> CodecInfo {
+        CodecInfo { name: "c2.craftbridge.missing.decoder".into(), types: vec![H264_MIME.into()], encoder: false, hardware_accelerated: true }
+    }
+
     #[test]
     fn a_listed_hardware_decoder_the_platform_cannot_create_is_passed_over_for_the_next() {
-        let missing = CodecInfo { name: "c2.craftbridge.missing.decoder".into(), types: vec![H264_MIME.into()], encoder: false, hardware_accelerated: true };
+        let missing = missing_decoder();
         assert_eq!(
             listed_hardware_codec(H264_MIME, std::slice::from_ref(&missing)).map(|_| ()),
             Err(format!("none of this device's hardware decoders for {H264_MIME} could be created"))
@@ -744,6 +751,9 @@ pub(crate) mod tests {
         assert_eq!(BACKEND_MIMES.map(given), expected);
         assert_eq!(available(), expected.iter().any(|answer| answer.is_ok()));
         assert_eq!(has_hardware_decoder(H264_MIME), expected[0].is_ok());
+        // The answer is the list's, with no decoder created for it.
+        *DEVICE_CODECS.write().unwrap() = Some(vec![missing_decoder()]);
+        assert!(available());
         *DEVICE_CODECS.write().unwrap() = before;
     }
 

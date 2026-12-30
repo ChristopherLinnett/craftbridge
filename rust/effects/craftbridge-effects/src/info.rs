@@ -20,6 +20,7 @@ const ENGINE: &str = "effectcraft";
 /// ([`crate::session::with_project_identity`]), as every other read of the document's state does. `gpu` says where the engine renders
 /// (plan §17): the attached device as `"<adapter> (<backend>)"`, the same words the core names the
 /// device by, or — with no device attached — the session's own note of why it renders on the CPU,
+/// which for a GPU that is still starting is the core's [`craftbridge_core::GPU_STARTING`],
 /// or null only for a session this app did not build. `hardwareDecoding` reports whether this build has
 /// a hardware decoder to use: true once an engine start's registration found one (plan §18),
 /// VideoToolbox's on an iPhone, or on Android one the codec list the app handed over names; false where it

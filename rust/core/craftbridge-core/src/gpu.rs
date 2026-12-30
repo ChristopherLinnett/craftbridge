@@ -200,9 +200,10 @@ const CAPTURED: [wgpu::ErrorFilter; 3] = [wgpu::ErrorFilter::Validation, wgpu::E
 /// presenting a surface's texture), and answer [`CraftError::Gpu`] when the device reports any
 /// error while it ran. Without an open scope wgpu's answer to such an error is a panic, which
 /// AGENTS.md §3 forbids, so all work on the engine's device goes through this, the core's and the
-/// platform modules' that make a preview's target on it alike. Scopes are per thread, which is the
-/// engine's one thread, and a scope pops only from the top of the stack, so they are popped in the
-/// reverse of the order they were pushed.
+/// platform modules' that make a preview's target on it alike. Scopes are per thread, so an error of what
+/// the app builds on the device beside the engine ([`crate::CraftApp::prepare_gpu`]) reaches none of them,
+/// and a scope pops only from the top of the stack, so they are popped in the reverse of the order they
+/// were pushed.
 pub fn validated<T>(device: &wgpu::Device, what: &str, make: impl FnOnce() -> T) -> Result<T> {
     let scopes = CAPTURED.map(|filter| device.push_error_scope(filter));
     let made = make();
@@ -250,7 +251,17 @@ fn device_descriptor(required_limits: wgpu::Limits) -> wgpu::DeviceDescriptor<'s
 /// The instance asking exactly these backends. Deliberately not built `with_env()`: the backend is
 /// the choice this module makes per platform, and the environment must not switch it to GL.
 fn instance(backends: wgpu::Backends) -> wgpu::Instance {
-    wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() })
+    wgpu::Instance::new(instance_descriptor(backends))
+}
+
+/// wgpu's own descriptor for `backends`, without its check of indirect draws and dispatches. wgpu compiles
+/// programs for that check as it makes a device, and the engine's first call waits for the device. Nothing here
+/// or in the compositor draws or dispatches indirectly, so EffectCraft's desktop app leaves the check out too
+/// (`wgpu_options` in EffectCraft's `apps/effectcraft/src/main.rs`).
+fn instance_descriptor(backends: wgpu::Backends) -> wgpu::InstanceDescriptor {
+    let default = wgpu::InstanceDescriptor::new_without_display_handle();
+    let flags = default.flags.difference(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
+    wgpu::InstanceDescriptor { backends, flags, ..default }
 }
 
 /// The device on the best adapter of `backends`, or the reason there is none: no adapter
@@ -424,6 +435,16 @@ mod tests {
         assert!(gpu.parts().is_none());
         // The reason is exactly what `info.gpu` would report (§17: the CPU-only state shows it).
         assert_eq!(gpu.summary(), reason.clone());
+    }
+
+    /// The device is made without the programs wgpu compiles to check indirect calls, which the engine's first
+    /// answer would wait for, and with every other check wgpu has by default.
+    #[test]
+    fn a_device_is_made_without_the_check_of_indirect_calls() {
+        let (ours, default) = (instance_descriptor(wgpu::Backends::METAL), wgpu::InstanceDescriptor::new_without_display_handle());
+        assert_eq!(ours.backends, wgpu::Backends::METAL);
+        assert_eq!(default.flags.difference(ours.flags), wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
+        assert!(default.flags.contains(ours.flags));
     }
 
     /// A request that finds no adapter answers the reason, not a panic — proven by asking a

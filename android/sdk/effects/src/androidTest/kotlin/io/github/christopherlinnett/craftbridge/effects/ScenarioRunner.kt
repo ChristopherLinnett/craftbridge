@@ -195,7 +195,8 @@ internal class ScenarioRunner(
         try {
             var rendersOn: JSONValue? = null
             if (gpu || step.host?.gpu == true) {
-                val info = engine.request("info", JSONValue.Object(emptyMap()))
+                // The step's calls come once the GPU has started: a frame asked for sooner is the CPU's.
+                val info = engine.core.onceTheGpuStarted()
                 failure(info, gpu)?.let { throw it }
                 rendersOn = info.valueAt("/gpu") ?: JSONValue.Null
             }

@@ -166,7 +166,7 @@ private const val ERROR_KEY = "Error"
 private suspend fun noGpuAdapter(context: Context): String? {
     val engine = EffectsEngine.start(context, gpu = GpuChoice.PREFERRED)
     try {
-        return ScenarioRunner.noAdapter(engine.request("info", JSONValue.Object(emptyMap())))
+        return ScenarioRunner.noAdapter(engine.core.onceTheGpuStarted())
     } finally {
         engine.shutDown()
     }

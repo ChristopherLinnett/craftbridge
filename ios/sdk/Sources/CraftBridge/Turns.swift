@@ -9,7 +9,8 @@ import os
 /// than this bound and one beat after it begins to wait.
 package let busyBound = Duration.milliseconds(100)
 
-/// Runs steps on the main actor one at a time, each once every step handed in before it has ended.
+/// Runs steps on the main actor one at a time, each once every step handed in before it has ended, but for one that
+/// takes its place and runs ahead of them (``Ticket/runAhead(_:)``).
 ///
 /// An actor alone lets another call in at every `await`, so two steps that each ask the engine something
 /// and then hand it something can interleave there, and what they hand it can reach it in either order:
@@ -122,6 +123,13 @@ package final class Ticket: Sendable {
     @MainActor
     package func run<Answer: Sendable>(_ step: @MainActor () async throws -> Answer) async rethrows -> Answer {
         await ahead?.value
+        return try await runAhead(step)
+    }
+
+    /// Runs `step` as ``run(_:)`` does, but now, whatever the steps handed in before the place was taken wait for.
+    /// Every step handed in after it still waits for those and for this one.
+    @MainActor
+    package func runAhead<Answer: Sendable>(_ step: @MainActor () async throws -> Answer) async rethrows -> Answer {
         defer { end.finish() }
         return try await step()
     }

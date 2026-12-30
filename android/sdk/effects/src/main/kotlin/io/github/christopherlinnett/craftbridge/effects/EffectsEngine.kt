@@ -45,7 +45,9 @@ public class EffectsEngine internal constructor(
         /**
          * Start an EffectCraft engine: its own thread, its folders at [folders] — the app's own by
          * default, the ones Android gives it to keep and to share — and its drawing on [gpu] where it
-         * can, the CPU everywhere else. The engine keeps its document in memory and nothing on disk
+         * can, the CPU everywhere else. The start does not wait for the GPU, whose programs take a phone up to
+         * seconds to compile: until they are compiled frames and previews draw on the CPU, `info` says under
+         * `gpu` that the GPU is starting, and an export waits for it. The engine keeps its document in memory and nothing on disk
          * until a call writes one. It starts through the core's own start, which hands the device's codec
          * list over first: an engine started past it would decode every stream in software.
          *

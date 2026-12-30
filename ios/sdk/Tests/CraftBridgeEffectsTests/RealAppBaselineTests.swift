@@ -1,6 +1,6 @@
 // The baseline of the running example on a phone (plan §9, §29, V5): how long its first preview and its full
 // export take through the SDK as an app calls it, the most memory the process held and the threads the export ran
-// on, the part of the first preview that is the GPU's start and the path of a preview on a warm engine, and the
+// on, how long the GPU took to start and the path of the first preview and of one on a warm engine, and the
 // phone's heat, printed on one line that a script reads off by the names `conformance/effects/baseline.toml` gives.
 // The test runs only on the acceptance iPhone (`tools/ios-device-test.sh --swift -- --filter RealAppBaselineTests`)
 // or where asked for (`CRAFTBRIDGE_BASELINE=1` in the test's own environment, which `xcodebuild test` gives the
@@ -61,12 +61,13 @@ private func thermalState() -> Double { Double(ProcessInfo.processInfo.thermalSt
         let clock = ContinuousClock()
         let started = clock.now
         let engine = try await EffectsEngine.start(folders: folders, gpu: .preferred)
-        // The first call waits behind the engine thread's own start of the GPU, which ends when it answers.
         _ = try await engine.request("info", [:])
-        let gpuStart = milliseconds(started.duration(to: clock.now))
+        let firstAnswer = milliseconds(started.duration(to: clock.now))
         let card = try await previewedCard(
             on: engine, template: template, photo: sam, into: layer, at: example.previewAt)
         let firstPreview = milliseconds(started.duration(to: clock.now))
+        try await onceTheGPUStarted { try await engine.request("info", [:]) }
+        let gpuStart = milliseconds(started.duration(to: clock.now))
 
         let movie = folder.appending(path: "card.mp4")
         let counted = OSAllocatedUnfairLock<UInt64>(initialState: 0)
@@ -95,7 +96,7 @@ private func thermalState() -> Double { Double(ProcessInfo.processInfo.thermalSt
             abs(try await seconds(of: movie) - Double(example.seconds)) < 0.1,
             "the movie lasts the running example's \(example.seconds) s")
         let figures: [String: Double] = [
-            "first_preview_ms": firstPreview, "gpu_start_ms": gpuStart, "first_path_ms": firstPreview - gpuStart,
+            "first_preview_ms": firstPreview, "gpu_start_ms": gpuStart, "first_path_ms": firstPreview - firstAnswer,
             "preview_path_ms": Baseline.median(of: paths),
             "full_export_ms": fullExport, "peak_memory_bytes": peak, "export_threads": threads,
             "thermal_state": heat,

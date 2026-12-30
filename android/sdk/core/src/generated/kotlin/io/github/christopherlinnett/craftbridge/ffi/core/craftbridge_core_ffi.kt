@@ -1199,13 +1199,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_turn() and 0xFFFF) != 50126) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() and 0xFFFF) != 13544) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() and 0xFFFF) != 49730) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_shut_down() and 0xFFFF) != 47141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() and 0xFFFF) != 39362) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() and 0xFFFF) != 41726) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window() and 0xFFFF) != 58494) {
@@ -2301,10 +2301,11 @@ public interface EngineInterface {
     suspend fun `requestWithTurn`(`method`: kotlin.String, `params`: kotlin.String, `turn`: PreviewTurn): kotlin.String
     
     /**
-     * Ask for a device again and hand it to the app, on return to the foreground, answering `None`
-     * once the app holds a device and the CPU note `info.gpu` reports when none came: that is no
-     * failure. An engine that holds a device keeps it. It throws what the app answers when it
-     * cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
+     * Ask for a device again, on return to the foreground, answering `None` once a device came and the
+     * CPU note `info.gpu` reports when none did: that is no failure. The GPU then starts beside the engine
+     * as it does when the engine starts: renders answer on the CPU until it has, `info.gpu` saying so, and
+     * a surface can be attached at once. An engine that holds a device keeps it. It throws what the app
+     * answers when it cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
      * an error's text does: no call's parameters make it grow.
      */
     suspend fun `resumeGpu`(): kotlin.String?
@@ -2328,7 +2329,9 @@ public interface EngineInterface {
      * Give the GPU up for the background: the engine drops its device and every slot's preview
      * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
      * every render answers on the CPU. It waits its turn as every call does, so one made during an export
-     * answers once the export has ended, which renders on its device until then. Suspending twice is
+     * answers once the export has ended, which renders on its device until then. While the GPU is still
+     * starting it ends the start, and waits for no more of it than the program being compiled, a second at
+     * the most; an export waiting for the GPU then renders on the CPU. Suspending twice is
      * not an error; a closed engine throws `Internal`.
      */
     suspend fun `suspendGpu`()
@@ -3045,10 +3048,11 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
-     * Ask for a device again and hand it to the app, on return to the foreground, answering `None`
-     * once the app holds a device and the CPU note `info.gpu` reports when none came: that is no
-     * failure. An engine that holds a device keeps it. It throws what the app answers when it
-     * cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
+     * Ask for a device again, on return to the foreground, answering `None` once a device came and the
+     * CPU note `info.gpu` reports when none did: that is no failure. The GPU then starts beside the engine
+     * as it does when the engine starts: renders answer on the CPU until it has, `info.gpu` saying so, and
+     * a surface can be attached at once. An engine that holds a device keeps it. It throws what the app
+     * answers when it cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
      * an error's text does: no call's parameters make it grow.
      */
     @Throws(CraftException::class)
@@ -3111,7 +3115,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
      * Give the GPU up for the background: the engine drops its device and every slot's preview
      * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
      * every render answers on the CPU. It waits its turn as every call does, so one made during an export
-     * answers once the export has ended, which renders on its device until then. Suspending twice is
+     * answers once the export has ended, which renders on its device until then. While the GPU is still
+     * starting it ends the start, and waits for no more of it than the program being compiled, a second at
+     * the most; an export waiting for the GPU then renders on the CPU. Suspending twice is
      * not an error; a closed engine throws `Internal`.
      */
     @Throws(CraftException::class)
