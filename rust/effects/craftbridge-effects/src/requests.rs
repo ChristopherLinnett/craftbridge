@@ -56,7 +56,7 @@ use effectcraft_engine::EngineError;
 use effectcraft_engine::project::ItemId;
 use effectcraft_engine::project::render_queue::OutputFormat;
 use effectcraft_gpu::{DisplayFrame, Gpu};
-use effectcraft_render::{RenderOpts, frame_size};
+use effectcraft_render::{Accelerator, RenderOpts, frame_size};
 use effectcraft_time::Tick;
 use serde_json::Value;
 use serde_json::map::Map;
@@ -417,7 +417,14 @@ pub(crate) fn frame(backend: &mut Backend, params: &Value, format: PixelFormat) 
 /// resolved the same way, so a refusal of it is the `frame` call's, and drawn as [`picture`] makes it.
 /// `gpu` is the compositor's device when the app holds one.
 pub(crate) fn present(backend: &mut Backend, gpu: Option<&Gpu>, params: &Value, surface: &mut Surface) -> Result<()> {
-    match picture(backend, gpu, params, surface.device().limits().max_texture_dimension_2d)? {
+    let picture = picture(backend, gpu, params, surface.device().limits().max_texture_dimension_2d);
+    // Ended as EffectCraft's `passes::comp_frame` ends each of the frames it renders one after another, one
+    // that failed included: the compositor's texture pool ages its sizes by it. A pool never told so keeps
+    // the first sizes it held and drops the others, and each frame makes its large textures anew.
+    if let Some(gpu) = gpu {
+        gpu.frame_end();
+    }
+    match picture? {
         Picture::Display(display) => surface.present(&display.texture)?,
         Picture::Pixels(frame) => surface.present_frame(&frame)?,
     };

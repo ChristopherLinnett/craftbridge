@@ -121,9 +121,12 @@ private val BLACK_BAR = listOf(0, 0, 0, 255)
 /**
  * A surface an app could hand over, with its consumer in hand: an image reader is the platform's own
  * stand-in for a view's surface, whose buffers the check can read, and which the check abandons by
- * closing it, as an app does when its view goes away. It is [side] pixels square.
+ * closing it, as an app does when its view goes away. It is [width] by [height] pixels, a square where no height is given.
  */
-internal fun reader(side: Int = SURFACE_SIDE): ImageReader = ImageReader.newInstance(side, side, PixelFormat.RGBA_8888, 3)
+internal fun reader(
+    width: Int = SURFACE_SIDE,
+    height: Int = width,
+): ImageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3)
 
 /**
  * A surface whose consumer is a [SurfaceTexture] the check holds: the platform's stand-in for a

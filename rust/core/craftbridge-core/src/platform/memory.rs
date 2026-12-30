@@ -370,7 +370,7 @@ fn app_memory_left() -> usize {
 /// says this call answers as well. A Mac's kernel answers the same question of a process of its own, so a Mac's
 /// tests, and the Simulator's, make the call an iPhone's figure rests on.
 #[cfg(any(all(target_os = "ios", not(target_env = "sim")), all(test, target_vendor = "apple")))]
-pub(super) fn app_memory() -> Result<(u64, u64), String> {
+pub(crate) fn app_memory() -> Result<(u64, u64), String> {
     let mut info = task_vm_info::default();
     let mut count = words(size_of::<task_vm_info>());
     // SAFETY: `mach_task_self` names this process's own task and takes nothing; `task_info` writes at most

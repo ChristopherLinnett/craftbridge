@@ -42,9 +42,9 @@ extension Trait where Self == ConditionTrait {
         enabled(if: !underTheDeviceRunner, "the device runner started this run")
     }
 
-    /// A test that leaves something behind on the phone, or waits for a person to act on it, so it runs only when
-    /// asked for by name (`tools/ios-device-test.sh --swift -- --filter <name>`) through the device runner, and in
-    /// no default run of the suite, on the phone or anywhere else.
+    /// A test that leaves something behind on the phone, waits for a person to act on it, or may end the app where
+    /// it fails, so it runs only when asked for by name (`tools/ios-device-test.sh --swift -- --filter <name>`)
+    /// through the device runner, and in no default run of the suite, on the phone or anywhere else.
     static func needsTheDeviceRunner(askedFor name: String) -> Self {
         enabled(if: deviceRunAsks(for: name), "only a device run that asks for \(name) by name runs it")
     }

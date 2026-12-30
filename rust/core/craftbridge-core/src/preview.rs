@@ -15,7 +15,8 @@ use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat, check_raw_length, premultiply_rgba};
 use crate::gpu::{GpuDevice, validated};
 use crate::gpu_refusal::need_device;
-use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain};
+use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain, WRITE_BOUND, gpu_waited, wait_for_gpu};
+use std::time::Duration;
 
 /// A platform's call to make its preview surface on the engine's device. It is built on the
 /// caller's thread from the app's handle, runs on the engine thread where the device is, and
@@ -74,6 +75,9 @@ pub struct Surface {
     answer: Option<Presented>,
     /// The identity of the object the surface was made of, as its attach named it ([`Attaching`]).
     identity: Option<u64>,
+    /// How long a present waits for the frames before its own ([`Surface::caught_up`]): [`WRITE_BOUND`], and
+    /// less in a test that has the wait run out.
+    pub(crate) frames_bound: Duration,
 }
 
 /// What a [`Surface`] draws its frames into, each through the same blit: the swapchain the platform
@@ -100,6 +104,31 @@ impl Surface {
     /// [`Presented::Skipped`] rather than the answer of a present before it.
     pub(crate) fn take_answer(&mut self) -> Option<Presented> {
         self.answer.take()
+    }
+
+    /// Wait for the GPU to finish every frame before the next is rendered, and answer whether it has. An app
+    /// submits a frame and does not wait for it, and wgpu holds every texture the frame used until the GPU is
+    /// done with it, hundreds of megabytes for a 4K one. Nothing else holds a caller back: a swapchain hands out its
+    /// next image while the GPU still works on the last, and a surface that takes no frame hands out none, so
+    /// without this wait the frames of a caller faster than the GPU pile up until the system ends the app.
+    ///
+    /// The wait is for all that was submitted on the device, which is the previews' own work, into whichever
+    /// slot: an export has the engine to itself until it ends, and another engine has a device of its own.
+    /// Whatever else were submitted would run before the next frame in any case, on the device's one queue.
+    ///
+    /// A wait that runs out answers `false` for a platform's surface, which goes on showing its last frame: a
+    /// frame the GPU takes long over is no fault, and the present after it waits again. An app's texture has
+    /// no last frame to show, so its present answers [`CraftError::Gpu`], as it does when its own write is not
+    /// done in time, and the app does not hand its compositor a texture nothing was drawn into.
+    ///
+    /// The empty submission takes with it the upload of a frame the surface did not take, which wgpu
+    /// otherwise keeps for a submission that never comes.
+    pub(crate) fn caught_up(&self) -> Result<bool> {
+        validated(&self.device, "submitting the preview's last upload", || self.queue.submit([]))?;
+        match (wait_for_gpu(&self.device, None, self.frames_bound)?, &self.target) {
+            (Err(wgpu::PollError::Timeout), Target::Swapchain(_)) => Ok(false),
+            (waited, _) => gpu_waited(waited, "waiting for the GPU before rendering the next preview").map(|()| true),
+        }
     }
 
     /// Upload a CPU-rendered frame and present it as [`Surface::present`] does (§17's CPU step).
@@ -210,7 +239,7 @@ impl Surface {
     }
 
     fn with_target(target: Target, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        Self { target, device, queue, upload: None, answer: None, identity: None }
+        Self { target, device, queue, upload: None, answer: None, identity: None, frames_bound: WRITE_BOUND }
     }
 
     /// Upload straight-RGBA `data`, premultiplied, to the reusable texture sized for a `width` by
@@ -305,6 +334,37 @@ mod tests {
         let wider = upload(&preview);
         assert_ne!(wider, taller, "a new width is a new texture");
         assert_eq!((wider.width(), wider.height()), (4, 5));
+    }
+
+    /// wgpu keeps a frame's upload until something is submitted, and a surface that takes no frame has nothing
+    /// submitted for it, so the wait before the next frame lets the last one's go. What a process holds is
+    /// the work of every test in it, so a process of its own holds the frames.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_upload_of_a_frame_no_surface_took_goes_before_the_next_frame() {
+        craftbridge_process::rerun("preview::tests::child_whose_surface_takes_no_frame", &[], "the uploads of frames no surface took stayed").unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "run by the_upload_of_a_frame_no_surface_took_goes_before_the_next_frame, which gives it a process of its own"]
+    fn child_whose_surface_takes_no_frame() {
+        const SIDE: u32 = 2048;
+        const FRAMES: u64 = 40;
+        let rig = rig();
+        let mut preview = surface(&rig.device, &rig.queue, Scripted::new((0, 0), []));
+        let frame = cpu_frame(SIDE, SIDE, [255, 0, 0, 255]);
+        let mut held_after = |frames| {
+            for _ in 0..frames {
+                assert_eq!(preview.caught_up(), Ok(true));
+                assert_eq!(preview.present_frame(&frame), Ok(Presented::Skipped));
+            }
+            crate::platform::memory::app_memory().unwrap().0
+        };
+        let before = held_after(4);
+        let grown = held_after(FRAMES).saturating_sub(before);
+        let one = u64::try_from(frame.data.len()).unwrap();
+        assert!(grown < 8 * one, "{FRAMES} frames of {} MiB each left {} MiB more held", one >> 20, grown >> 20);
     }
 
     /// A CPU frame reaches the blit pass as the pass reads every frame: premultiplied, and row by row

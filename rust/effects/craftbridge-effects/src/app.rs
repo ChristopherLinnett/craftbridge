@@ -446,7 +446,7 @@ mod tests {
     use super::*;
     use crate::exporter::tests::HANGS_AFTER;
     use crate::session::tests::Scratch;
-    use craftbridge_core::{Engine, GpuChoice};
+    use craftbridge_core::{Engine, GpuChoice, PreviewTexture};
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::path::Path;
@@ -547,6 +547,72 @@ mod tests {
         assert_eq!(on_gpu.len(), on_cpu.len());
         let apart = on_gpu.iter().zip(&on_cpu).map(|(gpu, cpu)| gpu.abs_diff(*cpu)).max();
         assert!(apart <= Some(1), "the GPU's and the CPU's pictures differ by {apart:?}: {on_gpu:?} against {on_cpu:?}");
+    }
+
+    /// A preview surface over a texture of the desktop device `gpu`, which every present draws into.
+    fn preview_on(gpu: &GpuDevice) -> Surface {
+        let (_, device, _) = gpu.parts().expect("the desktop device");
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("craftbridge preview target"),
+            size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PreviewTexture::FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        Surface::new_on_texture(target, Box::new(()), gpu).expect("the texture attaches")
+    }
+
+    /// Previews of one size and then of another come to make no texture anew in either: each preview's end
+    /// ages the sizes the compositor keeps, so the first size's make room for the second's. A compositor told
+    /// of no end keeps the first for good and makes the second's anew for every frame.
+    #[test]
+    fn previews_of_a_second_size_come_to_reuse_the_compositors_textures() {
+        let scratch = Scratch::new(false, None);
+        let (mut app, gpu) = on_the_desktop_gpu(&scratch);
+        let mut surface = preview_on(&gpu);
+        for (name, side) in [("First", 2500), ("Second", 2400)] {
+            // Another opacity in every frame, so each is rendered, and one blur, so each asks for the same sizes.
+            let steps = json!({"steps": [
+                {"command": "comp.new", "params": {"name": name, "width": side, "height": side, "duration": 4, "frameRate": 10}},
+                {"command": "layer.newSolid", "params": {"comp": name, "name": "Box", "color": "#ff8040", "width": side / 2, "height": side / 2}},
+                {"command": "effect.apply", "params": {"comp": name, "layers": ["Box"], "effect": "ec.blur.gaussian"}},
+                {"command": "prop.set", "params": {"comp": name, "layer": "Box", "path": "effects/#1/blurriness", "value": 20}},
+                {"command": "prop.addKey", "params": {"comp": name, "layer": "Box", "path": "transform/opacity", "time": 0, "value": 20}},
+                {"command": "prop.addKey", "params": {"comp": name, "layer": "Box", "path": "transform/opacity", "time": 4, "value": 90}}
+            ]});
+            app.request("run", steps).expect("the comp is made");
+            // The textures the compositor has reused, and those it has made, once `frames` are previewed.
+            let mut preview = |frames: std::ops::Range<u32>| {
+                for frame in frames {
+                    app.present(json!({"comp": name, "frame": frame}), &mut surface).expect("a preview is drawn");
+                }
+                app.display.as_ref().expect("the compositor").context().pool_stats()
+            };
+            let ((reused, made), (reused_since, made_since)) = (preview(0..8), preview(8..16));
+            assert_eq!(made_since, made, "{name}: the later frames had textures made anew");
+            assert!(reused_since > reused, "{name}: the later frames were not rendered");
+        }
+    }
+
+    /// The end of a preview that failed is told to the compositor too. What it does of an end is to poll its
+    /// device, which calls back whoever waits for the work done before.
+    #[test]
+    fn the_end_of_a_preview_that_failed_is_told_to_the_compositor() {
+        let scratch = Scratch::new(false, None);
+        let (mut app, gpu) = on_the_desktop_gpu(&scratch);
+        let mut surface = preview_on(&gpu);
+        let (_, device, queue) = gpu.parts().expect("the desktop device");
+        // With nothing left on the device a callback waits for a poll alone, and not for work of its attach.
+        queue.submit([]);
+        device.poll(wgpu::PollType::wait_indefinitely()).expect("the device's work ends");
+        let polled = Arc::new(AtomicBool::new(false));
+        let seen = polled.clone();
+        queue.on_submitted_work_done(move || seen.store(true, Ordering::SeqCst));
+        app.present(json!({"comp": "Nothing"}), &mut surface).expect_err("no comp of that name");
+        assert!(polled.load(Ordering::SeqCst), "the compositor heard of no end");
     }
 
     /// An app's `memory.ramReservedGb` is obeyed until a `prefs.reset`, which gives the session back what it kept

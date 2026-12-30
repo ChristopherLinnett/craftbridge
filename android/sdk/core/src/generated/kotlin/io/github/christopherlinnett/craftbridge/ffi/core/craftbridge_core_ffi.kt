@@ -1172,7 +1172,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_into() and 0xFFFF) != 17054) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 19799) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 16603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown_with_turn() and 0xFFFF) != 28842) {
@@ -2238,7 +2238,7 @@ public interface EngineInterface {
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
      * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
-     * one covered, a wait that gave up after the engine's second — or when the app drew no frame at all.
+     * one covered, a wait on the platform or for the GPU that gave up — or when the app drew no frame at all.
      * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
      * waited for. A caller that counts the frames the surface took counts what this answers. Everything
      * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
@@ -2794,7 +2794,7 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
      * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
-     * one covered, a wait that gave up after the engine's second — or when the app drew no frame at all.
+     * one covered, a wait on the platform or for the GPU that gave up — or when the app drew no frame at all.
      * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
      * waited for. A caller that counts the frames the surface took counts what this answers. Everything
      * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame

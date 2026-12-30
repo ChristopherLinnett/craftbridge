@@ -382,8 +382,8 @@ public class Engine internal constructor(
 
     /**
      * The surface's own answer for one frame: [Presented.SHOWN] when the surface took the frame and queued it
-     * for display, [Presented.SKIPPED] when it took none — a surface with no size, one covered, a wait
-     * that gave up after the engine's second — or when the engine drew no frame at all. The answer is what
+     * for display, [Presented.SKIPPED] when it took none — a surface with no size, one covered, a wait on the
+     * platform or for the GPU that gave up — or when the engine drew no frame at all. The answer is what
      * the surface did with the frame: no word from the display itself stands behind [Presented.SHOWN], and
      * none is waited for. The frame is [present]'s frame, drawn the same way and answered with everything
      * [present] answers, so a caller that asks nothing of its frame calls [present] and hears what it has
