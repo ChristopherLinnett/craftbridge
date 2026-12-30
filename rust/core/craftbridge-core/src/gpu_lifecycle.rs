@@ -1237,7 +1237,9 @@ mod tests {
     #[test]
     fn a_present_renders_with_at_most_one_frame_left_on_the_gpu_and_with_none_where_memory_is_short() {
         type Makers = fn() -> Vec<SurfaceMaker>;
-        const TIMING_OUT: fn() -> SurfaceMaker = || Scripted::new((8, 8), timeouts(6)).maker();
+        const PRESENTS: usize = 6;
+        const ROUNDS: usize = 20;
+        const TIMING_OUT: fn() -> SurfaceMaker = || Scripted::new((8, 8), timeouts(PRESENTS * ROUNDS)).maker();
         let shown: [(&str, Makers); 4] = [
             ("a surface with no size", || vec![of_no_size()]),
             ("a surface whose frames time out", || vec![TIMING_OUT()]),
@@ -1251,14 +1253,20 @@ mod tests {
                 let (engine, shared) = engine_of_slow_frames();
                 let slots: Vec<_> =
                     makers().into_iter().map(|make| attach_slot(&engine, changed(make, move |surface| surface.memory_left = memory_left))).collect();
-                for slot in slots.iter().cycle().take(6) {
-                    present_into(&engine, *slot).expect(what);
-                }
-                let left = shared.left_at_present.lock().unwrap();
-                let none = left.iter().filter(|left| left.0 == 0).count();
-                let one = left.iter().filter(|left| **left == (1, false)).count();
-                assert_eq!((none + one, one > 0), (6, beside), "{what}, {memory}: the frames left at each present, and whether the GPU was idle: {left:?}");
-                assert!(beside || left.iter().all(|left| left.1), "{what}, {memory}: the GPU was idle at every present, and the surface said {left:?}");
+                let mut turns = slots.iter().cycle();
+                let mut one_was_left = |round: usize| {
+                    turns.by_ref().take(PRESENTS).for_each(|slot| drop(present_into(&engine, *slot).expect(what)));
+                    let left = shared.left_at_present.lock().unwrap();
+                    let kept = left.iter().all(|left| if beside { left.0 == 0 || *left == (1, false) } else { *left == (0, true) });
+                    assert!(
+                        kept && left.len() == PRESENTS * round,
+                        "{what}, {memory}: the frames left at each present, and whether the GPU was idle: {left:?}"
+                    );
+                    left.iter().any(|left| left.0 == 1)
+                };
+                // On a loaded machine the GPU may be done with every frame of a round before the next present asks.
+                let one = (1..=if beside { ROUNDS } else { 1 }).any(&mut one_was_left);
+                assert_eq!(one, beside, "{what}, {memory}: whether a present rendered with a frame still on the GPU");
             }
         }
     }
