@@ -1255,7 +1255,9 @@ mod tests {
                     makers().into_iter().map(|make| attach_slot(&engine, changed(make, move |surface| surface.memory_left = memory_left))).collect();
                 let mut turns = slots.iter().cycle();
                 let mut one_was_left = |round: usize| {
-                    turns.by_ref().take(PRESENTS).for_each(|slot| drop(present_into(&engine, *slot).expect(what)));
+                    for slot in turns.by_ref().take(PRESENTS) {
+                        present_into(&engine, *slot).expect(what);
+                    }
                     let left = shared.left_at_present.lock().unwrap();
                     let kept = left.iter().all(|left| if beside { left.0 == 0 || *left == (1, false) } else { *left == (0, true) });
                     assert!(
