@@ -1028,8 +1028,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * CPU note `info.gpu` reports when none did: that is no failure. The GPU then starts beside the engine
      * as it does when the engine starts: renders answer on the CPU until it has, `info.gpu` saying so, and
      * a surface can be attached at once. An engine that holds a device keeps it. It throws what the app
-     * answers when it cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
-     * an error's text does: no call's parameters make it grow.
+     * answers when it cannot take the device, and a closed engine throws `Internal`. A GPU that fails to start once
+     * this has answered throws nothing: the engine stays on the CPU, and `info.gpu` says why. The note crosses
+     * unchecked, as an error's text does: no call's parameters make it grow.
      */
     func resumeGpu() async throws -> String?
 
@@ -1590,8 +1591,9 @@ open class Engine: EngineProtocol, @unchecked Sendable {
      * CPU note `info.gpu` reports when none did: that is no failure. The GPU then starts beside the engine
      * as it does when the engine starts: renders answer on the CPU until it has, `info.gpu` saying so, and
      * a surface can be attached at once. An engine that holds a device keeps it. It throws what the app
-     * answers when it cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
-     * an error's text does: no call's parameters make it grow.
+     * answers when it cannot take the device, and a closed engine throws `Internal`. A GPU that fails to start once
+     * this has answered throws nothing: the engine stays on the CPU, and `info.gpu` says why. The note crosses
+     * unchecked, as an error's text does: no call's parameters make it grow.
      */
     open func resumeGpu() async throws -> String? {
         return
@@ -4142,7 +4144,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_turn() != 50126 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() != 49730 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() != 64269 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_shut_down() != 47141 {

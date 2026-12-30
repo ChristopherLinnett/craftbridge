@@ -276,6 +276,24 @@ private final class Redraw {
         withExtendedLifetime(slot) {}
     }
 
+    /// How the last hand-over went stands when an older one answers after it: a suspension passes one that the engine
+    /// holds, and the failure the older one then ends in says nothing of it.
+    @Test func anOlderSuspensionThatFailsLateLeavesTheLastOnesWord() async throws {
+        let (engine, host, fake) = previewing()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        fake.suspending = { for await _ in held {} }
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        fake.suspending = {}
+        host.post(returning)
+        host.post(entering)
+        #expect(await eventually { !fake.hasDevice }, "the last suspension waited for the first")
+        fake.gpuRefusal = CraftError.Internal(detail: "the engine is closed")
+        release.finish()
+        await engine.background.settled()
+        #expect(engine.background.lastFailure == nil)
+    }
+
     /// An app that leaves while the engine has yet to answer its return ends without a GPU, whichever of the two calls
     /// the engine takes first. The stand-in takes the suspension first.
     @Test func anAppThatLeavesWhileTheEngineAnswersItsReturnEndsWithoutAGpu() async throws {

@@ -502,9 +502,9 @@ public class Engine internal constructor(
     /**
      * Ask for a device again, on return to the foreground. It answers `null` once the engine holds a
      * device, and the reason there is none when it renders on the CPU, which is no failure. The GPU then starts
-     * beside the engine, which draws on the CPU until it has, as when the engine started. No preview
-     * surface is back: the app attaches each again, through [attachPreview] or through [attachPreviewSlot],
-     * which answers a new handle.
+     * beside the engine, which draws on the CPU until it has, as when the engine started, and stays on the CPU
+     * where it fails to, with the reason under `gpu` in what `info` answers. No preview surface is back: the app
+     * attaches each again, through [attachPreview] or through [attachPreviewSlot], which answers a new handle.
      *
      * @throws CraftException for what the engine answers when it cannot take the device.
      */

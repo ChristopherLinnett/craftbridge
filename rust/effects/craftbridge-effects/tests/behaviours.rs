@@ -1136,6 +1136,18 @@ fn engine_starting(choice: GpuChoice, word: Option<mpsc::Receiver<()>>) -> Resul
     Ok((scratch, engine, seen))
 }
 
+/// An engine whose compositor waits to be built until the word it is answered with is said or let go. None on a
+/// software adapter, for which the app builds it before the engine answers anything: no call falls into that start.
+fn engine_held_while_starting() -> Result<Option<(mpsc::Sender<()>, Scratch, Engine, Arc<Seen>)>, String> {
+    let (word, waits) = mpsc::channel();
+    let (scratch, engine, seen) = engine_starting(GpuChoice::Preferred, Some(waits))?;
+    let gpu = GpuDevice::request(GpuChoice::Preferred);
+    let software = gpu.parts().is_some_and(|(adapter, ..)| adapter.get_info().device_type == wgpu::DeviceType::Cpu);
+    let said = if software { gpu.summary() } else { GPU_STARTING.to_string() };
+    assert_eq!(gpu_of_engine(&engine), Ok(said), "what the engine says of its GPU once it answers");
+    Ok((!software).then_some((word, scratch, engine, seen)))
+}
+
 /// What `info.gpu` answers once it no longer says that the GPU is starting, asked again until then.
 fn gpu_once_started(engine: &Engine) -> Result<String, String> {
     let until = Instant::now() + Duration::from_secs(60);
@@ -1208,21 +1220,17 @@ fn an_engine_started_with_a_gpu_attaches_it_and_info_names_it() {
 /// every call after it does.
 #[test]
 fn an_engine_renders_on_the_cpu_until_its_compositor_is_built_and_an_export_waits_for_it() {
-    let (word, waits) = mpsc::channel();
-    let (scratch, engine, seen) = engine_starting(GpuChoice::Preferred, Some(waits)).expect("the engine starts");
+    let Some((word, scratch, engine, seen)) = engine_held_while_starting().expect("the engine starts") else { return };
     let queue = held(&seen.queues).first().cloned().expect("the app was asked what to build for a device");
-    assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), GPU_STARTING);
     assert_eq!(submitted_rendering_new_frames(&engine, &queue, 1).expect("the renders are counted"), 0, "no frame is drawn on the GPU meanwhile");
 
     let on_the_gpu = submitted_during(&queue, || {
-        let output = scratch.folders.container.join("blurred.png");
-        std::thread::scope(|scope| {
-            let export = scope
-                .spawn(|| engine.request_with_progress("export", json!({"output": output, "format": "png", "end": 0.1}), |_, _, _| {}, &CancelToken::new()));
-            assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), GPU_STARTING, "the export has begun no render");
-            word.send(()).map_err(|_| "the build waits for its word".to_string())?;
-            export.join().map_err(|_| "the export's thread panicked".to_string())?.map(drop).map_err(|e| format!("the export ends: {e}"))
-        })
+        let request = json!({"output": scratch.folders.container.join("blurred.png"), "format": "png", "end": 0.1});
+        // Handed over before `info` is asked, so only the export's wait for the GPU can answer that call.
+        let export = engine.send_request_with_progress("export", request, |_, _, _| {}, &CancelToken::new()).expect("the export is handed over");
+        assert_eq!(gpu_of_engine(&engine).expect("`info` answers"), GPU_STARTING, "the export has begun no render");
+        word.send(()).map_err(|_| "the build waits for its word".to_string())?;
+        export.wait().map(drop).map_err(|e| format!("the export ends: {e}"))
     });
     // The compositor's own start hands the queue one write, which reaches the device with the first submission.
     assert!(on_the_gpu.expect("the export's work is counted") > 0, "the export rendered on the GPU");
@@ -1244,8 +1252,7 @@ fn a_gpu_given_up_or_lost_while_its_compositor_is_built_is_noted_as_a_later_one(
         }),
     ];
     for (words, cause) in causes {
-        let (word, waits) = mpsc::channel();
-        let (_scratch, engine, seen) = engine_starting(GpuChoice::Preferred, Some(waits)).expect("the engine starts");
+        let Some((word, _scratch, engine, seen)) = engine_held_while_starting().expect("the engine starts") else { return };
         let notice = held(&seen.notices).first().cloned().expect("the app was asked what to build for a device");
         let device = held(&seen.devices).first().cloned().expect("the app was asked what to build for a device");
         let noted = std::thread::scope(|scope| {

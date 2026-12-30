@@ -63,15 +63,16 @@ public final class BackgroundController {
     public let policy: BackgroundPolicy
     /// The failure of the last GPU hand-over the controller made on its own, which no caller can be
     /// told of: the engine was shut down, or the layer could not be attached again. Nil while the last
-    /// one went through. A return the app has left behind again says nothing here.
+    /// one went through. One that another has followed by the time it ends says nothing here.
     public private(set) var lastFailure: (any Error)?
 
     private let preview: PreviewTarget
-    /// Whether the app was last heard to leave, held while a hand-over takes its two places, so the last word and the
-    /// last place in the target's turn are one hand-over's, whatever threads their callbacks run on: a return that took
-    /// its place ahead of the leave before it would leave an app in the foreground without its GPU.
-    private nonisolated let away = OSAllocatedUnfairLock(initialState: false)
-    /// What runs at each stage of a hand-over taking its two places, under ``away``: nothing, unless a test
+    /// The number of the last hand-over and whether the app was leaving in it, held while a hand-over takes its two
+    /// places, so the last word and the last place in the target's turn are one hand-over's, whatever threads their
+    /// callbacks run on: a return that took its place ahead of the leave before it would leave an app in the foreground
+    /// without its GPU.
+    private nonisolated let last = OSAllocatedUnfairLock(initialState: (number: 0, leaving: false))
+    /// What runs at each stage of a hand-over taking its two places, under ``last``: nothing, unless a test
     /// places two callbacks there to see whether one can take its places inside the other's pair.
     package nonisolated let reservationCheckpoint = OSAllocatedUnfairLock<@Sendable (ReservationStage) -> Void>(
         initialState: { _ in })
@@ -186,17 +187,17 @@ public final class BackgroundController {
     }
 
     /// The places of a GPU hand-over, taken at once, from any thread: in the controller's own line of hand-overs
-    /// and in the preview target's turn, as one step under ``away``. None where the policy hands nothing over.
+    /// and in the preview target's turn, as one step under ``last``. None where the policy hands nothing over.
     fileprivate nonisolated func handOverPlace(leaving: Bool) -> HandOverPlace? {
         guard policy == .cpuWhenBackgrounded else { return nil }
-        return away.withLock { away in
-            away = leaving
+        return last.withLock { last in
+            last = (last.number + 1, leaving)
             let checkpoint = reservationCheckpoint.withLock { $0 }
             let controller = transitions.reserve()
             checkpoint(.betweenLines)
             let target = preview.reservePlace()
             checkpoint(.afterBoth)
-            return HandOverPlace(controller: controller, target: target)
+            return HandOverPlace(number: last.number, controller: controller, target: target)
         }
     }
 
@@ -204,15 +205,14 @@ public final class BackgroundController {
     fileprivate func enteredBackground(in place: HandOverPlace?) async {
         holdExports()
         guard let place else { return }
-        await handOver(in: place.controller) { try await self.preview.suspendGpu(in: place.target) }
+        await handOver(in: place) { try await self.preview.suspendGpu(in: place.target) }
     }
 
     /// ``returnedToForeground()`` in the places `place` holds, taken when the app was heard to return.
     fileprivate func returnedToForeground(in place: HandOverPlace?) async {
         guard let place else { return }
-        let leftAgain: @MainActor () -> Bool = { self.away.withLock { $0 } }
-        await handOver(in: place.controller, unless: leftAgain) {
-            _ = try await self.preview.resumeGpu(in: place.target, unless: leftAgain)
+        await handOver(in: place) {
+            _ = try await self.preview.resumeGpu(in: place.target, unless: { self.last.withLock { $0.leaving } })
         }
     }
 
@@ -261,13 +261,10 @@ public final class BackgroundController {
         }
     }
 
-    /// Runs `step`, a hand-over's, which waits for its turn itself, in `place`, and keeps how it went, unless the app
-    /// has `leftBehind` the hand-over by then: the later one's word stands.
-    private func handOver(
-        in place: Ticket, unless leftBehind: @MainActor () -> Bool = { false },
-        _ step: @MainActor () async throws -> Void
-    ) async {
-        await place.runAhead {
+    /// Runs `step`, a hand-over's, which waits for its turn itself, in `place`, and keeps how it went, unless another
+    /// hand-over has followed by then, whose word stands however late this one ends.
+    private func handOver(in place: HandOverPlace, _ step: @MainActor () async throws -> Void) async {
+        await place.controller.runAhead {
             let failure: (any Error)?
             do {
                 try await step()
@@ -275,13 +272,15 @@ public final class BackgroundController {
             } catch {
                 failure = error
             }
-            if !leftBehind() { lastFailure = failure }
+            if last.withLock({ $0.number }) == place.number { lastFailure = failure }
         }
     }
 }
 
-/// Where a GPU hand-over runs: its place in the controller's line of hand-overs, and in the preview target's turn.
+/// Where a GPU hand-over runs: its place in the controller's line of hand-overs, and in the preview target's turn. Its
+/// number tells whether it is the last one.
 private struct HandOverPlace: Sendable {
+    let number: Int
     let controller: Ticket
     let target: Ticket
 }

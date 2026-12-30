@@ -43,16 +43,24 @@ internal const val GPU_STARTING = "the GPU is starting; renders run on the CPU u
 /** How long to wait before asking again whether the GPU has started. */
 private const val GPU_START_PAUSE_MILLIS = 2L
 
+/** How long a check waits for the GPU to start before it fails: far longer than a start takes. */
+private const val WAIT_FOR_GPU = 60_000L
+
 /**
- * What `info` answers once its `gpu` no longer says that the GPU is starting, asked again until then: it names the
- * adapter by then, or why the engine renders on the CPU.
+ * What `info` answers once its `gpu` no longer says that the GPU is starting, asked again until then, for
+ * [WAIT_FOR_GPU] at the most: it names the adapter by then, or why the engine renders on the CPU.
  */
 internal suspend fun Engine.onceTheGpuStarted(): JSONValue {
-    while (true) {
-        val info = jsonValueOf(request("info"))
-        if (info.valueAt("/gpu") != GPU_STARTING.jsonValue) return info
-        delay(GPU_START_PAUSE_MILLIS)
-    }
+    var info = jsonValueOf(request("info"))
+    val started =
+        withTimeoutOrNull(WAIT_FOR_GPU) {
+            while (info.valueAt("/gpu") == GPU_STARTING.jsonValue) {
+                delay(GPU_START_PAUSE_MILLIS)
+                info = jsonValueOf(request("info"))
+            }
+        }
+    require(started != null) { "${WAIT_FOR_GPU / 1000} s on, `info.gpu` still says: ${info.valueAt("/gpu")}" }
+    return info
 }
 
 /**

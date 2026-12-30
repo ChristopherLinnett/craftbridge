@@ -33,12 +33,11 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 /// holds of them.
 ///
 /// The suspension alone waits for none of the steps ahead of it, since one of them may wait behind an export that
-/// has yet to take the GPU, and would keep it for the export to take with the app in the background. A step it
-/// passes, an attach or a slot's present asked for before the app left whose turn had not come, is refused for want
-/// of a device, and a resume it passes asks for none. Every other step lands whole, before or after an attach and
-/// what the target remembers of it, and a suspension that lands between the two changes nothing of that: it takes
-/// every surface the engine holds, and the resume, which waits for the attach, attaches the layer the target then
-/// remembers.
+/// has yet to take the GPU, and would keep it for the export to take with the app in the background. An attach or a
+/// slot's present it passes whose turn had not come is refused for want of a device, and a resume it passes asks for
+/// none. Every other step lands whole, before or after an attach and what the target remembers of it, and a
+/// suspension that lands between the two changes nothing of that: it takes every surface the engine holds, and the
+/// resume, which waits for the attach, attaches the layer the target then remembers.
 ///
 /// A pixel buffer attached through ``attach(_:turn:)-(CVPixelBuffer,_)`` takes the slot from the layer, and the target
 /// forgets the layer, so its next layer attach attaches that layer again rather than draw into the buffer, and

@@ -160,7 +160,12 @@ pub(crate) mod tests {
 
     /// Hold the next build of `shared`'s app too, until the test lets it end.
     fn hold_the_next(shared: &Shared) -> HeldBuild {
-        let build = HeldBuild::ending(|| Ok(()));
+        hold_the_next_ending(shared, || Ok(()))
+    }
+
+    /// The same, for a build that ends as `ends` says.
+    fn hold_the_next_ending(shared: &Shared, ends: fn() -> Result<()>) -> HeldBuild {
+        let build = HeldBuild::ending(ends);
         *shared.build.lock().unwrap() = Some(build.clone());
         build
     }
@@ -396,6 +401,20 @@ pub(crate) mod tests {
             assert_eq!(engine.resume_gpu(), Ok(None), "{name}: a later resume asks again");
             assert!(eventually(|| rendered(&engine) == json!("gpu")), "{name}: and the app takes that device");
         }
+    }
+
+    /// A resume answers once it has its device, with the build still running. One that fails after that throws nothing: the
+    /// engine stays on the CPU, and the app has the reason as its note.
+    #[test]
+    fn a_build_that_fails_once_its_resume_has_answered_is_told_by_the_apps_note() {
+        let (engine, shared, _) = starting(|| Ok(()));
+        assert_eq!(engine.suspend_gpu(), Ok(()));
+        let build = hold_the_next_ending(&shared, || Err(CraftError::gpu("no such program")));
+        assert_eq!(engine.resume_gpu(), Ok(None));
+        assert!(!build.is_over(), "the resume did not wait for the build");
+        build.end.open();
+        let note = "attach the app could not take the GPU: no such program".to_string();
+        assert!(eventually(|| rendered(&engine) == json!("cpu") && shared.events().contains(&note)), "{:?}", shared.events());
     }
 
     /// A device that fails while the app builds for it is dropped before the next call, as any failed device

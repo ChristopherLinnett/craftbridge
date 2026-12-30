@@ -181,8 +181,9 @@ impl Engine {
     /// CPU note `info.gpu` reports when none did: that is no failure. The GPU then starts beside the engine
     /// as it does when the engine starts: renders answer on the CPU until it has, `info.gpu` saying so, and
     /// a surface can be attached at once. An engine that holds a device keeps it. It throws what the app
-    /// answers when it cannot take the device, and a closed engine throws `Internal`. The note crosses unchecked, as
-    /// an error's text does: no call's parameters make it grow.
+    /// answers when it cannot take the device, and a closed engine throws `Internal`. A GPU that fails to start once
+    /// this has answered throws nothing: the engine stays on the CPU, and `info.gpu` says why. The note crosses
+    /// unchecked, as an error's text does: no call's parameters make it grow.
     pub async fn resume_gpu(&self) -> Result<Option<String>, CraftError> {
         self.core.send_resume_gpu()?.answered().await
     }
