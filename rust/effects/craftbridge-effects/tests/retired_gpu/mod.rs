@@ -18,6 +18,9 @@ const PICTURES: u64 = 10;
 /// What `info.gpu` answers once the app has let go of the device.
 const GIVEN_UP: &str = "the GPU was detached; renders run on the CPU";
 
+/// How long a test waits for what a render does on its way, which one that failed before it never does.
+const WITHIN: Duration = Duration::from_secs(60);
+
 /// The commands that build a composition whose every picture is new, with the layers EffectCraft draws each in a way of
 /// its own: one that moves with motion blur, one that is a composition, an adjustment layer, and a blurred one that
 /// stands still, which a render draws once and keeps for the pictures after it. The moving layer's mask has an
@@ -154,7 +157,7 @@ fn long_work(device: &wgpu::Device, queue: &wgpu::Queue) -> Arc<AtomicBool> {
 
 /// Wait until the device behind `queue` is handed work that is not this function's own.
 fn handed_more_than_probes(queue: &wgpu::Queue) -> Result<(), String> {
-    let until = Instant::now() + Duration::from_secs(60);
+    let until = Instant::now() + WITHIN;
     let mut last = submissions(queue)?;
     while Instant::now() < until {
         std::thread::sleep(Duration::from_millis(1));
@@ -191,8 +194,13 @@ fn a_render_told_while_the_gpu_draws_has_every_picture_from_the_cpu() {
             }
         }));
         let (told, ended) = std::thread::scope(|scope| {
-            let ended = scope.spawn(|| rendered(&engine, method, params, &folder));
-            let told = waits.recv().map_err(|_| "the render drew nothing".to_string()).and_then(|at_work| {
+            let ended = scope.spawn(|| {
+                let ended = rendered(&engine, method, params, &folder);
+                // The render's end of the channel goes with this, so one that failed before it drew is not waited for.
+                *held(&seen.evaluating) = None;
+                ended
+            });
+            let told = waits.recv_timeout(WITHIN).map_err(|_| "the render drew nothing".to_string()).and_then(|at_work| {
                 handed_more_than_probes(&queue)?;
                 let asked = Instant::now();
                 engine.retire_gpu();
@@ -200,8 +208,9 @@ fn a_render_told_while_the_gpu_draws_has_every_picture_from_the_cpu() {
             });
             (told, ended.join().expect("the render's thread ends"))
         });
-        let (took, pending) = told.expect("the render is told");
+        // A render that failed may never have been told, and its own error says why.
         let (answer, pictures) = ended.expect("the render ends");
+        let (took, pending) = told.expect("the render is told");
         assert!(pending, "{method}: the GPU was at the long work as the word returned, so no picture behind it had come");
         assert!(took < Duration::from_millis(100), "{method}: the word took {took:?} while the render ran");
         if method == "contentFill.generate" {

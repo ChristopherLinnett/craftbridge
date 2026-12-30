@@ -302,7 +302,9 @@ impl GpuLifecycle {
 
     /// Give the GPU up: the one way it goes, on a suspend, a device loss and the engine's end. Every
     /// surface, the default slot's and each handled one's, and the device leave the lifecycle first, so
-    /// nothing that fails below leaves one held. Then each surface goes through the disposer, a surface
+    /// nothing that fails below leaves one held. The device ends in the same step ([`Retirement::let_go`]), so work of
+    /// the app that outlives its call, as a render does whose call panicked, takes nothing more from it however long
+    /// the rest takes. Then each surface goes through the disposer, a surface
     /// being configured on the device, and then the app takes its own device out of the session through
     /// it too, whatever the surfaces did. A build for a GPU still starting is ended then
     /// ([`GpuStart::stop`]), so no thread makes anything more on the device, and the engine's handle goes last, so
@@ -321,11 +323,6 @@ impl GpuLifecycle {
             released = dispose(released, move || drop(surface));
         }
         released = dispose(released, || app.drop_gpu());
-        // Work of the app that outlives its call, as a render does whose call panicked, may hold the device still, and
-        // no later word reaches a device the engine does not hold.
-        if let Some(device) = &device {
-            device.device_failure_notifier().give_up();
-        }
         // After the app's drop, which reads why the GPU goes: ending the build destroys the device, which the
         // app would name as the failure that took it.
         if let (Some(starting), Some(device)) = (starting, &device) {
@@ -426,11 +423,11 @@ pub(crate) mod tests {
     use crate::gpu_refusal::{GpuRefusal, NO_DEVICE};
     use crate::gpu_start::tests::HeldBuild;
     use crate::surface::{PreviewTexture, Swapchain};
-    use crate::testing::{Gate, Scripted, eventually, maker_that_panics_as_it_goes, refusal, rig, texture};
+    use crate::testing::{Gate, Scripted, eventually, maker_that_panics_as_it_goes, recv, refusal, rig, texture};
     use serde_json::{Value, json};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
 
     /// What the test and its probe app share: the calls the app saw in the order it saw them, the GPU
@@ -450,7 +447,8 @@ pub(crate) mod tests {
         /// Opened by the test to let a `hold` call end.
         pub(crate) hold: Gate,
         panic_on_attach: AtomicBool,
-        panic_on_drop_gpu: AtomicBool,
+        /// What the app does the next time it drops its GPU, once it has let go of it: nothing, unless a test says.
+        dropping_gpu: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         /// While set, each tick renders where the app is, as a call does, and logs where it rendered.
         log_ticks: AtomicBool,
         /// While set, each present submits a frame the GPU is slow to finish, and notes first in
@@ -662,8 +660,9 @@ pub(crate) mod tests {
         fn drop_gpu(&mut self) {
             self.shared.log("drop_gpu".to_string());
             self.queue = None;
-            if self.shared.panic_on_drop_gpu.load(Ordering::SeqCst) {
-                panic!("{DROP_GPU_PANIC}");
+            let then = self.shared.dropping_gpu.lock().unwrap().take();
+            if let Some(then) = then {
+                then();
             }
         }
     }
@@ -840,9 +839,9 @@ pub(crate) mod tests {
     /// end, by the app's own count, and the suspend runs after it and before the call made after it,
     /// which answers on the CPU. A failure reported mid-export, and the word that the engine is to use its GPU no
     /// more, reach the app inside the export through the notice, and the export renders on the CPU from then on: the
-    /// word is given here with the engine's thread held inside the export, so a call that waited for it would hold
-    /// the test for ever. The GPU itself is dropped before the first call after the export: no report is lost
-    /// between two calls.
+    /// word is given here with the engine's thread held inside the export, so a call that waited for it would wait
+    /// until the export had given the test up. The GPU itself is dropped before the first call after the export: no
+    /// report is lost between two calls.
     #[test]
     fn what_arrives_during_an_export_drops_the_gpu_before_the_next_call() {
         let arrivals: [WhileHeld; 3] = [
@@ -1024,6 +1023,30 @@ pub(crate) mod tests {
         engine.retire_gpu();
         assert_eq!(*told.lock().unwrap(), [GIVEN_UP]);
         assert_eq!(shared.notice(0).reason(), None, "it did not fail");
+    }
+
+    /// A word that comes while the engine lets go of its GPU, here as the app drops it on a suspend and on the engine's
+    /// end, has ended the device by the time it answers, as at any other moment: work that outlives its call may hold
+    /// the device then too.
+    #[test]
+    fn a_word_said_as_the_engine_lets_go_of_a_device_ends_it_before_it_answers() {
+        let ways: [(&str, fn(&Engine) -> Result<()>); 2] = [("a suspend", Engine::suspend_gpu), ("the engine's end", Engine::close)];
+        for (way, go) in ways {
+            let (app, shared) = Probe::new();
+            let engine = Arc::new(Engine::start(app, GpuChoice::Preferred).expect("the engine starts"));
+            assert_eq!(rendered(&engine), json!("gpu"), "{way}");
+            let (telling, notice, (answers, answered)) = (Arc::downgrade(&engine), shared.notice(0), mpsc::channel());
+            *shared.dropping_gpu.lock().unwrap() = Some(Box::new(move || {
+                let (says, said) = mpsc::channel();
+                std::thread::spawn(move || {
+                    telling.upgrade().expect("the test holds the engine").retire_gpu();
+                    let _ = says.send((notice.ended(), notice.reason()));
+                });
+                answers.send(recv(&said)).expect("the test listens");
+            }));
+            assert_eq!(go(&engine), Ok(()), "{way}");
+            assert_eq!(answered.try_recv(), Ok((true, None)), "{way}: the word answered with the device still in use");
+        }
     }
 
     #[test]
@@ -1771,12 +1794,11 @@ pub(crate) mod tests {
         for (surface_panics, first) in [(false, DROP_GPU_PANIC), (true, LET_GO_PANIC)] {
             let (app, shared) = Probe::new();
             let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
-            shared.panic_on_drop_gpu.store(true, Ordering::SeqCst);
+            *shared.dropping_gpu.lock().unwrap() = Some(Box::new(|| panic!("{DROP_GPU_PANIC}")));
             if surface_panics {
                 attach_slot(&engine, on_texture_held_by(Box::new(PanicsWhenLetGo(shared.clone()))));
             }
             assert_eq!(engine.suspend_gpu(), Err(CraftError::internal(first)), "a surface panicked: {surface_panics}");
-            shared.panic_on_drop_gpu.store(false, Ordering::SeqCst);
             assert_eq!(engine.resume_gpu(), Ok(None), "a surface panicked: {surface_panics}");
             let mut gone = vec![attached_host()];
             gone.extend(surface_panics.then(|| "surface let go".to_string()));

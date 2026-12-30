@@ -231,8 +231,13 @@ impl Retirement {
         device.give_up();
     }
 
-    /// The engine holds no device any more.
+    /// The engine lets go of the device it holds. It is given up first and forgotten only then, so a word said meanwhile
+    /// finds it, or comes once it has ended; and whoever still renders on it is told here, since no later word reaches it.
     pub(crate) fn let_go(&self) {
+        let device = lock(&self.0).device.clone();
+        if let Some(device) = device {
+            device.give_up();
+        }
         lock(&self.0).device = None;
     }
 }
@@ -434,7 +439,7 @@ fn open(instance: &wgpu::Instance, adapter: wgpu::Adapter, required: wgpu::Limit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::eventually;
+    use crate::testing::{eventually, recv};
     use std::sync::mpsc::{self, RecvTimeoutError};
     use std::thread;
     use std::time::Duration;
@@ -582,10 +587,24 @@ mod tests {
         assert!(eventually(|| retirement.said() == 2), "both words are being said");
         assert_eq!(answered.recv_timeout(Duration::from_millis(200)), Err(RecvTimeoutError::Timeout), "a word answered with the device in use");
         drop(kept);
-        for word in words {
-            word.join().expect("the word is said");
-        }
+        words.iter().for_each(|_| recv(&answered));
         assert!(notice.ended());
+    }
+
+    /// A device the engine lets go of has ended before it is forgotten, or a word said in between would find nothing to
+    /// end and answer with the device still to be used.
+    #[test]
+    fn a_device_let_go_of_is_forgotten_only_once_it_has_ended() {
+        let (retirement, notice) = (Retirement::default(), GpuFailure::default());
+        retirement.holds(notice.clone(), 0);
+        let (looks, (told, hears)) = (retirement.clone(), mpsc::channel());
+        notice.tell(move |why| {
+            let still_found = looks.0.try_lock().is_ok_and(|retired| retired.device.is_some());
+            let _ = told.send((why, still_found));
+        });
+        retirement.let_go();
+        assert_eq!(hears.try_recv(), Ok((GIVEN_UP.to_string(), true)));
+        assert!(lock(&retirement.0).device.is_none(), "a device the engine no longer holds is kept");
     }
 
     /// `CpuOnly` never asks and answers the reason `info.gpu` can show.
