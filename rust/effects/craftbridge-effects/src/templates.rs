@@ -59,6 +59,7 @@ use serde_json::map::Map;
 
 use crate::imports;
 use crate::methods::{BATCH, empty_params, execute, failure, number_param, object, object_params, reject_unknown, string_param};
+use crate::previews::Previews;
 use crate::requests::{self, FrameRequest, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress, Rendered, all_or_nothing, session};
 use crate::shape::{Kind, Param, names};
@@ -275,14 +276,14 @@ fn read_render(params: &Value) -> Result<(Call, RenderRequest)> {
 /// `{template, values?, frame?: FrameRequest}`, and any other call's frame as [`requests::frame`]
 /// answers it. The instance is the active comp when its frame is rendered, as the command line's
 /// `render-frame --template` renders it, so the request names none.
-pub(crate) fn frame(backend: &mut Backend, params: &Value, format: PixelFormat) -> Result<FrameBytes> {
+pub(crate) fn frame(backend: &mut Backend, previews: &Previews, params: &Value, format: PixelFormat) -> Result<FrameBytes> {
     if params.get(TEMPLATE).is_none() {
-        return requests::frame(backend, params, format);
+        return requests::frame(backend, previews, params, format);
     }
     let (call, request) = read_frame(params)?;
     all_or_nothing(backend, |backend| {
         prepare(backend, &call)?;
-        request.frame(backend, format)
+        request.frame(backend, previews, format)
     })
 }
 

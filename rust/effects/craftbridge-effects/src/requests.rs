@@ -52,9 +52,9 @@ use std::borrow::Cow;
 
 use craftbridge_core::{CraftError, FrameBytes, PixelFormat, Result, Surface};
 use effectcraft_automation::{Backend, Error};
-use effectcraft_engine::EngineError;
 use effectcraft_engine::project::ItemId;
 use effectcraft_engine::project::render_queue::OutputFormat;
+use effectcraft_engine::{EngineError, Session};
 use effectcraft_gpu::{DisplayFrame, Gpu};
 use effectcraft_render::{Accelerator, RenderOpts, frame_size};
 use effectcraft_time::Tick;
@@ -62,6 +62,7 @@ use serde_json::Value;
 use serde_json::map::Map;
 
 use crate::methods::{bool_param, failure, number_param, object, object_params, reject_unknown, string_param, tool_json, whole_number_words, whole_param};
+use crate::previews::{Previews, Shown};
 use crate::reference::{Given, given, reference};
 use crate::shape::{COMP_PARAM, Kind, Param, TIME_PARAM, names};
 
@@ -409,14 +410,14 @@ const DEFAULT_FRAME_RATE: f64 = 30.0;
 /// Render the frame `params` ask for and answer it as `format`: the PNG file `render-frame` writes,
 /// or the raw pixels the compositor rendered, with the size check and the premultiplied conversion
 /// those take in the core's own [`FrameBytes::new`].
-pub(crate) fn frame(backend: &mut Backend, params: &Value, format: PixelFormat) -> Result<FrameBytes> {
-    FrameRequest::parse(params)?.frame(backend, format)
+pub(crate) fn frame(backend: &mut Backend, previews: &Previews, params: &Value, format: PixelFormat) -> Result<FrameBytes> {
+    FrameRequest::parse(params)?.frame(backend, previews, format)
 }
 
 /// Draw the frame `params` ask for into the preview `surface` (plan §17): the request of a `frame` call,
 /// resolved the same way, so a refusal of it is the `frame` call's, and drawn as [`picture`] makes it.
 /// `gpu` is the compositor's device when the app holds one.
-pub(crate) fn present(backend: &mut Backend, gpu: Option<&Gpu>, params: &Value, surface: &mut Surface) -> Result<()> {
+pub(crate) fn present(backend: &mut Backend, previews: &Previews, gpu: Option<&Gpu>, params: &Value, surface: &mut Surface) -> Result<()> {
     // The end of the frame before, one that failed included, as EffectCraft's `passes::comp_frame` tells it of each
     // frame it renders: the compositor's texture pool ages its sizes by it, and one never told keeps the first
     // sizes it held and makes the textures of every other anew. It is told once the GPU has nothing left to draw
@@ -425,7 +426,7 @@ pub(crate) fn present(backend: &mut Backend, gpu: Option<&Gpu>, params: &Value, 
     if let Some(gpu) = gpu.filter(|_| surface.gpu_idle()) {
         gpu.frame_end();
     }
-    match picture(backend, gpu, params, surface.device().limits().max_texture_dimension_2d)? {
+    match picture(backend, previews, gpu, params, surface.device().limits().max_texture_dimension_2d)? {
         Picture::Display(display) => surface.present(&display.texture)?,
         Picture::Pixels(frame) => surface.present_frame(&frame)?,
     };
@@ -451,8 +452,8 @@ pub(crate) enum Picture {
 /// and its picture still reaches the surface. The GPU renders it when the project asks for GPU
 /// acceleration, as EffectCraft's viewer asks the renderer's own accelerator before it renders a display
 /// frame; a project on Mercury Software Only previews from the CPU, as its frames render.
-pub(crate) fn picture(backend: &mut Backend, gpu: Option<&Gpu>, params: &Value, max_side: u32) -> Result<Picture> {
-    FrameRequest::parse(params)?.resolve(backend)?.picture(backend, gpu, max_side)
+pub(crate) fn picture(backend: &mut Backend, previews: &Previews, gpu: Option<&Gpu>, params: &Value, max_side: u32) -> Result<Picture> {
+    FrameRequest::parse(params)?.resolve(backend)?.picture(backend, previews, gpu, max_side)
 }
 
 /// The method a refusal of a preview request's parameters names.
@@ -633,8 +634,8 @@ impl FrameRequest {
 
     /// Render the frame asked for and answer it as `format`, the figures that depend on the comp
     /// settled first.
-    pub(crate) fn frame(self, backend: &mut Backend, format: PixelFormat) -> Result<FrameBytes> {
-        self.resolve(backend)?.render(backend, format)
+    pub(crate) fn frame(self, backend: &mut Backend, previews: &Previews, format: PixelFormat) -> Result<FrameBytes> {
+        self.resolve(backend)?.render(backend, previews, format)
     }
 
     /// Settle the figures that depend on the comp, asking the comp for them the way the command line
@@ -681,13 +682,18 @@ fn side_of_scale(factor: f64, info: &Value) -> u32 {
     (side("width").max(side("height")) * factor).round().max(1.0) as u32
 }
 
+/// The session a frame is drawn from, which `method` was asked for.
+fn headless<'a>(backend: &'a mut Backend, method: &str) -> Result<&'a mut Session> {
+    backend.session().ok_or_else(|| CraftError::internal(format!("`{method}`: the session is not headless")))
+}
+
 impl Resolved {
     /// The comp the request names and the moment it asks for, both settled the one way every render and
     /// every preview of this request settles them: the comp through the session, whose refusal of one
     /// that is not there is the command line's own words, and no time meaning the comp's current one.
     fn comp_and_time(&self, backend: &mut Backend) -> Result<(ItemId, Tick)> {
         let comp = self.comp.as_ref();
-        let session = backend.session().ok_or_else(|| CraftError::internal("`frame`: the session is not headless"))?;
+        let session = headless(backend, METHOD)?;
         let id = match session.resolve_comp(comp) {
             Ok(id) => id,
             Err(unresolved) => return Err(missing_comp(backend, comp, unresolved)),
@@ -698,33 +704,38 @@ impl Resolved {
     /// Render the frame: as a PNG through the backend's own `render_with`, the path of the command
     /// line's `render-frame`, or as raw pixels through the session's `render_rgba8_alpha`, which that
     /// call renders its PNG from. Both resolve the comp and the time the same way.
-    fn render(&self, backend: &mut Backend, format: PixelFormat) -> Result<FrameBytes> {
-        if format == PixelFormat::Png {
-            let rendered = backend.render_with(self.comp.as_ref(), self.time, self.max_side, self.transparent).map_err(render_failed)?;
-            return FrameBytes::new(rendered.width, rendered.height, format, rendered.png);
-        }
+    fn render(&self, backend: &mut Backend, previews: &Previews, format: PixelFormat) -> Result<FrameBytes> {
         let (id, at) = self.comp_and_time(backend)?;
-        let session = backend.session().ok_or_else(|| CraftError::internal("`frame`: the session is not headless"))?;
-        let (width, height, pixels) = session.render_rgba8_alpha(id, at, self.max_side, self.transparent).map_err(|error| render_failed(Error::from(error)))?;
-        FrameBytes::new(width, height, format, pixels)
+        previews.drawn(backend, Shown { comp: id, at, max_side: self.max_side, pixels: true }, |backend| {
+            if format == PixelFormat::Png {
+                let rendered = backend.render_with(self.comp.as_ref(), self.time, self.max_side, self.transparent).map_err(render_failed)?;
+                return FrameBytes::new(rendered.width, rendered.height, format, rendered.png);
+            }
+            let session = headless(backend, METHOD)?;
+            let (width, height, pixels) =
+                session.render_rgba8_alpha(id, at, self.max_side, self.transparent).map_err(|error| render_failed(Error::from(error)))?;
+            FrameBytes::new(width, height, format, pixels)
+        })
     }
 
     /// The preview's [`Picture`] of the frame, as [`picture`] says: the display frame the compositor
     /// leaves on the GPU, through the renderer the session's own frames render with, or, where the
     /// project or the app has no GPU for it or the compositor declines the frame, the CPU's.
-    fn picture(&self, backend: &mut Backend, gpu: Option<&Gpu>, max_side: u32) -> Result<Picture> {
+    fn picture(&self, backend: &mut Backend, previews: &Previews, gpu: Option<&Gpu>, max_side: u32) -> Result<Picture> {
         let (id, at) = self.comp_and_time(backend)?;
-        let session = backend.session().ok_or_else(|| CraftError::internal("`present`: the session is not headless"))?;
-        // `Auto` is the backend the session's own frames render with (`render_rgba8_alpha`), under which
-        // the renderer offers its accelerator only when the project asks for GPU acceleration.
-        let renderer = session.renderer(RenderOpts { backend: effectcraft_render::Backend::Auto, ..RenderOpts::default() });
-        if renderer.active_accel().is_some()
-            && let Some(display) = gpu.and_then(|gpu| gpu.render_display(&renderer, id, at))
-        {
-            return Ok(Picture::Display(display));
-        }
-        let (width, height, pixels) = session.render_rgba8_alpha(id, at, max_side, true).map_err(|error| render_failed(Error::from(error)))?;
-        Ok(Picture::Pixels(FrameBytes::new(width, height, PixelFormat::Rgba8Straight, pixels)?))
+        previews.drawn(backend, Shown { comp: id, at, max_side: 0, pixels: false }, |backend| {
+            let session = headless(backend, "present")?;
+            // `Auto` is the backend the session's own frames render with (`render_rgba8_alpha`), under which
+            // the renderer offers its accelerator only when the project asks for GPU acceleration.
+            let renderer = session.renderer(RenderOpts { backend: effectcraft_render::Backend::Auto, ..RenderOpts::default() });
+            if renderer.active_accel().is_some()
+                && let Some(display) = gpu.and_then(|gpu| gpu.render_display(&renderer, id, at))
+            {
+                return Ok(Picture::Display(display));
+            }
+            let (width, height, pixels) = session.render_rgba8_alpha(id, at, max_side, true).map_err(|error| render_failed(Error::from(error)))?;
+            Ok(Picture::Pixels(FrameBytes::new(width, height, PixelFormat::Rgba8Straight, pixels)?))
+        })
     }
 }
 

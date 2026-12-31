@@ -71,6 +71,7 @@ mod plugins;
 #[cfg(test)]
 #[path = "../tests/preview_target/mod.rs"]
 mod preview_target;
+mod previews;
 mod properties;
 mod reference;
 #[cfg(test)]

@@ -39,6 +39,13 @@
 //! beside it where the figure holds that one's frame less all of it, or waits for it to end. The caches are
 //! asked for the memory of an export under way alone. The caller of an export that waits can stop it.
 //!
+//! Nor are they asked while another engine previews, whose frames would take more than they give
+//! ([`crate::previews`]). An export that lacks memory then waits a few seconds for the preview to end, and is
+//! refused in words that name it. Between two frames of the preview the figure has what the next one takes, so
+//! the export goes by the least there is as a whole frame is drawn, and leaves the caches the layers of both.
+//! One that begins its preview later finds room for a plain frame of the export's size: an export takes a
+//! second thread only of what is left past that.
+//!
 //! An export that has ended leaves its memory with the allocator for a while too, and the platform counts
 //! it as the app's as it does what the caches let go of. So for as long as that may take after either, an
 //! export whose frame has no room yet looks again, and is refused only after it: an app that exports twice
@@ -58,13 +65,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use craftbridge_core::{BesideTheAllocator, FREED_MEMORY_SHOWS_WITHIN, available_memory, give_back_freed_memory};
-use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings};
+use effectcraft_engine::project::Project;
+use effectcraft_engine::project::render_queue::{OutputFormat, RenderQueueItem, RenderSettings};
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture, RunCaches};
-use effectcraft_render::LayerCache;
 use effectcraft_render::memory::{Accountant, Candidate, MemoryHolder};
+use effectcraft_render::{FootageSource, LayerCache};
 
 use crate::frame_need::{KEPT_BY_THE_GPU, past_a_plain_frame};
 use crate::hardware::derived;
+use crate::previews;
 
 /// The bytes a pixel of a frame takes in the compositors: four `f32` channels, the number EffectCraft's
 /// own rule for its frames in flight counts by.
@@ -72,7 +81,7 @@ pub(crate) const BYTES_PER_PIXEL: u64 = 16;
 
 /// The compositor a job's frames render on, which decides how many copies of a frame are held at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Compositor {
+pub(crate) enum Compositor {
     Cpu,
     Gpu,
 }
@@ -160,8 +169,8 @@ impl Compositor {
     /// | A layer that keeps the transparency below it | 3.5 | 5 | 12.1 | 15 |
     /// | A drop shadow as a layer style, on four fifths of the frame | 6.6 | 8.1 | 13.6 | 16.7 |
     /// | Three 3D layers, each blurred | 9.9 | 11.4 | 27.4 | 30.7 |
-    /// | Echo, of five | 21.5 | 23 | 45.8 | 51 |
-    /// | Four layers, blurred by radii that are animated | 5.1 | 8.6 | 37.4 | 44.8 |
+    /// | Echo, of five | 21.5 | 23 | 45.8 | 50 |
+    /// | Four layers, blurred by radii that are animated | 5.1 | 8.6 | 37.4 | 49.7 |
     /// | At 1080p: a compound blur, a glow and a lens blur on three layers | 25.1 | 29.8 | 32.8 | 45.1 |
     /// | At 1080p: eight layers, each of a blur of another radius | 33.8 | 35.3 | 53.5 | 59.9 |
     ///
@@ -181,7 +190,7 @@ impl Compositor {
     ///
     /// | | GPU measured | counted |
     /// |---|---|---|
-    /// | A plain effect, moved by 8 pixels a frame | 37.7 | 45.6 |
+    /// | A plain effect, moved by 8 pixels a frame | 37.7 | 46.6 |
     /// | Moved by half the frame | 51.6 | 65 |
     /// | A large channel blur, moved by 8 pixels a frame | 49.8 | 56.7 |
     /// | Moved by half the frame | 100.2 | 141.5 |
@@ -189,15 +198,21 @@ impl Compositor {
     ///
     /// EffectCraft draws such a buffer smaller rather than larger than 16 million pixels, before what its effects grow it by.
     ///
-    /// An iPhone 12 Pro came to so many copies as it made three of the 4K frames on one thread, with all the app took
-    /// meanwhile but the layers in its caches, which are weighed beside the frame. What is counted is an export of those
-    /// three too: a longer one of a shape that moves comes to two or three copies more on the GPU. The app may have 24
-    /// such copies there, so a frame counted at more is refused:
+    /// An iPhone 12 Pro came to so many copies as it made three of the 4K frames on one thread, or six of a picture that
+    /// changes, with all the app took meanwhile but the layers in its caches, which are weighed beside the frame. What is
+    /// counted is an export of as many: a longer one of a shape that moves comes to two or three copies more on the GPU. The
+    /// app may have 24 such copies there, so a frame counted at more is refused:
     ///
     /// | | CPU measured | counted | GPU measured | counted |
     /// |---|---|---|---|---|
     /// | One layer | on four threads | 4 | 7.5 | 10 |
     /// | Gaussian blur, large | on two threads | 7.4 | 10.6 | 18.4 |
+    /// | The same as the layer changes from frame to frame | not measured | 7.4 | 14 | 18.4 |
+    /// | Two such layers | not measured | 7.4 | 18 | 20.9 |
+    /// | One, as the blur itself changes | not measured | 7.4 | 14.1 | 18.1 |
+    /// | Two | not measured | 7.4 | 15 | 20.1 |
+    /// | One of 60 pixels that changes | not measured | 6.4 | 12.3 | 16.5 |
+    /// | Of 10 | not measured | 6.1 | 13.3 | 16.1 |
     /// | Three layers, each blurred so | on two threads | 7.4 | 17.9 | 21.3 |
     /// | Compound blur, large | 13.2 | 16.3 | 13.2 | 16.3 |
     /// | Drop shadow, large | 7 | 9 | 12.1 | 20 |
@@ -205,7 +220,7 @@ impl Compositor {
     /// | A shape that has an effect, moved by less than a pixel a frame | 18.1 | 20.1 | refused | 27.1 |
     /// | Such a shape of 8 samples a frame | 10.5 | 12 | 17.1 | 19.1 |
     /// | Of 16, in a collapsed composition that moves too | 20.1 | 23.1 | refused | 77.5 |
-    /// | Echo, of five | 20 | 23 | refused | 51 |
+    /// | Echo, of five | 20 | 23 | refused | 50 |
     /// | Six plain layers | on four threads | 4 | 21.5 | 23 |
     /// | Seven | not measured | 4 | refused | 26 |
     ///
@@ -265,6 +280,11 @@ impl Frame {
     fn need(&self, compositor: Compositor, past: u64) -> u64 {
         self.bytes.saturating_mul(compositor.copies()).saturating_add(past)
     }
+
+    /// The bytes its layers take in the caches.
+    pub(crate) fn layers(&self) -> u64 {
+        self.layers
+    }
 }
 
 /// So many `times` a number of bytes.
@@ -305,6 +325,28 @@ pub(crate) fn frames_need(frame: &Frame, threads: usize) -> u64 {
 /// What one frame in flight needs: the least any export of the job does.
 pub(crate) fn frame_need(frame: &Frame) -> u64 {
     frames_need(frame, 1)
+}
+
+/// The copies of a frame that are alive at once as the GPU draws one of a preview, of which no file is made. A plain 4K one
+/// came to 7.3 on an iPhone 12 Pro where the app has its pixels, and to 5.9 where it is shown.
+pub(crate) const PREVIEW_COPIES: u64 = 8;
+
+/// The copies more of a frame that `changes` from the one before where the app has the pixels of both: what the one before was
+/// read back through and into is still there as the effects of the next one run.
+const PIXELS_BEFORE: u64 = 3;
+
+/// What drawing `frame` as a preview takes on its compositor. The app has the pixels of one that `changes`, or it is counted as
+/// one that is only shown. A 4K layer that changes under a blur of 10, 60 and 200 pixels came to 11.2, 11.9 and 13.7 copies on
+/// an iPhone 12 Pro where it was shown, of 12.1, 12.8 and 14.9 counted, and to 14.5, 15.1 and 16.7 where the app had its
+/// pixels, of 15.1, 15.8 and 17.9.
+pub(crate) fn preview_need(frame: &Frame, changes: bool) -> u64 {
+    let before = if changes { frame.bytes.saturating_mul(PIXELS_BEFORE) } else { 0 };
+    frame.on_the_gpu.map_or_else(|| frame_need(frame), |gpu| plain_preview(frame).saturating_add(gpu.past).saturating_add(before))
+}
+
+/// What a plain one of its size takes on the GPU.
+fn plain_preview(frame: &Frame) -> u64 {
+    frame.bytes.saturating_mul(PREVIEW_COPIES)
 }
 
 /// The number of threads an export may run on: the most whose frames `available` bytes hold ([`frames_need`]), at least
@@ -369,19 +411,33 @@ fn frame_on(job: &ExportJob, on: Compositor, progress: &mut dyn FnMut(u64, u64) 
     let written = job.item.output.output_size(comp, &job.item.settings);
     let (width, height) = if pixels(written) > pixels(rendered) { written } else { rendered };
     let bytes = pixels((width, height)).saturating_mul(BYTES_PER_PIXEL);
-    let mut asked = Instant::now();
-    let past = past_a_plain_frame(job, on == Compositor::Gpu, &mut || {
-        // Whoever listens is woken by every report, and a layer takes far less time to count than that is worth.
-        if asked.elapsed() < LOOKS_AGAIN {
-            return Ok(());
-        }
-        asked = Instant::now();
-        wanted(progress)
-    })?;
+    let past = past_a_plain_frame(job, on == Compositor::Gpu, &mut now_and_then(progress))?;
     let [held, on_the_cpu, layers] = [past.held, past.on_the_cpu, past.layers].map(|pixels| pixels.saturating_mul(BYTES_PER_PIXEL));
     let at_once = gpu_at_once(std::env::var(GPU_AT_ONCE_SET_BY).ok().as_deref(), job.gpu_frames);
     let on_the_gpu = (on == Compositor::Gpu).then_some(OnTheGpu { past: held, at_once });
     Ok(Some(Frame { width, height, bytes, past: on_the_cpu, on_the_gpu, layers }))
+}
+
+/// A job that renders `item` of `project` and has nothing else of a session or of a render queue.
+pub(crate) fn job_alone<'a>(project: &'a Project, footage: &'a dyn FootageSource, item: &'a RenderQueueItem, path: &'a str) -> ExportJob<'a> {
+    ExportJob {
+        strict_footage: false,
+        stop: None,
+        project,
+        footage,
+        expr: None,
+        staged_timeline: false,
+        item,
+        accel: None,
+        path,
+        storage: None,
+        label: String::new(),
+        nested_switches: false,
+        caches: None,
+        renderer: None,
+        gpu_frames: None,
+        cache_budget: None,
+    }
 }
 
 /// The pool an export runs on: `threads` threads, named so a debugger or a crash report shows whose they are.
@@ -398,10 +454,11 @@ fn started(pool: Result<rayon::ThreadPool, rayon::ThreadPoolBuildError>) -> Resu
 /// The name a [`Room`] has among the accountant's holders.
 const ROOM: &str = "export frames";
 
-/// What the exports under way beside some caches may take. The caches may keep what there is past that, whatever budget an
-/// engine of the process sets meanwhile: the accountant counts the rest of the budget as memory in use. It lasts as long
-/// as one of those exports, since the list and the accountant both hold it weakly.
-struct Room {
+/// What the exports under way beside some caches may take, and the previews that go on. The caches may keep what there is past
+/// that, whatever budget an engine of the process sets meanwhile: the accountant counts the rest of the budget as memory in
+/// use. It lasts as long as one of those exports or, with none under way, as a preview whose place it was found to have, since
+/// the list and the accountant both hold it weakly.
+pub(crate) struct Room {
     caches: &'static Accountant,
     /// Under one lock, so that no one finds an export let in and not the memory it was let in on: the caches would let go of
     /// layers for that moment, and each is rendered again. Nothing is asked of the caches under it, who ask for it.
@@ -409,7 +466,10 @@ struct Room {
 }
 
 /// The sums of a [`Room`].
+#[derive(Default)]
 struct Sums {
+    /// How many exports are under way. With none, `all` is what there is for the previews and the caches, and no more is noted.
+    under_way: u64,
     /// What all of its exports may take between them.
     claimed: u64,
     /// What the layers of their frames in flight take in the caches.
@@ -418,9 +478,14 @@ struct Sums {
     /// as large as the layer and for as long as they hold it (`crates/gpu/src/context.rs`, `GpuContext::upload_buf`), of which
     /// neither they nor their accountant know.
     on_the_gpu: bool,
-    /// What there is for them and the caches, as far as it has shown, or what the caches are asked to come within for one
-    /// that waits.
+    /// What there is for them, the previews and the caches, as far as it has shown, or what the caches are asked to come
+    /// within for one that waits. A compositor holds what it keeps of a preview, which the platform's figure lacks: it is
+    /// counted in, as it is in the preview's place ([`previews::places`]).
     all: u64,
+    /// What there is for them and the caches beside the previews as those drew when the last export was let in, less what more
+    /// the previews have found room for since. A place is what a frame is counted at, which is more than it takes: by `all` and
+    /// the places alone the caches would let go of layers as an export is let in that fits beside them.
+    beside: u64,
     /// The most there was found to be as one of them was let in, or one before them whose memory may not have shown since.
     /// What an export held as another was let in, or left as it ended, is missing from `all` and not from this: `all` rises
     /// to this as that shows, and no further, since whatever shows beyond it some other part of the app has let go of, and
@@ -432,23 +497,59 @@ struct Sums {
     known: u64,
     /// How many of its exports have ended.
     ended: u64,
+    /// The most the caches held as a preview was weighed beside them, or one of them beside a preview: the layers it shows,
+    /// the GPU's copies of which are in what it takes.
+    shown: u64,
 }
 
 impl Sums {
-    /// The bytes the exports leave.
-    fn rest(&self) -> u64 {
-        self.all.saturating_sub(self.claimed)
+    /// The bytes that the exports leave the caches, and previews whose places come to `places`.
+    fn unclaimed(&self, places: u64) -> u64 {
+        self.all.saturating_sub(places).max(self.beside).saturating_sub(self.claimed)
     }
 
-    /// The bytes of them the caches may keep: all or, where the GPU has a copy of each layer, half.
-    fn left(&self) -> u64 {
-        self.rest() / if self.on_the_gpu { 2 } else { 1 }
+    /// The bytes of those the caches may keep: all or, where the GPU has a copy of each layer, half of what is past the
+    /// layers of a preview. One whose layers they let go of renders them again with every frame.
+    fn left(&self, places: u64) -> u64 {
+        let rest = self.unclaimed(places);
+        let shown = if self.on_the_gpu { self.shown.min(rest) } else { rest };
+        shown.saturating_add(rest.saturating_sub(shown) / 2)
     }
 }
 
 impl Room {
     fn sums(&self) -> MutexGuard<'_, Sums> {
         self.sums.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// [`Sums::unclaimed`] beside the previews there are. Their places are read under the sums, so none is granted meanwhile.
+    fn unclaimed(&self) -> u64 {
+        let sums = self.sums();
+        sums.unclaimed(previews::places(self.caches))
+    }
+
+    /// [`Sums::left`] beside them. With no export under way that is all, but beside a preview that goes on, whose layers the GPU
+    /// has as well.
+    fn left(&self) -> u64 {
+        let sums = self.sums();
+        if sums.under_way > 0 || sums.claimed > 0 {
+            return sums.left(previews::places(self.caches));
+        }
+        let Some((places, shown)) = previews::go_on_with(self.caches) else { return u64::MAX };
+        Sums { all: sums.all, shown, on_the_gpu: true, ..Sums::default() }.left(places)
+    }
+}
+
+/// What there is as an export is let in or the caches are asked for its memory: [`Sums::all`] and [`Sums::beside`].
+#[derive(Clone, Copy, Debug, Default)]
+struct There {
+    all: u64,
+    beside: u64,
+}
+
+impl There {
+    fn less(self, bytes: u64) -> Self {
+        Self { all: self.all.saturating_sub(bytes), beside: self.beside.saturating_sub(bytes) }
     }
 }
 
@@ -490,9 +591,14 @@ impl Drop for Place {
             let_go(&self.room);
         }
         let mut sums = self.room.sums();
+        sums.under_way = sums.under_way.saturating_sub(1);
+        if sums.under_way == 0 {
+            previews::ask_again(self.room.caches);
+        }
         sums.claimed = sums.claimed.saturating_sub(self.claim.bytes);
         sums.layers = sums.layers.saturating_sub(self.claim.layers);
         sums.all = sums.all.saturating_sub(self.claim.bytes);
+        sums.beside = sums.beside.saturating_sub(self.claim.bytes);
         sums.ended += 1;
     }
 }
@@ -526,7 +632,7 @@ impl<'a> OwnCaches<'a> {
 
     /// Holds them to what there is for them now, where a frame's `layers` take more, or did before.
     fn hold(&self, layers: usize) {
-        let left = self.room.sums().left();
+        let left = self.room.left();
         let left = usize::try_from(left).unwrap_or(usize::MAX);
         if layers > left {
             self.held.set(true);
@@ -543,7 +649,7 @@ impl Drop for OwnCaches<'_> {
     }
 }
 
-/// The rooms of the exports under way. An export is weighed and takes its place under one lock, so no two are let in on
+/// The rooms of the exports under way and of the previews that go on. An export is weighed and takes its place under one lock, so no two are let in on
 /// one memory.
 static ROOMS: Mutex<Vec<Weak<Room>>> = Mutex::new(Vec::new());
 
@@ -563,16 +669,101 @@ fn last_let_go(caches: &Accountant) -> Option<(Instant, u64)> {
     LET_GO.lock().unwrap_or_else(PoisonError::into_inner).get(&std::ptr::from_ref(caches).addr()).copied()
 }
 
-/// The rooms of the exports under way, those whose exports have ended left out.
+/// The rooms that stand still, those left out whose exports have ended and whose previews rest.
 fn rooms() -> MutexGuard<'static, Vec<Weak<Room>>> {
     let mut rooms = ROOMS.lock().unwrap_or_else(PoisonError::into_inner);
     rooms.retain(|room| room.strong_count() > 0);
     rooms
 }
 
-/// The room of the exports beside `caches`, while there is one under way.
+/// The room beside `caches`, while an export or a preview has it.
 fn room_beside(rooms: &[Weak<Room>], caches: &Accountant) -> Option<Arc<Room>> {
     rooms.iter().filter_map(Weak::upgrade).find(|room| std::ptr::eq(room.caches, caches))
+}
+
+/// The room beside `caches` as a preview asks for its place there, which it is the first to where `rooms` has none, with the
+/// bytes that the caches hold and those the platform reports.
+fn as_a_preview_asks(rooms: &mut Vec<Weak<Room>>, caches: &'static Accountant, memory: fn() -> Result<u64, String>) -> (Arc<Room>, u64, u64) {
+    let room = room_beside(rooms, caches).unwrap_or_else(|| {
+        let room = Room::beside(caches, Sums::default());
+        rooms.push(Arc::downgrade(&room));
+        room
+    });
+    let (held, reported) = (held_by(caches), memory().unwrap_or(u64::MAX));
+    let mut sums = room.sums();
+    if sums.under_way == 0 {
+        // Of what a compositor holds between two frames there is no more to tell than that it is a part of the largest. So what
+        // there was found to be stands for as long as the figure does not say otherwise.
+        let there = held.saturating_add(reported);
+        let (kept, most) = previews::held(caches);
+        *sums = Sums { all: sums.all.max(there.saturating_add(kept)).min(there.saturating_add(most)), ..Sums::default() };
+    }
+    drop(sums);
+    (room, held, reported)
+}
+
+/// What a preview may take of a [`Room`], as it asks for a place there.
+pub(crate) struct Asked {
+    /// The bytes nobody takes and the caches do not keep, unless there are fewer already than others may take.
+    pub(crate) left: Option<u64>,
+    /// What the platform reports, where that has a say.
+    pub(crate) reported: Option<u64>,
+}
+
+/// Whether a preview's frame, whose `layers` take so many bytes in `caches`, has its room beside them, and beside the exports
+/// under way and the places of previews, whose memory the platform's figure may have as available. `takes` answers by how much the
+/// preview's place has grown for the frame, or `None`. No export is let in meanwhile, so none is let in on what this one takes. A
+/// figure the platform cannot give holds back no frame.
+///
+/// The caches are not asked for the memory beside an export. With none under way they let go of what they keep past the layers of
+/// the frame, and stay off its place for as long as what this answers is held.
+pub(crate) fn beside_exports(
+    caches: &'static Accountant,
+    memory: fn() -> Result<u64, String>,
+    layers: u64,
+    takes: impl FnOnce(Asked) -> Option<u64>,
+) -> Option<Option<Arc<Room>>> {
+    let mut rooms = rooms();
+    let (room, held, reported) = as_a_preview_asks(&mut rooms, caches, memory);
+    // The caches find a place that has grown and what it is taken from together.
+    let mut sums = room.sums();
+    let places = previews::places(caches);
+    if sums.under_way > 0 {
+        let shown = held.max(layers);
+        let more = takes(Asked { left: sums.unclaimed(places).checked_sub(shown), reported: Some(reported) })?;
+        sums.beside = sums.beside.saturating_sub(more);
+        sums.shown = sums.shown.max(shown);
+        return Some(None);
+    }
+    takes(Asked { left: sums.all.checked_sub(places.saturating_add(layers)), reported: None })?;
+    drop(sums);
+    caches.balance();
+    // A render may hold what they would let go of.
+    (held_by(caches) <= room.left()).then_some(Some(room))
+}
+
+/// Has `caches` leave a frame of a preview that the CPU draws, `layers` of whose bytes are theirs, all they can. `takes` hears
+/// what the exports under way and the places of previews leave the frame and the caches together, and answers by how much the
+/// preview's place has grown for it. Where no export is under way it hears nothing and answers what the frame takes.
+pub(crate) fn make_room(caches: &'static Accountant, memory: fn() -> Result<u64, String>, layers: u64, takes: impl FnOnce(Option<u64>) -> u64) {
+    let mut rooms = rooms();
+    let (room, ..) = as_a_preview_asks(&mut rooms, caches, memory);
+    let mut sums = room.sums();
+    let under_way = sums.under_way > 0;
+    let left = under_way.then(|| sums.unclaimed(previews::places(caches)));
+    let more = takes(left);
+    sums.shown = sums.shown.max(layers);
+    if under_way {
+        sums.beside = sums.beside.saturating_sub(more)
+    } else {
+        sums.claimed = more
+    }
+    drop(sums);
+    caches.balance();
+    if !under_way {
+        // They keep what they will once it is drawn, and no export is weighed before.
+        room.sums().claimed = 0;
+    }
 }
 
 /// How long an export waits before each look at whether the caches have made its room. The first look follows a
@@ -590,11 +781,34 @@ fn wanted(progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> {
     if progress(0, 0) { Ok(()) } else { Err(CANCELLED.into()) }
 }
 
+/// The same for what is done again and again: whoever listens is woken by every report, and none of it takes as long as that
+/// is worth.
+fn now_and_then(progress: &mut dyn FnMut(u64, u64) -> bool) -> impl FnMut() -> Result<(), String> {
+    let mut asked = Instant::now();
+    move || {
+        if asked.elapsed() < LOOKS_AGAIN {
+            return Ok(());
+        }
+        asked = Instant::now();
+        wanted(progress)
+    }
+}
+
 /// Stands still for `time`, unless the export's caller stops it first.
 fn pause(time: Duration, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), String> {
     wanted(progress)?;
     std::thread::sleep(time);
     Ok(())
+}
+
+impl Room {
+    /// The one beside `caches`, with such sums to begin with.
+    fn beside(caches: &'static Accountant, sums: Sums) -> Arc<Self> {
+        let room = Arc::new(Self { caches, sums: Mutex::new(sums) });
+        let holder: Arc<dyn MemoryHolder> = room.clone();
+        caches.register(&holder);
+        room
+    }
 }
 
 /// What the caches `caches` counts hold. What an export's room takes of the budget is nothing a cache could give.
@@ -608,7 +822,7 @@ impl MemoryHolder for Room {
     }
     fn bytes(&self) -> usize {
         // More than an address space holds is more than a budget.
-        usize::try_from(self.sums().left()).map_or(0, |left| self.caches.budget().saturating_sub(left))
+        usize::try_from(self.left()).map_or(0, |left| self.caches.budget().saturating_sub(left))
     }
     fn oldest(&self) -> Option<Candidate> {
         None
@@ -631,6 +845,8 @@ struct Reading {
     first: u64,
     holds: u64,
     second: u64,
+    /// What the compositors of previews kept both before and after that, which the figures lack.
+    kept: u64,
 }
 
 impl Reading {
@@ -651,6 +867,23 @@ impl Reading {
     fn most(&self) -> u64 {
         self.held.saturating_add(self.first).max(self.holds.saturating_add(self.second))
     }
+
+    /// What there is for the previews too.
+    fn all(&self) -> u64 {
+        self.least().saturating_add(self.kept)
+    }
+
+    /// The same with no figure above `figure`.
+    fn no_more_than(&self, figure: u64) -> Self {
+        Self { first: self.first.min(figure), second: self.second.min(figure), ..*self }
+    }
+}
+
+/// What an export that is weighed saw of the previews that go on: the least the platform reported as each drew a whole frame,
+/// all of them at once, and those it saw.
+struct Seen {
+    least: u64,
+    previews: previews::Watched,
 }
 
 /// What an export was let in with, for every job made of it. Its drop is the export's end.
@@ -745,45 +978,90 @@ impl PooledExporter {
     /// waits is weighed afresh at every look, by this one rule whether the caches have made it a room or not.
     fn weigh(&self, frame: &Frame, lasting: u64, cores: usize, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(usize, u64, Place), String> {
         let need = frame_need(frame);
+        let begun = Instant::now();
         let mut lasting = lasting;
         // Its place once the caches were asked for its memory, whether they have made the whole of its room or a part, and
         // whether they were asked again.
         let mut asked: Option<(Place, bool)> = None;
+        // What was left as the previews that go on last drew a frame, and whether that was looked at since the last weighing.
+        let (mut seen, mut afresh): (Option<Seen>, bool) = (None, false);
+        // Since when nothing was on its way that a look at them would have missed, and what the other exports claimed then.
+        let (mut looks_from, mut claimed_then) = (begun, 0);
         loop {
             let mut rooms = rooms();
+            // Before the figure is read, since a preview that rests gives up its place for this one.
+            let playing = previews::go_on_as_one_is_weighed(self.caches);
+            let previewed = playing.is_some();
             // All but its own claim, which its place stands for.
             let claimed = room_beside(&rooms, self.caches).map_or(0, |room| room.sums().claimed);
             let others = claimed.saturating_sub(asked.as_ref().map_or(0, |(place, _)| place.claim.bytes));
+            // What was seen as another export held its memory is less than there is now by that.
+            if others < claimed_then || self.known_before().is_some() {
+                looks_from = Instant::now();
+            }
+            claimed_then = others;
             // The platform counts as the app's the freed memory its allocator keeps. It is asked for that after the count,
             // so that no memory is in neither, and once: it has nothing more to give for the second figure.
             let reading = self.read(give_back_freed_memory).map_err(|why| unread(frame, &why))?;
+            let all = reading.all();
+            // Between two frames of a preview the platform reports what the next one takes as available.
+            let reading = match playing {
+                Some(takes) => reading.no_more_than(seen.as_ref().map_or_else(|| reading.reported().saturating_sub(takes), |seen| seen.least)),
+                None => reading,
+            };
             let (reported, least, most) = (reading.reported(), reading.least(), reading.most());
             // What the frames of this one may not take. The figure leaves out what the others hold of their claims already,
             // so what is left may be less than there is.
             let taken = others.saturating_add(lasting);
-            let available = reported.saturating_sub(taken);
-            let threads = pool_size(available.min(for_frames(least.saturating_sub(taken), self.caches.budget())), frame, asked.as_ref().map_or(cores, |_| 1));
-            if refusal(available, frame, threads).is_none() {
-                return Ok((threads, lasting, self.place(&mut rooms, asked, Claim::of(frame, threads, lasting), least, claimed)));
+            // Beside a preview that goes on the caches must have room for the layers of this one too, and the GPU for its copies:
+            // they would let go of the preview's for them, which it renders again with every frame then.
+            let own_layers = if previewed { times(frame.layers, if frame.on() == Compositor::Gpu { 2 } else { 1 }) } else { 0 };
+            let available = reported.saturating_sub(taken).saturating_sub(own_layers);
+            // An export takes a thread more to end sooner. Where another engine may preview it leaves the GPU room for a frame
+            // as large as its own, since one that has none is several times as slow. That makes no export wait or fail: its
+            // first thread is weighed without it.
+            let for_a_preview = if previews::may_play(self.caches) { plain_preview(frame) } else { 0 };
+            let for_all = for_frames(least.saturating_sub(taken).saturating_sub(for_a_preview), self.caches.budget());
+            let threads = pool_size(available.min(for_all), frame, asked.as_ref().map_or(cores, |_| 1));
+            let fits = refusal(available, frame, threads).is_none();
+            // Where not every thread has its room beside the most a frame of theirs may take, what one does take decides.
+            if previewed && !std::mem::take(&mut afresh) && !(fits && threads == cores) && looks_from.elapsed() < previews::ENDS_WITHIN {
+                drop(rooms);
+                (seen, afresh) = (self.seen_as_previews_draw(frame, looks_from, progress)?.or(seen), true);
+                continue;
+            }
+            if fits {
+                // Let in on what smaller frames left, it leaves none for a larger one: such a preview is weighed by its place, or
+                // looked at once more.
+                if previewed && seen.take_if(|seen| !seen.previews.hold(self.caches)).is_some() {
+                    continue;
+                }
+                let shown = if previewed { reading.held.min(reading.holds) } else { 0 };
+                return Ok((threads, lasting, self.place(&mut rooms, asked, Claim::of(frame, threads, lasting), There { all, beside: least }, claimed, shown)));
             }
             // The least the export may take: one frame, and what lasts beside it.
             let least_claim = need.saturating_add(lasting);
-            let on_its_way = self.known_before().is_some();
+            // A preview leaves its memory as it ends, which one that plays may never do.
+            let on_its_way = self.known_before().is_some() || previewed && begun.elapsed() < previews::ENDS_WITHIN;
             // The figure may rise by less than the caches let go of, as something else takes some of it, and a render may
             // hold a part of the room. So they are asked once more where nothing is on its way that might do, and for all
             // they hold: each asking may take the whole time a figure has to show it, so there is no third.
-            let all = match &asked {
-                None => (least_claim <= most).then_some(least),
+            let there = match &asked {
+                _ if previewed => None,
+                None => (least_claim <= most).then_some(There { all, beside: least }),
                 Some((_, true)) => None,
                 // No figure rises here, so what they let go of at first counts towards the same room.
-                Some((place, _)) if self.shows_within.is_none() => Some(place.room.sums().all),
-                Some(_) => (least_claim <= most && !on_its_way).then_some(0),
+                Some((place, _)) if self.shows_within.is_none() => {
+                    let sums = place.room.sums();
+                    Some(There { all: sums.all, beside: sums.beside })
+                }
+                Some(_) => (least_claim <= most && !on_its_way).then(There::default),
             };
             if others == 0
-                && let Some(all) = all
+                && let Some(there) = there
             {
                 let again = asked.is_some();
-                let place = self.place(&mut rooms, asked, Claim::of(frame, 1, lasting), all, claimed);
+                let place = self.place(&mut rooms, asked, Claim::of(frame, 1, lasting), there, claimed, 0);
                 drop(rooms);
                 // Where the figure never shows what the caches let go of, that they have is all there is to go by.
                 if self.made(&place, reading.held.max(reading.holds), progress)? && self.shows_within.is_none() {
@@ -797,10 +1075,10 @@ impl PooledExporter {
             if !on_its_way {
                 // What the frame lacks may be another export's, which gives it as it ends.
                 if (others == 0 || least_claim > most.saturating_add(others))
-                    && let Some(refused) = refusal(reported.saturating_sub(lasting), frame, 1)
+                    && let Some(refused) = refusal(reported.saturating_sub(lasting).saturating_sub(own_layers), frame, 1)
                 {
                     if lasting == 0 {
-                        return Err(refused);
+                        return Err(if previewed { format!("{refused} while another engine previews") } else { refused });
                     }
                     // The frame may still have its room without it, and is weighed as if it had never been asked for.
                     (lasting, asked) = (0, None);
@@ -814,6 +1092,18 @@ impl PooledExporter {
         }
     }
 
+    /// What the platform reports as each preview that goes on draws a whole frame, or `None` where one has not by the time an
+    /// export waits for it that looks at them since `begun`.
+    fn seen_as_previews_draw(&self, frame: &Frame, begun: Instant, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Option<Seen>, String> {
+        let mut least = u64::MAX;
+        let mut wants = now_and_then(progress);
+        let previews = previews::as_they_draw(self.caches, begun, || {
+            least = least.min((self.memory)().map_err(|why| unread(frame, &why))?);
+            wants()
+        })?;
+        Ok(previews.map(|previews| Seen { least: least.saturating_sub(previews.unseen_together()), previews }))
+    }
+
     /// What there was known to be before the memory that was let go of last, for as long as the platform may still count that
     /// as the app's.
     fn known_before(&self) -> Option<u64> {
@@ -823,10 +1113,11 @@ impl PooledExporter {
 
     /// What the caches hold and the platform reports now, with `counted` called once the caches are first counted.
     fn read(&self, counted: impl FnOnce()) -> Result<Reading, String> {
-        let held = held_by(self.caches);
+        let (held, before) = (held_by(self.caches), previews::kept(self.caches));
         counted();
         let first = (self.memory)()?;
-        Ok(Reading { held, first, holds: held_by(self.caches), second: (self.memory)()? })
+        let (holds, second) = (held_by(self.caches), (self.memory)()?);
+        Ok(Reading { held, first, holds, second, kept: before.min(previews::kept(self.caches)) })
     }
 
     /// Leaves the caches what has shown of the memory that was missing as the last export beside `room` was let in, or that
@@ -842,34 +1133,36 @@ impl PooledExporter {
             // One that has ended since may have taken its memory after the reading, which then has it as available. The next
             // report reads again.
             if sums.ended == ended {
-                sums.all = reading.least().min(sums.known).max(sums.all);
+                sums.all = reading.all().min(sums.known).max(sums.all);
             }
         }
     }
 
-    /// The place among those of `rooms` of an export that may take its `claim`, where there are `all` bytes for the exports
-    /// under way and the caches: the one it has already, where they were `asked` for its memory. As that was read, all places
-    /// together had `claimed`, that one among them.
-    fn place(&self, rooms: &mut Vec<Weak<Room>>, asked: Option<(Place, bool)>, claim: Claim, all: u64, claimed: u64) -> Place {
+    /// The place among those of `rooms` of an export that may take its `claim`, where `there` is so much: the one it has
+    /// already, where the caches were `asked` for its memory. As that was read, all places together had `claimed`, that one among
+    /// them, and a preview that goes on had its copies of the `shown` bytes the caches held.
+    fn place(&self, rooms: &mut Vec<Weak<Room>>, asked: Option<(Place, bool)>, claim: Claim, there: There, claimed: u64, shown: u64) -> Place {
         let room = room_beside(rooms, self.caches).unwrap_or_else(|| {
-            let known = self.known_before().unwrap_or(all);
-            let room = Arc::new(Room { caches: self.caches, sums: Mutex::new(Sums { claimed: 0, layers: 0, on_the_gpu: false, all, known, ended: 0 }) });
-            let holder: Arc<dyn MemoryHolder> = room.clone();
-            self.caches.register(&holder);
+            let room = Room::beside(self.caches, Sums::default());
             rooms.push(Arc::downgrade(&room));
             room
         });
         {
             let mut sums = room.sums();
+            if sums.under_way == 0 {
+                *sums = Sums { known: self.known_before().unwrap_or_default(), ..Sums::default() };
+            }
             // None is let in meanwhile, but one may have ended, and have taken its memory after the reading: its claim is not there
             // until it shows.
-            sums.all = all.saturating_sub(claimed.saturating_sub(sums.claimed));
+            There { all: sums.all, beside: sums.beside } = there.less(claimed.saturating_sub(sums.claimed));
             if asked.is_none() {
+                sums.under_way += 1;
                 sums.claimed = sums.claimed.saturating_add(claim.bytes);
                 sums.layers = sums.layers.saturating_add(claim.layers);
                 sums.on_the_gpu |= claim.on == Compositor::Gpu;
             }
-            sums.known = sums.known.max(all);
+            sums.known = sums.known.max(there.all);
+            sums.shown = sums.shown.max(shown);
         }
         asked.map_or_else(|| Place { room, claim, let_in: false }, |(place, _)| place)
     }
@@ -886,7 +1179,7 @@ impl PooledExporter {
             if holds < held {
                 let_go(&place.room);
             }
-            if holds <= place.room.sums().rest() {
+            if holds <= place.room.unclaimed() {
                 return Ok(true);
             }
         }
@@ -1006,7 +1299,7 @@ pub(crate) mod tests {
     const PLENTY: u64 = 256 * FULL_HD_NEED;
 
     /// A frame of no size that needs so many bytes on `on`, and as many on the CPU where that is the GPU's.
-    fn bare(on: Compositor, past: u64, layers: u64) -> Frame {
+    pub(crate) fn bare(on: Compositor, past: u64, layers: u64) -> Frame {
         let on_the_gpu = (on == Compositor::Gpu).then_some(OnTheGpu { past, at_once: 1 });
         Frame { width: 16, height: 16, bytes: 0, past, on_the_gpu, layers }
     }
@@ -1102,25 +1395,7 @@ pub(crate) mod tests {
         body: impl FnOnce(&ExportJob) -> R,
     ) -> R {
         let footage = MediaPool::new();
-        let job = ExportJob {
-            strict_footage: false,
-            stop: None,
-            project,
-            footage: &footage,
-            expr: None,
-            staged_timeline: false,
-            item,
-            accel,
-            path,
-            storage: None,
-            label: "#1 A".into(),
-            nested_switches: false,
-            caches: None,
-            renderer: None,
-            gpu_frames: None,
-            cache_budget: None,
-        };
-        body(&job)
+        body(&ExportJob { accel, label: "#1 A".into(), ..job_alone(project, &footage, item, path) })
     }
 
     /// The job's frame, for a caller that never stops the count.
@@ -1434,25 +1709,32 @@ pub(crate) mod tests {
             Self::with(items, 0, false, caches)
         }
 
-        fn with(items: usize, in_use: usize, protected: bool, caches: &Accountant) -> Arc<Self> {
+        pub(crate) fn with(items: usize, in_use: usize, protected: bool, caches: &Accountant) -> Arc<Self> {
             let cache = Arc::new(Self { items: items.into(), in_use: in_use.into(), protected });
             let holder: Arc<dyn MemoryHolder> = cache.clone();
             caches.register(&holder);
             cache
         }
 
-        fn items(&self) -> usize {
+        pub(crate) fn items(&self) -> usize {
             self.items.load(Ordering::SeqCst)
         }
 
         /// The most of 40 items that `caches` leaves it as it takes on one after the other.
-        fn most(&self, caches: &Accountant) -> usize {
+        pub(crate) fn most(&self, caches: &Accountant) -> usize {
             let kept = (self.items()..=40).map(|items| {
                 self.items.store(items, Ordering::SeqCst);
                 caches.balance();
                 self.items()
             });
             kept.max().unwrap_or_default()
+        }
+
+        /// Whether `caches` leave it one item more.
+        pub(crate) fn takes_on_another(&self, caches: &Accountant) -> bool {
+            let before = self.items.fetch_add(1, Ordering::SeqCst);
+            caches.balance();
+            self.items() > before
         }
 
         /// Keep a hundred items more, as a render keeps its layers, and answer how many `caches` leave it.
@@ -1532,13 +1814,13 @@ pub(crate) mod tests {
     }
 
     /// The platform has back whatever was let go of beside `caches`.
-    fn settle(caches: &Accountant) {
+    pub(crate) fn settle(caches: &Accountant) {
         LET_GO.lock().unwrap().remove(&std::ptr::from_ref(caches).addr());
     }
 
     /// Whether an export waits for the platform to have back what `caches` let go of for it.
     fn one_waits(caches: &Accountant) -> bool {
-        room_beside(&rooms(), caches).is_some_and(|room| held_by(caches) <= room.sums().left())
+        room_beside(&rooms(), caches).is_some_and(|room| held_by(caches) <= room.left())
     }
 
     pub(crate) fn until(what: &str, so: impl Fn() -> bool) {
@@ -1575,14 +1857,35 @@ pub(crate) mod tests {
 
     /// The export of `frame` let in beside `caches` on what `memory` shows `shows_within` a time, or refused; it is stopped
     /// where it would wait for another.
-    fn admit(
+    pub(crate) fn admit(
         caches: &'static Accountant,
         memory: fn() -> Result<u64, String>,
         shows_within: Option<Duration>,
         frame: &Frame,
     ) -> Result<PooledExporter, String> {
-        let goes_on = room_beside(&rooms(), caches).is_none();
+        let goes_on = room_beside(&rooms(), caches).is_none_or(|room| room.sums().under_way == 0);
         PooledExporter::beside(caches, recording(1), memory, shows_within).admit(Some(frame), 0, &mut ending(&mut |_, _| goes_on))
+    }
+
+    /// The same for a frame of the CPU's that needs so many items, for as long as `progress` has it wait.
+    pub(crate) fn admit_while(
+        caches: &'static Accountant,
+        memory: fn() -> Result<u64, String>,
+        shows_within: Option<Duration>,
+        items: usize,
+        progress: &mut dyn FnMut(u64, u64) -> bool,
+    ) -> Result<PooledExporter, String> {
+        PooledExporter::beside(caches, recording(1), memory, shows_within).admit(Some(&needing((items * ITEM) as u64)), 0, progress)
+    }
+
+    /// Has the export `exporter` was let in for look at the memory as it does with each frame.
+    pub(crate) fn look_again(exporter: &PooledExporter) {
+        exporter.look_again(&exporter.admitted.as_ref().expect("it was let in").place.room);
+    }
+
+    /// The bytes the exports under way beside `caches` and the previews that go on leave those, where there is one.
+    pub(crate) fn left_beside(caches: &Accountant) -> Option<u64> {
+        room_beside(&rooms(), caches).map(|room| room.left()).filter(|left| *left < u64::MAX)
     }
 
     /// The GPU has a texture of every layer it draws from the caches, for as long as they hold it.
@@ -1745,6 +2048,11 @@ pub(crate) mod tests {
     /// The claim of an export on the CPU of a composition with no layer.
     fn plain(bytes: u64) -> Claim {
         Claim { bytes, layers: 0, on: Compositor::Cpu }
+    }
+
+    /// What an export holds for a whole look as it is weighed, whose drop is the end of that.
+    pub(crate) fn as_one_is_weighed() -> impl Sized {
+        rooms()
     }
 
     /// What the export `exporter` was let in for has claimed.
@@ -2059,6 +2367,33 @@ pub(crate) mod tests {
         assert_eq!(threads_of(&second), 3.min(cores), "their part is of the 59 items the first export leaves, and not of all 90");
     }
 
+    /// Of a composition whose frame needs ten items on the CPU a preview takes twenty on the GPU.
+    #[test]
+    fn an_export_takes_no_second_thread_out_of_the_room_of_a_preview_another_engine_may_begin() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static PHONE: AtomicUsize = AtomicUsize::new(0);
+        let runs = |items| {
+            PHONE.store(items, Ordering::SeqCst);
+            let figure = || phone(PHONE.load(Ordering::SeqCst), &CACHES);
+            threads_of(&let_in(&CACHES, figure, 10, &mut |_, _| panic!("there is memory for it")).expect("there is memory for it"))
+        };
+        let all = [90, 60, 30, 10].map(runs);
+        let cores = rayon::current_num_threads();
+        assert_eq!(all, [6, 4, 2, 1].map(|threads: usize| threads.min(cores)), "with no other engine");
+
+        let previews = previews::tests::on(&CACHES, || phone(PHONE.load(Ordering::SeqCst), &CACHES));
+        assert_eq!([90, 60, 30, 10].map(runs), all, "the other engine has no GPU");
+        previews.begin(|| {});
+        let beside = [4, 2, 1, 1].map(|threads: usize| threads.min(cores));
+        assert_eq!([90, 60, 30, 10].map(runs), beside, "of what a preview leaves, less the caches' part");
+        let exports = previews.rest();
+        assert_eq!([90, 60, 30, 10].map(runs), all, "the other engine exports too");
+        drop(exports);
+        assert_eq!([90, 60, 30, 10].map(runs), beside, "its export has ended");
+        previews.end();
+        assert_eq!([90, 60, 30, 10].map(runs), all, "its GPU is gone");
+    }
+
     /// The caches have the memory of either again once the figure shows it, and not as the export ends: until then a render
     /// may take all the claim of the one that is left, and the phone still counts what the other held as the app's.
     #[test]
@@ -2333,20 +2668,21 @@ pub(crate) mod tests {
     #[test]
     fn as_an_export_is_let_in_beside_others_the_caches_are_never_left_less() {
         static CACHES: Accountant = Accountant::new(usize::MAX);
+        let there = |bytes| There { all: bytes, beside: bytes };
         let exporter = PooledExporter::beside(&CACHES, recording(1), two_short, Some(SOON));
-        let first = exporter.place(&mut rooms(), None, plain(4), 10, 0);
+        let first = exporter.place(&mut rooms(), None, plain(4), there(10), 0, 0);
         let goes_on = AtomicBool::new(true);
         std::thread::scope(|together| {
             let least = together.spawn(|| {
-                let mut least = first.room.sums().left();
+                let mut least = first.room.left();
                 while goes_on.load(Ordering::SeqCst) {
-                    least = least.min(first.room.sums().left());
+                    least = least.min(first.room.left());
                 }
                 least
             });
-            let others: Vec<_> = (1..10_000).map(|others| exporter.place(&mut rooms(), None, plain(4), 10 + 4 * others, 4 * others)).collect();
+            let others: Vec<_> = (1..10_000).map(|others| exporter.place(&mut rooms(), None, plain(4), there(10 + 4 * others), 4 * others, 0)).collect();
             goes_on.store(false, Ordering::SeqCst);
-            assert_eq!((least.join().unwrap(), first.room.sums().left()), (6, 6), "beside {} exports", others.len());
+            assert_eq!((least.join().unwrap(), first.room.left()), (6, 6), "beside {} exports", others.len());
         });
     }
 
