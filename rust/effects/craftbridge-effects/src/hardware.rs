@@ -589,7 +589,7 @@ impl Exporter for HardwareExporter {
         // with the frames, since nothing is weighed again after this: an export the device declines keeps that part
         // until it ends, unused.
         let plan = self.choice.chosen().then(|| Plan::of(job).ok()).flatten();
-        let frame = frame_of(job, progress)?;
+        let frame = frame_of(job, None, progress)?;
         let sound = plan.as_ref().map_or(0, |plan| plan.sound_beside(frame.as_ref().map_or(0, frame_need)));
         let admitted = Self::over(self.pooled.admit(frame.as_ref(), sound, progress)?, self.choice.clone());
         if let Some(plan) = plan.filter(|_| admitted.pooled.may_hold(sound))

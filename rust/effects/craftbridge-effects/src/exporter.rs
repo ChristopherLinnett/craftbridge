@@ -68,6 +68,7 @@ use craftbridge_core::{BesideTheAllocator, FREED_MEMORY_SHOWS_WITHIN, available_
 use effectcraft_engine::project::Project;
 use effectcraft_engine::project::render_queue::{OutputFormat, RenderQueueItem, RenderSettings};
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture, RunCaches};
+use effectcraft_engine::time::Tick;
 use effectcraft_render::memory::{Accountant, Candidate, MemoryHolder};
 use effectcraft_render::{FootageSource, LayerCache};
 
@@ -398,20 +399,21 @@ fn unread(frame: &Frame, why: &str) -> String {
 /// without rendering a picture.
 ///
 /// Looks at every frame the job writes ([`past_a_plain_frame`]), so it is asked once for a job, and a long job's caller
-/// can stop it meanwhile through `progress`.
-pub(crate) fn frame_of(job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Option<Frame>, String> {
-    frame_on(job, Compositor::of(job.project.settings.gpu_acceleration, job.accel.is_some()), progress)
+/// can stop it meanwhile through `progress`. A preview is drawn at a time between two of them as well, so it says which it
+/// is `at`.
+pub(crate) fn frame_of(job: &ExportJob, at: Option<&[Tick]>, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Option<Frame>, String> {
+    frame_on(job, Compositor::of(job.project.settings.gpu_acceleration, job.accel.is_some()), at, progress)
 }
 
 /// [`frame_of`] a job that `on` renders.
-fn frame_on(job: &ExportJob, on: Compositor, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Option<Frame>, String> {
+fn frame_on(job: &ExportJob, on: Compositor, at: Option<&[Tick]>, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Option<Frame>, String> {
     let Some(comp) = job.project.comp(job.item.comp).filter(|_| !job.item.output.format.is_audio_only()) else { return Ok(None) };
     let pixels = |(width, height): (u32, u32)| u64::from(width).saturating_mul(u64::from(height));
     let rendered = job.item.settings.output_size(comp);
     let written = job.item.output.output_size(comp, &job.item.settings);
     let (width, height) = if pixels(written) > pixels(rendered) { written } else { rendered };
     let bytes = pixels((width, height)).saturating_mul(BYTES_PER_PIXEL);
-    let past = past_a_plain_frame(job, on == Compositor::Gpu, &mut now_and_then(progress))?;
+    let past = past_a_plain_frame(job, on == Compositor::Gpu, at, &mut now_and_then(progress))?;
     let [held, on_the_cpu, layers] = [past.held, past.on_the_cpu, past.layers].map(|pixels| pixels.saturating_mul(BYTES_PER_PIXEL));
     let at_once = gpu_at_once(std::env::var(GPU_AT_ONCE_SET_BY).ok().as_deref(), job.gpu_frames);
     let on_the_gpu = (on == Compositor::Gpu).then_some(OnTheGpu { past: held, at_once });
@@ -456,8 +458,8 @@ const ROOM: &str = "export frames";
 
 /// What the exports under way beside some caches may take, and the previews that go on. The caches may keep what there is past
 /// that, whatever budget an engine of the process sets meanwhile: the accountant counts the rest of the budget as memory in
-/// use. It lasts as long as one of those exports or, with none under way, as a preview whose place it was found to have, since
-/// the list and the accountant both hold it weakly.
+/// use. It lasts as long as one of those exports or, with none under way, as a preview whose place it was found to have or
+/// which the CPU has worked for, since the list and the accountant both hold it weakly.
 pub(crate) struct Room {
     caches: &'static Accountant,
     /// Under one lock, so that no one finds an export let in and not the memory it was let in on: the caches would let go of
@@ -470,6 +472,8 @@ pub(crate) struct Room {
 struct Sums {
     /// How many exports are under way. With none, `all` is what there is for the previews and the caches, and no more is noted.
     under_way: u64,
+    /// Whether the caches are to come within what a frame leaves them that the CPU begins with no export under way.
+    makes_room: bool,
     /// What all of its exports may take between them.
     claimed: u64,
     /// What the layers of their frames in flight take in the caches.
@@ -482,9 +486,9 @@ struct Sums {
     /// within for one that waits. A compositor holds what it keeps of a preview, which the platform's figure lacks: it is
     /// counted in, as it is in the preview's place ([`previews::places`]).
     all: u64,
-    /// What there is for them and the caches beside the previews as those drew when the last export was let in, less what more
-    /// the previews have found room for since. A place is what a frame is counted at, which is more than it takes: by `all` and
-    /// the places alone the caches would let go of layers as an export is let in that fits beside them.
+    /// What there is for them and the caches beside the previews as those drew when the last export was let in, from which goes what
+    /// each takes more since. A place is what a frame is counted at, which is more than it takes: by `all` and the places alone
+    /// the caches would let go of layers as an export is let in that fits beside them.
     beside: u64,
     /// The most there was found to be as one of them was let in, or one before them whose memory may not have shown since.
     /// What an export held as another was let in, or left as it ended, is missing from `all` and not from this: `all` rises
@@ -503,14 +507,15 @@ struct Sums {
 }
 
 impl Sums {
-    /// The bytes that the exports leave the caches, and previews whose places come to `places`.
-    fn unclaimed(&self, places: u64) -> u64 {
-        self.all.saturating_sub(places).max(self.beside).saturating_sub(self.claimed)
+    /// The bytes that the exports leave the caches beside the `places` of previews ([`previews::places`]), of which they have so
+    /// much more `since` the last was let in.
+    fn unclaimed(&self, (places, since): (u64, u64)) -> u64 {
+        self.all.saturating_sub(places).max(self.beside.saturating_sub(since)).saturating_sub(self.claimed)
     }
 
     /// The bytes of those the caches may keep: all or, where the GPU has a copy of each layer, half of what is past the
     /// layers of a preview. One whose layers they let go of renders them again with every frame.
-    fn left(&self, places: u64) -> u64 {
+    fn left(&self, places: (u64, u64)) -> u64 {
         let rest = self.unclaimed(places);
         let shown = if self.on_the_gpu { self.shown.min(rest) } else { rest };
         shown.saturating_add(rest.saturating_sub(shown) / 2)
@@ -525,18 +530,18 @@ impl Room {
     /// [`Sums::unclaimed`] beside the previews there are. Their places are read under the sums, so none is granted meanwhile.
     fn unclaimed(&self) -> u64 {
         let sums = self.sums();
-        sums.unclaimed(previews::places(self.caches))
+        sums.unclaimed(previews::places(self.caches, None))
     }
 
     /// [`Sums::left`] beside them. With no export under way that is all, but beside a preview that goes on, whose layers the GPU
     /// has as well.
     fn left(&self) -> u64 {
         let sums = self.sums();
-        if sums.under_way > 0 || sums.claimed > 0 {
-            return sums.left(previews::places(self.caches));
+        if sums.under_way > 0 || sums.makes_room {
+            return sums.left(previews::places(self.caches, None));
         }
         let Some((places, shown)) = previews::go_on_with(self.caches) else { return u64::MAX };
-        Sums { all: sums.all, shown, on_the_gpu: true, ..Sums::default() }.left(places)
+        Sums { all: sums.all, shown, on_the_gpu: true, ..Sums::default() }.left((places, 0))
     }
 }
 
@@ -681,21 +686,22 @@ fn room_beside(rooms: &[Weak<Room>], caches: &Accountant) -> Option<Arc<Room>> {
     rooms.iter().filter_map(Weak::upgrade).find(|room| std::ptr::eq(room.caches, caches))
 }
 
-/// The room beside `caches` as a preview asks for its place there, which it is the first to where `rooms` has none, with the
-/// bytes that the caches hold and those the platform reports.
-fn as_a_preview_asks(rooms: &mut Vec<Weak<Room>>, caches: &'static Accountant, memory: fn() -> Result<u64, String>) -> (Arc<Room>, u64, u64) {
+/// The room beside the caches of a preview that `asks` for its place there, or for the CPU to work in, which it is the first to
+/// where `rooms` has none, with the bytes that the caches hold and those the platform reports.
+fn as_a_preview_asks(rooms: &mut Vec<Weak<Room>>, asks: &previews::Drawn) -> (Arc<Room>, u64, u64) {
+    let caches = asks.caches;
     let room = room_beside(rooms, caches).unwrap_or_else(|| {
         let room = Room::beside(caches, Sums::default());
         rooms.push(Arc::downgrade(&room));
         room
     });
-    let (held, reported) = (held_by(caches), memory().unwrap_or(u64::MAX));
+    let (held, reported) = (held_by(caches), (asks.memory)().unwrap_or(u64::MAX));
     let mut sums = room.sums();
     if sums.under_way == 0 {
         // Of what a compositor holds between two frames there is no more to tell than that it is a part of the largest. So what
         // there was found to be stands for as long as the figure does not say otherwise.
         let there = held.saturating_add(reported);
-        let (kept, most) = previews::held(caches);
+        let (kept, most) = previews::held(caches, asks);
         *sums = Sums { all: sums.all.max(there.saturating_add(kept)).min(there.saturating_add(most)), ..Sums::default() };
     }
     drop(sums);
@@ -710,60 +716,52 @@ pub(crate) struct Asked {
     pub(crate) reported: Option<u64>,
 }
 
-/// Whether a preview's frame, whose `layers` take so many bytes in `caches`, has its room beside them, and beside the exports
-/// under way and the places of previews, whose memory the platform's figure may have as available. `takes` answers by how much the
-/// preview's place has grown for the frame, or `None`. No export is let in meanwhile, so none is let in on what this one takes. A
+/// Whether a frame of the preview that `asks`, whose `layers` take so many bytes in the caches, has its room beside them, and
+/// beside the exports under way and what other previews take, whose memory the platform's figure may have as available. `takes`
+/// answers whether the preview has the place for it now. No export is let in meanwhile, so none is let in on what this one takes. A
 /// figure the platform cannot give holds back no frame.
 ///
 /// The caches are not asked for the memory beside an export. With none under way they let go of what they keep past the layers of
 /// the frame, and stay off its place for as long as what this answers is held.
-pub(crate) fn beside_exports(
-    caches: &'static Accountant,
-    memory: fn() -> Result<u64, String>,
-    layers: u64,
-    takes: impl FnOnce(Asked) -> Option<u64>,
-) -> Option<Option<Arc<Room>>> {
-    let mut rooms = rooms();
-    let (room, held, reported) = as_a_preview_asks(&mut rooms, caches, memory);
-    // The caches find a place that has grown and what it is taken from together.
+pub(crate) fn beside_exports(asks: &previews::Drawn, layers: u64, takes: impl FnOnce(Asked) -> bool) -> Option<Option<Arc<Room>>> {
+    let (caches, mut rooms) = (asks.caches, rooms());
+    let (room, held, reported) = as_a_preview_asks(&mut rooms, asks);
+    // Nobody finds what is left as this one is weighed and not its place.
     let mut sums = room.sums();
-    let places = previews::places(caches);
+    let places = previews::places(caches, Some(asks));
     if sums.under_way > 0 {
         let shown = held.max(layers);
-        let more = takes(Asked { left: sums.unclaimed(places).checked_sub(shown), reported: Some(reported) })?;
-        sums.beside = sums.beside.saturating_sub(more);
+        if !takes(Asked { left: sums.unclaimed(places).checked_sub(shown), reported: Some(reported) }) {
+            return None;
+        }
         sums.shown = sums.shown.max(shown);
         return Some(None);
     }
-    takes(Asked { left: sums.all.checked_sub(places.saturating_add(layers)), reported: None })?;
+    if !takes(Asked { left: sums.all.checked_sub(places.0.saturating_add(layers)), reported: None }) {
+        return None;
+    }
     drop(sums);
     caches.balance();
     // A render may hold what they would let go of.
     (held_by(caches) <= room.left()).then_some(Some(room))
 }
 
-/// Has `caches` leave a frame of a preview that the CPU draws, `layers` of whose bytes are theirs, all they can. `takes` hears
-/// what the exports under way and the places of previews leave the frame and the caches together, and answers by how much the
-/// preview's place has grown for it. Where no export is under way it hears nothing and answers what the frame takes.
-pub(crate) fn make_room(caches: &'static Accountant, memory: fn() -> Result<u64, String>, layers: u64, takes: impl FnOnce(Option<u64>) -> u64) {
+/// Has the caches of the preview that `asks` leave the CPU, which works in `layers` of theirs, all they can. `begins` hears
+/// whether an export is under way, and notes that the CPU does, before any other preview or export is weighed. What there is now
+/// stands for as long as what this answers is held.
+pub(crate) fn make_room(asks: &previews::Drawn, layers: u64, begins: impl FnOnce(bool)) -> Arc<Room> {
     let mut rooms = rooms();
-    let (room, ..) = as_a_preview_asks(&mut rooms, caches, memory);
-    let mut sums = room.sums();
-    let under_way = sums.under_way > 0;
-    let left = under_way.then(|| sums.unclaimed(previews::places(caches)));
-    let more = takes(left);
-    sums.shown = sums.shown.max(layers);
-    if under_way {
-        sums.beside = sums.beside.saturating_sub(more)
-    } else {
-        sums.claimed = more
+    let (room, ..) = as_a_preview_asks(&mut rooms, asks);
+    {
+        let mut sums = room.sums();
+        sums.makes_room = sums.under_way == 0;
+        begins(!sums.makes_room);
+        sums.shown = sums.shown.max(layers);
     }
-    drop(sums);
-    caches.balance();
-    if !under_way {
-        // They keep what they will once it is drawn, and no export is weighed before.
-        room.sums().claimed = 0;
-    }
+    asks.caches.balance();
+    // They keep what they will from then on.
+    room.sums().makes_room = false;
+    room
 }
 
 /// How long an export waits before each look at whether the caches have made its room. The first look follows a
@@ -1161,6 +1159,7 @@ impl PooledExporter {
                 sums.layers = sums.layers.saturating_add(claim.layers);
                 sums.on_the_gpu |= claim.on == Compositor::Gpu;
             }
+            previews::one_is_let_in(self.caches);
             sums.known = sums.known.max(there.all);
             sums.shown = sums.shown.max(shown);
         }
@@ -1197,7 +1196,7 @@ impl PooledExporter {
         let admitted = match &self.admitted {
             Some(admitted) => Arc::clone(admitted),
             None => {
-                let Some(frame) = frame_of(job, progress)? else { return inner.export(job, progress) };
+                let Some(frame) = frame_of(job, None, progress)? else { return inner.export(job, progress) };
                 self.let_in(&frame, 0, progress)?
             }
         };
@@ -1400,7 +1399,7 @@ pub(crate) mod tests {
 
     /// The job's frame, for a caller that never stops the count.
     pub(crate) fn counted(job: &ExportJob) -> Option<Frame> {
-        frame_of(job, &mut |_, _| true).expect("nothing stops the count")
+        frame_of(job, None, &mut |_, _| true).expect("nothing stops the count")
     }
 
     fn frame_in(project: &Project, item: &RenderQueueItem) -> Option<(u32, u32, u64, Compositor)> {
@@ -1530,7 +1529,7 @@ pub(crate) mod tests {
     #[test]
     fn effectcrafts_demo_has_all_threads_of_a_phone_that_has_the_room() {
         let (project, item) = project_of([("file.openDemoProject", serde_json::json!({}))]);
-        let frame = with_job(&project, &item, |job| frame_on(job, Compositor::Gpu, &mut |_, _| true)).expect("nothing stops the count").expect("a frame");
+        let frame = with_job(&project, &item, |job| frame_on(job, Compositor::Gpu, None, &mut |_, _| true)).expect("nothing stops the count").expect("a frame");
         let one = frame_need(&frame);
         assert!(one > 20 * FULL_HD, "{one} bytes is no heavy frame");
         assert_eq!(pool_size(for_frames(3 * GIB, usize::MAX), &frame, 6), 6, "{} bytes on six threads", frames_need(&frame, 6));
@@ -1604,7 +1603,7 @@ pub(crate) mod tests {
             let named = [set, said].into_iter().flatten().any(|frames| frames > 0);
             let counted = with_job_at(&project, &item, Some(&accelerator), &path, |job| {
                 let job = ExportJob { gpu_frames: said, ..derived(job, &item, &path) };
-                let frame = frame_on(&job, Compositor::Gpu, &mut |_, _| true).expect("nothing stops the count").expect("a frame");
+                let frame = frame_on(&job, Compositor::Gpu, None, &mut |_, _| true).expect("nothing stops the count").expect("a frame");
                 let counted = frame.on_the_gpu.expect("one on the GPU").at_once;
                 accelerator.looked_for.store(if named { counted } else { 1 }, Ordering::SeqCst);
                 build_pool(6).expect("the threads").install(|| effectcraft_host::FileExporter::default().export(&job, &mut |_, _| true)).expect("the export");
@@ -1686,7 +1685,7 @@ pub(crate) mod tests {
             ("layer.addItem", serde_json::json!({"comp": "Main", "item": "art.svg", "time": 1.0})),
         ]);
         for on in [Compositor::Cpu, Compositor::Gpu] {
-            let frame = with_job(&project, &item, |job| frame_on(job, on, &mut |_, _| true)).expect("nothing stops the count").expect("a frame");
+            let frame = with_job(&project, &item, |job| frame_on(job, on, None, &mut |_, _| true)).expect("nothing stops the count").expect("a frame");
             let exporter = PooledExporter::over(recording(1), || Ok(3 * GIB)).admit(Some(&frame), 0, &mut |_, _| true);
             assert_eq!(exporter.map(|_| frame_need(&frame)), Ok(on.copies() * FULL_HD), "{on:?}: a plain frame");
         }

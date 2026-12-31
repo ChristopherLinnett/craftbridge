@@ -2133,14 +2133,20 @@ pub(crate) struct Past {
 }
 
 /// What a frame of `job` holds past a plain frame of its size at the most, on the CPU or on the GPU's compositor. Every
-/// frame the job writes is looked at, since any one of them may be the largest, and `goes_on` is asked at every layer: what
-/// it fails with ends the count, and so does a frame of more layers than can be counted ([`READ_A_FRAME`]).
-pub(crate) fn past_a_plain_frame(job: &ExportJob, on_the_gpu: bool, goes_on: &mut dyn FnMut() -> Result<(), String>) -> Result<Past, String> {
-    walked(job, on_the_gpu, KEPT / BYTES_PER_PIXEL, goes_on)
+/// frame the job writes is looked at, since any one of them may be the largest, or those drawn at the times `at` in turn.
+/// `goes_on` is asked at every layer: what it fails with ends the count, and so does a frame of more layers than can be
+/// counted ([`READ_A_FRAME`]).
+pub(crate) fn past_a_plain_frame(
+    job: &ExportJob,
+    on_the_gpu: bool,
+    at: Option<&[Tick]>,
+    goes_on: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<Past, String> {
+    walked(job, on_the_gpu, KEPT / BYTES_PER_PIXEL, at, goes_on)
 }
 
 /// [`past_a_plain_frame`] with an allocator that keeps buffers of up to `keeps` pixels when it is given them back.
-fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, goes_on: &mut dyn FnMut() -> Result<(), String>) -> Result<Past, String> {
+fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, at: Option<&[Tick]>, goes_on: &mut dyn FnMut() -> Result<(), String>) -> Result<Past, String> {
     let settings = &job.item.settings;
     let project = as_rendered(job.project, settings);
     let Some(comp) = project.comp(job.item.comp) else { return Ok(Past::default()) };
@@ -2164,11 +2170,15 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, goes_on: &mut dyn FnMut
     let asked = Asked::new(goes_on);
     let (mut reader, mut cpu, mut gpu) = (Reader::new(&project, &asked, terms), Walk::new(terms.on_the_cpu()), terms.on_the_gpu());
     let mut past = Past::default();
-    for frame in 0..settings.frame_count(comp) {
-        let (first, second) = match settings.sample(comp, frame) {
-            FrameSample::Progressive(at) => (at, None),
-            FrameSample::Fields { first, second, .. } => (first, Some(second)),
-        };
+    let written = (0..settings.frame_count(comp)).map(|frame| match settings.sample(comp, frame) {
+        FrameSample::Progressive(at) => (at, None),
+        FrameSample::Fields { first, second, .. } => (first, Some(second)),
+    });
+    let frames: Box<dyn Iterator<Item = (Tick, Option<Tick>)>> = match at {
+        Some(at) => Box::new(at.iter().map(|at| (*at, None))),
+        None => Box::new(written),
+    };
+    for (first, second) in frames {
         for ctx in std::iter::once(first).chain(second).filter_map(|at| renderer.eval_ctx(job.item.comp, at)) {
             let layers = reader.frame(&renderer, &ctx);
             let on_the_gpu = gpu.iter_mut().flatten().map(|gpu| gpu.past_a_plain_frame(&layers)).max().unwrap_or(0);
@@ -2342,7 +2352,7 @@ pub(crate) mod tests {
 
     /// [`walked`] for a caller that never stops it.
     pub(crate) fn most_past(job: &ExportJob, on_the_gpu: bool, keeps: u64) -> Past {
-        walked(job, on_the_gpu, keeps, &mut || Ok(())).expect("nothing stops the count")
+        walked(job, on_the_gpu, keeps, None, &mut || Ok(())).expect("nothing stops the count")
     }
 
     /// The copies of its bytes a frame of the job is counted at, on the CPU and on the GPU, where the allocator keeps
@@ -2561,7 +2571,7 @@ pub(crate) mod tests {
                 asked += 1;
                 if asked < most { Ok(()) } else { Err("stopped".to_string()) }
             };
-            let counted = with_job(project, item, |job| walked(job, on_the_gpu, 0, &mut goes_on));
+            let counted = with_job(project, item, |job| walked(job, on_the_gpu, 0, None, &mut goes_on));
             (counted, asked)
         };
         let small = pixels((64, 36));
@@ -3634,7 +3644,7 @@ pub(crate) mod tests {
         assert_eq!(copies(&eight, 0)[0], copies(&one, 0)[0], "one layer after the other, in memory that is there again");
         let (keeps, (project, item)) = (if cfg!(target_os = "macos") { A_MAC } else { 0 }, &eight);
         assert_eq!(
-            with_job(project, item, |job| past_a_plain_frame(job, false, &mut || Ok(()))),
+            with_job(project, item, |job| past_a_plain_frame(job, false, None, &mut || Ok(()))),
             Ok(with_job(project, item, |job| most_past(job, false, keeps)))
         );
         let kept = copies(&eight, A_MAC);

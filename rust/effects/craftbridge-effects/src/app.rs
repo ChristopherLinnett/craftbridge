@@ -500,13 +500,18 @@ mod tests {
     use crate::previews;
     use crate::session::tests::Scratch;
     use craftbridge_core::{Engine, GpuChoice};
+    use effectcraft_engine::Session;
+    use effectcraft_engine::keyframe::Value as Evaluated;
+    use effectcraft_engine::project::{Layer, Property};
+    use effectcraft_engine::render::EvalCtx;
     use effectcraft_engine::time::Tick;
+    use effectcraft_render::memory::MemoryHolder;
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::path::Path;
-    use std::sync::OnceLock;
     use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use std::sync::mpsc;
+    use std::sync::{Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
     /// Every progress method's render request is found where the method reads it, so the hardware choice
@@ -525,9 +530,15 @@ mod tests {
         assert_eq!(request_of(&json!({"layer": 1, "outputDir": "/c/fill"})), None, "a fill renders no movie, so it holds no render request");
     }
 
-    /// The app as the host builds it, handed the desktop's own device, and that device.
+    /// The app as the host builds it, but for its previews: no export of another test is beside them.
+    fn alone(scratch: &Scratch) -> EffectCraftApp {
+        let previews = previews::tests::on(Box::leak(Box::new(Accountant::new(usize::MAX))), || Ok(u64::MAX));
+        EffectCraftApp { previews, ..scratch.app(Platform::Host) }
+    }
+
+    /// The same, handed the desktop's own device, and that device.
     fn on_the_desktop_gpu(scratch: &Scratch) -> (EffectCraftApp, GpuDevice) {
-        let mut app = scratch.app(Platform::Host);
+        let mut app = alone(scratch);
         let gpu = GpuDevice::request(GpuChoice::Preferred);
         assert!(gpu.parts().is_some(), "a desktop with no adapter: {}", gpu.summary());
         app.attach_gpu(&gpu).expect("the desktop device attaches");
@@ -540,8 +551,8 @@ mod tests {
         static CACHES: Accountant = Accountant::new(usize::MAX);
         static LEFT: AtomicU64 = AtomicU64::new(u64::MAX);
         let scratch = Scratch::new(false, None);
+        assert!(previews::tests::beside(&scratch.app(Platform::Host).previews, Accountant::global()), "the exports of the process's engines are told");
         let (mut app, gpu) = on_the_desktop_gpu(&scratch);
-        assert!(previews::tests::beside(&app.previews, Accountant::global()), "the exports of the process's engines are told");
         app.previews = previews::tests::on(&CACHES, || Ok(LEFT.load(Ordering::SeqCst)));
         assert!(!previews::may_play(&CACHES), "it has no compositor");
         app.attach_gpu(&gpu).expect("the device attaches again");
@@ -601,6 +612,7 @@ mod tests {
         assert!(previews::may_play(&CACHES));
         app.drop_gpu();
         assert_eq!(ways.map(|format| drawn(&mut app, &json!({}), format)), [false; 3], "on the CPU");
+        assert_eq!(previews::go_on_as_one_is_weighed(&CACHES), None, "an engine with no compositor is told to no export");
         assert!(!previews::may_play(&CACHES), "its compositor is gone");
 
         app.attach_gpu(&gpu).expect("the device attaches again");
@@ -655,14 +667,29 @@ mod tests {
             Self { app, _gpu: gpu, _scratch: scratch }
         }
 
+        /// The same, whose layers stand still but for their place, and what a preview takes on the GPU with those made.
+        fn still(caches: &'static Accountant, memory: fn() -> std::result::Result<u64, String>, more: &[(&str, Value)]) -> (Self, u64) {
+            let mut blurs = Self::new(caches, memory, more);
+            let together = blurs.needs(false).1.expect("a picture that stands still");
+            (blurs, together)
+        }
+
         /// What a preview takes on the GPU, whole and with its layers made, and on the CPU, where the app has its `pixels` or not.
         fn needs(&mut self, pixels: bool) -> (u64, Option<u64>, u64) {
             let shown = self.shown(pixels);
-            previews::tests::needs(shown, self.app.server.backend().session().expect("a session"))
+            previews::tests::needs(shown, self.session())
+        }
+
+        fn session(&mut self) -> &mut Session {
+            self.app.server.backend().session().expect("a session")
+        }
+
+        fn does(&mut self, command: &str, params: Value) {
+            self.app.request("run", json!({"steps": [{"command": command, "params": params}]})).expect("it is done");
         }
 
         fn shown(&mut self, pixels: bool) -> previews::Shown {
-            let comp = self.app.server.backend().session().and_then(|session| session.active_comp_id()).expect("a comp");
+            let comp = self.session().active_comp_id().expect("a comp");
             previews::Shown { comp, at: Tick::from_seconds_f64(0.5), max_side: 0, pixels }
         }
 
@@ -673,7 +700,12 @@ mod tests {
         }
 
         fn preview_of(&mut self, comp: &str) -> Option<(u64, Vec<u8>)> {
-            self.app.server.backend().session().expect("a session").layer_cache.clear();
+            self.session().layer_cache.clear();
+            self.next_of(comp)
+        }
+
+        /// The same with what the caches have.
+        fn next_of(&mut self, comp: &str) -> Option<(u64, Vec<u8>)> {
             let gpu = self.app.display.clone().expect("the compositor");
             let before = gpu.context().transfer_stats().readbacks;
             match requests::picture(self.app.server.backend(), &self.app.previews, Some(&gpu), &json!({"comp": comp, "time": 0.5}), 4096).expect("a picture") {
@@ -708,6 +740,8 @@ mod tests {
         };
         let apart = on_the_gpu.iter().zip(&put_together).map(|(whole, together)| whole.abs_diff(*together)).max();
         assert!(apart <= Some(1), "the two pictures differ by {apart:?}");
+        // What the CPU drew it in is kept from the others for as long as it goes on.
+        drop(still);
 
         // What the caches keep of these serves no other frame, or there is nothing they keep.
         let changes: [&[(&str, Value)]; 3] = [
@@ -747,6 +781,23 @@ mod tests {
         assert_eq!(after, alone, "one that stands still is counted without the frame before, whatever that showed");
     }
 
+    /// The blur grows from nothing to 200 pixels from one frame to the next.
+    #[test]
+    fn a_preview_between_two_frames_is_counted_at_its_own_time() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        let grows =
+            [(0.0, 0), (0.1, 200)].map(|(time, value)| ("prop.addKey", json!({"layer": "Box", "path": "effects/#1/blurriness", "time": time, "value": value})));
+        let mut blurs = Blurs::new(&CACHES, || Ok(u64::MAX), &grows);
+        let [first, between, next] = [0.0, 0.05, 0.1].map(|at| {
+            let shown = previews::Shown { at: Tick::from_seconds_f64(at), ..blurs.shown(false) };
+            let (on_the_gpu, _, by_the_cpu) = previews::tests::needs(shown, blurs.session());
+            [on_the_gpu, by_the_cpu]
+        });
+        for (compositor, ((first, between), next)) in ["the GPU", "the CPU"].into_iter().zip(first.into_iter().zip(between).zip(next)) {
+            assert!(first < between && between < next, "{compositor}: {first}, {between} and {next} bytes");
+        }
+    }
+
     /// The figure may leave out all that the last frame took, a third of which the compositor keeps for the next one of its
     /// picture. It lacks three quarters here.
     #[test]
@@ -760,7 +811,7 @@ mod tests {
         ];
         let mut blurs = Blurs::new(&CACHES, || Ok(LEFT.load(Ordering::SeqCst)), &another);
         let plain = blurs.needs(false).0;
-        blurs.app.request("run", json!({"steps": [{"command": "comp.open", "params": {"comp": "C"}}]})).expect("the other comp is opened");
+        blurs.does("comp.open", json!({"comp": "C"}));
         let whole = blurs.needs(false).0;
         assert!(blurs.preview().is_some());
         let kept = previews::kept(&CACHES);
@@ -868,9 +919,257 @@ mod tests {
 
         LEFT.store(u64::MAX, Ordering::SeqCst);
         drop(let_in(&CACHES, || Ok(u64::MAX), 1, &mut |_, _| true).expect("there is memory for it"));
-        assert_eq!(made_on_the_gpu(&mut blurs), Some(0), "the caches would let go of a layer for the GPU to make it again");
+        let place = previews::places(&CACHES, None);
+        assert_eq!(blurs.next_of("C").map(|(read_back, _)| read_back), Some(0), "the caches have the layer");
+        assert_eq!(previews::places(&CACHES, None), place, "it has room to make a layer that is there");
+        drop(let_in(&CACHES, || Ok(u64::MAX), 1, &mut |_, _| true).expect("there is memory for it"));
+        assert_eq!(made_on_the_gpu(&mut blurs), Some(1), "they have none, and the GPU has the room");
+    }
+
+    /// The blur's value is asked for as the CPU makes the layer, and by whoever draws the frame to look for it in the caches.
+    #[test]
+    fn what_the_cpu_makes_for_a_preview_is_noted_before_it_begins_and_only_where_the_caches_do_not_have_it() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        static LEFT: AtomicU64 = AtomicU64::new(0);
+        static HEARD: Mutex<Vec<Option<(u64, bool)>>> = Mutex::new(Vec::new());
+        struct Listening(Arc<dyn ExprHost>);
+        impl ExprHost for Listening {
+            fn eval(&self, ctx: &EvalCtx, layer: &Layer, prop: &Property, value: &Evaluated) -> std::result::Result<Evaluated, String> {
+                HEARD.lock().expect("nobody fails with it").push(previews::tests::under_way(&CACHES));
+                self.0.eval(ctx, layer, prop, value)
+            }
+        }
+        let more = [
+            ("prop.setExpression", json!({"layer": "Box", "path": "effects/#1/blurriness", "expression": "40"})),
+            ("effect.apply", json!({"layers": ["Box"], "effect": "ec.channel.invert"})),
+        ];
+        let figure = || {
+            assert!(!previews::tests::locked(&CACHES), "the platform may take a while, and whoever is weighed then waits");
+            Ok(LEFT.load(Ordering::SeqCst))
+        };
+        let (mut blurs, together) = Blurs::still(&CACHES, figure, &more);
+        let session = blurs.session();
+        session.expr = session.expr.take().map(|inner| Arc::new(Listening(inner)) as Arc<dyn ExprHost>);
+        let (.., once_made) = blurs.needs(false);
+        let shown = blurs.shown(false);
+        let makes = (previews::tests::makes(shown, blurs.session()), true);
+
+        let heard = |blurs: &mut Blurs, afresh: bool| {
+            let before = previews::tests::frames(&blurs.app.previews);
+            if afresh {
+                blurs.session().layer_cache.clear();
+            }
+            HEARD.lock().expect("nobody fails with it").clear();
+            let on_the_gpu = blurs.next_of("C").is_some();
+            assert_eq!(previews::tests::frames(&blurs.app.previews), before + 1, "the layers are made as a part of the frame");
+            let mut heard = std::mem::take(&mut *HEARD.lock().expect("nobody fails with it"));
+            heard.dedup();
+            // It is counted before it begins, and goes on from then until it has ended.
+            let heard: Option<Vec<_>> = heard.into_iter().skip_while(Option::is_none).collect();
+            (on_the_gpu, heard.expect("something is under way for it"))
+        };
+        let puts_together = (previews::tests::puts_together(shown, blurs.session()), false);
+        let ways = [("gpu", together, puts_together), ("gpu", 0, (once_made, true)), ("software", u64::MAX, (once_made, true))];
+        for (blend, (renderer, left, draws)) in (10..).zip(ways) {
+            blurs.does("file.projectSettings", json!({"renderer": renderer}));
+            LEFT.store(left, Ordering::SeqCst);
+            blurs.app.previews.end();
+            let named = format!("{renderer} with {left} bytes left");
+            let on_the_gpu = draws == puts_together;
+            assert_eq!(heard(&mut blurs, true), (on_the_gpu, vec![makes, draws]), "{named}: nothing is there");
+            assert_eq!(heard(&mut blurs, false), (on_the_gpu, vec![draws]), "{named}: the layer is there");
+            assert_eq!(heard(&mut blurs, true), (on_the_gpu, vec![makes, draws]), "{named}: the caches let go of it");
+            blurs.does("prop.set", json!({"layer": "Box", "path": "effects/#2/blend", "value": blend}));
+            assert_eq!(heard(&mut blurs, false), (on_the_gpu, vec![makes, draws]), "{named}: it is another layer");
+        }
+
+        // The GPU makes it itself, and finds it in the caches from the next frame on.
+        blurs.does("file.projectSettings", json!({"renderer": "gpu"}));
+        LEFT.store(u64::MAX, Ordering::SeqCst);
+        blurs.app.previews.end();
+        assert_eq!([true, false].map(|afresh| heard(&mut blurs, afresh).0), [true; 2]);
+        assert!(previews::go_on_as_one_is_weighed(&CACHES).is_some());
+        assert_eq!(heard(&mut blurs, false), (true, vec![puts_together]), "it is there as the GPU left it");
+    }
+
+    /// The CPU takes more to make the layer than the GPU to put it together.
+    #[test]
+    fn beside_an_export_the_gpu_has_the_place_it_takes_and_none_for_what_the_cpu_took_to_make_the_layers() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        static LEFT: AtomicU64 = AtomicU64::new(u64::MAX);
+        let figure = || Ok(LEFT.load(Ordering::SeqCst));
+        let glows = [
+            ("effect.apply", json!({"layers": ["Box"], "effect": "ec.stylize.glow"})),
+            ("prop.set", json!({"layer": "Box", "path": "effects/#2/radius", "value": 100})),
+        ];
+        let (mut blurs, together) = Blurs::still(&CACHES, figure, &glows);
+        let shown = blurs.shown(false);
+        let makes = previews::tests::makes(shown, blurs.session());
+        assert!(makes > together, "{makes} bytes to make the layer, and {together} once it is there");
+        LEFT.store(makes + ITEM as u64, Ordering::SeqCst);
+        let _export = let_in(&CACHES, figure, 1, &mut |_, _| true).expect("there is memory for both");
+        assert!(blurs.preview().is_some(), "the GPU puts it together");
+        assert_eq!(previews::places(&CACHES, None).0, previews::tests::puts_together(shown, blurs.session()));
+    }
+
+    #[test]
+    fn nobody_makes_a_layer_of_which_the_picture_shows_nothing_or_the_outline() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        static LEFT: AtomicU64 = AtomicU64::new(u64::MAX);
+        let shows_none = [
+            ("prop.set", json!({"layer": "Box", "path": "transform/opacity", "value": 0})),
+            ("layer.quality", json!({"layers": ["Box"], "quality": "wireframe"})),
+        ];
+        for one in shows_none {
+            LEFT.store(u64::MAX, Ordering::SeqCst);
+            let (mut blurs, together) = Blurs::still(&CACHES, || Ok(LEFT.load(Ordering::SeqCst)), std::slice::from_ref(&one));
+            for left in [u64::MAX, together, 0] {
+                LEFT.store(left, Ordering::SeqCst);
+                blurs.app.previews.end();
+                let before = blurs.session().layer_cache.stats().misses;
+                let on_the_gpu = [blurs.preview(), blurs.next_of("C")].map(|drawn| drawn.is_some());
+                assert_eq!((on_the_gpu, blurs.session().layer_cache.stats().misses), ([left > 0; 2], before), "{one:?} with {left} bytes left");
+            }
+        }
+    }
+
+    /// The GPU makes a track matte whatever that shows of itself, which is nothing where it is off or transparent.
+    #[test]
+    fn the_matte_of_a_layer_is_a_layer_of_the_picture() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        static LEFT: AtomicU64 = AtomicU64::new(u64::MAX);
+        let matte = [
+            ("layer.newSolid", json!({"name": "Matte", "color": "#336699", "width": 128, "height": 128})),
+            ("effect.apply", json!({"layers": ["Matte"], "effect": "ec.blur.gaussian"})),
+            ("prop.set", json!({"layer": "Matte", "path": "effects/#1/blurriness", "value": 30})),
+            ("layer.setTrackMatte", json!({"layer": "Box", "matte": "Matte", "kind": "luma"})),
+        ];
+        let transparent = [
+            ("layer.setSwitch", json!({"layers": ["Matte"], "switch": "video", "value": true})),
+            ("prop.set", json!({"layer": "Matte", "path": "transform/opacity", "value": 0})),
+        ];
+        for (what, more) in [("off", &[][..]), ("transparent", &transparent[..])] {
+            LEFT.store(u64::MAX, Ordering::SeqCst);
+            let (mut blurs, together) = Blurs::still(&CACHES, || Ok(LEFT.load(Ordering::SeqCst)), &[&matte[..], more].concat());
+            LEFT.store(together, Ordering::SeqCst);
+            assert_eq!(blurs.preview().map(|(read_back, _)| read_back), Some(0), "the GPU has no room to make one that is {what}");
+        }
+        let grows = [0, 1].map(|time| ("prop.addKey", json!({"layer": "Matte", "path": "effects/#1/blurriness", "time": time, "value": 10 + 50 * time})));
+        let mut blurs = Blurs::new(&CACHES, || Ok(u64::MAX), &[&matte[..], &grows[..]].concat());
+        assert_eq!(blurs.needs(false).1, None, "the picture changes with its matte");
+    }
+
+    /// What the effects grew a layer by stands on the GPU twice over while it is uploaded: the buffer it is uploaded
+    /// through, and the texture it is uploaded into. Neither waits for the other, so both are there at once.
+    #[test]
+    fn two_copies_of_a_layer_stand_on_the_gpu_while_it_is_uploaded() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        let mut blurs = Blurs::new(&CACHES, || Ok(u64::MAX), &[]);
+        let shown = blurs.shown(false);
+        let session = blurs.session();
+        let (_, layers) = previews::tests::whole(shown, session);
+        let (without_effects, plain) = previews::tests::without_effects(shown, session);
+        assert!(layers > plain, "the blur grows the layer: {layers} bytes of it, {plain} plain");
+        assert_eq!(
+            previews::tests::puts_together(shown, session),
+            without_effects + (layers - plain) * 2,
+            "the frame without effects, and the grown part twice: the buffer it is uploaded through and its texture"
+        );
+    }
+
+    #[test]
+    fn a_layer_the_cpu_made_is_told_from_another_by_all_that_shows_in_it() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        let more = [("layer.style.add", json!({"layer": "Box", "style": "dropShadow"}))];
+        let mut blurs = Blurs::new(&CACHES, || Ok(u64::MAX), &more);
+        let shown = blurs.shown(false);
+        let keys = |blurs: &mut Blurs| previews::tests::keys(shown, blurs.session());
+        let mut last = keys(&mut blurs);
+        assert_eq!(last.len(), 1);
+        let plain = json!({"name": "Plain", "color": "#336699", "width": 128, "height": 128});
+        let changes = [
+            ("prop.set", json!({"layer": "Box", "path": "transform/opacity", "value": 50}), false),
+            ("layer.newSolid", plain, false),
+            ("prop.set", json!({"layer": "Box", "path": "effects/#1/blurriness", "value": 41}), true),
+            ("prop.set", json!({"layer": "Box", "path": "layerStyles/dropShadow/distance", "value": 50}), true),
+            ("prefs.set", json!({"key": "general.switchesAffectNestedComps", "value": false}), true),
+        ];
+        for (command, params, another) in changes {
+            blurs.does(command, params.clone());
+            let now = keys(&mut blurs);
+            assert_eq!(now != last, another, "{command} {params}");
+            last = now;
+        }
+    }
+
+    /// They keep no buffer of more than a quarter of their budget.
+    #[test]
+    fn a_layer_the_caches_do_not_keep_is_drawn_by_the_cpu_and_not_made_ahead_of_every_frame() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        static LEFT: AtomicU64 = AtomicU64::new(0);
+        let (mut blurs, together) = Blurs::still(&CACHES, || Ok(LEFT.load(Ordering::SeqCst)), &[]);
+        LEFT.store(together, Ordering::SeqCst);
+        assert_eq!(blurs.preview().map(|(read_back, _)| read_back), Some(0));
+        let layer = blurs.session().layer_cache.stats().bytes;
+        let made = |blurs: &mut Blurs, budget: usize| {
+            blurs.session().layer_cache.set_budget(budget);
+            let before = blurs.session().layer_cache.stats().misses;
+            let on_the_gpu = blurs.preview().is_some();
+            (on_the_gpu, blurs.session().layer_cache.stats().misses - before)
+        };
+        assert_eq!(made(&mut blurs, 4 * layer), (true, 1));
+        let small = 4 * layer - 1;
+        assert_eq!([(); 2].map(|()| made(&mut blurs, small)), [(false, 2), (false, 1)]);
+        let shown = blurs.shown(false);
+        let makes = previews::tests::makes(shown, blurs.session());
+        assert_eq!(previews::go_on_as_one_is_weighed(&CACHES), Some(makes), "whoever draws it makes it again");
+
+        // They may keep it by now.
         drop(blurs.app.previews.rest());
-        assert_eq!(made_on_the_gpu(&mut blurs), Some(1), "nobody knows what they have by then");
+        assert_eq!([(); 2].map(|()| made(&mut blurs, small)), [(false, 2), (false, 1)]);
+        drop(let_in(&CACHES, || Ok(u64::MAX), 1, &mut |_, _| true).expect("there is memory for it"));
+        assert_eq!(made(&mut blurs, 4 * layer), (true, 1));
+    }
+
+    /// The accountant has the caches let go of a layer at any moment for whoever asks. A project that blends in a linear
+    /// space has the caches keep a buffer of each layer beside the made one, and of that the frame is drawn holding all.
+    #[test]
+    fn the_caches_keep_the_layers_of_a_frame_until_it_is_drawn() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        static LEFT: AtomicU64 = AtomicU64::new(0);
+        let linear = [("file.projectSettings", json!({"blendLinear": true}))];
+        for more in [&[][..], &linear[..]] {
+            let (mut blurs, together) = Blurs::still(&CACHES, || Ok(LEFT.load(Ordering::SeqCst)), more);
+            let shown = blurs.shown(false);
+            let lets_go = |session: &mut Session| MemoryHolder::drop_oldest(&*session.layer_cache);
+            for left in [together, 0] {
+                LEFT.store(left, Ordering::SeqCst);
+                for frame in ["the first", "the next"] {
+                    let app = &mut blurs.app;
+                    let let_go = app.previews.drawn(app.server.backend(), shown, |backend| backend.session().map(lets_go));
+                    assert_eq!(let_go, Some(0), "{frame} with {left} bytes left");
+                }
+                assert!(lets_go(blurs.session()) > 0, "it is drawn");
+            }
+        }
+    }
+
+    /// The project may leave the GPU between two frames.
+    #[test]
+    fn a_preview_of_a_project_on_software_alone_is_one_the_cpu_draws_once_the_compositor_has_let_go() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        let mut blurs = Blurs::new(&CACHES, || Ok(u64::MAX), &moving_blur());
+        for _ in 0..2 {
+            blurs.does("file.projectSettings", json!({"renderer": "gpu"}));
+            assert!(blurs.preview().is_some());
+            assert!(previews::kept(&CACHES) > 0);
+            blurs.does("file.projectSettings", json!({"renderer": "software"}));
+            assert!(blurs.preview().is_none());
+            let retained = blurs.app.display.as_ref().expect("the compositor").context().pool_retained_bytes();
+            assert_eq!((previews::kept(&CACHES), retained), (0, 0));
+            let (.., by_the_cpu) = blurs.needs(false);
+            assert_eq!(previews::go_on_as_one_is_weighed(&CACHES), Some(by_the_cpu));
+        }
     }
 
     /// The phone has 40 items, 14 of which an export takes.
@@ -1007,8 +1306,7 @@ mod tests {
     fn previews_of_a_second_size_come_to_reuse_the_compositors_textures() {
         let scratch = Scratch::new(false, None);
         let compositor = Arc::new(OnceLock::new());
-        let engine =
-            Engine::start(Shown { app: scratch.app(Platform::Host), compositor: compositor.clone() }, GpuChoice::Preferred).expect("the engine starts");
+        let engine = Engine::start(Shown { app: alone(&scratch), compositor: compositor.clone() }, GpuChoice::Preferred).expect("the engine starts");
         engine.attach_preview(Box::new(|gpu: &GpuDevice| Ok(preview_target(gpu, 64, 64)?.1))).expect("the texture attaches");
         let compositor = || compositor.get().expect("the compositor").clone();
         let later = later_textures(
@@ -1169,10 +1467,6 @@ mod tests {
     /// it is: what it refuses is why the property's expression fails.
     #[test]
     fn the_expression_engine_a_host_wraps_is_the_one_the_session_evaluates_by() {
-        use effectcraft_engine::keyframe::Value as Evaluated;
-        use effectcraft_engine::project::{Layer, Property};
-        use effectcraft_engine::render::EvalCtx;
-
         struct Refusing(Arc<dyn ExprHost>);
         impl ExprHost for Refusing {
             fn eval(&self, ctx: &EvalCtx, layer: &Layer, prop: &Property, value: &Evaluated) -> std::result::Result<Evaluated, String> {

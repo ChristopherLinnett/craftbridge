@@ -13,6 +13,9 @@ const PHONE: usize = 40;
 /// How many looks at the figure a preview goes on for beside an export that is weighed.
 const PLAYS_FOR: usize = 60;
 
+/// What the layers of a frame take in the caches where the GPU puts them together.
+const LAYERS: usize = 6;
+
 /// How often an export that waits is asked whether it is still wanted before it is not: more than it looks at the caches.
 const WANTED_FOR: usize = 5;
 
@@ -50,7 +53,7 @@ impl World {
             let mut turn = engine.drawn.turn();
             match (self.looks + 3 * n) % 6 {
                 0 if turn.begins((engine.plays * ITEM) as u64, 0, u64::MAX) => engine.draws = engine.plays.saturating_sub(engine.keeps),
-                3 if turn.draws => {
+                3 if turn.work.under_way => {
                     engine.keeps = engine.keeps.max(engine.plays.div_ceil(3));
                     engine.draws = 0;
                     turn.ends();
@@ -85,6 +88,9 @@ enum Step {
     Frame(usize, usize),
     /// Both have, at once.
     Frames([usize; 2]),
+    /// The CPU makes the layers of one in so many, and the GPU puts them together in so many, or has no room for that, and the frame
+    /// goes on until the engine has the next to draw.
+    Layers(usize, usize, usize),
     Rests(usize),
     LetsGo(usize),
     /// Its compositor goes and another comes, or the engine closes and another opens.
@@ -96,7 +102,7 @@ enum Step {
     Holds(usize, usize),
     Reports(usize),
     Ends(usize),
-    /// The caches take on all they are let.
+    /// The caches take on as much as they are let.
     Fill,
 }
 use Step::*;
@@ -107,6 +113,8 @@ struct Walk {
     cache: Arc<Cache>,
     /// Whether nothing was missing from the figure as the first of the exports under way was let in.
     all_showed: bool,
+    /// Whether the last frame had room on the GPU, or the last export was let in.
+    has_room: bool,
 }
 
 fn engine(n: usize) -> Previews {
@@ -125,12 +133,12 @@ impl Walk {
         let previews: Vec<_> = (0..2).map(engine).collect();
         let engines = previews.iter().map(|previews| Engine { drawn: Arc::clone(&previews.0), keeps: 0, draws: 0, plays: 0 }).collect();
         *world() = World { engines, exports: [0; 2], looks: 0 };
-        Self { previews, exports: [None, None], cache: Cache::of(0, &CACHES), all_showed: false }
+        Self { previews, exports: [None, None], cache: Cache::of(0, &CACHES), all_showed: false, has_room: false }
     }
 
     /// Has each of these engines draw a frame, all of them at once: the GPU or, where that has no room for it, the CPU. Answers
     /// what is wrong as the GPU draws them.
-    fn draws(&self, frames: &[(usize, usize)]) -> Option<String> {
+    fn draws(&mut self, frames: &[(usize, usize)]) -> Option<String> {
         let on_the_gpu = |&(n, need): &(usize, usize)| {
             let bytes = (need * ITEM) as u64;
             let drawing = self.previews[n].takes(bytes, 0);
@@ -141,6 +149,12 @@ impl Walk {
             drawing.map(|drawing| (n, need, drawing))
         };
         let drawn: Vec<_> = frames.iter().filter_map(on_the_gpu).collect();
+        self.has_room = drawn.len() == frames.len();
+        self.ends(drawn)
+    }
+
+    /// What is wrong as the GPU draws each of these frames of so many items, which end then.
+    fn ends(&self, drawn: Vec<(usize, usize, Drawing<'_>)>) -> Option<String> {
         for (n, need, _) in &drawn {
             let engine = &mut world().engines[*n];
             engine.draws = need.saturating_sub(engine.keeps);
@@ -162,6 +176,14 @@ impl Walk {
         match step {
             Frame(n, need) => wrong = self.draws(&[(n, need)]),
             Frames([one, other]) => wrong = self.draws(&[(0, one), (1, other)]),
+            Layers(n, makes, together) => {
+                let [makes, need, layers] = [makes, together, LAYERS].map(|items| (items * ITEM) as u64);
+                std::mem::forget(self.previews[n].works_on_the_cpu(makes, layers, true));
+                while self.cache.items() < LAYERS && self.cache.takes_on_another(&CACHES) {}
+                let drawing = self.previews[n].in_its_place(need, layers).or_else(|| self.previews[n].asks_for(need, layers));
+                self.has_room = drawing.is_some();
+                wrong = self.ends(drawing.into_iter().map(|drawing| (n, together, drawing)).collect());
+            }
             Rests(n) => self.previews[n].0.turn().drew = None,
             LetsGo(n) => drop(self.previews[n].has_the_compositor_let_go()),
             Goes(n) => {
@@ -194,7 +216,8 @@ impl Walk {
                     world().engines.iter().any(|engine| engine.plays > 0) || alone && asked.fetch_add(1, SeqCst) < WANTED_FOR
                 })
                 .ok();
-                if export.is_some() && alone {
+                self.has_room = export.is_some();
+                if self.has_room && alone {
                     self.all_showed = plays == [0; 2];
                 }
                 let mut world = world();
@@ -242,18 +265,24 @@ impl Walk {
         // With no export under way the caches are kept off the places of those that go on alone.
         let beside_one = self.exports.iter().any(Option::is_some);
         let stands = |turn: &Turn| beside_one || turn.stands && turn.goes_on();
-        let place = |turn: &Turn| if stands(turn) { turn.place as usize / ITEM } else { 0 };
-        let places: Vec<_> = self.previews.iter().map(|previews| place(&previews.0.turn())).collect();
         let world = world();
-        let may: usize = places.iter().zip(&world.engines).map(|(place, engine)| engine.keeps.max(*place)).sum();
-        let said = |what: &str| Some(format!("{what}: exports may take {claims}, the previews' places are {places:?}, and {left} are left"));
+        let of_both = |of: fn(&Turn) -> u64| -> [usize; 2] {
+            std::array::from_fn(|n| {
+                let turn = self.previews[n].0.turn();
+                world.engines[n].keeps.max(if stands(&turn) { of(&turn) as usize / ITEM } else { 0 })
+            })
+        };
+        let (places, taken) = (of_both(|turn| turn.place), of_both(Turn::taken));
+        let said = |what: &str| Some(format!("{what}: exports may take {claims}, the previews {taken:?} with places of {places:?}, and {left} are left"));
+        // The CPU works whatever there is, but no export is let in on what it works in.
+        let given = if matches!(step, Begins(..)) && self.has_room { taken } else { places };
         // A third of a frame is seldom a whole number of items.
-        if claims + may + left > PHONE + 2 {
+        if claims + given.iter().sum::<usize>() + left > PHONE + 2 {
             return said("more than there is");
         }
         // All that was missing has shown once an export that holds nothing has looked.
         let shows = matches!(step, Reports(n) if self.exports[n].is_some()) && self.all_showed && world.exports == [0; 2];
-        if shows && claims + may + left + 4 < PHONE { said("kept for nobody") } else { None }
+        if shows && claims + taken.iter().sum::<usize>() + left + 4 < PHONE { said("kept for nobody") } else { None }
     }
 }
 
@@ -292,8 +321,9 @@ impl Numbers {
     fn step(&mut self) -> Step {
         const FRAMES: [usize; 5] = [4, 8, 12, 20, 30];
         let n = self.below(2);
-        match self.below(18) {
+        match self.below(20) {
             0..=4 => Frame(n, self.one_of(&FRAMES)),
+            18 | 19 => Layers(n, self.one_of(&FRAMES), self.one_of(&FRAMES)),
             5 => Frames([self.one_of(&FRAMES), self.one_of(&FRAMES)]),
             6 | 7 => Rests(n),
             8 => LetsGo(n),
@@ -329,6 +359,27 @@ fn what_previews_take_is_in_the_sums_of_exports_once_and_goes_with_them() {
     ];
     let wrong: Vec<_> = orders.into_iter().filter_map(|(what, steps)| wrong(steps).map(|(_, how)| (what, how))).collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whether there is room for the last of each, a frame on the GPU or an export.
+#[test]
+fn what_the_cpu_works_in_is_kept_from_others_as_long_as_it_does_and_from_none_of_its_own() {
+    let _one_at_a_time = one_walk();
+    let beside_one = Begins(0, 8, [0; 2]);
+    let orders: [(&str, &[Step], bool); 7] = [
+        ("an export as a frame goes on that the GPU has no room for", &[Layers(0, 8, 50), Begins(0, 36, [0; 2])], false),
+        ("a frame whose layers the CPU made in all there is", &[beside_one, Layers(0, 36, 10)], true),
+        ("one of another preview as those are put together", &[beside_one, Layers(0, 10, 4), Frame(1, 6)], true),
+        ("one after a heavy one of the CPU", &[beside_one, Frame(0, 33), Layers(0, 0, 10)], true),
+        ("one of another preview as the CPU works beside an export", &[beside_one, Layers(0, 16, 50), Frame(1, 14)], false),
+        ("one of another preview as it works with none", &[Layers(0, 20, 50), Frame(1, 30)], false),
+        ("one that fits beside that", &[Layers(0, 20, 50), Frame(1, 20)], true),
+    ];
+    for (what, steps, has_room) in orders {
+        let mut walk = Walk::begin();
+        let wrong = steps.iter().find_map(|step| walk.takes(*step));
+        assert_eq!((wrong, walk.has_room), (None, has_room), "{what}");
+    }
 }
 
 #[test]

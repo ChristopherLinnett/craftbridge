@@ -3,13 +3,14 @@
 //!
 //! The GPU draws a preview where the memory holds what its frame may take there. An iPhone ends an app that takes more,
 //! and with it an export of another engine and whatever the user has not saved. So each frame is counted before it is
-//! drawn, as an export of that frame alone would be. Where the picture changes it is counted as one of two frames, since
-//! some of what the frame before took is still there.
+//! drawn, as an export of that frame alone would be, at the very time it shows, which may be between two frames. Where the
+//! picture changes it is counted as one of two frames, since some of what the frame before took is still there.
 //!
 //! Most of what a heavy frame takes is what the effects of its layers work in, all of which the GPU holds until it has
 //! drawn the frame. So where the whole has no room the CPU makes the layers, one after the other. The caches keep those that
 //! stand still, and the GPU puts them together, on this frame and on each after it. What has no room there even so is
-//! drawn on the CPU, at the pace of the CPU, and no preview is refused.
+//! drawn on the CPU, at the pace of the CPU, and no preview is refused. Nor has the GPU room where the caches do not keep a
+//! layer, as they do none of more than a quarter of their budget, since it would work on that itself with every frame.
 //!
 //! The compositor keeps a third or more of the largest frame it has drawn, for the next. One that shows another picture has no
 //! use for that, so it is drawn where there is room for both, or once the compositor has let go. An export let in as the preview
@@ -26,11 +27,14 @@
 //! gave, and a preview that still plays is several times as slow. So an export asks whether one goes on, whichever of the two
 //! draws it, before it has the caches make it room.
 //!
-//! What a preview may take on the GPU stands in one record, its engine's own ([`Turn::place`]), with what a frame takes that
-//! the CPU draws ([`Turn::by_the_cpu`]), and goes with it. What the exports and the caches are left is made of those records anew
-//! whenever it is asked for ([`places`]): nobody adds to a sum what somebody else has to take off again. A place is what was
-//! asked for and found, so an export that is let in on what lighter frames left holds the preview to those, and a heavier one
-//! asks again.
+//! Each engine has one record, which goes with it and says two things apart. What the GPU may take for a preview was asked for
+//! and found ([`Turn::place`]). It stands as frames come and go, so an export that is let in on what lighter frames left holds
+//! the preview to those, and a heavier one asks again. What is done for the frame under way is noted before it begins, with what
+//! that takes ([`Turn::work`]), and gives way only to what is done next: by the GPU within its place, and by the CPU whatever
+//! there is, as it makes layers for the GPU, draws what has no room there, or draws every frame where the project has software do
+//! so. So the CPU takes none of the GPU's place, and a frame that the GPU has no room for is under way still. An engine without
+//! a compositor is not noted. What the exports, the caches and other previews are left is made of those records anew whenever it
+//! is asked for ([`places`]): nobody adds to a sum what somebody else has to take off again.
 //!
 //! Between two frames nobody can tell what the compositor holds: the GPU gives a frame's memory back a while after it, and then
 //! the compositor keeps a part. So as a preview goes on, what there was as it found its place stands until the figure lacks more
@@ -40,20 +44,22 @@
 //! export holds as it is weighed or waits. One that asks for a place waits for no more than a look at the memory, and one whose
 //! compositor lets go for the GPU to be through with the last frame, for which nobody else waits.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use craftbridge_core::available_memory;
 use effectcraft_automation::Backend;
 use effectcraft_engine::Session;
-use effectcraft_engine::project::render_queue::{EffectsMode, ProxyUse, RenderQueueItem, TimeSpan};
-use effectcraft_engine::project::{ItemId, Layer, LayerSource};
+use effectcraft_engine::effects::Buf;
+use effectcraft_engine::project::render_queue::{EffectsMode, ProxyUse, RenderQueueItem};
+use effectcraft_engine::project::{ItemId, Layer, LayerSource, Quality};
 use effectcraft_engine::render_queue::ExportJob;
 use effectcraft_engine::time::Tick;
 use effectcraft_render::memory::Accountant;
-use effectcraft_render::{Accelerator, RenderOpts, Renderer};
+use effectcraft_render::{Accelerator, EvalCtx, RenderOpts, Renderer, StyledLayer, cache};
 
-use crate::exporter::{Asked, Room, beside_exports, frame_of, job_alone, make_room, preview_need};
+use crate::exporter::{Asked, Frame, Room, beside_exports, frame_of, job_alone, make_room, preview_need};
 use crate::frame_need::{KEPT_BY_THE_GPU, kept_by_the_gpu};
 
 /// How long a preview is taken to go on once it has drawn a frame: longer than one that plays, or follows a finger, lets
@@ -84,10 +90,10 @@ const UPLOADED: u64 = 2;
 static ENGINES: Mutex<Vec<Weak<Drawn>>> = Mutex::new(Vec::new());
 
 /// When and where one engine draws its previews.
-struct Drawn {
+pub(crate) struct Drawn {
     /// Who counts the engine's caches.
-    caches: &'static Accountant,
-    memory: fn() -> Result<u64, String>,
+    pub(crate) caches: &'static Accountant,
+    pub(crate) memory: fn() -> Result<u64, String>,
     /// Held for no longer than it takes to read or to write it.
     turn: Mutex<Turn>,
 }
@@ -100,28 +106,26 @@ struct Turn {
     starts: bool,
     /// Whether it exports, and so draws no preview.
     exports: bool,
-    /// Whether a frame is drawn, by the GPU or the CPU.
-    draws: bool,
-    /// What that takes where the CPU draws it, or the last one took. The compositor holds nothing of it, and no place has it all.
-    by_the_cpu: Option<u64>,
+    /// What is done for the frame under way, or was last for the one before.
+    work: Work,
     /// When it drew the last.
     drew: Option<Instant>,
     /// How many it has drawn.
     frames: u64,
     /// Whether an export has been weighed since, beside what the last frames took: the caches had their layers.
     weighed: bool,
-    /// The bytes a frame may take there without asking, past its layers in the caches: what the largest was found to have room
+    /// The bytes a frame may take on the GPU without asking, past its layers in the caches: what the largest was found to have room
     /// for, with what the compositor keeps between two. The caches keep off it, and beside an export so does whoever is weighed: it
     /// stands as others are drawn, and until one is let in on what smaller frames left, or on what the previews gave back as they
     /// rest.
     place: u64,
     /// Whether it stands: the export it was found beside is still under way or, with none, `room` is there.
     stands: bool,
-    /// Has the caches keep off its place with no export under way, as long as the preview goes on.
+    /// Has the caches keep off its place with no export under way, as long as the preview goes on. It has what there was as the
+    /// CPU began, which the figure lacks as that works.
     room: Option<Arc<Room>>,
-    /// What the frame under way takes, or the last one took, and its layers in the caches.
-    takes: u64,
-    layers: u64,
+    /// What was [`Self::taken`] as the last export was let in beside it.
+    let_in_beside: u64,
     /// The most one took that the compositor has drawn, since it is there.
     most: u64,
     /// What the compositor holds still, which the platform's figure is less by already. It keeps nothing of what a frame found of
@@ -133,21 +137,51 @@ struct Turn {
     fits: Option<u64>,
     /// What the last one showed: the composition, the length it was asked for at, and whether the picture changed.
     showed: Option<(ItemId, u32, bool)>,
+    /// The buffers the caches had of each layer of the last picture that stood still, by what tells them from others. Those they
+    /// let go of are gone.
+    made: BTreeMap<u64, Vec<Weak<Buf>>>,
+    /// The composition, its length and the bytes of its layers when the caches last did not keep all that the CPU made of them.
+    unkept: Option<(ItemId, u32, u64)>,
+}
+
+/// What is done for a frame, one thing after the other.
+#[derive(Clone, Copy, Default)]
+struct Work {
+    /// Whether the frame has not ended, whatever comes next for it.
+    under_way: bool,
+    by: By,
+    /// The bytes that takes, and what the compositor keeps, which the GPU has a use for and the CPU works beside.
+    takes: u64,
+    /// The layers of the frame in the caches.
+    layers: u64,
+    /// The most that the CPU took for the frame so far.
+    by_the_cpu: u64,
+}
+
+/// Who does it.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum By {
+    #[default]
+    Gpu,
+    /// It makes the layers that the GPU is to put together, whose place stands meanwhile.
+    CpuForGpu,
+    Cpu,
 }
 
 impl Turn {
     fn goes_on(&self) -> bool {
-        self.draws || self.drew.is_some_and(|last| last.elapsed() < GOES_ON)
+        self.work.under_way || self.drew.is_some_and(|last| last.elapsed() < GOES_ON)
     }
 
-    /// Whether it goes on and the last frame was one of `need` bytes with so many of `layers` in the caches.
-    fn goes_on_with(&self, need: u64, layers: u64) -> bool {
-        self.goes_on() && (self.takes, self.layers) == (need, layers)
-    }
-
-    /// Whether it goes on and the GPU drew the last frame, or draws one.
+    /// Whether it goes on and the GPU drew the last frame, or draws one or is to.
     fn goes_on_there(&self) -> bool {
-        self.goes_on() && self.by_the_cpu.is_none()
+        self.goes_on() && self.work.by != By::Cpu
+    }
+
+    /// What nobody else may have: its place or, as long as it goes on with the CPU the last at work, what that takes where it is
+    /// more.
+    fn taken(&self) -> u64 {
+        if self.work.by != By::Gpu && self.goes_on() { self.place.max(self.work.takes) } else { self.place }
     }
 
     /// What a frame of `need` bytes takes past what the compositor holds still.
@@ -166,31 +200,62 @@ impl Turn {
         self.found
     }
 
-    /// Notes a frame of `need` bytes as under way where that is within its place, and what is `reported` holds more of it than the
-    /// compositor may have kept.
-    fn begins(&mut self, need: u64, layers: u64, reported: u64) -> bool {
+    /// Whether a frame of `need` bytes is within its place, and what is `reported` holds more of it than the compositor may have
+    /// kept.
+    fn has_a_place_for(&self, need: u64, reported: u64) -> bool {
         // The caches may have filled since a preview rested.
         let stands = self.stands && (self.room.is_none() || self.goes_on());
-        let has_room = stands && need <= self.place && need.saturating_sub(self.most) <= reported;
+        stands && need <= self.place && need.saturating_sub(self.most) <= reported
+    }
+
+    /// Notes one with so many of `layers` in the caches as under way, where that is so.
+    fn begins(&mut self, need: u64, layers: u64, reported: u64) -> bool {
+        let has_room = self.has_a_place_for(need, reported);
         if has_room {
-            self.draws_one(need, layers, None);
+            self.does(By::Gpu, need, layers);
         }
         has_room
     }
 
-    /// Notes a frame of `need` bytes as under way, which takes them `by_the_cpu` or on the GPU.
-    fn draws_one(&mut self, need: u64, layers: u64, by_the_cpu: Option<u64>) {
-        (self.draws, self.by_the_cpu, self.takes, self.layers) = (true, by_the_cpu, need, layers);
+    /// The buffers of the layers told by `keys`, where the caches have them all still.
+    fn has(&self, keys: &[u64]) -> Option<Vec<Arc<Buf>>> {
+        let layers: Vec<_> = keys.iter().map(|key| self.made.get(key)).collect::<Option<_>>()?;
+        layers.into_iter().flatten().map(Weak::upgrade).collect()
+    }
+
+    /// Notes the buffers that were `made` of layers, and answers those the caches have all of once nobody else holds them. They may
+    /// have let go of the first for the last.
+    fn had(&mut self, made: BTreeMap<u64, Vec<Arc<Buf>>>) -> Option<Vec<Arc<Buf>>> {
+        let keys: Vec<_> = made.keys().copied().collect();
+        self.made = made.into_iter().map(|(key, buffers)| (key, buffers.iter().map(Arc::downgrade).collect())).collect();
+        self.has(&keys)
+    }
+
+    /// Whether the caches did not keep the layers of `shown` a while ago, as this preview goes on, with no more bytes of `layers`.
+    fn did_not_keep(&self, shown: Shown, layers: u64) -> bool {
+        self.goes_on() && self.unkept.is_some_and(|(comp, max_side, least)| (comp, max_side) == (shown.comp, shown.max_side) && layers >= least)
+    }
+
+    /// Notes what is done from now on for the frame under way or, where there is none, for one that begins, in `need` bytes.
+    fn does(&mut self, by: By, need: u64, layers: u64) {
+        let before = if self.work.under_way { self.work.by_the_cpu } else { 0 };
+        let (takes, by_the_cpu) = if by == By::Gpu {
+            (need, before)
+        } else {
+            let takes = need.saturating_add(self.kept);
+            (takes, before.max(takes))
+        };
+        self.work = Work { under_way: true, by, takes, layers, by_the_cpu };
     }
 
     /// Notes that the frame under way has ended.
     fn ends(&mut self) {
-        self.draws = false;
+        self.work.under_way = false;
         self.drew = Some(Instant::now());
         self.frames = self.frames.saturating_add(1);
-        if self.by_the_cpu.is_none() {
-            self.most = self.most.max(self.takes);
-            let kept = self.takes.saturating_sub(self.found) / KEPT_PART;
+        if self.work.by == By::Gpu {
+            self.most = self.most.max(self.work.takes);
+            let kept = self.work.takes.saturating_sub(self.found) / KEPT_PART;
             self.kept = self.kept.max(kept.min(self.fits.unwrap_or(KEPT_BY_THE_GPU)));
         }
     }
@@ -200,9 +265,9 @@ impl Turn {
         self.place = self.place.min(bytes.max(self.kept));
     }
 
-    /// The frame under way: how many were drawn before it, and what it takes.
-    fn under_way(&self) -> Option<(u64, u64)> {
-        self.draws.then_some((self.frames, self.takes))
+    /// The frame under way: how many were drawn before it, what is taken for it now, and the most that was so far.
+    fn under_way(&self) -> Option<(u64, u64, u64)> {
+        self.work.under_way.then_some((self.frames, self.work.takes, self.work.takes.max(self.work.by_the_cpu)))
     }
 }
 
@@ -228,45 +293,66 @@ pub(crate) fn may_play(caches: &Accountant) -> bool {
     })
 }
 
-/// What `of` each preview beside `caches` comes to.
-fn all_of(caches: &Accountant, of: impl Fn(&Turn) -> u64) -> u64 {
-    beside(caches).iter().fold(0, |all, drawn| all.saturating_add(of(&drawn.turn())))
+/// What each of those `of` each preview beside `caches` comes to.
+fn all_of<const N: usize>(caches: &Accountant, of: impl Fn(&Drawn, &Turn) -> [u64; N]) -> [u64; N] {
+    beside(caches).iter().fold([0; N], |mut all, drawn| {
+        all.iter_mut().zip(of(drawn, &drawn.turn())).for_each(|(all, of_one)| *all = all.saturating_add(of_one));
+        all
+    })
 }
 
-/// What the places of the previews beside `caches` come to.
-pub(crate) fn places(caches: &Accountant) -> u64 {
-    all_of(caches, |turn| turn.place)
+/// What nobody else may have of the memory beside `caches` because of the previews there, and by how much each has more of that
+/// than as the last export was let in, all of them together. Of the one that `asks` it is the place: the CPU is through with what
+/// it did for it.
+pub(crate) fn places(caches: &Accountant, asks: Option<&Drawn>) -> (u64, u64) {
+    let [places, since] = all_of(caches, |drawn, turn| {
+        let taken = if asks.is_some_and(|asks| std::ptr::eq(asks, drawn)) { turn.place } else { turn.taken() };
+        [taken, taken.saturating_sub(turn.let_in_beside)]
+    });
+    (places, since)
+}
+
+/// Notes the previews beside `caches` as those that what there is beside them was found with.
+pub(crate) fn one_is_let_in(caches: &Accountant) {
+    beside(caches).iter().for_each(|drawn| {
+        let mut turn = drawn.turn();
+        turn.let_in_beside = turn.taken();
+    });
 }
 
 /// What their compositors hold between two frames, at the least. The figure is less by it.
 pub(crate) fn kept(caches: &Accountant) -> u64 {
-    all_of(caches, |turn| turn.kept)
+    let [kept] = all_of(caches, |_, turn| [turn.kept]);
+    kept
 }
 
-/// The same, and the most they may hold, with no export under way. After a frame that is up to all of it, since the GPU gives a
-/// frame's memory back a while later. One that rests has no place from now on but what its compositor keeps, and is taken to hold
-/// no more: what else is missing some other part of the app may have taken as it rested.
-pub(crate) fn held(caches: &Accountant) -> (u64, u64) {
+/// The same, and the most they may hold, with no export under way and as one of them `asks`. After a frame that is up to all of
+/// it, since the GPU gives a frame's memory back a while later, and as the CPU works for another it is what that takes as well.
+/// One that rests has no place from now on but what its compositor keeps, and is taken to hold no more: what else is missing some
+/// other part of the app may have taken as it rested.
+pub(crate) fn held(caches: &Accountant, asks: &Drawn) -> (u64, u64) {
     go_on(&beside(caches), false);
-    (kept(caches), all_of(caches, |turn| if turn.goes_on() { turn.most } else { turn.kept }))
+    let [kept, most] = all_of(caches, |drawn, turn| {
+        let works = turn.work.under_way && turn.work.by != By::Gpu && !std::ptr::eq(asks, drawn);
+        let most = if works { turn.most.max(turn.work.takes) } else { turn.most };
+        [turn.kept, if turn.goes_on() { most } else { turn.kept }]
+    });
+    (kept, most)
 }
 
 /// The places of the previews beside `caches` with no export under way, and the layers of those that go on there, or `None` where
 /// none does.
 pub(crate) fn go_on_with(caches: &Accountant) -> Option<(u64, u64)> {
-    let engines = beside(caches);
-    let goes_on = engines.iter().any(|drawn| drawn.turn().goes_on_there());
-    let both = |(places, layers): (u64, u64), drawn: &Arc<Drawn>| {
-        let turn = drawn.turn();
-        let of = if turn.goes_on_there() { (turn.place, turn.layers) } else { (turn.kept, 0) };
-        (places.saturating_add(of.0), layers.saturating_add(of.1))
-    };
-    goes_on.then(|| engines.iter().fold((0, 0), both))
+    let [places, layers, there] = all_of(caches, |_, turn| if turn.goes_on_there() { [turn.place, turn.work.layers, 1] } else { [turn.kept, 0, 0] });
+    (there > 0).then_some((places, layers))
 }
 
-/// Notes that the last has ended. The caches fill again, so every preview asks for its place.
+/// Notes that the last has ended. The caches fill again, so every preview asks for its place, and they may keep its layers.
 pub(crate) fn ask_again(caches: &Accountant) {
-    beside(caches).iter().for_each(|drawn| drawn.turn().stands = false);
+    beside(caches).iter().for_each(|drawn| {
+        let mut turn = drawn.turn();
+        (turn.stands, turn.unkept) = (false, None);
+    });
 }
 
 /// The most bytes that the frames of each engine whose caches `caches` counts and that previews may take past what its compositor
@@ -282,7 +368,8 @@ fn go_on(engines: &[Arc<Drawn>], weighed: bool) -> Option<u64> {
         let mut turn = drawn.turn();
         if turn.goes_on() {
             turn.weighed |= weighed;
-            let takes = turn.past_kept(turn.place).max(turn.by_the_cpu.unwrap_or_default());
+            // The next may take what the CPU did for the last, whoever drew that in the end.
+            let takes = turn.past_kept(turn.place.max(turn.work.by_the_cpu));
             return Some(others.unwrap_or_default().saturating_add(takes));
         }
         turn.holds_to(0);
@@ -298,7 +385,7 @@ struct Watch {
     drawn: Weak<Drawn>,
     /// The first frame that began after the first look.
     first: u64,
-    /// The last there was a look into, what it takes, and how many there were.
+    /// The last there was a look into, the most that was taken for it so far, and how many there were as that was.
     into: Option<(u64, u64, u32)>,
     /// The most that one takes which was looked into, from the first on, and has ended.
     whole: Option<u64>,
@@ -309,7 +396,7 @@ struct Watch {
 }
 
 impl Watch {
-    fn under_way(&self) -> Option<(u64, u64)> {
+    fn under_way(&self) -> Option<(u64, u64, u64)> {
         self.drawn.upgrade().and_then(|drawn| drawn.turn().under_way())
     }
 
@@ -346,9 +433,13 @@ impl Watched {
         beside(caches).iter().all(|drawn| {
             let watch = self.0.iter().find(|watch| std::ptr::eq(watch.drawn.as_ptr(), Arc::as_ptr(drawn)));
             let mut turn = drawn.turn();
-            let seen = if turn.goes_on() { watch.and_then(|watch| watch.whole) } else { Some(0) };
-            let drawn_now = turn.under_way().map_or(0, |(_, takes)| takes);
-            seen.filter(|most| drawn_now <= *most).map(|most| turn.holds_to(most)).is_some()
+            if !turn.goes_on() {
+                turn.holds_to(0);
+                return true;
+            }
+            // The CPU asks for no place, so what it took for one that has ended counts as well.
+            let since = turn.under_way().map_or(turn.work.by_the_cpu, |(.., most)| most);
+            watch.and_then(|watch| watch.whole).filter(|most| since <= *most).map(|most| turn.holds_to(most)).is_some()
         })
     }
 }
@@ -359,7 +450,7 @@ impl Watched {
 pub(crate) fn as_they_draw(caches: &Accountant, begun: Instant, mut look: impl FnMut() -> Result<(), String>) -> Result<Option<Watched>, String> {
     let watch = |drawn: &Arc<Drawn>| {
         let turn = drawn.turn();
-        let first = turn.frames.saturating_add(u64::from(turn.draws));
+        let first = turn.frames.saturating_add(u64::from(turn.work.under_way));
         turn.goes_on().then(|| Watch { drawn: Arc::downgrade(drawn), first, into: None, whole: None, showed: false, kept: turn.kept })
     };
     let mut watched = Watched(beside(caches).iter().filter_map(watch).collect());
@@ -371,10 +462,11 @@ pub(crate) fn as_they_draw(caches: &Accountant, begun: Instant, mut look: impl F
         let before: Vec<_> = watched.0.iter().map(Watch::under_way).collect();
         look()?;
         for (watch, before) in watched.0.iter_mut().zip(before) {
-            // One that began or ended meanwhile may not have been in the figure.
-            if let Some((frame, takes)) = before.filter(|_| watch.under_way() == before) {
-                let looks = watch.into.filter(|(last, ..)| *last == frame).map_or(0, |(.., looks)| looks);
-                watch.into = Some((frame, takes, looks.saturating_add(1)));
+            // What began or ended meanwhile may not have been in the figure.
+            if let Some((frame, takes, most)) = before.filter(|_| watch.under_way() == before) {
+                // As less is taken for it than before, the figure does not show the most.
+                let looks = watch.into.filter(|(last, took, _)| (*last, *took) == (frame, most)).map_or(0, |(.., looks)| looks);
+                watch.into = Some((frame, most, looks.saturating_add(u32::from(takes == most))));
             }
         }
         std::thread::sleep(LOOKS_EVERY);
@@ -408,15 +500,14 @@ impl Shown {
 
     /// The bytes it takes, on the GPU of `accel` or without one on the CPU, with the `effects` of its layers or without, and
     /// those of its layers in the caches, as an export of it alone is counted or, where the picture changes, of it and the frame
-    /// before, some of which is still there. `None` where it shows nothing.
+    /// before, some of which is still there. It is drawn at its own time, which need not be that of a frame. `None` where it shows
+    /// nothing.
     fn counted(self, session: &Session, accel: Option<&dyn Accelerator>, effects: EffectsMode) -> Option<(u64, u64)> {
         let mut item = RenderQueueItem::new(0, self.comp);
-        let rate = session.project.comp(self.comp)?.frame_rate;
+        let a_frame = session.project.comp(self.comp)?.frame_rate.frame_duration();
         let changes = !self.stands_still(session);
-        let frame = rate.frame_at(self.at);
-        let first = if changes { frame.saturating_sub(1).max(0).min(frame) } else { frame };
-        let [start, end] = [first, frame].map(|frame| rate.tick_of(frame));
-        item.settings.time_span = TimeSpan::Custom { start, end: Tick(end.0.saturating_add(1)) };
+        let before = Some((self.at - a_frame).max(Tick(0))).filter(|before| changes && *before < self.at);
+        let at: Vec<Tick> = before.into_iter().chain([self.at]).collect();
         item.settings.proxy_use = ProxyUse::CurrentSettings;
         item.settings.resolution = self.scale(session);
         item.settings.effects = effects;
@@ -426,8 +517,7 @@ impl Shown {
             nested_switches: session.prefs.general.switches_affect_nested_comps,
             ..job_alone(&session.project, session.footage.as_ref(), &item, "")
         };
-        let frame = frame_of(&job, &mut |_, _| true).ok()??;
-        Some((preview_need(&frame, self.pixels && changes), frame.layers()))
+        need_of(frame_of(&job, Some(&at), &mut |_, _| true), self.pixels && changes)
     }
 
     /// The bytes it takes on the GPU, and those of its layers in the caches.
@@ -445,11 +535,11 @@ impl Shown {
         Some(need.saturating_add(layers.saturating_sub(plain).saturating_mul(UPLOADED)))
     }
 
-    /// The bytes the CPU takes to draw it, and those of its layers in the caches, which have them before where they stand
-    /// still.
-    fn drawn_by_the_cpu(self, session: &Session) -> Option<(u64, u64)> {
+    /// The bytes the CPU takes to draw it, and those of its layers in the caches, which have them all before where they are
+    /// `made`.
+    fn drawn_by_the_cpu(self, session: &Session, made: bool) -> Option<(u64, u64)> {
         let (need, layers) = self.counted(session, None, EffectsMode::Current)?;
-        if self.stands_still(session) {
+        if made {
             return self.counted(session, None, EffectsMode::AllOff).map(|(need, _)| (need, layers));
         }
         Some((need.saturating_add(layers), layers))
@@ -459,22 +549,54 @@ impl Shown {
     fn stands_still(self, session: &Session) -> bool {
         let renderer = self.on_the_cpu(session);
         let Some(ctx) = renderer.eval_ctx(self.comp, self.at) else { return false };
-        renderer.visible_layers(&ctx).into_iter().all(|layer| !works(layer) || renderer.layer_is_static(&ctx, layer))
+        let stands = |layer: &Layer| !works(layer) || renderer.layer_is_static(&ctx, layer);
+        renderer.visible_layers(&ctx).into_iter().all(|layer| stands(layer) && renderer.track_matte(&ctx, layer).is_none_or(|(matte, _)| stands(matte)))
     }
 
-    /// Has the CPU make each of its layers that stand still and that the caches do not have.
-    fn made_by_the_cpu(self, session: &Session) {
-        let renderer = self.on_the_cpu(session);
-        let Some(ctx) = renderer.eval_ctx(self.comp, self.at) else { return };
-        for layer in renderer.visible_layers(&ctx).into_iter().filter(|layer| renderer.layer_is_static(&ctx, layer)) {
-            drop(renderer.styled_layer(&ctx, layer));
+    /// The layers of a picture that stands still which are more to draw than to put where they stand, each with what tells its
+    /// buffers in the caches from others.
+    fn still_layers<'a>(renderer: &Renderer<'a>, ctx: &EvalCtx<'a>) -> Vec<(u64, &'a Layer)> {
+        let key = |layer: &Layer| {
+            let key = cache::layer_key(ctx, layer, renderer.raster_scale(ctx, layer), renderer.opts.draft, layer.switches.motion_blur)?;
+            // The compositions in one that its effects read may be drawn another way by this.
+            Some(cache::derive(cache::styles_key(ctx, layer, key), u64::from(renderer.opts.nested_switches)))
+        };
+        // Whoever draws the frame passes by one that is transparent, and shows no more than the outline of a wireframe. The matte of
+        // another it makes whatever that shows of itself.
+        let shows = |layer: &&Layer| renderer.layer_opacity(ctx, layer) > 0.0 && renderer.quality(layer) != Quality::Wireframe;
+        let shown = renderer.visible_layers(ctx).into_iter().filter(shows);
+        let layers = shown.flat_map(|layer| [Some(layer), renderer.track_matte(ctx, layer).map(|(matte, _)| matte)]).flatten();
+        layers.filter(|layer| works(layer)).filter_map(|layer| Some((key(layer)?, layer))).collect()
+    }
+
+    /// Has the CPU make those of them that the caches do not have, and answers the buffers of each, or `None` as soon as the caches
+    /// do not keep one's.
+    fn made_by_the_cpu(self, session: &Session) -> Option<BTreeMap<u64, Vec<Arc<Buf>>>> {
+        let (renderer, mut made) = (self.on_the_cpu(session), BTreeMap::new());
+        let ctx = renderer.eval_ctx(self.comp, self.at)?;
+        for (key, layer) in Self::still_layers(&renderer, &ctx) {
+            let of = |styled: StyledLayer| styled.passes.iter().map(|(pass, _)| pass).chain([&styled.body, &styled.content]).map(Arc::downgrade).collect();
+            let buffers: Vec<_> = renderer.styled_layer(&ctx, layer).map(of).unwrap_or_default();
+            // By now nobody has them but the caches.
+            let mut kept: Vec<_> = buffers.iter().map(Weak::upgrade).collect::<Option<_>>()?;
+            // Another one where the blending space is not the one it was made in.
+            kept.extend(renderer.content_buf(&ctx, layer));
+            made.insert(key, kept);
         }
+        Some(made)
     }
 
     /// The renderer that draws it on the CPU.
     fn on_the_cpu(self, session: &Session) -> Renderer<'_> {
         session.renderer(RenderOpts { scale: self.scale(session), ..RenderOpts::default() })
     }
+}
+
+/// The bytes that a `frame` takes as it was counted, which `changes` or not, and those of its layers in the caches. One of more
+/// layers than can be counted has room nowhere.
+fn need_of(frame: Result<Option<Frame>, String>, changes: bool) -> Option<(u64, u64)> {
+    let Ok(frame) = frame else { return Some((u64::MAX, 0)) };
+    frame.map(|frame| (preview_need(&frame, changes), frame.layers()))
 }
 
 /// Whether the compositor has more to do for `layer` on each frame than to draw it where it stands.
@@ -502,25 +624,72 @@ impl Previews {
     /// What `draw` makes of the frame `shown`, for which the session has its GPU where that has room for the frame, and none
     /// where it has not.
     pub(crate) fn drawn<R>(&self, backend: &mut Backend, shown: Shown, draw: impl FnOnce(&mut Backend) -> R) -> R {
-        let Some(session) = backend.session() else { return draw(backend) };
+        let Some(session) = backend.session().filter(|session| session.accel.is_some()) else { return draw(backend) };
         // The backend a frame is asked for with, under which the project decides.
         let asked = RenderOpts { backend: effectcraft_render::Backend::Auto, ..RenderOpts::default() };
-        if session.renderer(asked).active_accel().is_none() {
-            return draw(backend);
-        }
-        let on_the_gpu = self.on_the_gpu(session, shown);
+        let mut made = None;
+        let on_the_gpu = session.renderer(asked).active_accel().and_then(|_| self.on_the_gpu(session, shown, &mut made));
         if on_the_gpu.is_some() {
-            return draw(backend);
+            let misses = session.layer_cache.stats().misses;
+            let drawn = draw(backend);
+            backend.session().into_iter().for_each(|session| self.drew_from_the_caches(session, shown, misses));
+            return drawn;
         }
-        let _drawing = shown.drawn_by_the_cpu(session).map(|(need, layers)| self.takes_on_the_cpu(need, layers));
+        let _drawing = self.on_the_cpu(session, shown, made);
         let accel = session.accel.take();
         let without = WithoutGpu { backend, accel };
         draw(without.backend)
     }
 
+    /// Notes that the CPU draws `shown`, until what this answers is dropped, once the compositor has let go of all it kept. The
+    /// layers of a picture that stands still are `made` before, so that this frame takes no more than each after it.
+    fn on_the_cpu<'a>(&'a self, session: &Session, shown: Shown, mut made: Option<Made<'a>>) -> Option<Drawing<'a>> {
+        self.has_the_compositor_let_go();
+        if made.is_none() && shown.stands_still(session) {
+            made = self.has(session, shown).or_else(|| self.makes(session, shown, false));
+        }
+        let (need, layers) = shown.drawn_by_the_cpu(session, made.is_some())?;
+        Some(self.takes_on_the_cpu(need, layers).with(made))
+    }
+
+    /// The layers of `shown`, which stands still, where the caches have all that was made of them.
+    fn has(&self, session: &Session, shown: Shown) -> Option<Made<'_>> {
+        let renderer = shown.on_the_cpu(session);
+        let ctx = renderer.eval_ctx(shown.comp, shown.at)?;
+        let keys: Vec<_> = Shown::still_layers(&renderer, &ctx).into_iter().map(|(key, _)| key).collect();
+        let layers = self.0.turn().has(&keys)?;
+        Some(Made { layers, making: None })
+    }
+
+    /// Notes the layers of `shown`, which the GPU drew, as made where the caches had all it looked for since they counted so many
+    /// `misses`: once it has room for no more than to put them together, the CPU has none to make.
+    fn drew_from_the_caches(&self, session: &Session, shown: Shown, misses: u64) {
+        let stood_still = self.0.turn().showed.is_some_and(|(.., changed)| !changed);
+        if stood_still && session.layer_cache.stats().misses == misses && self.has(session, shown).is_none() {
+            let there = shown.made_by_the_cpu(session).unwrap_or_default();
+            self.0.turn().had(there);
+        }
+    }
+
+    /// Has the CPU make them, `for_the_gpu` or itself to put together, and notes the frame as under way from then on with what
+    /// that takes. `None` where the caches do not keep them, since whoever draws it then makes them again.
+    fn makes(&self, session: &Session, shown: Shown, for_the_gpu: bool) -> Option<Made<'_>> {
+        let (need, layers) = shown.drawn_by_the_cpu(session, false)?;
+        if self.0.turn().did_not_keep(shown, layers) {
+            return None;
+        }
+        let making = Some(self.works_on_the_cpu(need, layers, for_the_gpu));
+        let made = shown.made_by_the_cpu(session);
+        let mut turn = self.0.turn();
+        let kept = made.and_then(|made| turn.had(made));
+        turn.unkept = kept.is_none().then_some((shown.comp, shown.max_side, layers));
+        drop(turn);
+        kept.map(|layers| Made { layers, making })
+    }
+
     /// Notes that the GPU draws `shown`, until what this answers is dropped, where it has room for it. Where that is only for
-    /// layers which are made, they are. Where it has none, the compositor has let go of all it kept.
-    fn on_the_gpu(&self, session: &Session, shown: Shown) -> Option<Drawing<'_>> {
+    /// layers which are `made`, they are, also for the CPU where it has none for those either.
+    fn on_the_gpu<'a>(&'a self, session: &Session, shown: Shown, made: &mut Option<Made<'a>>) -> Option<Drawing<'a>> {
         let Some((whole, layers)) = shown.whole(session) else { return self.takes(0, 0) };
         let (changes, fits) = (!shown.stands_still(session), shown.fits(session));
         let (weighed, found) = {
@@ -544,32 +713,38 @@ impl Previews {
             // An export let in beside frames whose layers were made has left one that makes them on the GPU no room.
             self.0.turn().holds_to(together);
         }
-        // As the last one was, the caches have its layers, and room for the GPU to make them in would cost them those.
-        let made = self.0.turn().goes_on_with(together, layers);
-        let placed = self.in_its_place(together, layers);
-        if placed.is_none()
-            && !made
-            && let Some(drawing) = self.asks_for(whole, layers)
-        {
-            return Some(drawing);
-        }
-        if placed.is_none() {
+        *made = self.has(session, shown);
+        let reported = self.reported();
+        if !self.0.turn().has_a_place_for(together, reported) {
+            // Room for the GPU to make layers that are there would be kept from whoever else asks.
+            if made.is_none()
+                && let Some(drawing) = self.asks_for(whole, layers)
+            {
+                return Some(drawing);
+            }
             self.has_the_compositor_let_go();
         }
         // Before a place is asked for, since the caches that hold them are beside it.
-        shown.made_by_the_cpu(session);
-        placed.or_else(|| self.asks_for(together, layers))
+        *made = made.take().or_else(|| self.makes(session, shown, true));
+        // The GPU has no room to make again what the caches do not keep.
+        made.as_ref()?;
+        self.in_its_place(together, layers).or_else(|| self.asks_for(together, layers)).map(|drawing| drawing.with(made.take()))
+    }
+
+    /// What the platform reports. A figure it cannot give holds back no frame.
+    fn reported(&self) -> u64 {
+        (self.0.memory)().unwrap_or(u64::MAX)
     }
 
     /// Notes that the GPU draws a frame of `need` bytes, until what this answers is dropped, where that is within its place.
     fn in_its_place(&self, need: u64, layers: u64) -> Option<Drawing<'_>> {
-        // A figure the platform cannot give holds back no frame.
-        let reported = (self.0.memory)().unwrap_or(u64::MAX);
-        self.0.turn().begins(need, layers, reported).then(|| Drawing(&self.0))
+        let reported = self.reported();
+        self.0.turn().begins(need, layers, reported).then(|| Drawing::of(&self.0))
     }
 
-    /// The same where there is a place for it beside its `layers` in the caches.
+    /// The same where there is a place for it beside its `layers` in the caches. Where there is none, what was under way goes on.
     fn asks_for(&self, need: u64, layers: u64) -> Option<Drawing<'_>> {
+        let mut before = None;
         let takes = |Asked { left, reported }: Asked| {
             let mut turn = self.0.turn();
             let lacks = need.saturating_sub(turn.place);
@@ -577,44 +752,46 @@ impl Previews {
             // compositor holds still.
             let stands = turn.stands && lacks == 0 && reported.is_some();
             let has_room = stands || left.is_some_and(|left| lacks <= left) && reported.is_none_or(|reported| turn.past_kept(need) <= reported);
-            has_room.then(|| {
+            if has_room {
+                before = Some(turn.work);
                 // Drawn from now on, for the caches to keep off it.
-                turn.draws_one(need, layers, None);
+                turn.does(By::Gpu, need, layers);
                 (turn.place, turn.stands) = (turn.place.max(need), true);
-                lacks
-            })
+            }
+            has_room
         };
-        let room = beside_exports(self.0.caches, self.0.memory, layers, takes);
+        let room = beside_exports(&self.0, layers, takes);
         let mut turn = self.0.turn();
         let Some(room) = room else {
-            if std::mem::take(&mut turn.draws) {
+            if let Some(before) = before {
                 // The caches could not come within what that leaves them.
-                turn.stands = false;
+                (turn.work, turn.stands) = (before, false);
                 turn.holds_to(0);
             }
             return None;
         };
         turn.room = room;
-        Some(Drawing(&self.0))
+        Some(Drawing::of(&self.0))
     }
 
     /// Notes that the CPU draws a frame of `need` bytes, `layers` of which are the caches', until what this answers is dropped and
-    /// whatever the memory holds, and has the caches let go of what it lacks. Beside exports it has a place as far as they leave it
-    /// something. With none under way nothing holds the caches to what they are left once the frame is drawn, so the next one there
-    /// is for the GPU asks.
+    /// whatever the memory holds, and has the caches let go of what it lacks. With no export under way nothing holds them to what
+    /// they are left from then on, so the GPU has no place any more, and asks for the next frame there is for it.
     fn takes_on_the_cpu(&self, need: u64, layers: u64) -> Drawing<'_> {
-        make_room(self.0.caches, self.0.memory, layers, |unclaimed| {
+        self.works_on_the_cpu(need, layers, false)
+    }
+
+    /// The same, or that it works `for_the_gpu`, whose place stays.
+    fn works_on_the_cpu(&self, need: u64, layers: u64, for_the_gpu: bool) -> Drawing<'_> {
+        let room = make_room(&self.0, layers, |beside_one| {
             let mut turn = self.0.turn();
-            turn.draws_one(need, layers, Some(need));
-            let Some(unclaimed) = unclaimed else {
+            turn.does(if for_the_gpu { By::CpuForGpu } else { By::Cpu }, need, layers);
+            if !beside_one && !for_the_gpu {
                 turn.holds_to(0);
-                return need;
-            };
-            let more = need.saturating_sub(turn.place).min(unclaimed);
-            turn.place = turn.place.saturating_add(more);
-            more
+            }
         });
-        Drawing(&self.0)
+        self.0.turn().room = Some(room);
+        Drawing::of(&self.0)
     }
 
     /// Notes that the GPU draws a frame of `need` bytes and its `layers` in the caches, until what this answers is dropped, where
@@ -701,11 +878,38 @@ impl Drop for Resting<'_> {
 
 /// A frame of a preview as it is drawn. Its drop is the frame's end, however that comes.
 #[must_use]
-pub(crate) struct Drawing<'a>(&'a Drawn);
+pub(crate) struct Drawing<'a> {
+    drawn: &'a Drawn,
+    /// The layers it was counted without, of which the accountant has the caches let go of none that somebody holds.
+    _layers: Vec<Arc<Buf>>,
+}
+
+impl<'a> Drawing<'a> {
+    fn of(drawn: &'a Drawn) -> Self {
+        Self { drawn, _layers: Vec::new() }
+    }
+
+    /// The same frame with its layers, which were `made` before.
+    fn with(mut self, made: Option<Made>) -> Self {
+        if let Some(made) = made {
+            self._layers = made.layers;
+            // It goes on as this one, and has not ended.
+            made.making.into_iter().for_each(std::mem::forget);
+        }
+        self
+    }
+}
+
+/// What the CPU made of the layers of a picture that stands still.
+struct Made<'a> {
+    layers: Vec<Arc<Buf>>,
+    /// The frame it did so for, where that was just now.
+    making: Option<Drawing<'a>>,
+}
 
 impl Drop for Drawing<'_> {
     fn drop(&mut self) {
-        self.0.turn().ends();
+        self.drawn.turn().ends();
     }
 }
 
@@ -746,7 +950,34 @@ pub(crate) mod tests {
 
     /// Whether a frame of `previews` is under way.
     pub(crate) fn draws(previews: &Previews) -> bool {
-        previews.0.turn().draws
+        previews.0.turn().work.under_way
+    }
+
+    /// The frames `previews` have drawn.
+    pub(crate) fn frames(previews: &Previews) -> u64 {
+        previews.0.turn().frames
+    }
+
+    /// What the frame under way beside `caches` takes but for what the CPU works beside, and whether that does.
+    pub(crate) fn under_way(caches: &Accountant) -> Option<(u64, bool)> {
+        super::beside(caches).iter().find_map(|drawn| {
+            let turn = drawn.turn();
+            let Work { by, takes, .. } = turn.work;
+            turn.work.under_way.then(|| if by == By::Gpu { (takes, false) } else { (turn.past_kept(takes), true) })
+        })
+    }
+
+    /// What the CPU takes to make the layers of `shown`, whoever puts them together, or to draw it with them where nothing keeps
+    /// them.
+    pub(crate) fn makes(shown: Shown, session: &Session) -> u64 {
+        shown.drawn_by_the_cpu(session, false).expect("a frame").0
+    }
+
+    /// What tells the layers of `shown` that the CPU makes from those of another frame.
+    pub(crate) fn keys(shown: Shown, session: &Session) -> Vec<u64> {
+        let renderer = shown.on_the_cpu(session);
+        let ctx = renderer.eval_ctx(shown.comp, shown.at).expect("the composition");
+        Shown::still_layers(&renderer, &ctx).into_iter().map(|(key, _)| key).collect()
     }
 
     /// The most the compositor of `previews` is taken to keep of the last frame, where that is known.
@@ -758,7 +989,32 @@ pub(crate) mod tests {
     /// they have those, and on the CPU.
     pub(crate) fn needs(shown: Shown, session: &Session) -> (u64, Option<u64>, u64) {
         let (whole, layers) = shown.whole(session).expect("a frame");
-        (whole + layers, shown.together(session, layers).map(|together| together + layers), shown.drawn_by_the_cpu(session).expect("a frame").0)
+        (
+            whole + layers,
+            shown.together(session, layers).map(|together| together + layers),
+            shown.drawn_by_the_cpu(session, shown.stands_still(session)).expect("a frame").0,
+        )
+    }
+
+    /// What the GPU takes to put the layers of `shown` together.
+    pub(crate) fn puts_together(shown: Shown, session: &Session) -> u64 {
+        let (_, layers) = shown.whole(session).expect("a frame");
+        shown.together(session, layers).expect("a picture that stands still")
+    }
+
+    /// The bytes `shown` takes on the GPU and the bytes of its layers in the caches, with its effects off.
+    pub(crate) fn without_effects(shown: Shown, session: &Session) -> (u64, u64) {
+        shown.counted(session, session.accel.as_deref(), EffectsMode::AllOff).expect("a frame")
+    }
+
+    /// The bytes `shown` takes on the GPU and the bytes of its layers in the caches, with its effects as they are.
+    pub(crate) fn whole(shown: Shown, session: &Session) -> (u64, u64) {
+        shown.whole(session).expect("a frame")
+    }
+
+    /// Whether anybody holds the record of a preview beside `caches`.
+    pub(crate) fn locked(caches: &Accountant) -> bool {
+        super::beside(caches).iter().any(|drawn| drawn.turn.try_lock().is_err())
     }
 
     /// Whether the GPU has room for a frame of so many items.
@@ -795,7 +1051,7 @@ pub(crate) mod tests {
         frames: usize,
         body: impl FnOnce() -> R,
     ) -> R {
-        let ended = AtomicBool::new(false);
+        let (ended, before) = (AtomicBool::new(false), previews.0.turn().frames);
         let draws = |items: usize, for_so_long: &dyn Fn()| {
             let drawing = drawn((items * ITEM) as u64);
             let keeps = holds.load(Ordering::SeqCst).max(kept(items));
@@ -814,7 +1070,8 @@ pub(crate) mod tests {
                 draws(0, &|| until("the export was answered", || ended.load(Ordering::SeqCst)));
             });
             let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                until("the previews go on", || previews.0.turn().goes_on());
+                // By then the caches have made it room.
+                until("a frame has ended", || previews.0.turn().frames > before);
                 body()
             }));
             ended.store(true, Ordering::SeqCst);
@@ -888,28 +1145,31 @@ pub(crate) mod tests {
     #[test]
     fn the_compositor_keeps_nothing_of_a_frame_the_cpu_draws() {
         let mut turn = Turn::default();
-        for (need, by_the_cpu) in [(12, None), (30, Some(30))] {
-            turn.draws_one(need, 0, by_the_cpu);
+        for (need, by) in [(12, By::Gpu), (30, By::Cpu)] {
+            turn.does(by, need, 0);
             turn.ends();
             assert_eq!((turn.most, turn.kept), (12, 4));
         }
     }
 
-    /// The phone has 40 items, and a frame of the preview takes half of the 12 it is counted at.
+    /// The phone has 40 items, and a frame of the preview takes half of the 12 it is counted at, on the GPU or the CPU.
     #[test]
     fn the_caches_keep_their_layers_as_an_export_is_let_in_that_fits_beside_them_and_what_frames_take() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         static HOLDS: AtomicUsize = AtomicUsize::new(0);
         let cache = Cache::of(20, &CACHES);
         let figure = || phone(40 - HOLDS.load(Ordering::SeqCst) / 2, &CACHES);
-        let previews = on(&CACHES, figure);
-        as_they_play(&previews, &HOLDS, 12, usize::MAX, || {
+        let is_let_in = || {
             let before = cache.items();
             let export = admit(&CACHES, figure, None, &bare(Compositor::Cpu, ((34 - before) * ITEM) as u64, 0));
             let _export = export.expect("there is memory for it");
             CACHES.balance();
             assert_eq!(cache.items(), before);
-        });
+        };
+        let by_the_cpu = on(&CACHES, figure);
+        as_they_are_drawn(&by_the_cpu, &|bytes| Some(by_the_cpu.takes_on_the_cpu(bytes, 0)), |_| 0, &HOLDS, 12, usize::MAX, is_let_in);
+        by_the_cpu.end();
+        as_they_play(&on(&CACHES, figure), &HOLDS, 12, usize::MAX, is_let_in);
     }
 
     /// The phone has 40 items, 13 of which a frame of the preview holds as it is drawn, one more than it is counted at, but for the
@@ -995,6 +1255,8 @@ pub(crate) mod tests {
         assert!(!watched.hold(&CACHES));
         drop(other.rest());
         assert!(watched.hold(&CACHES), "the other rests");
+        drop(previews.takes_on_the_cpu(30 * ITEM as u64, 0));
+        assert!(!watched.hold(&CACHES), "it has ended, and the CPU asks for no place for the next");
     }
 
     /// A frame of twelve items is drawn, of which the compositor keeps four from the one before.
@@ -1019,6 +1281,83 @@ pub(crate) mod tests {
             watched.expect("the memory is read").expect("a frame has ended").unseen_together() / ITEM as u64
         });
         assert_eq!(unseen, [8, 8, 0]);
+    }
+
+    /// The CPU makes its layers in so many items and the GPU puts them together in so many, with so many looks into each. The
+    /// compositor keeps four of the frame before.
+    #[test]
+    fn a_frame_whose_layers_were_made_first_counts_at_the_most_that_was_taken_for_it() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let previews = on(&CACHES, || Ok(u64::MAX));
+        let seen = [(4, 12, 5, 1), (4, 12, 5, SHOWS_AFTER), (24, 8, SHOWS_AFTER, 5), (24, 8, 1, 5), (24, 8, 0, 5)].map(|(makes, draws, looks, more)| {
+            previews.begin(|| {});
+            drop(previews.takes(12 * ITEM as u64, 0));
+            let before = frames(&previews);
+            let (mut looked, mut drawing) = (0, None);
+            let watched = as_they_draw(&CACHES, Instant::now(), || {
+                if looked == 0 {
+                    drawing = Some(previews.works_on_the_cpu(makes * ITEM as u64, 0, true));
+                } else if looked == looks + 1 {
+                    let made = Made { layers: Vec::new(), making: drawing.take() };
+                    drawing = previews.takes(draws * ITEM as u64, 0).map(|drawing| drawing.with(Some(made)));
+                } else if looked > looks + 1 + more {
+                    drawing = None;
+                }
+                looked += 1;
+                Ok(())
+            });
+            let unseen = watched.expect("the memory is read").expect("a frame has ended").unseen_together();
+            let the_next = go_on_as_one_is_weighed(&CACHES).expect("it goes on");
+            (frames(&previews) - before, unseen / ITEM as u64, the_next / ITEM as u64)
+        });
+        assert_eq!(seen, [(1, 8, 8), (1, 0, 8), (1, 0, 24), (1, 24, 24), (1, 24, 24)], "one frame each, past what the compositor keeps");
+    }
+
+    /// The phone has 40 items, 20 of which the CPU works in for a preview, whether it holds them yet or not.
+    #[test]
+    fn another_preview_has_what_the_cpu_does_not_work_in_and_its_own_what_there_is_once_that_is_done() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(0);
+        let engines = || [(); 2].map(|()| on(&CACHES, || phone(40 - HOLDS.load(Ordering::SeqCst), &CACHES)));
+        for holds in [0, 20] {
+            HOLDS.store(0, Ordering::SeqCst);
+            let [previews, other] = engines();
+            let _working = previews.works_on_the_cpu(20 * ITEM as u64, 0, true);
+            HOLDS.store(holds, Ordering::SeqCst);
+            assert_eq!([21, 20].map(|items| has_room(&other, items)), [false, true], "as it holds {holds}");
+            other.end();
+            // Some other part of the app has taken these by the time the layers are made.
+            HOLDS.store(4, Ordering::SeqCst);
+            assert_eq!([37, 36].map(|items| has_room(&previews, items)), [false, true]);
+        }
+        HOLDS.store(0, Ordering::SeqCst);
+        let [previews, other] = engines();
+        drop(previews.takes_on_the_cpu(20 * ITEM as u64, 0));
+        HOLDS.store(4, Ordering::SeqCst);
+        assert_eq!([17, 16].map(|items| has_room(&other, items)), [false, true], "between two frames the figure lacks nothing of the 20");
+    }
+
+    #[test]
+    fn a_preview_of_more_layers_than_can_be_counted_has_room_nowhere() {
+        assert_eq!(need_of(Err("too many".into()), false), Some((u64::MAX, 0)));
+        assert_eq!(need_of(Ok(None), false), None, "it shows nothing");
+    }
+
+    /// The phone has 44 items, four of which the compositor keeps of a frame of twelve, and an export takes 14 of the others.
+    #[test]
+    fn the_cpu_makes_layers_beside_the_place_of_the_frame_they_are_for_and_what_the_compositor_keeps() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        let previews = on(&CACHES, || phone(40, &CACHES));
+        let makes = |items: usize| {
+            drop(previews.works_on_the_cpu((items * ITEM) as u64, 0, true));
+            places(&CACHES, None).0 / ITEM as u64
+        };
+        assert!(has_room(&previews, 12));
+        let cache = Cache::of(10, &CACHES);
+        assert_eq!([8, 34].map(|items| (makes(items), cache.items())), [(12, 10), (38, 2)], "and the tenth of their budget the accountant frees with it");
+        assert_eq!(go_on_with(&CACHES), Some((12 * ITEM as u64, 0)), "the caches keep off it as the layers are made");
+        let _export = let_in(&CACHES, || phone(40, &CACHES), 14, &mut |_, _| true).expect("there is memory for it");
+        assert_eq!([8, 10].map(makes), [12, 14]);
     }
 
     /// Its frames take 20 of the phone's 10,000 items, which leaves an export room on every thread.
@@ -1091,6 +1430,10 @@ pub(crate) mod tests {
             if in_use > 0 {
                 assert_eq!(cache.most(&CACHES), 40, "the frame that is not drawn there has no place");
                 assert!(!previews.0.turn().stands, "nothing has the caches keep off the next one's");
+                let _making = previews.works_on_the_cpu(6 * ITEM as u64, 0, true);
+                assert!(!draws(&previews));
+                let six = 6 * ITEM as u64;
+                assert_eq!((under_way(&CACHES), places(&CACHES, None).0), (Some((six, true)), six), "what the CPU does for it goes on");
                 continue;
             }
             assert_eq!(cache.most(&CACHES), 12, "its layers, and half of what is past them: the GPU has a copy of each");
@@ -1122,8 +1465,11 @@ pub(crate) mod tests {
         assert_eq!(kept(), 18);
         assert!(has_room(&previews, 12), "of which the CPU's frames had eight");
         assert_eq!(kept(), 14);
-        on_the_cpu(12);
-        assert_eq!(kept(), 14, "it has its place");
+        let beside_the_gpus = [4, 12].map(|items| {
+            on_the_cpu(items);
+            kept()
+        });
+        assert_eq!(beside_the_gpus, [14, 10], "the GPU has its place still, and the CPU works beside the four that the compositor keeps");
         let cache = Cache::of(5, &CACHES);
         on_the_cpu(100);
         assert_eq!((cache.items(), cache.most(&CACHES)), (0, 0), "it is drawn whatever there is");
@@ -1265,7 +1611,7 @@ pub(crate) mod tests {
     #[test]
     fn what_the_compositor_keeps_of_a_frame_is_a_third_as_far_as_it_has_a_place_for_that() {
         let kept_of = |mebibytes: u64, fits: Option<u64>| {
-            let mut turn = Turn { fits, takes: mebibytes << 20, ..Turn::default() };
+            let mut turn = Turn { fits, work: Work { takes: mebibytes << 20, ..Work::default() }, ..Turn::default() };
             turn.ends();
             turn.kept >> 20
         };
