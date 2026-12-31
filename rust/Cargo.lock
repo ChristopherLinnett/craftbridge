@@ -1633,6 +1633,7 @@ dependencies = [
  "effectcraft-script",
  "effectcraft-text",
  "image",
+ "pollster",
  "rayon",
  "rustix",
  "serde_json",

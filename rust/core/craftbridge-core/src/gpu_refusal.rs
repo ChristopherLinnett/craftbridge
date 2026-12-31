@@ -23,7 +23,8 @@ pub enum GpuRefusal {
     /// The surface is gone, and every present answers so until another is attached.
     SurfaceLost,
     /// The engine holds a device and no surface on it: none was attached, it was detached, its attach
-    /// failed, or a resume brought the device back, which brings no surface back with it.
+    /// failed, a resume brought the device back, or another took the place of one that failed as the GPU
+    /// started, neither of which brings a surface back with it.
     NoSurface,
     /// The engine renders on the CPU, with no device to preview on: it was started so, found no adapter,
     /// or gave its device up or lost it. An attach and a present answer it alike, whether or not a surface

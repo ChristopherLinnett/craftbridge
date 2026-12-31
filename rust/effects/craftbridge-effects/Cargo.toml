@@ -63,6 +63,8 @@ boa_engine = { workspace = true, features = ["jsvalue-enum"] }
 # The font listing's test of every app-facing entry writes the face list, which is one per process, so
 # it reruns itself alone in a child through the workspace's one helper for that.
 craftbridge-process.workspace = true
+# A test asks an adapter for a device of its own, whose future it blocks on as the core does.
+pollster.workspace = true
 tempfile.workspace = true
 # The D-8 test reads the toolchain pin's targets with the TOML parser the workspace's tools use.
 toml.workspace = true

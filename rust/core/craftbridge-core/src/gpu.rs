@@ -11,8 +11,8 @@
 //! A device answers `(adapter, device, queue)` for the app crate to hand to
 //! `effectcraft_gpu::Gpu::new`; no device answers why, in words `info.gpu` can report, and every
 //! render then runs on the CPU (L7). A failed adapter or device request is that answer, never a
-//! panic. A device also carries its failure notice ([`GpuFailure`], §17): the app crate's handlers
-//! for wgpu's device-lost and uncaptured-error callbacks report into it, as an engine told to use its GPU no
+//! panic. A device also carries its failure notice ([`GpuFailure`], §17): wgpu's device-lost and
+//! uncaptured-error callbacks report into it ([`GpuDevice::report_failures`]), as an engine told to use its GPU no
 //! more does, and the GPU is dropped on its first report.
 
 use std::collections::HashSet;
@@ -354,7 +354,7 @@ impl GpuDevice {
     }
 
     /// The device's failure notice (§17): the one handle every holder of this device shares, so
-    /// the app crate's handlers for wgpu's device-lost and uncaptured-error callbacks report into it
+    /// wgpu's device-lost and uncaptured-error callbacks report into it ([`Self::report_failures`])
     /// and every holder of the device sees the same first report. `CpuOnly` has no device to fail:
     /// the notice it hands out never fails, and there is no GPU to drop.
     #[must_use]
@@ -363,6 +363,22 @@ impl GpuDevice {
             GpuDevice::Device { failure, .. } => failure.clone(),
             GpuDevice::CpuOnly { .. } => GpuFailure::default(),
         }
+    }
+
+    /// Install both of wgpu's failure callbacks on the device — the device-lost callback wgpu calls when the driver
+    /// retires it, and the uncaptured-error callback wgpu calls for an error no call claimed — in place of those
+    /// there. Both report to the device's notice ([`Self::device_failure_notifier`]), as the compositor's own
+    /// installer calls one failure path from both (`install` in EffectCraft's `crates/gpu/src/readback.rs`), in the
+    /// words it and EffectCraft's desktop app give each. `CpuOnly` has no device to fail.
+    pub fn report_failures(&self) {
+        let GpuDevice::Device { device, failure, .. } = self else { return };
+        let (lost, failed) = (failure.clone(), failure.clone());
+        device.set_device_lost_callback(move |reason, message| {
+            lost.report(format!("GPU device lost ({reason:?}): {message}"));
+        });
+        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+            failed.report(format!("uncaptured GPU error: {error}"));
+        }));
     }
 }
 

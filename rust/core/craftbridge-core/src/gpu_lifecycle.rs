@@ -32,34 +32,63 @@ pub(crate) enum Slot {
     Handled(u64),
 }
 
-/// What the engine holds of the GPU: the device it handed the app, and the preview surfaces made on
+/// What the engine holds of the GPU: the device it asked for last, and the preview surfaces made on
 /// that device, one in each slot that holds one. None is held with no device: a surface outlives its
 /// device by nothing but a background submission, which iOS ends an app for.
 pub(crate) struct GpuLifecycle {
     /// What the app asked for when it started the engine, which every later request for a device
     /// asks again, so an engine that chose `CpuOnly` never gets one by resuming (plan §14).
     choice: GpuChoice,
-    /// The default slot. Declared before `held`, so the surface is dropped before the device it was
+    /// The default slot. Declared before `gpu`, so the surface is dropped before the device it was
     /// configured on.
     preview: Option<Surface>,
-    /// The handled slots that hold a surface, by number, declared before `held` for the same reason. A
+    /// The handled slots that hold a surface, by number, declared before `gpu` for the same reason. A
     /// slot let go leaves the map, so a number the map lacks is a slot that holds nothing.
     slots: HashMap<u64, Surface>,
     /// The number the next handled slot takes. It only grows, so no slot takes the number of one let go
     /// before it, and a handle of that slot never names a later surface; it wraps only after 2^64
     /// attaches of one engine, which no app makes.
     next_slot: u64,
-    /// The device the app was handed, or is being prepared for, kept for its failure notice and for the
-    /// surfaces made on it: `Some` only while the app has taken a real device or `starting` builds what it
-    /// renders with there.
-    held: Option<GpuDevice>,
+    /// The device the surfaces are made on, and what else the engine does with it.
+    gpu: Gpu,
     /// The word that the engine is to use its GPU no more, which any thread says: it is told which device is held.
     retirement: Retirement,
     /// The frames the presents left on that device.
     frames: FramesBefore,
-    /// What the app builds on `held` beside the engine, until the app takes the device: `Some` while the GPU
-    /// is starting, when every render runs on the CPU and a surface can be attached all the same.
-    starting: Option<GpuStart>,
+}
+
+/// What the engine has of the GPU.
+enum Gpu {
+    /// No device: the engine is on the CPU by choice, found no adapter, or gave its device up or lost it.
+    None,
+    /// No device, since the one the GPU started on ended as it did. The next preview has another
+    /// ([`GpuLifecycle::show_on_another`]), where no word has been said past the `asked` that had been when that one
+    /// was asked for.
+    EndedStarting { asked: u64 },
+    /// A device, asked for when `asked` words that the engine is to use its GPU no more had been said. It is kept for
+    /// its failure notice and for the surfaces made on it.
+    Held { device: GpuDevice, asked: u64, by: By },
+}
+
+/// Who uses the device the engine holds, beside the surfaces on it.
+enum By {
+    /// The app, which renders on it.
+    App,
+    /// What the app builds on it beside the engine, until the app takes it. Every render runs on the CPU meanwhile.
+    Starting(GpuStart),
+    /// Nobody: the surfaces show what the app draws on the CPU. The app could not take the device once it had built
+    /// for it, though it works all the same, or it followed one that failed then.
+    Nobody,
+}
+
+impl Gpu {
+    /// The device the engine holds.
+    const fn device(&self) -> Option<&GpuDevice> {
+        match self {
+            Gpu::Held { device, .. } => Some(device),
+            Gpu::None | Gpu::EndedStarting { .. } => None,
+        }
+    }
 }
 
 impl GpuLifecycle {
@@ -69,8 +98,7 @@ impl GpuLifecycle {
     /// §16). The start asks for its device before anyone could tell the engine to use none, so a word `retirement`
     /// has by now is for this device too.
     pub(crate) fn start(app: &mut dyn CraftApp, choice: GpuChoice, retirement: Retirement) -> Self {
-        let mut lifecycle =
-            Self { choice, preview: None, slots: HashMap::new(), next_slot: 0, held: None, starting: None, retirement, frames: FramesBefore::default() };
+        let mut lifecycle = Self { choice, preview: None, slots: HashMap::new(), next_slot: 0, gpu: Gpu::None, retirement, frames: FramesBefore::default() };
         if let Err(refused) = guarded(|| lifecycle.attach(app, 0)).flatten() {
             say_not_taken(app, &refused);
         }
@@ -79,10 +107,10 @@ impl GpuLifecycle {
 
     /// Whether the GPU is still starting: the app has yet to take the device the engine holds.
     pub(crate) const fn starting(&self) -> bool {
-        self.starting.is_some()
+        matches!(self.gpu, Gpu::Held { by: By::Starting(_), .. })
     }
 
-    /// Make the preview surface `make` builds on the device the app was handed, in the default slot in
+    /// Make the preview surface `make` builds on the device the engine holds, in the default slot in
     /// place of the one attached there: that one is given up first, since Vulkan makes one surface of an
     /// Android window at a time and an app may attach the window it already attached, so an attach that
     /// fails leaves no surface and every present answers so until one succeeds. With no device, whether
@@ -93,7 +121,8 @@ impl GpuLifecycle {
         if let Err(failed) = dispose(Ok(()), move || drop(replaced)) {
             return dispose(Err(failed), move || drop(make));
         }
-        self.preview = Some(surface_on(self.held.as_ref(), make)?);
+        self.show_on_another(GpuDevice::request);
+        self.preview = Some(surface_on(self.gpu.device(), make)?);
         Ok(())
     }
 
@@ -121,7 +150,8 @@ impl GpuLifecycle {
         if let Err(refused) = self.make_room(identity, Slot::Handled(number)) {
             return dispose(Err(refused), move || drop(make));
         }
-        let mut surface = surface_on(self.held.as_ref(), make)?;
+        self.show_on_another(GpuDevice::request);
+        let mut surface = surface_on(self.gpu.device(), make)?;
         surface.identify(identity);
         self.next_slot = number.wrapping_add(1);
         self.slots.insert(number, surface);
@@ -164,11 +194,29 @@ impl GpuLifecycle {
 
     /// The surface `slot` holds, or the refusal of a present that has no device or no surface there.
     fn surface(&mut self, slot: Slot) -> Result<&mut Surface> {
+        self.show_on_another(GpuDevice::request);
         let held = match slot {
             Slot::Default => self.preview.as_mut(),
             Slot::Handled(number) => self.slots.get_mut(&number),
         };
-        need_surface(self.held.as_ref(), held)
+        need_surface(self.gpu.device(), held)
+    }
+
+    /// Hold another device where the last one failed while the GPU started on it, for the preview call that needs one
+    /// now. That one may have failed by what the app built there, as every device of Vulkan does whose driver
+    /// refuses a program, and not by showing. The surfaces went with it, so the app attaches each again. An app that
+    /// has left meanwhile gets no device: a word said since the first was asked for is for this one too. It is
+    /// asked for once, and one that fails as well is followed by none, until a resume has the app try again on
+    /// whichever device there is. `ask` asks the platform for it.
+    fn show_on_another(&mut self, ask: impl FnOnce(GpuChoice) -> GpuDevice) {
+        let Gpu::EndedStarting { asked } = self.gpu else { return };
+        let device = self.request(asked, ask);
+        device.report_failures();
+        if device.parts().is_none() || device.device_failure_notifier().ended() {
+            self.retirement.let_go();
+            return;
+        }
+        self.gpu = Gpu::Held { device, asked, by: By::Nobody };
     }
 
     /// Drop the default slot's surface, and the platform handle and frame upload it holds. A detach
@@ -232,7 +280,7 @@ impl GpuLifecycle {
         let_go
     }
 
-    /// Drop the GPU if the notice of the device the app holds has a report: the first device-lost
+    /// Drop the GPU if the notice of the device the engine holds has a report: the first device-lost
     /// or uncaptured error, which the app's own callbacks wrote there, or the word that the engine is to use its
     /// GPU no more ([`crate::Engine::retire_gpu`]). It runs before every call and
     /// every tick the engine makes on the app (the engine's `entered`), so no work of the app runs on
@@ -243,27 +291,37 @@ impl GpuLifecycle {
     ///
     /// Here too the app takes the device once what it builds for it is there ([`CraftApp::prepare_gpu`]),
     /// so the work that follows renders on the GPU and nothing changes compositor while the app runs. A
-    /// build that failed or panicked, or an app that refuses the device after all, leaves the engine on the
-    /// CPU as a start without a device does, `info.gpu` saying why.
+    /// build that failed or panicked, or an app that refuses the device after all, leaves the app on the CPU
+    /// as a start without a device does, `info.gpu` saying why. The device has not failed by that, and
+    /// previews may show on it since its start, so the engine keeps it for them ([`By::Nobody`]). A
+    /// device that failed by then goes as any other, and the next preview has another
+    /// ([`GpuLifecycle::show_on_another`]).
     pub(crate) fn settle(&mut self, app: &mut dyn CraftApp) {
         self.settle_within(app, Duration::ZERO);
     }
 
     /// The same, waiting for a GPU that is starting at most `wait`.
     pub(crate) fn settle_within(&mut self, app: &mut dyn CraftApp, wait: Duration) {
-        let ended = self.starting.as_ref().and_then(|starting| starting.ended(wait));
-        let Some(device) = &self.held else { return };
+        let Gpu::Held { device, asked, by } = &mut self.gpu else { return };
+        let built = if let By::Starting(starting) = by { starting.ended(wait) } else { None };
         if device.device_failure_notifier().ended() {
+            let after = if matches!(by, By::Starting(_)) { Gpu::EndedStarting { asked: *asked } } else { Gpu::None };
             let _ = guarded(|| self.release(app));
+            self.gpu = after;
             return;
         }
-        let Some(built) = ended else { return };
-        if let Some(starting) = self.starting.take() {
+        let Some(built) = built else { return };
+        // Nobody's until the app has taken it: the app lets go of whatever it kept of a device it could not take, so
+        // it renders on the CPU, and the next resume has it try again.
+        if let By::Starting(starting) = std::mem::replace(by, By::Nobody) {
             starting.join();
         }
-        if let Err(refused) = built.and_then(|()| guarded(|| app.attach_gpu(device)).flatten()) {
-            let _ = guarded(|| self.release(app));
-            say_not_taken(app, &refused);
+        match built.and_then(|()| guarded(|| app.attach_gpu(device)).flatten()) {
+            Ok(()) => *by = By::App,
+            Err(refused) => {
+                let _ = guarded(|| app.drop_gpu());
+                say_not_taken(app, &refused);
+            }
         }
     }
 
@@ -284,7 +342,8 @@ impl GpuLifecycle {
     /// Ask for a device again and hand it to `app`, as the start does, answering `None` once the engine
     /// holds a device, whether the app has taken it or it is starting, and the CPU note when none came. An
     /// engine that holds a device keeps it: a resume without a suspend, which an app that never left the
-    /// foreground still makes, must not replace a working device with a second one. A request that answers
+    /// foreground still makes, must not replace a working device with a second one. An app that could not take
+    /// that device tries again on it, under the surfaces that show on it. A request that answers
     /// no device is handed over all the same, as the CPU note `info.gpu` reports, and the engine stays on
     /// the CPU. So is one made when `asked` words that the engine is to use its GPU no more had been said, with
     /// another said since: the app is away again, and no device is asked for.
@@ -294,10 +353,11 @@ impl GpuLifecycle {
     /// What the app answers [`CraftApp::attach_gpu`] when it cannot take the device: the engine
     /// stays on the CPU, and a later resume asks again.
     pub(crate) fn resume(&mut self, app: &mut dyn CraftApp, asked: u64) -> Result<Option<String>> {
-        if self.held.is_some() {
-            return Ok(None);
+        let Gpu::Held { device, by, .. } = &mut self.gpu else { return self.attach(app, asked) };
+        if matches!(by, By::Nobody) {
+            *by = hand_over(app, device, GpuStart::begin).inspect_err(|_| drop(guarded(|| app.drop_gpu())))?;
         }
-        self.attach(app, asked)
+        Ok(None)
     }
 
     /// Give the GPU up: the one way it goes, on a suspend, a device loss and the engine's end. Every
@@ -315,7 +375,7 @@ impl GpuLifecycle {
     /// The first panic as `Internal`, a surface's before the app's, once all of the above has run.
     pub(crate) fn release(&mut self, app: &mut dyn CraftApp) -> Result<()> {
         let surfaces: Vec<Surface> = self.preview.take().into_iter().chain(self.slots.drain().map(|(_, surface)| surface)).collect();
-        let (device, starting) = (self.held.take(), self.starting.take());
+        let gpu = std::mem::replace(&mut self.gpu, Gpu::None);
         self.retirement.let_go();
         self.frames = FramesBefore::default();
         let mut released = Ok(());
@@ -325,10 +385,9 @@ impl GpuLifecycle {
         released = dispose(released, || app.drop_gpu());
         // After the app's drop, which reads why the GPU goes: ending the build destroys the device, which the
         // app would name as the failure that took it.
-        if let (Some(starting), Some(device)) = (starting, &device) {
-            starting.stop(device);
+        if let Gpu::Held { device, by: By::Starting(starting), .. } = gpu {
+            starting.stop(&device);
         }
-        drop(device);
         released
     }
 
@@ -339,42 +398,56 @@ impl GpuLifecycle {
         self.attach_beside(app, asked, GpuStart::begin)
     }
 
-    /// The same, `begin` starting what the app builds for the device on a thread of its own. Meanwhile the
-    /// app is on the CPU by a note that says so, and takes the device once it is built
-    /// ([`GpuLifecycle::settle`]). An app with nothing to build takes the device here, and so does one that
-    /// no thread could be had for, which then builds it in place. A device asked for before the last word that the
-    /// engine is to use none is not asked of the platform. A word finds one that came before the app is handed it
-    /// ([`Retirement::holds`]), and one said while it was asked for gives it up there. One the app refuses, or panics
-    /// over, is given up too, since the app may have kept some of it.
+    /// The same, `begin` starting what the app builds for the device on a thread of its own ([`hand_over`]). A device
+    /// the app refuses here, or panics over, is given up, since the app may have kept some of it, and nothing shows
+    /// on it yet.
     pub(crate) fn attach_beside(&mut self, app: &mut dyn CraftApp, asked: u64, begin: impl FnOnce(GpuBuild) -> io::Result<GpuStart>) -> Result<Option<String>> {
-        // An engine on the CPU by choice had no device to give up, so it hears its own reason whatever was said.
-        let device = if self.choice == GpuChoice::CpuOnly || self.retirement.said() == asked {
-            // The request is the one place the core's own wgpu work runs; a panic in it is a device that
-            // could not be had, not an engine that stops.
-            guarded(|| GpuDevice::request(self.choice)).unwrap_or_else(|error| GpuDevice::CpuOnly { reason: format!("the GPU request failed: {error}") })
-        } else {
-            GpuDevice::CpuOnly { reason: GIVEN_UP.to_string() }
-        };
+        let device = self.request(asked, GpuDevice::request);
         if device.parts().is_none() {
             app.attach_gpu(&device)?;
             return Ok(Some(device.summary()));
         }
-        self.retirement.holds(device.device_failure_notifier(), asked);
-        let handed_over = guarded(|| match app.prepare_gpu(&device).map(begin) {
-            Some(Ok(starting)) => {
-                self.starting = Some(starting);
-                let _ = guarded(|| app.attach_gpu(&GpuDevice::CpuOnly { reason: GPU_STARTING.to_string() }));
-                Ok(())
-            }
-            Some(Err(_)) | None => app.attach_gpu(&device),
-        });
-        if let Err(refused) = handed_over.flatten() {
-            self.retirement.let_go();
-            return Err(refused);
-        }
-        self.held = Some(device);
+        let by = hand_over(app, &device, begin).inspect_err(|_| self.retirement.let_go())?;
+        self.gpu = Gpu::Held { device, asked, by };
         Ok(None)
     }
+
+    /// What `ask` brings for a request made when `asked` words that the engine is to use its GPU no more had been
+    /// said: a device, or the reason there is none. One asked for before the last such word is not asked of the
+    /// platform. A word said while it is asked for gives it up here, and any later one finds it, before anyone
+    /// works on it ([`Retirement::holds`]).
+    fn request(&mut self, asked: u64, ask: impl FnOnce(GpuChoice) -> GpuDevice) -> GpuDevice {
+        // Asking spends the wait for another device, not the answer it brings: a device asked for and not had is
+        // asked for no second time, so the next preview call finds none rather than asking the platform again.
+        // The device that does come carries `asked` with it, which the caller puts beside it.
+        self.gpu = Gpu::None;
+        // An engine on the CPU by choice had no device to give up, so it hears its own reason whatever was said.
+        if self.choice != GpuChoice::CpuOnly && self.retirement.said() != asked {
+            return GpuDevice::CpuOnly { reason: GIVEN_UP.to_string() };
+        }
+        // The request is the one place the core's own wgpu work runs; a panic in it is a device that
+        // could not be had, not an engine that stops.
+        let device = guarded(|| ask(self.choice)).unwrap_or_else(|error| GpuDevice::CpuOnly { reason: format!("the GPU request failed: {error}") });
+        if device.parts().is_some() {
+            self.retirement.holds(device.device_failure_notifier(), asked);
+        }
+        device
+    }
+}
+
+/// Hand `device` to `app`, `begin` starting what it builds for it on a thread of its own, and answer who uses it now.
+/// Meanwhile the app is on the CPU by a note that says so, and takes the device once it is built
+/// ([`GpuLifecycle::settle`]). An app with nothing to build takes the device here, and so does one that no thread
+/// could be had for, which then builds it in place.
+fn hand_over(app: &mut dyn CraftApp, device: &GpuDevice, begin: impl FnOnce(GpuBuild) -> io::Result<GpuStart>) -> Result<By> {
+    guarded(|| match app.prepare_gpu(device).map(begin) {
+        Some(Ok(starting)) => {
+            let _ = guarded(|| app.attach_gpu(&GpuDevice::CpuOnly { reason: GPU_STARTING.to_string() }));
+            Ok(By::Starting(starting))
+        }
+        Some(Err(_)) | None => app.attach_gpu(device).map(|()| By::App),
+    })
+    .flatten()
 }
 
 /// Tell `app` that its engine stays on the CPU because the app `refused` the device. Nobody waits for an
@@ -514,17 +587,10 @@ pub(crate) mod tests {
             (Probe { shared: shared.clone(), queue: None, retired: Arc::default() }, shared)
         }
 
-        /// Have the failures `device` reports reach the notice of `gpu`, as a real app does.
-        fn listen(&self, gpu: &GpuDevice, device: &wgpu::Device) {
-            let notice = gpu.device_failure_notifier();
-            self.shared.notices.lock().unwrap().push(notice.clone());
-            let lost_notice = notice.clone();
-            device.set_device_lost_callback(move |reason, message| {
-                lost_notice.report(format!("GPU device lost ({reason:?}): {message}"));
-            });
-            device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
-                notice.report(format!("uncaptured GPU error: {error}"));
-            }));
+        /// Have the failures of `gpu` reach its notice, as a real app does.
+        fn listen(&self, gpu: &GpuDevice) {
+            self.shared.notices.lock().unwrap().push(gpu.device_failure_notifier());
+            gpu.report_failures();
         }
 
         /// Render once where the app is: on the GPU, counted, while it holds the queue of a device to be used.
@@ -643,7 +709,7 @@ pub(crate) mod tests {
             let build = self.shared.build.lock().unwrap().clone()?;
             self.shared.log(format!("prepare {}", gpu.summary()));
             let (_, device, _) = gpu.parts().expect("an app is prepared for a real device");
-            self.listen(gpu, device);
+            self.listen(gpu);
             Some(build.on(device.clone(), gpu.device_failure_notifier()))
         }
 
@@ -657,7 +723,7 @@ pub(crate) mod tests {
                 return Err(CraftError::gpu("the app cannot take this device"));
             }
             let Some((_, device, queue)) = gpu.parts() else { return Ok(()) };
-            self.listen(gpu, device);
+            self.listen(gpu);
             if self.shared.keep_devices.load(Ordering::SeqCst) {
                 self.shared.devices.lock().unwrap().push(device.clone());
             }
@@ -994,6 +1060,51 @@ pub(crate) mod tests {
         assert_eq!(shared.events()[1..], [format!("prepare {}", host_adapter()), attached_host(), "drop_gpu".into()]);
     }
 
+    /// The device to show on after one that failed under the build is asked for once, by the first preview call that
+    /// needs it. A word said while the platform is asked for it finds it before anything is made on it, and a
+    /// platform that has none is not asked again.
+    #[test]
+    fn a_device_to_show_on_is_asked_for_once_and_goes_by_a_word_said_meanwhile() {
+        let asked_for = |answer: &dyn Fn(&Retirement) -> GpuDevice| {
+            let (mut app, shared) = Probe::new();
+            *shared.build.lock().unwrap() = Some(HeldBuild::ending(|| Ok(())));
+            let retirement = Retirement::default();
+            let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred, retirement.clone());
+            let mut answered = Vec::new();
+            let mut ask = |lifecycle: &mut GpuLifecycle| {
+                lifecycle.show_on_another(|_| {
+                    let device = answer(&retirement);
+                    answered.push(device.device_failure_notifier());
+                    device
+                });
+            };
+            ask(&mut lifecycle);
+            assert!(shared.notice(0).report("the driver refused a program".to_string()));
+            ask(&mut lifecycle);
+            lifecycle.settle(&mut app);
+            ask(&mut lifecycle);
+            ask(&mut lifecycle);
+            assert_eq!(answered.len(), 1, "the platform is asked once, and not while a device is held");
+            (lifecycle, answered.remove(0))
+        };
+        let (mut lifecycle, notice) = asked_for(&|_| GpuDevice::request(GpuChoice::Preferred));
+        assert_eq!(lifecycle.attach_preview(on_texture(Arc::default())), Ok(()));
+        assert!(!notice.ended());
+
+        let none = |_: &Retirement| GpuDevice::CpuOnly { reason: "no adapter".to_string() };
+        let (mut lifecycle, _) = asked_for(&none);
+        assert_eq!(refusal(lifecycle.attach_preview(on_texture(Arc::default()))), Some(GpuRefusal::NoDevice));
+
+        let left_meanwhile = |retirement: &Retirement| {
+            let device = GpuDevice::request(GpuChoice::Preferred);
+            retirement.say();
+            device
+        };
+        let (mut lifecycle, notice) = asked_for(&left_meanwhile);
+        assert!(notice.ended(), "the word did not reach the device");
+        assert_eq!(refusal(lifecycle.attach_preview(on_texture(Arc::default()))), Some(GpuRefusal::NoDevice), "no device stands after it");
+    }
+
     /// An engine on the CPU by choice was given no GPU up: its note stays its own at its start and on a resume, whatever
     /// was said meanwhile.
     #[test]
@@ -1235,11 +1346,11 @@ pub(crate) mod tests {
         let (mut lifecycle, mut app, _, dropped) = with_preview();
         lifecycle.settle(&mut app);
         assert!(!dropped.load(Ordering::SeqCst), "a healthy device keeps its surface");
-        assert!(lifecycle.held.is_some(), "the engine holds the device it handed over");
+        assert!(lifecycle.gpu.device().is_some(), "the engine holds the device it handed over");
         assert_eq!(lifecycle.suspend(&mut app), Ok(()));
         assert!(dropped.load(Ordering::SeqCst), "the surface is dropped with the device");
         assert!(lifecycle.preview.is_none());
-        assert!(lifecycle.held.is_none(), "the engine's own handle to the device is dropped, so nothing of it can submit work");
+        assert!(lifecycle.gpu.device().is_none(), "the engine's own handle to the device is dropped, so nothing of it can submit work");
     }
 
     #[test]

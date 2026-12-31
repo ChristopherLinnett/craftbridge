@@ -68,6 +68,9 @@ mod orphans;
 mod outputs;
 mod own_folder;
 mod plugins;
+#[cfg(test)]
+#[path = "../tests/preview_target/mod.rs"]
+mod preview_target;
 mod properties;
 mod reference;
 #[cfg(test)]

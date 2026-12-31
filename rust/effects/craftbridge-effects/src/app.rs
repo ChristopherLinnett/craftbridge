@@ -357,11 +357,10 @@ impl CraftApp for EffectCraftApp {
         if adapter.get_info().device_type == wgpu::DeviceType::Cpu {
             return None;
         }
-        let notice = gpu.device_failure_notifier();
-        report_failures(&device, &notice);
+        gpu.report_failures();
         let (hand_over, built) = mpsc::sync_channel(1);
         self.built = Some(built);
-        self.gpu_failure = Some(notice);
+        self.gpu_failure = Some(gpu.device_failure_notifier());
         Some(Box::new(move || {
             let compositor = effectcraft_gpu::Gpu::new(&adapter, device, queue).map_err(CraftError::gpu)?;
             // Nobody takes it once the GPU was given up.
@@ -377,7 +376,7 @@ impl CraftApp for EffectCraftApp {
     /// `info.gpu` names the adapter (§19 step 5). A `CpuOnly` answer is not a failure: its reason
     /// becomes the session's note, and every render runs on the CPU (L7).
     ///
-    /// The device's failures then go to the core's notice for this device ([`report_failures`]), and the notice
+    /// The device's failures then go to the core's notice for this device ([`GpuDevice::report_failures`]), and the notice
     /// tells the compositor's shared-device notifier, which a borrowed device's owner must forward to so pending
     /// readbacks settle the moment the device is gone (`crates/gpu/src/context.rs`, `GpuContext::new` and
     /// `GpuContext::device_failure_notifier`). An engine told to use its GPU no more reports there too
@@ -395,12 +394,15 @@ impl CraftApp for EffectCraftApp {
             self.display = None;
             return Ok(());
         };
+        // Both failure callbacks go in before anything is built on the device: as `prepare_gpu` does for a
+        // compositor built beside the engine, so that building the compositor here in place on a driver that
+        // refuses one of its programs reaches the notice instead of losing the device unreported.
+        gpu.report_failures();
         let accel = match self.built.take().and_then(|built| built.try_recv().ok()) {
             Some(built) => built,
             None => effectcraft_gpu::Gpu::new(adapter, device.clone(), queue.clone()).map_err(CraftError::gpu)?,
         };
         let notice = gpu.device_failure_notifier();
-        report_failures(device, &notice);
         notice.tell(accel.context().device_failure_notifier());
         let Some(session) = self.server.backend().session() else {
             return Err(CraftError::gpu("this app's session sits behind a bridge, which holds no GPU to attach"));
@@ -458,20 +460,6 @@ impl CraftApp for EffectCraftApp {
     }
 }
 
-/// Install both of wgpu's failure callbacks on `device` — the device-lost callback wgpu calls when the driver
-/// retires it, and the uncaptured-error callback wgpu calls for an error no call claimed — in place of those
-/// there. Both report to `notice`, as the compositor's own installer calls one failure path from both
-/// (`crates/gpu/src/readback.rs`, `install`), in the words it and EffectCraft's desktop app give each.
-fn report_failures(device: &wgpu::Device, notice: &GpuFailure) {
-    let (lost, failed) = (notice.clone(), notice.clone());
-    device.set_device_lost_callback(move |reason, message| {
-        lost.report(format!("GPU device lost ({reason:?}): {message}"));
-    });
-    device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
-        failed.report(format!("uncaptured GPU error: {error}"));
-    }));
-}
-
 /// The refusal of a name one entry point does not answer: true of any name in any build, since it says
 /// only that the entry point lacks it and which methods it has, read from its table.
 fn not_answered<'a>(method: &str, entry: &str, answered: impl Iterator<Item = &'a str>) -> String {
@@ -488,8 +476,9 @@ fn not_answered<'a>(method: &str, entry: &str, answered: impl Iterator<Item = &'
 mod tests {
     use super::*;
     use crate::exporter::tests::HANGS_AFTER;
+    use crate::preview_target::preview_target;
     use crate::session::tests::Scratch;
-    use craftbridge_core::{Engine, GpuChoice, PreviewTexture};
+    use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::path::Path;
@@ -593,22 +582,6 @@ mod tests {
         assert!(apart <= Some(1), "the GPU's and the CPU's pictures differ by {apart:?}: {on_gpu:?} against {on_cpu:?}");
     }
 
-    /// A preview surface over a texture of the desktop device `gpu`, which every present draws into.
-    fn preview_on(gpu: &GpuDevice) -> Surface {
-        let (_, device, _) = gpu.parts().expect("the desktop device");
-        let target = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("craftbridge preview target"),
-            size: wgpu::Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: PreviewTexture::FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-        Surface::new_on_texture(target, Box::new(()), gpu).expect("the texture attaches")
-    }
-
     /// The app in an engine's hands, with its compositor shown to the test as the app takes the device.
     struct Shown {
         app: EffectCraftApp,
@@ -662,7 +635,7 @@ mod tests {
         let compositor = Arc::new(OnceLock::new());
         let engine =
             Engine::start(Shown { app: scratch.app(Platform::Host), compositor: compositor.clone() }, GpuChoice::Preferred).expect("the engine starts");
-        engine.attach_preview(Box::new(|gpu: &GpuDevice| Ok(preview_on(gpu)))).expect("the texture attaches");
+        engine.attach_preview(Box::new(|gpu: &GpuDevice| Ok(preview_target(gpu, 64, 64)?.1))).expect("the texture attaches");
         let compositor = || compositor.get().expect("the compositor").clone();
         let later = later_textures(
             &mut |method, params| drop(engine.request(method, params).expect("the comp is made")),
@@ -686,7 +659,7 @@ mod tests {
     fn the_compositor_is_told_of_no_end_while_the_gpu_still_draws() {
         let scratch = Scratch::new(false, None);
         let (app, gpu) = on_the_desktop_gpu(&scratch);
-        let mut surface = preview_on(&gpu);
+        let (_, mut surface) = preview_target(&gpu, 64, 64).expect("the texture attaches");
         assert!(!surface.gpu_idle(), "no engine has looked");
         let app = std::cell::RefCell::new(app);
         let [(_, first), (_, second)] = later_textures(
