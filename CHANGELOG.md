@@ -4,6 +4,16 @@ Every artifact (the Rust crates, the Swift package and both Maven artifacts) sha
 
 ## [Unreleased]
 
+### Changed
+
+- The iPhone's record, which a release's own figures are compared with (`conformance/effects/baseline.toml`), is ten runs of release 0.1.0's own commit. They are of an engine that shows its first preview while the GPU still starts, so `first_preview_ms` holds no GPU start any more and `first_path_ms` is of a frame the CPU drew. The Xiaomi's record stands as it was, its three cold-start figures of the engine before that, and a new series is owed. That series is made on one install with all of the app's own files cleared before each run, since the phone asks for a tap at each install.
+
+### Fixed
+
+- The guides say what an app built from a release needs beside the SDK: on Android `kotlinx-coroutines-android` for a scope on the main thread, more memory than Gradle's default for a build of two variants together, a `Double` where a number becomes a `JSONValue`, and an import for each command namespace; on iOS, in the README too, the build setting a build for every simulator takes. Neither guide says any more that no release stands.
+
+## [0.1.0] - 2027-01-01
+
 ### Added
 
 - `craftbridge-core`, `craftbridge-core-ffi`: Swift's `Engine.retireGpu()` has the engine use its GPU no more from the moment it is called. It takes no turn behind the calls the engine has under way, so it answers at once during an export too, on any thread and with nothing to throw: the picture an export is waiting for and every later one are drawn on the CPU, and `resumeGpu` brings a GPU back. An iOS app that hands the GPU over itself calls it in its own callback for `didEnterBackgroundNotification`, before `suspendGpu`; `BackgroundController` does so for every other.
@@ -285,3 +295,5 @@ Every artifact (the Rust crates, the Swift package and both Maven artifacts) sha
 - A retired adaptation keeps its entry in `tools/adaptations.toml` instead of leaving the list: marked `retired` with the id of the upstream commit whose interface replaced it and holding no items, its id is checked with the others and so is never reused, and a retired entry that keeps items or names no commit id is refused; `tools/update-upstream.sh` lists the retired entries apart from the live ones in its report.
 - The layer table has a kind for a combined distribution crate, the one native library of an app that ships several plugins together (`craftbridge-all-ffi`, plan §20), which the app links in place of any plugin's `craftbridge-<app>-ffi`: it sits at `rust/<name>`, is named `craftbridge-<bundle>-ffi` and names no app, takes the crates of two plugins or more and may take the core's, takes no Craft app's own crate but through that app's plugin, and builds both a `staticlib` and a `cdylib`; nothing but a host tool depends on it, not even a crate's tests. A crate's kind and name now say which crate is a distribution library, in place of a flag on its row that said it a second time, and a crate with two rows in the table is refused. The bindings (`cargo xtask generate`), the XCFramework (`cargo xtask xcframework`) and the Android library (`tools/build-android.sh`, through the new `cargo xtask sdk-library`) are built from the distribution library the table gives the SDK — its one app's own, or with several apps their combined distribution crate — where a constant and the Android script named `craftbridge-effects-ffi`. The XCFramework holds that library's own static library, never one of the plugins' it links, and its folder is named for the package's binary target, `ios/sdk/Frameworks/CraftBridgeFFIBinary.xcframework`, never for a crate.
 - The rules hold `rust/Cargo.toml`'s `default-members` to the layer table: the default members, as Cargo resolves the list, are exactly the crates the table says ship — the core's, the app plugins' and a combined distribution crate — and `rules: layers` names each crate that ships but is left out, which the phone-target lint runs would read only in part, or not at all when no default member takes it, and each default member that ships nothing or has no row, a host tool among them.
+
+[0.1.0]: https://github.com/ChristopherLinnett/craftbridge/releases/tag/0.1.0

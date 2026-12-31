@@ -8,7 +8,7 @@ CraftBridge is an independent SDK, based on EffectCraft by the ArtCraft team (ht
 
 ## Use it from GitHub
 
-A release is a tag `X.Y.Z` of this repository and the GitHub release on it. An app reads both with no account, no token and no second repository. **Until the first, `0.1.0`, stands on the [releases page](https://github.com/ChristopherLinnett/craftbridge/releases),** and for any commit between two releases, build the SDK [from source](#from-source). The lines below name the first release: take the newest.
+A release is a tag `X.Y.Z` of this repository and the GitHub release on it. An app reads both with no account, no token and no second repository. The lines below name the first release, `0.1.0`: take the newest on the [releases page](https://github.com/ChristopherLinnett/craftbridge/releases). For a commit between two releases, build the SDK [from source](#from-source).
 
 ### In an Android app
 
@@ -67,7 +67,7 @@ targets: [
 ]
 ```
 
-The app needs iOS 17 or later and Swift 6, and its simulator a Mac with Apple silicon. Then follow [the iOS guide](docs/integration-ios.md).
+The app needs iOS 17 or later and Swift 6, and its simulator a Mac with Apple silicon. A build for *Any iOS Simulator Device* also needs [one build setting](docs/integration-ios.md#what-you-need). Then follow [the iOS guide](docs/integration-ios.md).
 
 ### From source
 
