@@ -464,7 +464,7 @@ pub(crate) mod tests {
     }
 
     /// Where the system gives no thread, the app builds what it needs as it takes the device, and the engine's
-    /// first call finds the GPU there.
+    /// first call finds the GPU there. A device the app refuses then has ended, whatever the app kept of it.
     #[test]
     fn with_no_thread_to_build_on_the_app_takes_the_device_in_place() {
         let (mut app, shared) = Probe::new();
@@ -475,6 +475,17 @@ pub(crate) mod tests {
         assert_eq!(answered, Ok(None));
         assert!(!lifecycle.starting(), "nothing is left to wait for");
         assert_eq!(shared.events(), [attached_host(), "drop_gpu".into(), format!("prepare {}", host_adapter()), attached_host()]);
+
+        assert_eq!(lifecycle.suspend(&mut app), Ok(()));
+        shared.refuse.store(true, Ordering::SeqCst);
+        let told = Arc::new(AtomicBool::new(false));
+        let (kept, hears) = (shared.clone(), told.clone());
+        let refused = lifecycle.attach_beside(&mut app, 0, move |_| {
+            kept.last_notice().tell(move |_| hears.store(true, Ordering::SeqCst));
+            Err(io::Error::other("no thread to be had"))
+        });
+        assert_eq!(refused, Err(CraftError::gpu("the app cannot take this device")));
+        assert!(told.load(Ordering::SeqCst), "nobody was told that the refused device ended");
     }
 
     /// The call `last` hands over in the very beat the GPU is ready in keeps the export that waits for it on the CPU.

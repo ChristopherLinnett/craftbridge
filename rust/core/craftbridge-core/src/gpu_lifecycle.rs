@@ -343,8 +343,9 @@ impl GpuLifecycle {
     /// app is on the CPU by a note that says so, and takes the device once it is built
     /// ([`GpuLifecycle::settle`]). An app with nothing to build takes the device here, and so does one that
     /// no thread could be had for, which then builds it in place. A device asked for before the last word that the
-    /// engine is to use none is not asked of the platform, and one that word came in the middle of is given up as
-    /// it is held, before any work runs on it.
+    /// engine is to use none is not asked of the platform. A word finds one that came before the app is handed it
+    /// ([`Retirement::holds`]), and one said while it was asked for gives it up there. One the app refuses, or panics
+    /// over, is given up too, since the app may have kept some of it.
     pub(crate) fn attach_beside(&mut self, app: &mut dyn CraftApp, asked: u64, begin: impl FnOnce(GpuBuild) -> io::Result<GpuStart>) -> Result<Option<String>> {
         // An engine on the CPU by choice had no device to give up, so it hears its own reason whatever was said.
         let device = if self.choice == GpuChoice::CpuOnly || self.retirement.said() == asked {
@@ -358,14 +359,19 @@ impl GpuLifecycle {
             app.attach_gpu(&device)?;
             return Ok(Some(device.summary()));
         }
-        match app.prepare_gpu(&device).map(begin) {
+        self.retirement.holds(device.device_failure_notifier(), asked);
+        let handed_over = guarded(|| match app.prepare_gpu(&device).map(begin) {
             Some(Ok(starting)) => {
                 self.starting = Some(starting);
                 let _ = guarded(|| app.attach_gpu(&GpuDevice::CpuOnly { reason: GPU_STARTING.to_string() }));
+                Ok(())
             }
-            Some(Err(_)) | None => app.attach_gpu(&device)?,
+            Some(Err(_)) | None => app.attach_gpu(&device),
+        });
+        if let Err(refused) = handed_over.flatten() {
+            self.retirement.let_go();
+            return Err(refused);
         }
-        self.retirement.holds(device.device_failure_notifier(), asked);
         self.held = Some(device);
         Ok(None)
     }
@@ -478,6 +484,11 @@ pub(crate) mod tests {
 
         pub(crate) fn events(&self) -> Vec<String> {
             self.events.lock().unwrap().clone()
+        }
+
+        /// The notice of the last device the app was handed or prepared for.
+        pub(crate) fn last_notice(&self) -> GpuFailure {
+            self.notices.lock().unwrap().last().cloned().expect("the app was handed a device")
         }
 
         pub(crate) fn notice(&self, attached: usize) -> GpuFailure {
@@ -974,6 +985,7 @@ pub(crate) mod tests {
         *shared.build.lock().unwrap() = Some(HeldBuild::ending(|| Ok(())));
         let during = |_| {
             retirement.say();
+            assert!(shared.notice(0).ended(), "the word answered with the device on its way to the app");
             Err(io::Error::other("no thread to be had"))
         };
         assert_eq!(lifecycle.attach_beside(&mut app, retirement.said(), during), Ok(None));

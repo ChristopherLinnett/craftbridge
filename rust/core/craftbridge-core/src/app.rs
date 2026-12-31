@@ -163,9 +163,9 @@ pub trait CraftApp: Send {
     /// the device) and on every [`crate::Engine::resume_gpu`] that finds no device held, and the app
     /// installs its failure callbacks on the device so the device's notice
     /// ([`crate::gpu::GpuDevice::device_failure_notifier`]) gets the first failure. An app whose render waits for
-    /// the GPU has the notice tell that render too ([`crate::GpuFailure::tell`]): the engine drops the GPU between
-    /// two calls, and the notice says in the middle of one that the device failed, or that the engine was told to
-    /// use it no more ([`crate::Engine::retire_gpu`]). A device the app was
+    /// the GPU has the notice tell that render too ([`crate::GpuFailure::tell`]), before anything can be drawn on the
+    /// device: the engine drops the GPU between two calls, and the notice says in the middle of one that the device
+    /// failed, or that the engine was told to use it no more ([`crate::Engine::retire_gpu`]). A device the app was
     /// prepared for ([`CraftApp::prepare_gpu`]) comes once the build has succeeded, or, where the system gave
     /// no thread to build on, at once with nothing built: the app builds it here then. An answer of
     /// [`CraftError::Gpu`] says the device could not be taken, and the app keeps rendering on the CPU.

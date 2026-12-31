@@ -1793,7 +1793,7 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
 </tr>
 <tr>
 <td>AD15</td>
-<td><code>craftbridge-core</code>&#39;s device carries its failure notice (§17): the first device-lost or uncaptured-error report latches with its words and every later report changes nothing, one handle shared by every holder of the device and safe from wgpu&#39;s own callback threads, read to drop the GPU on the first failure; a device given up at once (<code>retire_gpu</code>) ends through the same notice, which tells whoever renders on it, once, that it ended</td>
+<td><code>craftbridge-core</code>&#39;s device carries its failure notice (§17): the first device-lost or uncaptured-error report latches with its words and every later report changes nothing, one handle shared by every holder of the device and safe from wgpu&#39;s own callback threads, read to drop the GPU on the first failure; a device given up at once (<code>retire_gpu</code>) ends through the same notice, which tells whoever renders on it that it ended, and has told them by the time any such word answers</td>
 <td>the desktop app&#39;s failure bridge, which latches the first failure inside its egui front end (<code>GpuFailureBridge</code> in <code>effectcraft: crates/<wbr>ui-egui/<wbr>src/<wbr>gpu_failure.rs</code>), which a phone&#39;s SDK has no front end to host</td>
 <td>the shared-device contract that the owner of a borrowed device forwards failures to the compositor (<code>GpuContext::new</code> and <code>GpuContext::device_failure_notifier</code> in <code>effectcraft: crates/<wbr>gpu/<wbr>src/<wbr>context.rs</code>)</td>
 <td class="rid">FX-2</td>
