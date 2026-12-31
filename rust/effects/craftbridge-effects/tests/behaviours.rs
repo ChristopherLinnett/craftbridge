@@ -1391,9 +1391,10 @@ fn a_preview_shows_every_frame_through_a_compositor_that_cannot_be_built() {
     let refused = device_the_compositor_refuses().expect("a device of lower limits");
     let Some((word, scratch, engine, seen)) = engine_held_while_starting(Some(refused)).expect("the engine starts") else { return };
     let first = Preview::attached(&engine).expect("a preview attaches while the GPU starts");
-    let mut opacities = 1..=100;
+    // Each frame differs from the last, however many a slow build leaves time for.
+    let mut opacities = (1..=97).cycle();
     let mut drawn_by_the_cpu = |preview: &Preview| {
-        let opacity = opacities.next().expect("an opacity no frame had before");
+        let opacity = opacities.next().expect("a cycle has no end");
         assert_eq!(preview.shows(&engine, opacity), Ok(0), "the frame at {opacity} %");
     };
     (0..3).for_each(|_| drawn_by_the_cpu(&first));

@@ -171,9 +171,11 @@ pub trait CraftApp: Send {
     /// failed, or that the engine was told to use it no more ([`crate::Engine::retire_gpu`]). A device the app was
     /// prepared for ([`CraftApp::prepare_gpu`]) comes once the build has succeeded, or, where the system gave
     /// no thread to build on, at once with nothing built: the app builds it here then. An answer of
-    /// [`CraftError::Gpu`] says the device could not be taken, and the app keeps rendering on the CPU. One whose
-    /// build failed, or that was refused after it, is not the app's any more, but the engine keeps it for the
-    /// preview surfaces on it, into which [`CraftApp::present`] draws the CPU's frames.
+    /// [`CraftError::Gpu`] says the device could not be taken, and the app keeps rendering on the CPU. A device whose
+    /// build beside the engine failed, or that was refused after it, is not the app's any more, but the engine keeps it
+    /// for the preview surfaces on it, into which [`CraftApp::present`] draws the CPU's frames. So it does with one the
+    /// app refuses on a resume that found it held. One refused at once, as nothing was built beside the engine, never had
+    /// a surface and is given up.
     ///
     /// An app that renders on no GPU keeps this default, which answers
     /// [`CraftError::Unsupported`]: the refusal is the same for every such app, so it is written
