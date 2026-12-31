@@ -686,7 +686,7 @@ impl Engine {
     /// What [`Engine::send_request`] refuses, `Internal` when the app panicked, and what the app
     /// answers when it cannot take a device it builds nothing for beforehand (an engine that failed so
     /// stays on the CPU, and a later resume asks again; a build that fails beside the engine leaves it so
-    /// too, with its reason in `info.gpu`).
+    /// too, with its reason in `info.gpu`, and with the device where that still works, so previews go on).
     pub fn resume_gpu(&self) -> Result<Option<String>> {
         self.send_resume_gpu()?.wait()
     }
@@ -707,7 +707,8 @@ impl Engine {
     /// device the engine holds, the one device the preview and every frame it shows are made on: an engine on the CPU, whether it chose so, found no device or gave its
     /// device up for the background, answers `Gpu` saying there is nothing to preview on, as a
     /// surface whose handle the platform cannot use answers at this call rather than at the first
-    /// frame. Attaching again replaces the surface attached, which is given up before the new one is
+    /// frame. An engine whose device failed while its GPU started asks for another here, or at a present, to
+    /// show on. Attaching again replaces the surface attached, which is given up before the new one is
     /// made: that is how a lost one is given up and a new one taken, and an attach that fails leaves
     /// no surface attached. The surface goes with the device on a failure and on
     /// [`Engine::suspend_gpu`], and an app attaches it again once the device is back. It waits its

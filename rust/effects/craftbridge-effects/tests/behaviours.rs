@@ -6,17 +6,22 @@
 //! so the GPU is dropped on its first failure.
 
 mod common;
+mod preview_target;
 mod retired_gpu;
 mod scratch;
 mod window;
 mod withheld;
 
 use common::{EVERY_FORMAT, Scratch};
-use craftbridge_core::{CancelToken, CraftApp, CraftError, Engine, GPU_STARTING, GpuBuild, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Surface};
+use craftbridge_core::{
+    Answer, CancelToken, CraftApp, CraftError, Engine, GPU_STARTING, GpuBuild, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Presented, PreviewHandle,
+    PreviewTurn, Surface,
+};
 use craftbridge_effects::EffectCraftApp;
 use effectcraft_engine::keyframe::Value as Evaluated;
 use effectcraft_engine::project::{Layer, Property};
 use effectcraft_engine::render::{EvalCtx, ExprHost};
+use preview_target::preview_target;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -1060,8 +1065,16 @@ fn held<T>(list: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct Spy {
     inner: EffectCraftApp,
     seen: Arc<Seen>,
-    /// What a build of the compositor waits for before it begins: the word of a test that holds it back.
-    word: Option<mpsc::Receiver<()>>,
+    /// What the first build of the compositor waits for and is made on, where a test holds it back.
+    held_build: Option<HeldBuild>,
+}
+
+/// The build of a compositor that a test holds back.
+struct HeldBuild {
+    /// The word it waits for before it begins.
+    word: mpsc::Receiver<()>,
+    /// The device it is made on in place of the engine's own.
+    on: Option<GpuDevice>,
 }
 
 impl Spy {
@@ -1092,6 +1105,11 @@ impl CraftApp for Spy {
         self.inner.frame(params, format)
     }
 
+    fn present(&mut self, params: Value, surface: &mut Surface) -> Result<(), CraftError> {
+        self.note("call present");
+        self.inner.present(params, surface)
+    }
+
     fn prepare_gpu(&mut self, gpu: &GpuDevice) -> Option<GpuBuild> {
         self.note("prepare_gpu");
         if let Some((_, device, queue)) = gpu.parts() {
@@ -1099,8 +1117,11 @@ impl CraftApp for Spy {
             held(&self.seen.queues).push(queue.clone());
             held(&self.seen.notices).push(gpu.device_failure_notifier());
         }
-        let build = self.inner.prepare_gpu(gpu)?;
-        let word = self.word.take();
+        let mut build = self.inner.prepare_gpu(gpu)?;
+        let (word, on) = self.held_build.take().map(|held| (held.word, held.on)).unzip();
+        if let Some(on) = on.flatten() {
+            build = self.inner.prepare_gpu(&on)?;
+        }
         Some(Box::new(move || {
             // An engine given up drops the word's sender, which lets the build go on to its end.
             word.map(|word| word.recv());
@@ -1143,13 +1164,13 @@ fn engine_on(choice: GpuChoice) -> Result<(Scratch, Engine, Arc<Seen>), String> 
     Ok((scratch, engine, seen))
 }
 
-/// [`engine_on`], answered while its GPU still starts, whose compositor is built once `word` comes.
-fn engine_starting(choice: GpuChoice, word: Option<mpsc::Receiver<()>>) -> Result<(Scratch, Engine, Arc<Seen>), String> {
+/// [`engine_on`], answered while its GPU still starts, whose compositor is built as `held_build` says.
+fn engine_starting(choice: GpuChoice, held_build: Option<HeldBuild>) -> Result<(Scratch, Engine, Arc<Seen>), String> {
     let scratch = Scratch::new().map_err(|e| e.to_string())?;
     let seen = Arc::new(Seen::default());
     let spy = |folders: &_| {
         let heard = |inner| Arc::new(Heard { inner, seen: seen.clone() }) as Arc<dyn ExprHost>;
-        Ok(Spy { inner: EffectCraftApp::wrapping(folders, |exporter| exporter, heard)?, seen: seen.clone(), word })
+        Ok(Spy { inner: EffectCraftApp::wrapping(folders, |exporter| exporter, heard)?, seen: seen.clone(), held_build })
     };
     let engine = Engine::start_in_with(&scratch.folders, spy, choice).map_err(|e| e.to_string())?;
     let steps = json!([
@@ -1161,11 +1182,12 @@ fn engine_starting(choice: GpuChoice, word: Option<mpsc::Receiver<()>>) -> Resul
     Ok((scratch, engine, seen))
 }
 
-/// An engine whose compositor waits to be built until the word it is answered with is said or let go. None on a
-/// software adapter, for which the app builds it before the engine answers anything: no call falls into that start.
-fn engine_held_while_starting() -> Result<Option<(mpsc::Sender<()>, Scratch, Engine, Arc<Seen>)>, String> {
+/// An engine whose compositor waits to be built until the word it is answered with is said or let go, and is then
+/// made on `on`, or on the engine's own device. None on a software adapter, for which the app builds it before the
+/// engine answers anything: no call falls into that start.
+fn engine_held_while_starting(on: Option<GpuDevice>) -> Result<Option<(mpsc::Sender<()>, Scratch, Engine, Arc<Seen>)>, String> {
     let (word, waits) = mpsc::channel();
-    let (scratch, engine, seen) = engine_starting(GpuChoice::Preferred, Some(waits))?;
+    let (scratch, engine, seen) = engine_starting(GpuChoice::Preferred, Some(HeldBuild { word: waits, on }))?;
     let gpu = GpuDevice::request(GpuChoice::Preferred);
     let software = gpu.parts().is_some_and(|(adapter, ..)| adapter.get_info().device_type == wgpu::DeviceType::Cpu);
     let said = if software { gpu.summary() } else { GPU_STARTING.to_string() };
@@ -1245,7 +1267,7 @@ fn an_engine_started_with_a_gpu_attaches_it_and_info_names_it() {
 /// every call after it does.
 #[test]
 fn an_engine_renders_on_the_cpu_until_its_compositor_is_built_and_an_export_waits_for_it() {
-    let Some((word, scratch, engine, seen)) = engine_held_while_starting().expect("the engine starts") else { return };
+    let Some((word, scratch, engine, seen)) = engine_held_while_starting(None).expect("the engine starts") else { return };
     let queue = held(&seen.queues).first().cloned().expect("the app was asked what to build for a device");
     assert_eq!(submitted_rendering_new_frames(&engine, &queue, 1).expect("the renders are counted"), 0, "no frame is drawn on the GPU meanwhile");
 
@@ -1277,7 +1299,7 @@ fn a_gpu_given_up_or_lost_while_its_compositor_is_built_is_noted_as_a_later_one(
         }),
     ];
     for (words, cause) in causes {
-        let Some((word, _scratch, engine, seen)) = engine_held_while_starting().expect("the engine starts") else { return };
+        let Some((word, _scratch, engine, seen)) = engine_held_while_starting(None).expect("the engine starts") else { return };
         let notice = held(&seen.notices).first().cloned().expect("the app was asked what to build for a device");
         let device = held(&seen.devices).first().cloned().expect("the app was asked what to build for a device");
         let noted = std::thread::scope(|scope| {
@@ -1295,6 +1317,137 @@ fn a_gpu_given_up_or_lost_while_its_compositor_is_built_is_noted_as_a_later_one(
         assert!(noted.as_ref().is_ok_and(|noted| noted.starts_with(words)), "{words}: {noted:?}");
         render(&engine).expect("the CPU renders");
     }
+}
+
+/// A device of this machine's adapter that gives a program fewer storage buffers than the compositor's bind, so the
+/// compositor refuses it.
+fn device_the_compositor_refuses() -> Result<GpuDevice, String> {
+    let GpuDevice::Device { instance, adapter, .. } = GpuDevice::request(GpuChoice::Preferred) else { return Err("a desktop with no adapter".to_string()) };
+    let offered = wgpu::Limits::default().or_worse_values_from(&adapter.limits());
+    let required_limits = wgpu::Limits { max_storage_buffers_per_shader_stage: 4, ..offered };
+    let asked = adapter.request_device(&wgpu::DeviceDescriptor { required_limits, ..Default::default() });
+    let (device, queue) = pollster::block_on(asked).map_err(|e| format!("the adapter refuses a device of lower limits: {e}"))?;
+    Ok(GpuDevice::Device { instance, adapter, device, queue, failure: GpuFailure::default() })
+}
+
+/// A preview of the comp of [`engine_on`] into a texture of the app's as large as the comp.
+struct Preview {
+    slot: PreviewHandle,
+    /// The texture, and the compositor of the test's own on its device that reads it.
+    target: effectcraft_gpu::DisplayFrame,
+    reader: effectcraft_gpu::Gpu,
+}
+
+impl Preview {
+    /// Attach the texture in a slot of its own.
+    fn attached(engine: &Engine) -> Result<Self, String> {
+        let (made, target) = mpsc::channel();
+        let make = move |gpu: &GpuDevice| {
+            let (texture, surface) = preview_target(gpu, 8, 6)?;
+            let _ = made.send((texture, gpu.parts().map(|(adapter, device, queue)| (adapter.clone(), device.clone(), queue.clone()))));
+            Ok(surface)
+        };
+        let attached = engine.send_attach_preview_slot(Box::new(make), PreviewTurn::InOrder).and_then(Answer::wait);
+        let slot = attached.map_err(|e| format!("the texture attaches: {e}"))?;
+        let (texture, parts) = target.recv().map_err(|e| format!("the texture was made: {e}"))?;
+        let (adapter, device, queue) = parts.ok_or("a texture on no device")?;
+        let reader = effectcraft_gpu::Gpu::new(&adapter, device, queue)?;
+        Ok(Self { slot, target: effectcraft_gpu::DisplayFrame { texture, width: 8, height: 6 }, reader })
+    }
+
+    /// [`Preview::shows`], attached again first where its slot holds no surface any more.
+    fn shows_again(&mut self, engine: &Engine, opacity: u32) -> Result<u8, String> {
+        let holds = engine.send_has_preview_surface_slot(self.slot, PreviewTurn::InOrder).and_then(Answer::wait);
+        if !holds.map_err(|e| format!("the slot answers: {e}"))? {
+            *self = Self::attached(engine)?;
+        }
+        self.shows(engine, opacity)
+    }
+
+    /// Show the comp with its solid at `opacity`, and answer how far the texture's pixels are at most from those of the
+    /// frame the engine draws of it.
+    fn shows(&self, engine: &Engine, opacity: u32) -> Result<u8, String> {
+        let solid = json!({"comp": 1, "layer": "s", "path": "transform/opacity", "value": opacity});
+        engine.request("set", solid).map_err(|e| format!("the opacity is set: {e}"))?;
+        let shown = engine.send_present_shown_slot(self.slot, json!({}), PreviewTurn::InOrder).and_then(Answer::wait);
+        if shown != Ok(Presented::Shown) {
+            return Err(format!("the frame at {opacity} % is not shown: {shown:?}"));
+        }
+        let frame = engine.frame(json!({"transparent": true}), PixelFormat::Bgra8Premultiplied).map_err(|e| format!("the frame renders: {e}"))?;
+        let pixels = self.reader.read_display(&self.target).ok_or("the texture reads back")?;
+        if pixels.len() != frame.data.len() || !frame.data.iter().any(|&byte| byte > 0) {
+            return Err(format!("{} bytes shown of a frame of {}, or an empty one", pixels.len(), frame.data.len()));
+        }
+        Ok(pixels.iter().zip(&frame.data).map(|(shown, drawn)| shown.abs_diff(*drawn)).max().unwrap_or(u8::MAX))
+    }
+}
+
+/// A preview attached while the compositor is built shows every frame although the build then fails: each is the
+/// picture the CPU draws, before the failure, through it and after it, and so is each of one attached after it.
+/// `info.gpu` says why the engine is on the CPU, an export is not held up, and a resume has the compositor built
+/// after all, under both previews.
+#[test]
+fn a_preview_shows_every_frame_through_a_compositor_that_cannot_be_built() {
+    let refused = device_the_compositor_refuses().expect("a device of lower limits");
+    let Some((word, scratch, engine, seen)) = engine_held_while_starting(Some(refused)).expect("the engine starts") else { return };
+    let first = Preview::attached(&engine).expect("a preview attaches while the GPU starts");
+    // Each frame differs from the last, however many a slow build leaves time for.
+    let mut opacities = (1..=97).cycle();
+    let mut drawn_by_the_cpu = |preview: &Preview| {
+        let opacity = opacities.next().expect("a cycle has no end");
+        assert_eq!(preview.shows(&engine, opacity), Ok(0), "the frame at {opacity} %");
+    };
+    (0..3).for_each(|_| drawn_by_the_cpu(&first));
+    word.send(()).expect("the build waits for its word");
+    let until = Instant::now() + Duration::from_secs(60);
+    while gpu_of_engine(&engine).expect("`info` answers") == GPU_STARTING && Instant::now() < until {
+        drawn_by_the_cpu(&first);
+    }
+    let why = gpu_of_engine(&engine).expect("`info` answers");
+    assert!(why.starts_with("the app could not take the GPU: ") && why.ends_with("max_storage_buffers_per_shader_stage is 4, needs 7"), "{why}");
+    (0..3).for_each(|_| drawn_by_the_cpu(&first));
+    let second = Preview::attached(&engine).expect("a preview attaches once the build has failed");
+    (0..3).for_each(|_| [&first, &second].into_iter().for_each(&mut drawn_by_the_cpu));
+    let request = json!({"output": scratch.folders.container.join("still.png"), "format": "png", "end": 0.1});
+    engine.request_with_progress("export", request, |_, _, _| {}, &CancelToken::new()).expect("the export waits for no GPU");
+
+    assert_eq!(engine.resume_gpu(), Ok(None), "the app tries again");
+    assert_eq!(gpu_once_started(&engine).expect("`info` answers"), GpuDevice::request(GpuChoice::Preferred).summary());
+    assert_eq!(held(&seen.devices).iter().collect::<std::collections::HashSet<_>>().len(), 1, "on the device the previews are on");
+    for (preview, opacity) in [(&first, 98), (&second, 99)] {
+        let apart = preview.shows(&engine, opacity);
+        assert!(apart.as_ref().is_ok_and(|apart| *apart <= 1), "the GPU's frame at {opacity} %: {apart:?}");
+    }
+}
+
+/// A device lost while the compositor is built on it, as one of Vulkan is whose driver refuses a program, takes its
+/// previews along. A caller that attaches again where a slot holds no surface shows every frame all the same, each
+/// the picture the CPU draws, on another device. `info.gpu` goes on saying how the first was lost, and a resume has
+/// the compositor built on the other, under the preview there.
+#[test]
+fn a_preview_attached_again_shows_every_frame_where_the_device_is_lost_under_the_build() {
+    let Some((word, _scratch, engine, seen)) = engine_held_while_starting(None).expect("the engine starts") else { return };
+    let mut preview = Preview::attached(&engine).expect("a preview attaches while the GPU starts");
+    for opacity in 1..=3 {
+        assert_eq!(preview.shows(&engine, opacity), Ok(0), "the frame at {opacity} %, while the GPU starts");
+    }
+    let lost = held(&seen.devices).first().cloned().expect("the app was asked what to build for a device");
+    lost.destroy();
+    let _ = lost.poll(wgpu::PollType::Poll);
+    drop(word);
+    for opacity in 4..=9 {
+        assert_eq!(preview.shows_again(&engine, opacity), Ok(0), "the frame at {opacity} %, once the device is lost");
+    }
+    let why = gpu_of_engine(&engine).expect("`info` answers");
+    assert!(why.starts_with("GPU preview retired: GPU device lost (Destroyed): "), "{why}");
+    assert_eq!(held(&seen.devices).len(), 1, "the app is asked to build nothing for the device it only shows on");
+
+    let slot = preview.slot;
+    assert_eq!(engine.resume_gpu(), Ok(None), "the app tries again");
+    assert_eq!(gpu_once_started(&engine).expect("`info` answers"), GpuDevice::request(GpuChoice::Preferred).summary());
+    let apart = preview.shows_again(&engine, 10);
+    assert!(apart.as_ref().is_ok_and(|apart| *apart <= 1), "the GPU's frame: {apart:?}");
+    assert_eq!(preview.slot, slot, "the preview was let go as the app took the device it showed on");
 }
 
 /// Both of wgpu's failure callbacks reach the notice of the engine's device, in EffectCraft's words,

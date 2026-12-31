@@ -88,17 +88,18 @@ impl GpuStart {
 pub(crate) mod tests {
     use super::*;
     use crate::cancel::CancelToken;
-    use crate::engine::{Answer, Engine, PreviewTurn};
+    use crate::engine::{Answer, Engine, PreviewHandle, PreviewTurn};
     use crate::export::PROGRESS_INTERVAL;
     use crate::gpu::{GpuChoice, GpuFailure, Retirement};
     use crate::gpu_lifecycle::GpuLifecycle;
     use crate::gpu_lifecycle::tests::{Probe, Shared, attached_host, host_adapter, on_texture, rendered};
     use crate::gpu_refusal::GpuRefusal;
     use crate::preview::{Attaching, SurfaceMaker};
+    use crate::surface::Presented;
     use crate::testing::{Gate, close_begun, eventually, refusal};
     use serde_json::{Value, json};
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
 
     /// A build that takes its app seconds, held until the test opens `end`, and what became of it.
     #[derive(Clone)]
@@ -393,31 +394,129 @@ pub(crate) mod tests {
         assert!(build.over.wait(), "the program's thread ends with it");
     }
 
-    /// A build that fails, one that panics and an app that refuses the device once it is built each leave the
-    /// engine on the CPU as a start with no device does: the app has the reason as its note, the surface goes
-    /// with the device, and a later resume asks again.
+    /// Show three frames into the default slot of `engine` and as many into its slot `beside`.
+    fn shows_frames(engine: &Engine, beside: PreviewHandle, when: &str) {
+        for frame in 1..=3 {
+            assert_eq!(engine.present_shown(json!({})), Ok(Presented::Shown), "{when}: frame {frame} of the default slot");
+            let shown = engine.send_present_shown_slot(beside, json!({}), PreviewTurn::InOrder).and_then(Answer::wait);
+            assert_eq!(shown, Ok(Presented::Shown), "{when}: frame {frame} of the slot beside it");
+        }
+    }
+
+    /// An engine whose GPU's start has failed for the reason `why`: its build ended as `ends` says, and where that
+    /// is well its app refused the device. The app was told to drop the GPU and then why. Two surfaces showed frames
+    /// all the while, and flip the flags when they go.
+    fn failed_start(ends: fn() -> Result<()>, why: &str) -> (Engine, Arc<Shared>, PreviewHandle, [Arc<AtomicBool>; 2]) {
+        let (engine, shared, build) = starting(ends);
+        shared.refuse.store(true, Ordering::SeqCst);
+        let dropped: [Arc<AtomicBool>; 2] = Default::default();
+        let [default, beside] = dropped.clone();
+        engine.attach_preview(on_texture(default)).expect("the surface attaches");
+        let beside = engine.send_attach_preview_slot(on_texture(beside), PreviewTurn::InOrder).and_then(Answer::wait).expect("and one beside it");
+        shows_frames(&engine, beside, "while the GPU starts");
+        build.end.open();
+        let told = words(["drop_gpu", &format!("attach the app could not take the GPU: {why}")]);
+        let failed = eventually(|| {
+            shows_frames(&engine, beside, "as the start fails");
+            shared.events().windows(2).any(|events| events == told)
+        });
+        assert!(failed, "{:?}", shared.events());
+        shared.refuse.store(false, Ordering::SeqCst);
+        (engine, shared, beside, dropped)
+    }
+
+    /// How many of the surfaces of [`failed_start`] have gone.
+    fn gone(dropped: &[Arc<AtomicBool>; 2]) -> usize {
+        dropped.iter().filter(|dropped| dropped.load(Ordering::SeqCst)).count()
+    }
+
+    /// The app of `engine` takes its GPU at the second start, and a resume after that starts nothing more.
+    fn takes_its_gpu_at_last(engine: &Engine, shared: &Shared, when: &str) {
+        assert!(eventually(|| rendered(engine) == json!("gpu")), "{when}: the app never took the device");
+        assert_eq!(engine.resume_gpu(), Ok(None), "{when}");
+        let starts = shared.events().iter().filter(|event| event.starts_with("prepare ")).count();
+        assert_eq!(starts, 2, "{when}: an engine that has its GPU started it again");
+    }
+
+    /// A build that fails, one that panics and an app that refuses the device once it is built each leave the app
+    /// on the CPU with the reason as its note. The device works all the same, so the previews on it go on, one
+    /// attached only then among them, and show the frames the app draws. The next resume has the app try that device
+    /// again under them.
     #[test]
-    fn a_build_that_fails_or_panics_leaves_the_engine_on_the_cpu_with_its_reason() {
+    fn previews_go_on_when_a_build_fails_or_panics_or_the_app_refuses_the_device() {
         let ends: [(&str, fn() -> Result<()>, &str); 3] = [
             ("a failure", || Err(CraftError::gpu("no such program")), "no such program"),
             ("a panic", || panic!("the compiler panicked"), "the compiler panicked"),
             ("a refusal", || Ok(()), "the app cannot take this device"),
         ];
         for (name, end, why) in ends {
-            let (engine, shared, build) = starting(end);
-            shared.refuse.store(name == "a refusal", Ordering::SeqCst);
-            let dropped = Arc::new(AtomicBool::new(false));
-            engine.attach_preview(on_texture(dropped.clone())).expect("the surface attaches");
-            build.end.open();
-            let note = format!("attach the app could not take the GPU: {why}");
-            assert!(eventually(|| rendered(&engine) == json!("cpu") && shared.events().contains(&note)), "{name}: {:?}", shared.events());
-            assert!(dropped.load(Ordering::SeqCst), "{name}: the surface went with the device");
-            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoDevice), "{name}: the engine holds no device");
-            shared.refuse.store(false, Ordering::SeqCst);
-            hold_the_next(&shared).end.open();
-            assert_eq!(engine.resume_gpu(), Ok(None), "{name}: a later resume asks again");
-            assert!(eventually(|| rendered(&engine) == json!("gpu")), "{name}: and the app takes that device");
+            let (engine, shared, beside, dropped) = failed_start(end, why);
+            shows_frames(&engine, beside, name);
+            assert_eq!(export(&engine, &CancelToken::new()).wait(), Ok(json!("cpu")), "{name}: an export waits for no GPU");
+            let late = engine.send_attach_preview_slot(on_texture(Arc::default()), PreviewTurn::InOrder).and_then(Answer::wait);
+            shows_frames(&engine, late.expect("a surface attaches as before"), name);
+
+            let next = hold_the_next(&shared);
+            assert_eq!(engine.resume_gpu(), Ok(None), "{name}: a resume has the app try again");
+            assert!(!next.is_over());
+            shows_frames(&engine, beside, name);
+            next.end.open();
+            takes_its_gpu_at_last(&engine, &shared, name);
+            shows_frames(&engine, beside, name);
+            assert_eq!(gone(&dropped), 0, "{name}: the surfaces attached at first are the ones still shown on");
         }
+    }
+
+    /// The device previews go on with once the app could not take it goes as every other does, with the surfaces on
+    /// it: as the app leaves for the background, as it fails, and as the engine ends. The resume after that asks for
+    /// another, which the app is prepared for anew.
+    #[test]
+    fn a_device_the_app_could_not_take_goes_as_every_other_does() {
+        let ways: [(&str, fn(&Engine, &Shared) -> Result<()>); 4] = [
+            ("a suspend", |engine, _| engine.suspend_gpu()),
+            ("a word that the engine is to use its GPU no more", |engine, _| {
+                engine.retire_gpu();
+                engine.has_preview_surface().map(drop)
+            }),
+            ("a failure", |engine, shared| {
+                shared.last_notice().report("planted device loss".to_string());
+                engine.has_preview_surface().map(drop)
+            }),
+            ("a close", |engine, _| engine.close()),
+        ];
+        for (way, goes) in ways {
+            let (engine, shared, beside, dropped) = failed_start(|| Err(CraftError::gpu("no such program")), "no such program");
+            shows_frames(&engine, beside, way);
+            assert_eq!(goes(&engine, &shared), Ok(()), "{way}");
+            assert_eq!(gone(&dropped), 2, "{way}: a surface outlived its device");
+            assert!(shared.last_notice().ended(), "{way}: the device was not ended");
+            if way == "a close" {
+                continue;
+            }
+            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoDevice), "{way}");
+            hold_the_next(&shared).end.open();
+            assert_eq!(engine.resume_gpu(), Ok(None), "{way}");
+            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoSurface), "{way}: another device has no surface on it");
+            takes_its_gpu_at_last(&engine, &shared, way);
+        }
+    }
+
+    /// A resume whose app has nothing to build as it tries the device again throws the app's refusal, since the app
+    /// answers it at once, and the app is told to let go of what it may have kept of that device. The previews go on
+    /// all the same, and the next resume has the app try once more.
+    #[test]
+    fn an_app_that_refuses_a_device_twice_leaves_its_previews_on_it() {
+        let (engine, shared, beside, dropped) = failed_start(|| Err(CraftError::gpu("no such program")), "no such program");
+        *shared.build.lock().unwrap() = None;
+        shared.refuse.store(true, Ordering::SeqCst);
+        assert_eq!(engine.resume_gpu(), Err(CraftError::gpu("the app cannot take this device")));
+        assert_eq!(shared.events().last(), Some(&"drop_gpu".to_string()), "the app hands back what it kept of the device it refused");
+        shows_frames(&engine, beside, "after the second try");
+        shared.refuse.store(false, Ordering::SeqCst);
+        assert_eq!(engine.resume_gpu(), Ok(None), "the third try");
+        assert_eq!(rendered(&engine), json!("gpu"));
+        shows_frames(&engine, beside, "once the app has taken the device");
+        assert_eq!(gone(&dropped), 0);
     }
 
     /// A resume answers once it has its device, with the build still running. One that fails after that throws nothing: the
@@ -445,6 +544,134 @@ pub(crate) mod tests {
         assert_eq!(rendered(&engine), json!("cpu"));
         assert_eq!(rendered(&engine), json!("cpu"));
         assert_eq!(shared.events(), logged(words(["drop_gpu", "call render", "call render"])));
+    }
+
+    /// A caller that attaches its texture wherever its engine holds no surface, and keeps each device the texture
+    /// was attached on, with its notice.
+    #[derive(Clone, Default)]
+    struct Caller(Arc<Mutex<Vec<(wgpu::Device, GpuFailure)>>>);
+
+    impl Caller {
+        /// The attach of its texture, which does `first` on its device.
+        fn texture(&self, first: impl FnOnce() + Send + 'static) -> SurfaceMaker {
+            let on = self.0.clone();
+            Box::new(move |gpu| {
+                first();
+                let (_, device, _) = gpu.parts().expect("a maker runs only on a device");
+                on.lock().unwrap().push((device.clone(), gpu.device_failure_notifier()));
+                on_texture(Arc::default())(gpu)
+            })
+        }
+
+        /// Show three frames, attaching first wherever a frame finds no surface.
+        fn shows(&self, engine: &Engine) -> Result<()> {
+            for _ in 1..=3 {
+                if !engine.has_preview_surface()? {
+                    engine.attach_preview(self.texture(|| ()))?;
+                }
+                assert_eq!(engine.present_shown(json!({}))?, Presented::Shown);
+            }
+            Ok(())
+        }
+
+        /// The devices attached on so far.
+        fn devices(&self) -> usize {
+            self.0.lock().unwrap().len()
+        }
+    }
+
+    /// An engine whose caller showed frames as the GPU started, until the driver refused a program, which fails the
+    /// device. Nothing has asked the engine for anything since.
+    fn device_lost_by_its_build() -> (Engine, Arc<Shared>, Caller) {
+        let (engine, shared, _) = starting(|| Err(CraftError::gpu("the device is lost")));
+        let caller = Caller::default();
+        assert_eq!(caller.shows(&engine), Ok(()));
+        assert!(shared.last_notice().report("the driver refused a program".to_string()));
+        (engine, shared, caller)
+    }
+
+    /// Where the device fails under the build, a caller that attaches again shows every frame all the same, on
+    /// another device. The app hears of the failure alone, so its note stays and an export goes on on the CPU. A
+    /// present that comes before the attach is refused for want of a surface. A device that fails as it shows is
+    /// followed by no other.
+    #[test]
+    fn a_preview_attached_again_shows_where_the_device_failed_under_the_build() {
+        let (engine, shared, caller) = device_lost_by_its_build();
+        assert_eq!(caller.shows(&engine), Ok(()), "on another device");
+        assert_eq!(caller.devices(), 2, "attached once on each");
+        assert_eq!(shared.events(), logged(words(["present", "present", "present", "drop_gpu", "present", "present", "present"])));
+        assert_eq!(export(&engine, &CancelToken::new()).wait(), Ok(json!("cpu")));
+
+        let (shows_on, notice) = caller.0.lock().unwrap()[1].clone();
+        shows_on.destroy();
+        let _ = shows_on.poll(wgpu::PollType::Poll);
+        assert!(notice.reason().is_some(), "the loss of a device that only shows is heard");
+        assert_eq!(refusal(caller.shows(&engine)), Some(GpuRefusal::NoDevice), "no third device");
+        assert_eq!(caller.devices(), 2);
+
+        let (engine, _, caller) = device_lost_by_its_build();
+        assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoSurface), "a present first");
+        assert_eq!(caller.shows(&engine), Ok(()));
+    }
+
+    /// A resume has the app try on the device that followed the failed one, under the previews there. If the driver
+    /// refuses the program again, that device goes with them, and one more follows for this try, no more than one for
+    /// each. A resume the driver takes the programs for ends in the app on its GPU, under the same previews.
+    #[test]
+    fn a_resume_has_the_app_try_again_on_the_device_that_followed() {
+        let (engine, shared, caller) = device_lost_by_its_build();
+        assert_eq!(caller.shows(&engine), Ok(()));
+        hold_the_next(&shared);
+        assert_eq!(engine.resume_gpu(), Ok(None));
+        assert_eq!(caller.shows(&engine), Ok(()), "while the app builds again");
+        assert_eq!(caller.devices(), 2, "on the device they were on");
+
+        assert!(shared.last_notice().report("the driver refused it again".to_string()));
+        assert_eq!(caller.shows(&engine), Ok(()));
+        assert_eq!(caller.devices(), 3, "one more device for this try");
+
+        hold_the_next(&shared).end.open();
+        assert_eq!(engine.resume_gpu(), Ok(None));
+        assert!(eventually(|| rendered(&engine) == json!("gpu")), "the app never took the device");
+        assert_eq!(caller.shows(&engine), Ok(()));
+        assert_eq!(caller.devices(), 3, "the app took the device they were on");
+    }
+
+    /// An app that leaves, by a word or by a suspend, has no device to show on after it, whenever that comes: before
+    /// the engine found the first device failed, between that and the next preview, as the preview attaches on
+    /// the other device, or once it shows there. The return after it brings one.
+    #[test]
+    fn an_app_that_has_left_gets_no_device_to_show_on() {
+        let leaves: [(&str, fn(&Engine)); 2] = [("a word", Engine::retire_gpu), ("a suspend", |engine| engine.suspend_gpu().expect("the engine suspends"))];
+        let left = |engine: &Engine, caller: &Caller, on: usize, when: &str| {
+            assert_eq!(refusal(caller.shows(engine)), Some(GpuRefusal::NoDevice), "{when}");
+            assert_eq!(caller.devices(), on, "{when}: a device was attached on after it");
+            assert!(caller.0.lock().unwrap().iter().all(|(_, notice)| notice.ended()), "{when}: a device is left standing");
+            assert_eq!(engine.resume_gpu(), Ok(None), "{when}: the app is back");
+            assert_eq!(caller.shows(engine), Ok(()), "{when}: the app is back");
+        };
+        for (way, leave) in leaves {
+            let (engine, _, caller) = device_lost_by_its_build();
+            leave(&engine);
+            left(&engine, &caller, 1, &format!("{way} before the engine found the failure"));
+
+            let (engine, _, caller) = device_lost_by_its_build();
+            assert_eq!(engine.has_preview_surface(), Ok(false));
+            leave(&engine);
+            left(&engine, &caller, 1, &format!("{way} before the next preview"));
+
+            let (engine, _, caller) = device_lost_by_its_build();
+            assert_eq!(caller.shows(&engine), Ok(()));
+            leave(&engine);
+            left(&engine, &caller, 2, &format!("{way} once it shows on the other"));
+        }
+
+        let (engine, _, caller) = device_lost_by_its_build();
+        let engine = Arc::new(engine);
+        let leaving = engine.clone();
+        let attached = engine.attach_preview(caller.texture(move || leaving.retire_gpu()));
+        assert_eq!(attached, Ok(()), "the attach had its device");
+        left(&engine, &caller, 2, "a word as the preview attaches on the other");
     }
 
     /// Two engines that start at once build beside each other, each on a device and a thread of its own: one
