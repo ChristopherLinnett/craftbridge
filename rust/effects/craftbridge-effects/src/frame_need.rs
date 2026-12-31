@@ -5,8 +5,16 @@
 //! composition has a canvas of its own, a text or a shape that changes while the shutter is open is drawn once for every
 //! sample of its motion blur, and a GPU keeps what every layer uploaded until the frame is done, and some of it for the
 //! frames after. A shape that moves has its effects work in buffers of another size on every frame, for which nothing that
-//! was kept serves. Such a frame holds many times what a plain one does, and an export that counts them alike outgrows the
-//! app's memory.
+//! was kept serves. What effects make of a layer that stands still is read back once and kept, and the GPU has given the
+//! textures back before the next layer; one that changes with every frame is drawn from where they left it, and nothing is
+//! given back before the frame is done. Such a frame holds many times what a plain one does, and an export that counts them
+//! alike outgrows the app's memory.
+//!
+//! The GPU hands an effect it has no kernel for to the CPU, and so it does where the kernel declines a value the effect has. It
+//! reads the layer back for that and uploads what the CPU made of it, beside all it holds still. What the effects of a layer that
+//! changes leave is counted as it is on the GPU where the kernel of each was read ([`STAY`]). Where one was not, it is counted as
+//! if it were read back as well, and the larger of the two counts. A layer that effects read is drawn as the others are, and
+//! each of those effects is handed a copy of it.
 //!
 //! So the composition is read as EffectCraft's renderer reads it, through the renderer's own public pieces, at the time
 //! of every frame the job writes ([`Reader`]), and what the frame shows is walked as each compositor draws it, noting the
@@ -28,10 +36,12 @@
 use std::borrow::Cow;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::Hash;
 use std::rc::Rc;
 
 use effectcraft_engine::color::BlendMode;
-use effectcraft_engine::effects::{self, Buf, Params};
+use effectcraft_engine::effects::catalog::gpu_supported;
+use effectcraft_engine::effects::{self, Buf, EffectCtx, EffectEnv, Params};
 use effectcraft_engine::geom::{Mat3, Vec2, vec2};
 use effectcraft_engine::keyframe::Value;
 use effectcraft_engine::project::essential::with_overrides;
@@ -39,11 +49,12 @@ use effectcraft_engine::project::render_queue::{CurrentOrOff, EffectsMode, Frame
 use effectcraft_engine::project::{
     Comp, FootageKind, FrameBlend, GroupKind, ItemId, ItemKind, Layer, LayerId, LayerSource, Node, Project, PropGroup, Property, styles::GROUP as STYLE_GROUP,
 };
+use effectcraft_engine::raster::gaussian_is_exact;
 use effectcraft_engine::render_queue::ExportJob;
 use effectcraft_engine::time::Tick;
 use effectcraft_render::{
-    Collapsed, EvalCtx, Image, MAX_COLLAPSE_DEPTH, RenderOpts, Renderer, adaptive_samples, cache, content_bounds, continuously_rasterised, essential_overrides,
-    frame_position, is_vector_footage, styles,
+    Collapsed, EvalCtx, Image, LayerCache, MAX_COLLAPSE_DEPTH, RenderOpts, Renderer, adaptive_samples, cache, content_bounds, continuously_rasterised,
+    essential_overrides, frame_position, is_vector_footage, masks, styles,
 };
 
 use crate::exporter::{BYTES_PER_PIXEL, CPU_COPIES, GPU_COPIES};
@@ -74,6 +85,13 @@ const STAGED: u64 = (192 << 20) / BYTES_PER_PIXEL;
 /// The bytes of all that together: the most the GPU's compositor has kept of its frames as others are drawn on the CPU.
 pub(crate) const KEPT_BY_THE_GPU: u64 = (POOLED * 2 + STAGED) * BYTES_PER_PIXEL;
 
+/// The same of frames that work in buffers of so many `pixels`. It keeps whole ones, and no more than two of those it reads back
+/// through (`crates/gpu/src/context.rs`, `Pool::make_free` and `Enc::read_texture_with`; `crates/gpu/src/upload.rs`, `Staging`).
+pub(crate) fn kept_by_the_gpu(pixels: u64) -> u64 {
+    let whole = |within: u64| within - within % pixels.max(1);
+    (whole(POOLED) + whole(POOLED).min(pixels.saturating_mul(2)) + whole(STAGED)) * BYTES_PER_PIXEL
+}
+
 /// The canvases' worth of textures a plain frame's count has on the GPU of the frame before it: a texture's memory is
 /// there again only once the GPU is done with it and was waited for.
 const UNRETURNED: u64 = 2;
@@ -100,21 +118,43 @@ const PLUGIN: u64 = 4;
 /// values each effect has when it is added. An effect in no list of this file works in the layer's own buffer or in one
 /// more, for which a plain frame's count has the room.
 const SEVERAL: &[(u64, u64, &str)] = &[
+    // Without the layer as it was, which is counted for all of the stack ([`MIXES`]).
+    (2, 3, MIXES),
+    (2, 4, "ec.color.shadowhighlight"),
     (3, 0, "ec.blur.reduceflicker ec.blur.sharpen ec.blur.unsharp ec.distort.ccpowerpin ec.distort.offset ec.key.differencematte"),
     (3, 0, "ec.noise.dustscratches ec.perspective.radialshadow ec.sim.caustics ec.sim.ccbubbles ec.sim.ccrainfall ec.sim.ccsnowfall"),
     (3, 0, "ec.sim.particleplayground ec.stylize.ccmrsmoothie ec.vr.colorgradients ec.vr.fractalnoise"),
     (3, 1, "ec.color.colorlink ec.color.colorstabilizer ec.distort.displacementmap ec.generate.vegas ec.keying.keylight ec.noise.addgrain"),
     (3, 1, "ec.noise.curlnoise ec.sim.carddance ec.sim.shatter ec.stylize.ccglass ec.stylize.ccplastic"),
-    (3, 3, "ec.channel.cccomposite"),
     (5, 0, "ec.noise.medianlegacy ec.perspective.3dglasses ec.sim.ccmrmercury ec.sim.waveworld ec.vr.blur ec.vr.sharpen"),
     (5, 1, "ec.blur.ccvector ec.distort.ccblobbylize ec.distort.rollingshutterrepair"),
     (5, 3, "ec.key.keycleaner ec.perspective.ccenvironment ec.sim.cchair ec.sim.ccstarburst"),
+    (5, 6, "ec.matte.mattechoker"),
     (7, 1, "ec.blur.camerashakedeblur ec.vr.glow"),
     (7, 6, "ec.time.posterizetime ec.time.timedifference"),
     (9, 10, "ec.matte.refinehard ec.matte.refinesoft ec.time.timedisplacement ec.time.timewarp"),
     (10, 10, "ec.matte.objectmatte"),
     (11, 18, "ec.noise.removegrain ec.stylize.cartoon ec.vr.denoise"),
 ];
+
+/// Effects of which the kernel on the GPU was read (`crates/gpu/src/effects.rs`, `apply`): it leaves the layer there but for the
+/// values [`gpu_supported`] and [`declines`] know, and works in no more textures than [`holds`] has for it. An effect in this
+/// list and the controls, which draw nothing, are all that a layer is counted nearer for as it changes ([`Way`]).
+const STAY: &[&str] = &[
+    "ec.blur.gaussian ec.blur.fastbox ec.blur.directional ec.blur.channel ec.blur.cccross ec.blur.ccradialfast ec.obsolete.gaussianlegacy",
+    "ec.channel.cccomposite ec.channel.invert ec.color.blackwhite ec.color.brightnesscontrast ec.color.channelmixer ec.color.colorbalance ec.color.curves",
+    "ec.color.exposure ec.color.huesaturation ec.color.levels ec.color.selectivecolor ec.color.tint ec.color.tritone ec.color.vibrance",
+    "ec.distort.bulge ec.generate.fill ec.generate.gradientramp ec.noise.fractal ec.perspective.dropshadow ec.stylize.glow",
+];
+
+/// The one effect that is given the layer as it was before the first of its effects.
+const MIXES: &str = "ec.channel.cccomposite";
+
+/// Effects that a layer is named to for its sound alone.
+const HEARD: [&str; 2] = ["ec.generate.audiospectrum", "ec.generate.audiowaveform"];
+
+/// How many layers and compositions deep an effect reads another layer yet.
+const READ_DEEPEST: usize = 8;
 
 /// The most pixels of a solid, and of the buffer a shape is placed into for its effects, together with the composition
 /// where that is larger, and the most to a side of the latter: what is larger is drawn smaller.
@@ -137,7 +177,7 @@ const MOTION: u64 = 3;
 const REDUCED: f64 = 0.75;
 
 /// The most layers whose effects are remembered, each once for every buffer it was drawn into, and the most compositions of
-/// a frame.
+/// a frame and layers that effects read of it.
 const STILL: usize = 1024;
 
 /// The most layers of a frame that are read, a composition that several show alike once. That takes a few seconds, and
@@ -165,8 +205,109 @@ struct Held {
 /// The points of an open shutter EffectCraft measures the way of a layer at.
 const PROBES: u32 = 8;
 
-/// What the effects of a layer hold, in turn, each with the size of the buffer it hands on.
-type Steps = Rc<[((u32, u32), Held)]>;
+/// Where an effect works on a layer that the GPU has, as one that changes with every frame, a nested composition and what is
+/// below an adjustment layer are had.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Way {
+    /// There ([`STAY`]).
+    Stays,
+    /// On the CPU, which reads the layer back for that and uploads what it makes of it. The GPU is given a run of effects it has
+    /// kernels for at once, and where one of them declines the layer, those before it are the CPU's as well. Each of those is
+    /// `tried` there first, with the ones after it.
+    Crosses { tried: bool },
+    /// There or on the CPU: its kernel was not read, and may decline the layer for a value nobody here knows of. The layer is
+    /// counted as it is where it stays, and as one that is read back after its effects.
+    Unread,
+}
+
+/// One of the effects of a layer.
+struct Step {
+    /// The size of the buffer it hands on.
+    after: (u32, u32),
+    held: Held,
+    way: Way,
+    /// The other layers it is given to read, each with that one's own effects or without.
+    reads: Vec<(LayerId, bool)>,
+    /// Whether it mixes the layer with what that was before the first of its effects.
+    mixes: bool,
+}
+
+impl Step {
+    fn crosses(&self) -> bool {
+        matches!(self.way, Way::Crosses { .. })
+    }
+
+    /// Whether the GPU is never given it, or none of its layer's effects before that was read back.
+    fn is_the_cpus(&self) -> bool {
+        self.mixes || self.way == (Way::Crosses { tried: false })
+    }
+}
+
+/// The effects of a layer, in turn.
+type Steps = Rc<[Step]>;
+
+/// The same as one frame has them.
+#[derive(Default)]
+struct Stack {
+    steps: Steps,
+    read: Vec<Read>,
+}
+
+/// Another layer that an effect reads.
+struct Read {
+    /// The place of the effect among those of its layer.
+    by: usize,
+    other: Rc<Other>,
+    /// Whether the caches have it already of another effect of the frame.
+    again: bool,
+}
+
+/// A layer as the effects of others read it.
+struct Other {
+    /// The size of the copy they are handed.
+    size: (u32, u32),
+    walked: Walked,
+}
+
+/// All that tells what an effect sees of another layer from what the next one does: the layer and its composition, with its own
+/// effects or without, the time, the scale, how deep it is read, and whether its motion is blurred.
+type Seeing = (ItemId, LayerId, bool, Tick, u64, usize, bool);
+
+/// Whether the kernel of the effect `id` declines the layer it is given, `drawn` into such a buffer, for one of its values, past
+/// what [`gpu_supported`] knows.
+fn declines(id: &str, asked: &EffectCtx, drawn: &Buf) -> bool {
+    let (params, scale) = (asked.params, drawn.scale);
+    let of = |name: &str| (params.f(name) * scale).max(0.0);
+    match id {
+        // The CPU blends two whole radii.
+        "ec.blur.fastbox" => of("radius").fract() >= 1e-4,
+        "ec.blur.cccross" => params.b("repeatEdge"),
+        "ec.obsolete.gaussianlegacy" => of("blurriness") > 0.0 && gaussian_is_exact(of("blurriness") / 2.0, of("blurriness") / 2.0),
+        "ec.perspective.dropshadow" => {
+            let (width, height) = size_of(drawn);
+            let margin = effects::drop_shadow_pad(params.f("distance") * scale, of("softness"));
+            !asked.adjustment && of("softness") > 0.0 && effects::pad_within_budget(width, height, margin) < margin
+        }
+        "ec.generate.fill" => effects::fill_uses_masks(asked),
+        "ec.distort.bulge" | "ec.distort.turbulentdisplace" | "ec.distort.wavewarp" => params.e("antialiasing") == 1,
+        MIXES => params.get("topLayer").and_then(Value::as_layer).is_some(),
+        _ => false,
+    }
+}
+
+/// The other layers the effect `id` is given to read, each with that one's own effects or without.
+fn reads(id: &str, params: &Params) -> Vec<(LayerId, bool)> {
+    if HEARD.contains(&id) {
+        return Vec::new();
+    }
+    let read = |(name, value): (&String, &Value)| {
+        let whole = params.get(&effects::layer_source_id(name)).is_none_or(|seen| seen.as_enum() > 1);
+        value.as_layer().map(|layer| (LayerId(layer), whole))
+    };
+    let mut read: Vec<_> = params.values.iter().filter_map(read).collect();
+    read.sort_unstable_by_key(|(layer, whole)| (layer.0, *whole));
+    read
+}
 
 /// What the effect `id` holds of a layer of `size` drawn at `scale`. The margins are EffectCraft's own rules, read at the
 /// pin.
@@ -327,9 +468,9 @@ impl Buffers {
     }
 
     /// What the next frame finds of them, all given back, where no more than `within` pixels are kept.
-    fn left(self, within: u64) -> Self {
+    fn left(&self, within: u64) -> Self {
         let mut left = Self::default();
-        for (size, (_, most)) in self.sizes {
+        for (&size, &(_, most)) in &self.sizes {
             let buffers = most.min(within.saturating_sub(left.kept) / size.pixels.max(1));
             // A size there is no place for is forgotten, or a long export would have one more to look at on every frame.
             if buffers > 0 {
@@ -411,7 +552,7 @@ struct Shown {
 /// How a layer gets onto the canvas.
 enum Drawing {
     /// It adjusts what is below it, a canvas of this size, by these effects.
-    Adjusts((u32, u32), Steps),
+    Adjusts((u32, u32), Stack),
     Placed(Placed),
 }
 
@@ -448,7 +589,22 @@ struct Buffer {
     nested: Option<Rc<Nested>>,
     /// Its size before the layer's effects.
     size: (u32, u32),
-    steps: Steps,
+    stack: Stack,
+    /// Whether what its effects make of it is another than a frame earlier. No cache keeps that, and the GPU's compositor draws
+    /// the layer from where they left it, but for one in a 3D scene (`crates/gpu/src/walk.rs`, `draw_resident_fx`).
+    changes: bool,
+    /// Whether the GPU does so in vain first: of a layer that is drawn apart, one of whose effects declines it, nothing is kept
+    /// there. What is done to it instead was measured to take no more than of one that is not drawn apart.
+    tried: bool,
+}
+
+/// What is seen of a layer where it is drawn from a buffer.
+#[derive(Clone, Copy, PartialEq)]
+enum Seen {
+    /// All of it: its source, its effects and its styles.
+    Whole,
+    /// Its source with its effects, or without, as an effect of another layer reads it.
+    Read { effects: bool },
 }
 
 /// The composition a layer shows, flattened onto a canvas of its own.
@@ -463,7 +619,7 @@ struct Nested {
 /// one does.
 struct Walked {
     on_the_cpu: Walk,
-    on_the_gpu: Option<Walk>,
+    on_the_gpu: Option<[Walk; 2]>,
 }
 
 /// What a composition is drawn onto.
@@ -493,7 +649,7 @@ struct Showing {
 
 /// What an export is refused with that has a frame of more than [`READ_A_FRAME`] layers.
 fn too_many() -> String {
-    format!("a frame shows more than {READ_A_FRAME} layers through the compositions nested in it, which are more than can be counted")
+    format!("a frame shows more than {READ_A_FRAME} layers through the compositions nested in it and what effects read, which are more than can be counted")
 }
 
 /// Whoever waits for the count, who is asked at every layer whether it goes on.
@@ -896,6 +1052,14 @@ impl Visit<'_, '_> {
     }
 }
 
+/// Adds `what` to those `kept`, which begin anew once there are [`STILL`].
+fn remember<K: Eq + Hash, V: ?Sized>(kept: &mut HashMap<K, Rc<V>>, key: K, what: &Rc<V>) {
+    if kept.len() >= STILL {
+        kept.clear();
+    }
+    kept.insert(key, Rc::clone(what));
+}
+
 /// Reads what the frames of a job show, and keeps what is the same on every one of them.
 struct Reader<'a, 'g> {
     project: &'a Project,
@@ -904,6 +1068,8 @@ struct Reader<'a, 'g> {
     terms: Terms,
     /// What the frame has shown of each composition so far.
     shown: HashMap<Showing, Rc<Nested>>,
+    /// The layers that effects have read of it so far.
+    read: HashMap<Seeing, Rc<Other>>,
     /// What the texts and the shapes are made of.
     contents: HashMap<(ItemId, LayerId), Rc<Content<'a>>>,
     /// What the effects of a layer hold where nothing about them is animated, by the layer, the size of the buffer it is
@@ -913,7 +1079,7 @@ struct Reader<'a, 'g> {
 
 impl<'a, 'g> Reader<'a, 'g> {
     fn new(project: &'a Project, asked: &'g Asked<'g>, terms: Terms) -> Self {
-        Self { project, asked, terms, shown: HashMap::new(), contents: HashMap::new(), still: HashMap::new() }
+        Self { project, asked, terms, shown: HashMap::new(), read: HashMap::new(), contents: HashMap::new(), still: HashMap::new() }
     }
 
     /// What the frame at `ctx` shows of the composition a job renders.
@@ -921,6 +1087,7 @@ impl<'a, 'g> Reader<'a, 'g> {
         let on = renderer.opts.motion_blur && ctx.comp.enable_motion_blur;
         let onto = Onto { canvas: self.terms.frame, resident: self.terms.on_the_gpu, depth: 0 };
         self.shown.clear();
+        self.read.clear();
         self.composition(renderer, ctx, &Shutter::new(ctx.comp, on, None, &|later, _| (Mat3::IDENTITY, ctx.time + Tick::from_seconds_f64(later))), onto)
     }
 
@@ -933,12 +1100,11 @@ impl<'a, 'g> Reader<'a, 'g> {
     /// What `walk` takes, by itself, of a composition that is drawn onto a canvas the GPU has or, if it is not `resident`,
     /// the app's memory.
     fn walked(&self, resident: bool, walk: impl Fn(&mut Walk)) -> Walked {
-        let by = |terms: Terms| {
-            let mut walked = Walk::new(terms);
+        let by = |mut walked: Walk| {
             walk(&mut walked);
             walked
         };
-        Walked { on_the_cpu: by(self.terms.on_the_cpu()), on_the_gpu: self.terms.on_the_gpu.then(|| by(Terms { resident, ..self.terms })) }
+        Walked { on_the_cpu: by(Walk::new(self.terms.on_the_cpu())), on_the_gpu: Terms { resident, ..self.terms }.on_the_gpu().map(|walks| walks.map(by)) }
     }
 
     fn visit<'v, 'c>(&mut self, renderer: &'v Renderer<'c>, ctx: &'v EvalCtx<'c>, layer: &'v Layer, collapsed: Option<Mat3>) -> Visit<'v, 'c>
@@ -958,7 +1124,8 @@ impl<'a, 'g> Reader<'a, 'g> {
     fn layer<'c>(&mut self, renderer: &Renderer<'c>, ctx: &EvalCtx<'c>, layer: &'c Layer, shutter: &Shutter, onto: Onto) -> Option<Drawing> {
         if layer.switches.adjustment {
             let size = scaled((ctx.comp.width, ctx.comp.height), renderer.opts.scale);
-            return Some(Drawing::Adjusts(size, self.steps(ctx, layer, drawn_into(size, [0.0; 2], renderer.opts.scale))));
+            let drawn = drawn_into(size, [0.0; 2], renderer.opts.scale);
+            return Some(Drawing::Adjusts(size, self.stack(renderer, ctx, layer, drawn, shutter, onto)));
         }
         let visit = self.visit(renderer, ctx, layer, shutter.collapsed);
         let matte = renderer.track_matte(ctx, layer).map(|(matte, _)| matte);
@@ -971,11 +1138,16 @@ impl<'a, 'g> Reader<'a, 'g> {
             (Source::Collapsed(walked), apart || layer.blend_mode != BlendMode::Normal)
         } else {
             let blurred = drawings == 1 && shutter.on && layer.switches.motion_blur && visit.moves();
-            (Source::Buffer(self.buffer(&visit, layer, shutter, onto)?, blurred), apart)
+            let buffer = self.buffer(&visit, layer, Seen::Whole, shutter, onto)?;
+            // Of a layer without effects the caches keep the picture itself.
+            let steps = &buffer.stack.steps;
+            let changes = self.terms.on_the_gpu && !steps.is_empty() && !layer.is_3d() && !renderer.layer_is_static(ctx, layer);
+            let tried = changes && apart && steps.iter().any(Step::crosses) && !steps.iter().any(Step::is_the_cpus);
+            (Source::Buffer(Buffer { changes, tried, ..buffer }, blurred), apart)
         };
         let matte = matte.and_then(|matte| {
             let visit = self.visit(renderer, ctx, matte, shutter.collapsed);
-            self.buffer(&visit, matte, shutter, onto)
+            self.buffer(&visit, matte, Seen::Whole, shutter, onto)
         });
         Some(Drawing::Placed(Placed { drawings, sizes, picture, apart, source, matte }))
     }
@@ -1004,12 +1176,12 @@ impl<'a, 'g> Reader<'a, 'g> {
         Some(self.composition(&inner, &within, &shutter, Onto { depth: onto.depth + 1, ..onto }))
     }
 
-    /// The buffer of the `layer` that `visit` is of, if it has one.
-    fn buffer<'c>(&mut self, visit: &Visit<'_, 'c>, layer: &'c Layer, shutter: &Shutter, onto: Onto) -> Option<Buffer> {
+    /// The buffer of the `layer` that `visit` is of, as far as it is `seen`, if it has one.
+    fn buffer<'c>(&mut self, visit: &Visit<'_, 'c>, layer: &'c Layer, seen: Seen, shutter: &Shutter, onto: Onto) -> Option<Buffer> {
         let Visit { renderer, ctx, .. } = *visit;
         let pictures = shutter.pictures(visit);
         let picture = if pictures > 0 { pixels(size_of(visit.painted())) } else { 0 };
-        let styled = if styles::active(ctx, layer) {
+        let styled = if seen == Seen::Whole && styles::active(ctx, layer) {
             STYLED + layer.layer_styles().map_or(0, |styles| styles.groups().filter(|style| style.enabled).count() as u64).min(STYLES)
         } else {
             0
@@ -1020,8 +1192,51 @@ impl<'a, 'g> Reader<'a, 'g> {
             LayerSource::Comp { item } if renderer.proxy_for(item).is_none() => Some(self.nested(visit, layer, item, &drawn, shutter, onto)),
             _ => None,
         };
+        let stack = if seen == (Seen::Read { effects: false }) { Stack::default() } else { self.stack(renderer, ctx, layer, drawn, shutter, onto) };
+        Some(Buffer { pictures, picture, styled, nested, size, stack, changes: false, tried: false })
+    }
+
+    /// The effects of a layer that is `drawn` into such a buffer, with the other layers they read. One that reads its own layer
+    /// sees none of its effects.
+    fn stack<'c>(&mut self, renderer: &Renderer<'c>, ctx: &EvalCtx<'c>, layer: &'c Layer, drawn: Buf, shutter: &Shutter, onto: Onto) -> Stack {
         let steps = self.steps(ctx, layer, drawn);
-        Some(Buffer { pictures, picture, styled, nested, size, steps })
+        let mut read = Vec::new();
+        for (by, &(other, effects)) in steps.iter().enumerate().flat_map(|(by, step)| step.reads.iter().map(move |other| (by, other))) {
+            let other = ctx.layer(other).filter(|other| onto.depth <= READ_DEEPEST && !(effects && other.id == layer.id));
+            read.extend(other.and_then(|other| self.other(renderer, ctx, other, effects, shutter, onto)).map(|(other, again)| Read { by, other, again }));
+        }
+        Stack { steps, read }
+    }
+
+    /// The layer `other` as an effect of another reads it, with its own `effects` or without, and whether the caches have it already.
+    /// EffectCraft draws it on the CPU, as it does one that stands still.
+    fn other<'c>(
+        &mut self,
+        renderer: &Renderer<'c>,
+        ctx: &EvalCtx<'c>,
+        other: &'c Layer,
+        effects: bool,
+        shutter: &Shutter,
+        onto: Onto,
+    ) -> Option<(Rc<Other>, bool)> {
+        let onto = Onto { resident: false, depth: onto.depth + 1, ..onto };
+        let seeing = (ctx.comp_id, other.id, effects, ctx.time, renderer.opts.scale.to_bits(), onto.depth, shutter.on);
+        // With values its composition is given it may be another each time.
+        let alike = ctx.property_overrides.is_empty();
+        if let Some(before) = self.read.get(&seeing).filter(|_| alike) {
+            return Some((Rc::clone(before), true));
+        }
+        if !self.asked.another() {
+            return None;
+        }
+        let visit = self.visit(renderer, ctx, other, None);
+        let buffer = self.buffer(&visit, other, Seen::Read { effects }, shutter, onto)?;
+        let size = buffer.stack.steps.last().map_or(buffer.size, |last| last.after);
+        let other = Rc::new(Other { size, walked: self.walked(false, |walk| walk.handed_out(&buffer)) });
+        if alike {
+            remember(&mut self.read, seeing, &other);
+        }
+        Some((other, false))
     }
 
     /// The composition `item` as `layer` shows it on what that is drawn `onto`: `drawn` into such a buffer, at its scale.
@@ -1060,7 +1275,7 @@ impl<'a, 'g> Reader<'a, 'g> {
             let given = if values.is_empty() { None } else { with_overrides(renderer.project, item, &values) };
             let opts = RenderOpts { scale: drawn.scale, guides: false, ..renderer.opts };
             let mut inner = Renderer::new(given.as_ref().unwrap_or(renderer.project), renderer.footage, opts);
-            inner.expr = renderer.expr;
+            (inner.expr, inner.cache) = (renderer.expr, renderer.cache);
             // What is kept of its layers is of the values they have themselves.
             match &given {
                 Some(project) => read(&mut Reader::new(project, self.asked, self.terms), &inner),
@@ -1069,10 +1284,7 @@ impl<'a, 'g> Reader<'a, 'g> {
         };
         let walked = self.walked(onto.resident, |walk| walk.flattened(&frames, onto.canvas, blend == FrameBlend::PixelMotion));
         let nested = Rc::new(Nested { canvas: onto.canvas, blank: frames.iter().all(Vec::is_empty), walked });
-        if self.shown.len() >= STILL {
-            self.shown.clear();
-        }
-        self.shown.insert(showing, Rc::clone(&nested));
+        remember(&mut self.shown, showing, &nested);
         nested
     }
 
@@ -1086,7 +1298,7 @@ impl<'a, 'g> Reader<'a, 'g> {
     /// What the effects of a layer that is `drawn` into such a buffer do to the memory. A layer that adjusts the canvas grows
     /// none of it.
     fn steps(&mut self, ctx: &EvalCtx, layer: &Layer, mut drawn: Buf) -> Steps {
-        let Some(effects) = layer.effects().filter(|_| layer.switches.effects) else { return Rc::new([]) };
+        let Some(effects) = layer.effects().filter(|_| layer.switches.effects) else { return Steps::default() };
         let [left, top] = drawn.offset;
         let key = (ctx.comp_id, layer.id, size_of(&drawn), [left, top, drawn.scale].map(f64::to_bits));
         if let Some(steps) = self.still.get(&key) {
@@ -1111,6 +1323,9 @@ impl<'a, 'g> Reader<'a, 'g> {
             .filter(|group| group.enabled)
             .filter_map(|group| {
                 let GroupKind::Effect { effect } = &group.kind else { return None };
+                if effects::audio_fx::is_audio_effect(effect) {
+                    return None;
+                }
                 let params = effects::flatten_params(group, &mut |param| ctx.value(layer, param));
                 needs_all |= !effects::find(effect).is_some_and(|spec| spec.skips_cover_for(|| params.clone()));
                 Some((effect.as_str(), params))
@@ -1126,24 +1341,50 @@ impl<'a, 'g> Reader<'a, 'g> {
                 drawn = grown(&drawn, (left, top), (width.saturating_add(left), height.saturating_add(top)));
             }
         }
-        let mut steps = Vec::new();
+        // The effects so far, and how many of them are before the run that the GPU is given at once.
+        let (mut steps, mut run) = (Vec::<Step>::new(), 0);
+        let (width, height) = ctx.source_size(layer);
+        let shutter = ctx.comp.enable_motion_blur && layer.switches.motion_blur;
+        let masks = masks::shapes(ctx, layer);
+        let shutter = shutter.then_some((ctx.comp.shutter_angle, ctx.comp.shutter_phase, ctx.comp.motion_blur_samples));
+        let env = EffectEnv { masks: &masks, shutter, ..EffectEnv::default() };
         for (effect, params) in stack {
-            let held = holds(effect, &params, drawn.scale, size_of(&drawn));
+            let mut held = holds(effect, &params, drawn.scale, size_of(&drawn));
+            let asked = EffectCtx {
+                params: &params,
+                time: 0.0,
+                layer_size: [f64::from(width), f64::from(height)],
+                seed: 0,
+                adjustment: layer.switches.adjustment,
+                env,
+            };
+            // With some values an effect that the GPU has is the CPU's.
+            held.gpu = held.gpu.filter(|_| gpu_supported(effect, &asked) && !declines(effect, &asked, &drawn));
+            let kernel = effects::find(effect).is_some_and(|spec| spec.gpu);
+            let way = if held.gpu.is_none() {
+                Way::Crosses { tried: kernel }
+            } else if effect.starts_with("ec.control.") || STAY.iter().any(|ids| ids.split(' ').any(|named| named == effect)) {
+                Way::Stays
+            } else {
+                Way::Unread
+            };
+            if held.gpu.is_none() {
+                let declined = if kernel { run } else { steps.len() };
+                steps.iter_mut().skip(declined).for_each(|before| before.way = Way::Crosses { tried: true });
+                run = steps.len() + 1;
+            }
             if !layer.switches.adjustment {
                 if params.b("repeatEdge") {
                     drawn = covering(drawn);
                 }
                 grow(&mut drawn, held.margin);
             }
-            steps.push((size_of(&drawn), held));
+            steps.push(Step { after: size_of(&drawn), held, way, reads: reads(effect, &params), mixes: effect == MIXES });
         }
         let steps: Steps = steps.into();
         if !effects.any_animated() && ctx.property_overrides.is_empty() {
             // A shape that moves or turns has another buffer on every frame.
-            if self.still.len() >= STILL {
-                self.still.clear();
-            }
-            self.still.insert(key, Rc::clone(&steps));
+            remember(&mut self.still, key, &steps);
         }
         steps
     }
@@ -1155,6 +1396,26 @@ impl<'a, 'g> Reader<'a, 'g> {
 struct Drawn {
     memory: u64,
     texture: Area,
+}
+
+/// Where the effects of a layer find it.
+#[derive(Clone, Copy, PartialEq)]
+enum Given {
+    /// In the app's memory, where they leave it as well: it is uploaded for them and read back.
+    Memory,
+    /// On a canvas the GPU has.
+    Canvas,
+    /// On the GPU, which draws the layer from where they leave it.
+    Uploaded,
+}
+
+/// The effects of a layer as the GPU has them.
+struct Run {
+    given: Given,
+    /// How many textures of each size they work in.
+    textures: BTreeMap<(u32, u32), u64>,
+    /// The size of the one the last effect on the CPU was uploaded into.
+    handed: Option<Area>,
 }
 
 /// What a frame hands to the GPU, in pixels, and what is still there of it as the next one begins.
@@ -1181,12 +1442,15 @@ struct Terms {
     on_the_gpu: bool,
     /// Whether what is walked is drawn there too, onto canvases it has: its compositor draws some compositions on the CPU.
     resident: bool,
+    /// Whether an effect whose kernel was not read is taken to leave a layer that changes there ([`Way::Unread`]).
+    stays: bool,
 }
 
 impl Walked {
     /// What it came to on the compositor of a walk that goes by such `terms`.
     fn on(&self, terms: Terms) -> &Walk {
-        self.on_the_gpu.as_ref().filter(|_| terms.on_the_gpu).unwrap_or(&self.on_the_cpu)
+        let on_the_gpu = self.on_the_gpu.as_ref().filter(|_| terms.on_the_gpu);
+        on_the_gpu.map_or(&self.on_the_cpu, |[read_back, stays]| if terms.stays { stays } else { read_back })
     }
 }
 
@@ -1194,6 +1458,12 @@ impl Terms {
     /// The same for a job, or a part of one, that the CPU draws.
     fn on_the_cpu(self) -> Self {
         Self { on_the_gpu: false, resident: false, ..self }
+    }
+
+    /// Both walks of a job that the GPU draws: what its effects make of a layer that changes is read back where one of them was
+    /// not read, or stays there. Either may be the most.
+    fn on_the_gpu(self) -> Option<[Walk; 2]> {
+        self.on_the_gpu.then(|| [false, true].map(|stays| Walk::new(Self { stays, ..self })))
     }
 }
 
@@ -1225,6 +1495,13 @@ struct Walk {
     /// The textures the runs of the frame before it worked in, and the pixels that frame uploaded as its layers changed.
     runs_before: Buffers,
     uploaded_before: u64,
+    /// The pixels of those textures that layers were drawn from, which nothing was read back from, and the same of the frame before.
+    unread: u64,
+    unread_before: u64,
+    /// Those of the last layer that is counted as if it were read back, which are there beside the layers after it all the same.
+    drawn_from: u64,
+    /// Whether an effect was handed another layer.
+    hands_out: bool,
     /// The pixels the pool keeps in textures of sizes that only frames before those two worked in.
     useless: u64,
     /// Whether a layer is drawn at several sizes in one frame, so that the pool has none of them.
@@ -1268,6 +1545,9 @@ impl Walk {
         self.uploaded = self.uploaded.saturating_add(walked.uploaded);
         self.stays = self.stays.saturating_add(walked.stays);
         self.returns |= walked.returns;
+        self.unread = self.unread.saturating_add(walked.unread);
+        self.drawn_from = self.drawn_from.saturating_add(walked.drawn_from);
+        self.hands_out |= walked.hands_out;
         self.apart |= walked.apart;
         self.runs.add(&walked.runs);
         self.canvases.add(&walked.canvases);
@@ -1295,6 +1575,7 @@ impl Walk {
             staged_before,
             runs_before: self.runs,
             canvases_before: self.canvases.kept,
+            unread_before: self.unread,
             clear: self.clear,
             ..Self::default()
         }
@@ -1319,13 +1600,25 @@ impl Walk {
         // What the frame before uploaded and its canvas, which a frame that uploads no more finds in its count.
         let uploaded_before = if self.uploaded > canvas { self.uploaded.saturating_add(canvas).min(POOLED) } else { 0 };
         // The textures its effects worked in serve this frame's where they are of the same sizes. The others are there
-        // beside them: in the pool, or dropped by it, which gives their memory back only once the GPU is waited for.
+        // beside them: in the pool, with those of the sizes before them that it has a place for, or dropped by it, which gives
+        // their memory back only once the GPU is waited for.
         let others = if self.runs.sizes == self.runs_before.sizes { 0 } else { self.runs_before.kept };
-        let before = uploaded_before.max(others.saturating_sub(unreturned));
+        let before = match others {
+            // Of the same sizes it drops what it has no place for as well, where no layer was waited for after it was drawn. No
+            // more than the pool holds was still there as the next frame began.
+            0 => {
+                let dropped = self.runs_before.kept.saturating_sub(self.runs_before.left(POOLED).kept).min(self.unread_before);
+                uploaded_before.saturating_add(dropped.saturating_sub(unreturned).min(POOLED))
+            }
+            1..=POOLED => uploaded_before.max(others.saturating_add(self.useless).min(POOLED)),
+            _ => uploaded_before.max(others.saturating_sub(unreturned)),
+        };
         let first = self.unwaited.unwrap_or(self.memory.most).saturating_add(before);
         let later = self.unwaited.map_or(0, |_| {
-            // The first wait has the GPU return them, but for those there is still a place for in the pool.
-            let returned = unreturned.saturating_sub(POOLED.saturating_sub(self.runs.most));
+            // The first wait has the GPU return them, but for those there is still a place for in the pool. A frame that has a layer
+            // drawn from where its effects left it, or another that they read, was measured to hold as much as if none came back.
+            let none = self.unread > 0 || self.hands_out;
+            let returned = if none { 0 } else { unreturned.saturating_sub(POOLED.saturating_sub(self.runs.most)) };
             // Where every sample has a size of its own, what the pool has kept of others is there beside them.
             let older = if self.apart { self.useless } else { 0 };
             let pooled = self.memory.textures.spare(POOLED).saturating_add(older).min(POOLED);
@@ -1404,6 +1697,15 @@ impl Walk {
         }
     }
 
+    /// The GPU is waited for: what is held from then on counts by itself.
+    fn waits(&mut self) {
+        self.uploads.unwaited.get_or_insert(self.uploaded);
+        self.uploads.staged = 0;
+        if self.unwaited.is_none() {
+            self.unwaited = Some(std::mem::replace(&mut self.memory.most, self.memory.held));
+        }
+    }
+
     /// What a layer was drawn from, let go of.
     fn let_go(&mut self, drawn: Drawn) {
         self.give(drawn.memory, 1);
@@ -1442,8 +1744,8 @@ impl Walk {
     /// One layer drawn onto the canvas, and what it was drawn from, which is still held.
     fn layer(&mut self, layer: &Drawing, canvas: Area) -> Drawn {
         let placed = match layer {
-            Drawing::Adjusts(size, steps) => {
-                self.adjustment(*size, steps, canvas);
+            Drawing::Adjusts(size, stack) => {
+                self.adjustment(*size, stack, canvas);
                 return Drawn::default();
             }
             Drawing::Placed(placed) => placed,
@@ -1485,30 +1787,33 @@ impl Walk {
 
     /// An adjustment layer: its shape, the matte made of that, and a copy of the canvas its effects work on, which none of
     /// them grows.
-    fn adjustment(&mut self, size: (u32, u32), steps: &[((u32, u32), Held)], canvas: Area) {
+    fn adjustment(&mut self, size: (u32, u32), stack: &Stack, canvas: Area) {
         let resident = self.terms.resident;
         self.upload(canvas, u64::from(resident));
         self.take(canvas.pixels, 1);
         self.take_canvases(canvas, 2);
-        self.effects(steps, size, !resident);
+        self.effects(stack, size, if resident { Given::Canvas } else { Given::Memory });
         self.give_canvases(canvas, 2);
         self.give(canvas.pixels, 1);
     }
 
     /// What a layer is drawn from, with its effects and its styles, so many times, of so many sizes.
     fn buffer(&mut self, buffer: &Buffer, drawings: u64, sizes: u64) -> Drawn {
-        let &Buffer { pictures, picture, styled, ref nested, size, ref steps } = buffer;
+        let &Buffer { pictures, picture, styled, ref nested, size, ref stack, changes, tried } = buffer;
+        let steps = &stack.steps;
+        let drawn_from = std::mem::take(&mut self.drawn_from);
+        self.memory.hold(drawn_from);
         if pictures > 0 {
             let averaged = pictures + u64::from(drawings == 1);
             self.take(picture, averaged);
             self.give(picture, averaged);
         }
-        let stays = styled == 0 && drawings == 1 && steps.iter().all(|(_, held)| held.gpu.is_some());
+        let once = styled == 0 && drawings == 1;
         match nested.as_deref().map(|nested| self.nested(nested)) {
             Some(canvas) if canvas.texture.pixels > 0 && steps.is_empty() && styled == 0 => return canvas,
-            // The GPU's compositor has the canvas, and nothing of what is done to it leaves the GPU.
-            Some(canvas) if canvas.texture.pixels > 0 && stays => {
-                let done = Area::from(self.effects(steps, size, false));
+            // The GPU's compositor has the canvas, and what is done to it is done there.
+            Some(canvas) if canvas.texture.pixels > 0 && once => {
+                let done = Area::from(self.effects(stack, size, Given::Canvas));
                 self.layers = self.layers.saturating_add(done.pixels);
                 self.memory.borrow(done, 1);
                 self.canvases.take(done, 1);
@@ -1523,9 +1828,31 @@ impl Walk {
                 self.let_go(nested.unwrap_or_default());
             }
         }
-        let after = self.effects(steps, size, true);
+        self.upload(size.into(), u64::from(self.terms.resident && once && tried));
+        let unread = self.terms.resident && once && changes;
+        // What is averaged on the CPU for every frame came to as much as if it were read back too, and is counted so. So is one
+        // whose effects may leave the GPU for all that is known of them, in one of the two walks.
+        let known = pictures == 0 && steps.iter().all(|step| step.way == Way::Stays || self.terms.stays && step.way == Way::Unread);
+        if unread && (known || steps.iter().any(Step::crosses)) {
+            // The caches keep what its effects are given.
+            self.upload(size.into(), 1);
+            self.layers = self.layers.saturating_add(pixels(size));
+            let done = pixels(self.effects(stack, size, Given::Uploaded));
+            self.give(pixels(size), 1);
+            // The frame it last stood still on read it back, through a buffer that the GPU's compositor keeps and into one
+            // that a Mac's allocator has since.
+            let kept = u64::from(done <= self.terms.keeps);
+            self.take(done, kept);
+            self.give(done, kept);
+            let through = u64::from(self.memory.read_back.kept == 0);
+            self.memory.read_back.take(done, through);
+            self.memory.read_back.give(done, through);
+            return Drawn::default();
+        }
+        let before = self.runs.kept;
+        let after = self.effects(stack, size, Given::Memory);
         let done = pixels(after);
-        if styled == 0 && steps.iter().all(|(_, held)| held.gpu.is_some()) {
+        if styled == 0 && steps.iter().all(|step| step.held.gpu.is_some()) {
             self.stays = self.stays.saturating_add(if steps.is_empty() { 0 } else { done });
         } else {
             self.returns = true;
@@ -1545,11 +1872,14 @@ impl Walk {
             self.upload(size.into(), drawings - 1);
             let own = sizes.min(drawings - 1);
             self.apart |= own > 1;
-            steps.chunk_by(|(one, _), (next, _)| one == next).for_each(|same| {
-                let all = same.iter().filter_map(|(_, held)| held.gpu).fold(COVERED, u64::max);
+            steps.chunk_by(|one, next| one.after == next.after).for_each(|same| {
+                let all = same.iter().filter_map(|step| step.held.gpu).fold(COVERED, u64::max);
                 let textures = own.saturating_mul(all).saturating_add((drawings - 1 - own).saturating_mul(2));
-                self.memory.borrow(same.first().map_or(Area::default(), |(after, _)| (*after).into()), textures);
+                self.memory.borrow(same.first().map_or(Area::default(), |step| step.after.into()), textures);
             });
+        }
+        if unread {
+            self.drawn_from = self.runs.kept.saturating_sub(before);
         }
         Drawn { memory: done, texture: Area::default() }
     }
@@ -1582,58 +1912,184 @@ impl Walk {
         }
     }
 
-    /// The effects of a layer, in turn, over the buffer of `size` the memory holds, and the size of the one it holds after. Those
-    /// over a canvas of the GPU's, which nothing `uploads`, take none of the app's memory.
-    fn effects(&mut self, steps: &[((u32, u32), Held)], size: (u32, u32), uploads: bool) -> (u32, u32) {
+    /// The effects of a layer, in turn, over what of `size` they are `given`, and the size of what they leave.
+    fn effects(&mut self, stack: &Stack, size: (u32, u32), given: Given) -> (u32, u32) {
+        let uploads = given == Given::Memory;
         let mut before = size;
-        // A run of effects on the GPU keeps every texture until it is read back; those of one size serve again.
-        let mut run: BTreeMap<(u32, u32), u64> = BTreeMap::new();
-        for &(after, held) in steps {
+        let mut run = Run { given, textures: BTreeMap::new(), handed: None };
+        // One that mixes the layer with what it was has that kept from before the first of them, which reads it back as well.
+        let original = u64::from(stack.steps.iter().any(|step| step.mixes));
+        if original > 0 && !uploads {
+            self.cross(&mut run, pixels(size), size.into(), 1);
+        }
+        self.take(pixels(size), original);
+        for (at, step) in stack.steps.iter().enumerate() {
+            let &Step { after, held, way, .. } = step;
             let (from, to) = (pixels(before), pixels(after));
             if from != to && uploads {
                 self.take(to, 1);
                 self.give(from, 1);
             }
-            if let Some(textures) = held.gpu.filter(|_| self.terms.on_the_gpu) {
-                let most = run.entry(after).or_default();
-                // One that is given a larger buffer than the last handed on has the copy of it and its own.
-                *most = (*most).max(textures).max(if from == to { 0 } else { 2 });
-            } else if !self.terms.on_the_gpu || to <= self.terms.keeps {
-                self.take(to, held.cpu - 1);
-                self.give(to, held.cpu - 1);
+            let textures = held.gpu.filter(|_| self.terms.on_the_gpu);
+            let crosses = !uploads && step.crosses();
+            if uploads && self.terms.on_the_gpu && way == (Way::Crosses { tried: true }) {
+                // It is uploaded for each try, and nobody waits for one that is declined. The caches have what comes of it, so no
+                // frame after this one does so again.
+                let uploads = self.uploads;
+                self.upload(from.into(), 1);
+                self.uploads = uploads;
             }
-            // The GPU is done and nothing is written while an effect works on the CPU, so in a frame on the GPU what that
-            // gives back again takes no more than it does of a frame on the CPU, which is counted beside this one.
+            // The layers it reads are handed to it as copies, one after the other where the GPU makes its own of them, and it makes
+            // another of each, of the size it works in.
+            let (mut copies, mut fitted) = (Vec::new(), 0);
+            // One that is the CPU's for another after it is tried with each that is before it.
+            let before_it = || stack.steps.iter().take(at).rev().take_while(|before| before.crosses()).count() as u64;
+            let tries = if step.crosses() { 1 + before_it() } else { 1 };
+            for read in stack.read.iter().filter(|read| read.by == at) {
+                if textures.is_some() && !crosses {
+                    copies.drain(..).for_each(|copy| self.give(copy, 1));
+                }
+                copies.push(self.reads(read, textures.map_or(0, |_| tries)));
+                fitted += 1;
+            }
+            if step.mixes && textures.is_some() {
+                // So it does of the layer as it was, which is uploaded for it.
+                self.take(to, 1);
+                self.upload(after.into(), 1);
+                self.give(to, 1);
+            }
+            if let Some(textures) = textures {
+                // One that is given a larger buffer than the last handed on has the copy of it and its own.
+                self.works_in(&mut run, after, textures.max(if from == to { 0 } else { 2 }).saturating_add(fitted));
+            }
+            let beside = (held.cpu - 1).saturating_add(fitted);
+            if crosses {
+                self.cross(&mut run, from, after.into(), beside);
+            } else if !self.terms.on_the_gpu || textures.is_none() && to <= self.terms.keeps {
+                self.take(to, beside);
+                self.give(to, beside);
+            }
+            // The GPU has given everything back and nothing is written while an effect works on the CPU on what the memory has, so
+            // in a frame on the GPU what that gives back again takes no more than it does of a frame on the CPU, which is counted
+            // beside this one.
+            copies.into_iter().for_each(|copy| self.give(copy, 1));
             before = after;
+        }
+        self.give(pixels(size), original);
+        if given == Given::Uploaded && !stack.steps.last().is_some_and(Step::crosses) {
+            // What they leave is a texture as well, also of one that needs no other.
+            self.works_in(&mut run, before, 1);
+        }
+        self.ends(run, size, before, stack.steps.iter().all(Step::crosses));
+        before
+    }
+
+    /// Another layer drawn for an effect, which is handed a copy of it, of so many pixels, that is held after. It is uploaded as
+    /// often as the GPU tries the effect, and all of that is there until the frame is done.
+    fn reads(&mut self, read: &Read, tries: u64) -> u64 {
+        let layers = self.layers;
+        self.add(read.other.walked.on(self.terms));
+        self.layers = if read.again { layers } else { self.layers };
+        self.hands_out = true;
+        self.upload(read.other.size.into(), tries);
+        pixels(read.other.size)
+    }
+
+    /// The effects have made of a layer of `size` what is as large as `after`: it is read back, if the memory had the layer and not
+    /// `all` of them were the CPU's, or stays where it is.
+    fn ends(&mut self, run: Run, size: (u32, u32), after: (u32, u32), all: bool) {
+        let Run { given, textures: mut run, handed } = run;
+        if given != Given::Memory {
+            run.iter().for_each(|(size, textures)| self.runs.give(*size, *textures));
+            if given == Given::Canvas {
+                run.iter().for_each(|(size, textures)| self.memory.give_back((*size).into(), *textures));
+                handed.into_iter().for_each(|handed| self.memory.give_back(handed, 1));
+            }
+            return;
         }
         run.iter().for_each(|(size, textures)| self.runs.take(*size, *textures));
         run.iter().for_each(|(size, textures)| self.runs.give(*size, *textures));
-        let waits = uploads && !run.is_empty();
-        self.works(run.len() as u64);
+        if run.is_empty() {
+            return;
+        }
+        self.works(1);
         // The layer as it was is there until what the GPU made of it is read back. The plain frame's count has the room for one
         // of its own size.
-        let beside = if waits { pixels(size).saturating_sub(self.terms.frame.pixels) } else { 0 };
+        let beside = if all { 0 } else { pixels(size).saturating_sub(self.terms.frame.pixels) };
         self.memory.hold(beside);
-        if waits {
+        if !all {
             // Uploaded before the first of them, and read back after the last, which waits for the GPU.
             *run.entry(size).or_default() += 1;
             self.memory.stage(pixels(size), 1);
-            self.memory.read_back.take(pixels(before), 1);
+            self.memory.read_back.take(pixels(after), 1);
             self.uploaded = self.uploaded.saturating_add(pixels(size));
-            self.uploads.unwaited.get_or_insert(self.uploaded);
-            self.uploads.staged = 0;
         }
         run.iter().for_each(|(size, textures)| self.memory.borrow((*size).into(), *textures));
         run.iter().for_each(|(size, textures)| self.memory.give_back((*size).into(), *textures));
-        if waits {
-            self.memory.unstage(pixels(size), 1);
-            self.memory.read_back.give(pixels(before), 1);
-            self.memory.release(beside);
-            if self.unwaited.is_none() {
-                self.unwaited = Some(std::mem::replace(&mut self.memory.most, self.memory.held));
-            }
+        if all {
+            return;
         }
-        before
+        self.memory.unstage(pixels(size), 1);
+        self.memory.read_back.give(pixels(after), 1);
+        self.memory.release(beside);
+        self.waits();
+    }
+
+    /// The textures of such a `size` an effect works in. Those there are in the `run` serve again; they are all held until what the
+    /// effects make is read back or, of a layer that is drawn from there, until the frame is done.
+    fn works_in(&mut self, run: &mut Run, size: (u32, u32), textures: u64) {
+        let there = run.textures.entry(size).or_default();
+        let more = textures.saturating_sub(*there);
+        *there = there.saturating_add(more);
+        if run.given == Given::Memory {
+            return;
+        }
+        self.works(1);
+        let kept = self.runs.kept;
+        self.runs.take(size, more);
+        if run.given == Given::Uploaded {
+            // They serve the layers after it that have their size.
+            let unread = self.runs.kept.saturating_sub(kept);
+            self.memory.hold(unread);
+            self.unread = self.unread.saturating_add(unread);
+        } else {
+            self.memory.borrow(size.into(), more);
+        }
+    }
+
+    /// An effect that the CPU does to a layer the GPU has, in so many buffers `beside` its own: the layer is read back for it,
+    /// which waits for the GPU, and what it makes of the layer is uploaded, while all that the effects before it worked in is there.
+    fn cross(&mut self, run: &mut Run, from: u64, to: Area, beside: u64) {
+        self.works(1);
+        self.memory.read_back.take(from, 1);
+        self.waits();
+        if let Some(handed) = run.handed {
+            self.memory.unstage(handed.pixels, 1);
+        }
+        self.take(from, 1);
+        self.memory.read_back.give(from, 1);
+        if from != to.pixels {
+            self.take(to.pixels, 1);
+            self.give(from, 1);
+        }
+        // An effect that is in no list may work in one more.
+        let beside = beside.max(1);
+        self.take(to.pixels, beside);
+        self.give(to.pixels, beside);
+        self.upload(to, 1);
+        self.give(to.pixels, 1);
+        if let Some(handed) = run.handed.replace(to) {
+            self.memory.give_back(handed, 1);
+            self.uploads.textures = self.uploads.textures.saturating_sub(handed.pixels);
+        }
+        self.returns = true;
+    }
+
+    /// A layer that an effect of another reads, which is handed a copy of what the caches keep: that is held after.
+    fn handed_out(&mut self, buffer: &Buffer) {
+        let drawn = self.buffer(buffer, 1, 1);
+        self.take(drawn.memory, 1);
+        self.let_go(drawn);
     }
 }
 
@@ -1677,14 +2133,20 @@ pub(crate) struct Past {
 }
 
 /// What a frame of `job` holds past a plain frame of its size at the most, on the CPU or on the GPU's compositor. Every
-/// frame the job writes is looked at, since any one of them may be the largest, and `goes_on` is asked at every layer: what
-/// it fails with ends the count, and so does a frame of more layers than can be counted ([`READ_A_FRAME`]).
-pub(crate) fn past_a_plain_frame(job: &ExportJob, on_the_gpu: bool, goes_on: &mut dyn FnMut() -> Result<(), String>) -> Result<Past, String> {
-    walked(job, on_the_gpu, KEPT / BYTES_PER_PIXEL, goes_on)
+/// frame the job writes is looked at, since any one of them may be the largest, or those drawn at the times `at` in turn.
+/// `goes_on` is asked at every layer: what it fails with ends the count, and so does a frame of more layers than can be
+/// counted ([`READ_A_FRAME`]).
+pub(crate) fn past_a_plain_frame(
+    job: &ExportJob,
+    on_the_gpu: bool,
+    at: Option<&[Tick]>,
+    goes_on: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<Past, String> {
+    walked(job, on_the_gpu, KEPT / BYTES_PER_PIXEL, at, goes_on)
 }
 
 /// [`past_a_plain_frame`] with an allocator that keeps buffers of up to `keeps` pixels when it is given them back.
-fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, goes_on: &mut dyn FnMut() -> Result<(), String>) -> Result<Past, String> {
+fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, at: Option<&[Tick]>, goes_on: &mut dyn FnMut() -> Result<(), String>) -> Result<Past, String> {
     let settings = &job.item.settings;
     let project = as_rendered(job.project, settings);
     let Some(comp) = project.comp(job.item.comp) else { return Ok(Past::default()) };
@@ -1697,27 +2159,33 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, goes_on: &mut dyn FnMut
         proxy: settings.proxy_use,
         ..RenderOpts::default()
     };
+    // It keeps nothing, and a renderer that has one tells which layers stand still.
+    let cache = LayerCache::new(0);
     let mut renderer = Renderer::new(&project, job.footage, opts);
-    renderer.expr = job.expr;
+    (renderer.expr, renderer.cache) = (job.expr, Some(&cache));
     let canvas = Area::from(scaled((comp.width, comp.height), opts.scale));
     // A frame the GPU draws has what it cannot do there done on the CPU, and has this much more counted for a plain one.
     let more = canvas.pixels.saturating_mul(if on_the_gpu { GPU_COPIES - CPU_COPIES } else { 0 });
-    let terms = Terms { frame: canvas, keeps, on_the_gpu, resident: on_the_gpu };
+    let terms = Terms { frame: canvas, keeps, on_the_gpu, resident: on_the_gpu, stays: false };
     let asked = Asked::new(goes_on);
-    let (mut reader, mut cpu, mut gpu) = (Reader::new(&project, &asked, terms), Walk::new(terms.on_the_cpu()), on_the_gpu.then(|| Walk::new(terms)));
+    let (mut reader, mut cpu, mut gpu) = (Reader::new(&project, &asked, terms), Walk::new(terms.on_the_cpu()), terms.on_the_gpu());
     let mut past = Past::default();
-    for frame in 0..settings.frame_count(comp) {
-        let (first, second) = match settings.sample(comp, frame) {
-            FrameSample::Progressive(at) => (at, None),
-            FrameSample::Fields { first, second, .. } => (first, Some(second)),
-        };
+    let written = (0..settings.frame_count(comp)).map(|frame| match settings.sample(comp, frame) {
+        FrameSample::Progressive(at) => (at, None),
+        FrameSample::Fields { first, second, .. } => (first, Some(second)),
+    });
+    let frames: Box<dyn Iterator<Item = (Tick, Option<Tick>)>> = match at {
+        Some(at) => Box::new(at.iter().map(|at| (*at, None))),
+        None => Box::new(written),
+    };
+    for (first, second) in frames {
         for ctx in std::iter::once(first).chain(second).filter_map(|at| renderer.eval_ctx(job.item.comp, at)) {
             let layers = reader.frame(&renderer, &ctx);
-            let on_the_gpu = gpu.as_mut().map_or(0, |gpu| gpu.past_a_plain_frame(&layers));
+            let on_the_gpu = gpu.iter_mut().flatten().map(|gpu| gpu.past_a_plain_frame(&layers)).max().unwrap_or(0);
             let on_the_cpu = cpu.past_a_plain_frame(&layers);
             past.held = past.held.max(on_the_gpu).max(on_the_cpu.saturating_sub(more));
             past.on_the_cpu = past.on_the_cpu.max(on_the_cpu);
-            past.layers = past.layers.max(gpu.as_ref().map_or(0, |gpu| gpu.layers)).max(cpu.layers);
+            past.layers = gpu.iter().flatten().chain([&cpu]).map(|walk| walk.layers).fold(past.layers, u64::max);
         }
         asked.next()?;
     }
@@ -1727,6 +2195,7 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, goes_on: &mut dyn FnMut
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::exporter::PREVIEW_COPIES;
     use crate::exporter::tests::{Step, project_of, run, with_job};
     use crate::test_plugin;
     use effectcraft_automation::Backend;
@@ -1749,9 +2218,42 @@ pub(crate) mod tests {
         ("layer.newSolid", json!({"comp": comp, "name": name, "color": "#ff8040", "width": width, "height": height}))
     }
 
+    /// An effect and the values it has.
+    type Effect<'e> = (&'e str, &'e [(&'e str, f64)]);
+
     fn effect(comp: &str, layer: &str, effect: &str, values: &[(&str, f64)]) -> Vec<Step> {
-        let set = |&(path, value): &(&str, f64)| ("prop.set", json!({"comp": comp, "layer": layer, "path": format!("effects/#1/{path}"), "value": value}));
-        std::iter::once(("effect.apply", json!({"comp": comp, "layers": [layer], "effect": effect}))).chain(values.iter().map(set)).collect()
+        after(comp, layer, 0, &[(effect, values)])
+    }
+
+    /// `layer` given `effects` after so many it has.
+    fn after(comp: &str, layer: &str, has: usize, effects: &[Effect]) -> Vec<Step> {
+        let apply = |(n, (effect, values)): (usize, &Effect)| {
+            let set = |&(path, value): &(&str, f64)| {
+                let path = format!("effects/#{}/{path}", has + n + 1);
+                ("prop.set", json!({"comp": comp, "layer": layer, "path": path, "value": value}))
+            };
+            std::iter::once(("effect.apply", json!({"comp": comp, "layers": [layer], "effect": effect}))).chain(values.iter().map(set)).collect::<Vec<_>>()
+        };
+        effects.iter().enumerate().flat_map(apply).collect()
+    }
+
+    /// `layer` inverted, by another part on every frame.
+    fn fading(layer: &str) -> Vec<Step> {
+        let part = |(time, value)| key_of(layer, "effects/#1/blend", time, json!(value));
+        effect("Main", layer, INVERT[0], &[]).into_iter().chain([(0.0, 0), (2.0, 100)].map(part)).collect()
+    }
+
+    /// `Main` with a solid as large for each of `names`, which has such `effects`.
+    fn solids(names: &[&str], effects: &dyn Fn(&str) -> Vec<Step>) -> Vec<Step> {
+        let layer = |name: &&str| [vec![solid("Main", name, FOUR_K)], effects(name)].concat();
+        [vec![comp("Main", FOUR_K)], names.iter().flat_map(layer).collect()].concat()
+    }
+
+    /// The copies a preview's frame of `steps` is counted at, with the frame before it. A plain one holds less than an export's.
+    fn previewed(steps: Vec<Step>) -> f64 {
+        let mut project = project_of(steps);
+        project.1.settings.time_span = TimeSpan::Custom { start: Tick::from_seconds_f64(1.0), end: Tick::from_seconds_f64(1.2) };
+        copies(&project, 0)[1] - (GPU_COPIES - PREVIEW_COPIES) as f64
     }
 
     fn key(path: &str, time: f64, value: impl Into<Value>) -> Step {
@@ -1850,7 +2352,7 @@ pub(crate) mod tests {
 
     /// [`walked`] for a caller that never stops it.
     pub(crate) fn most_past(job: &ExportJob, on_the_gpu: bool, keeps: u64) -> Past {
-        walked(job, on_the_gpu, keeps, &mut || Ok(())).expect("nothing stops the count")
+        walked(job, on_the_gpu, keeps, None, &mut || Ok(())).expect("nothing stops the count")
     }
 
     /// The copies of its bytes a frame of the job is counted at, on the CPU and on the GPU, where the allocator keeps
@@ -2069,7 +2571,7 @@ pub(crate) mod tests {
                 asked += 1;
                 if asked < most { Ok(()) } else { Err("stopped".to_string()) }
             };
-            let counted = with_job(project, item, |job| walked(job, on_the_gpu, 0, &mut goes_on));
+            let counted = with_job(project, item, |job| walked(job, on_the_gpu, 0, None, &mut goes_on));
             (counted, asked)
         };
         let small = pixels((64, 36));
@@ -2654,7 +3156,211 @@ pub(crate) mod tests {
         let radius = |(second, radius): (f64, f64)| key("effects/#1/blurriness", second, radius);
         let steps = [(0.0, 200.0), (1.0, 60.0)].map(radius).to_vec();
         let counted = copies(&project_of([layers(FULL_HD, &[("ec.blur.gaussian", LARGE)]), steps].concat()), 0)[1];
-        assert!(counted < 30.6, "a blur that changes is counted at {counted}");
+        assert!((23.2..27.5).contains(&counted), "a blur that changes is counted at {counted}");
+    }
+
+    /// Nothing waits for the GPU between two layers that change, so the textures of all of them are there at once. Each was
+    /// measured in an export on an iPhone 12 Pro.
+    #[test]
+    fn layers_that_change_are_counted_as_the_gpu_has_them_beside_each_other() {
+        fn blurred(layer: &str, has: usize, radius: f64) -> Vec<Step> {
+            after("Main", layer, has, &[("ec.blur.gaussian", &[("blurriness", radius)])])
+        }
+        let breathing = |radius: f64| {
+            move |layer: &str| {
+                let key = |(time, value): (f64, f64)| key_of(layer, "effects/#1/blurriness", time, json!(value));
+                [blurred(layer, 0, radius), [(0.0, radius * 0.75), (2.0, radius)].map(key).to_vec()].concat()
+            }
+        };
+        let faded = |radius: f64| move |layer: &str| faded(layer, &[("ec.blur.gaussian", &[("blurriness", radius)])]);
+        let counted = |steps: Vec<Step>| copies(&project_of(steps), 0)[1];
+        let kinds = [
+            ("a blur of 10 pixels that moves", solids(&["A"], &breathing(10.0)), [13.3, 10.97], 17.1),
+            ("of 60", solids(&["A"], &breathing(60.0)), [12.3, 11.57], 17.5),
+            ("of 200", solids(&["A"], &breathing(200.0)), [14.1, 13.4], 19.2),
+            ("two of them", solids(&["A", "B"], &breathing(200.0)), [15.0, 16.86], 23.1),
+            ("a layer that changes below a blur of 200", solids(&["A"], &faded(200.0)), [14.0, 13.69], 19.4),
+            ("two of them", solids(&["A", "B"], &faded(200.0)), [18.0, 18.16], 22.0),
+        ];
+        for (kind, steps, took, less_than) in kinds {
+            let counted = [counted(steps.clone()), previewed(steps)];
+            assert!((took[0] + 0.9..less_than).contains(&counted[0]) && counted[1] > took[1] + 0.5, "{kind} took {took:?} and is counted at {counted:?}");
+        }
+        let each = [&["A"][..], &["A", "B"], &["A", "B", "C"], &["A", "B", "C", "D"]].map(|names| counted(solids(names, &faded(60.0))));
+        assert!(each.windows(2).all(|more| more[1] > more[0] + 1.0), "one to four layers are counted at {each:?}");
+        // What an effect that needs no other texture leaves of a layer is one, beside that which the layer was uploaded into.
+        let names = ["A", "B"];
+        assert!(counted(solids(&names, &fading)) >= counted(solids(&names, &|_| Vec::new())) + names.len() as f64);
+        // In a 3D scene they are read back and kept as those that stand still are, and uploaded again.
+        let in_3d = |effects: &dyn Fn(&str) -> Vec<Step>| {
+            let switch = ("layer.setSwitch", json!({"comp": "Main", "layers": names, "switch": "threeD", "value": true}));
+            counted([solids(&names, effects), vec![switch]].concat())
+        };
+        assert_eq!(in_3d(&faded(200.0)), in_3d(&|layer| [effect("Main", layer, INVERT[0], &[]), blurred(layer, 1, 200.0)].concat()));
+        assert!(in_3d(&breathing(200.0)) > counted(solids(&names, &breathing(200.0))) + 4.0);
+    }
+
+    /// The next layer finds the textures a shape was drawn from, and has no use for them where it is of another size.
+    #[test]
+    fn shapes_of_several_sizes_whose_motion_is_blurred_are_counted_beside_each_other() {
+        let of = |widths: &[u32]| {
+            let shape = |(name, width): (&&str, &u32)| {
+                let rect = json!({"comp": "Main", "name": name, "kind": "rect", "size": [width, 1600], "position": [1920, 1080]});
+                [vec![("layer.newShape", rect)], effect("Main", name, INVERT[0], &[]), moving("Main", FOUR_K, name, [80.0, 0.0])].concat()
+            };
+            copies(&project_of([vec![comp("Main", FOUR_K)], ["A", "B", "C"].iter().zip(widths).flat_map(shape).collect()].concat()), 0)[1]
+        };
+        // Its two textures, and what is uploaded of it before and after its effect with the buffers for that.
+        const EACH: f64 = 6.0;
+        let counted = [&[4000][..], &[4000, 4200], &[4000, 4200, 4400]].map(of);
+        assert!(counted.windows(2).all(|more| more[1] > more[0] + EACH), "one to three shapes are counted at {counted:?}");
+    }
+
+    /// What a Mac took more than an iPhone 12 Pro of three pictures that both drew, at the least, in copies of the frame.
+    const MORE_ON_A_MAC: f64 = 2.5;
+
+    /// Each of `kinds` as a preview is counted at no less than the copies `took` on a Mac, which has an iPhone's allocator for it,
+    /// come to on an iPhone, and at not much more.
+    fn a_preview_holds_what_it_took(kinds: Vec<(&str, Vec<Step>, f64)>) {
+        for (kind, steps, took) in kinds {
+            let (counted, took) = (previewed(steps), took - MORE_ON_A_MAC);
+            assert!((took..took + 6.0).contains(&counted), "{kind} took {took} and is counted at {counted}");
+        }
+    }
+
+    const SMOOTH: &[(&str, f64)] = &[("antialiasing", 1.0)];
+    const BULGE: Effect = ("ec.distort.bulge", SMOOTH);
+    const SMALL: Effect = ("ec.blur.gaussian", &[("blurriness", 60.0)]);
+    const BLUR: Effect = ("ec.blur.gaussian", &[("blurriness", 200.0)]);
+
+    /// `layer` inverted, by another part on every frame, before such `effects`.
+    fn faded(layer: &str, effects: &[Effect]) -> Vec<Step> {
+        [fading(layer), after("Main", layer, 1, effects)].concat()
+    }
+
+    /// EffectCraft's GPU declines some values of an effect it has, and the CPU does that then: over a layer that changes the GPU
+    /// has what is before it and after it at the same time.
+    #[test]
+    fn what_goes_back_to_the_cpu_is_counted_there_with_all_the_gpu_has_meanwhile() {
+        const TURBULENT: Effect = ("ec.distort.turbulentdisplace", &[("pinning", 8.0)]);
+        const FRACTAL: Effect = ("ec.generate.fractal", &[]);
+        const BOX: Effect = ("ec.blur.fastbox", &[("radius", 40.5)]);
+        const ORIGINAL: Effect = ("ec.channel.cccomposite", &[]);
+        let with = |names: &[&str], effects: &[Effect]| solids(names, &|layer| faded(layer, effects));
+        let one = |effects: &[Effect]| with(&["A"], effects);
+        a_preview_holds_what_it_took(vec![
+            ("a bulge", one(&[BULGE]), 13.1),
+            ("after a blur", one(&[SMALL, BULGE]), 20.6),
+            ("after a large one", one(&[BLUR, BULGE]), 24.2),
+            ("a wave after it", one(&[BLUR, ("ec.distort.wavewarp", SMOOTH)]), 22.2),
+            ("a turbulence", one(&[BLUR, ("ec.distort.turbulentdisplace", SMOOTH)]), 22.7),
+            ("a blur of a radius and a half", one(&[BOX]), 16.4),
+            ("after another", one(&[SMALL, BOX]), 24.0),
+            ("a matte choked", one(&[("ec.matte.mattechoker", &[])]), 16.6),
+            ("shadows and highlights", one(&[("ec.color.shadowhighlight", &[])]), 15.3),
+            ("an effect that only the CPU has", one(&[FRACTAL]), 12.2),
+            ("between two blurs", one(&[BLUR, FRACTAL, BLUR]), 23.9),
+            ("three blurs before a turbulence", one(&[SMALL, SMALL, SMALL, TURBULENT]), 32.0),
+            ("two layers", with(&["A", "B"], &[BULGE]), 17.5),
+            ("two of a blur as well", with(&["A", "B"], &[BLUR, BULGE]), 26.2),
+            ("the original over a blur", one(&[BLUR, ORIGINAL]), 20.1),
+        ]);
+        // The GPU tries to keep one with a matte before anything is read back, but not where it is never given one of the effects.
+        let cut = |effects: &[Effect]| {
+            let matte = ("layer.trackMatte", json!({"comp": "Main", "layers": ["A"], "op": "alpha"}));
+            [solids(&["A", "M"], &|layer| if layer == "A" { faded(layer, effects) } else { Vec::new() }), vec![matte]].concat()
+        };
+        a_preview_holds_what_it_took(vec![
+            ("a blur under a matte", cut(&[BLUR]), 18.6),
+            ("a bulge under it", cut(&[BULGE]), 17.7),
+            ("after a blur", cut(&[BLUR, BULGE]), 26.7),
+            ("an effect that only the CPU has", cut(&[BLUR, FRACTAL]), 20.2),
+        ]);
+        // The try has a texture and the buffer it is uploaded through.
+        let more = |last: Effect| previewed(cut(&[BULGE, last])) - previewed(cut(&[FRACTAL, last]));
+        assert_eq!([BULGE, ORIGINAL].map(more), [2.0, 0.0]);
+        // What nobody read is counted both ways: it may leave the layer there, or have it read back, as one that stands still is.
+        let below = |last: &str| previewed(one(&[BLUR, (last, &[])]));
+        let [read, unread] = ["ec.color.tint", "ec.stylize.roughenedges"].map(below);
+        assert!(unread > read + 1.0, "{read} with one that was read and {unread} with one that was not");
+        // The layer as it was is read back before the first of them, and held until it is uploaded as large as the blur left it.
+        let grown = f64::from(4440 * 2760) / f64::from(3840 * 2160);
+        let more = previewed(one(&[BLUR, BULGE, ORIGINAL])) - previewed(one(&[BLUR, BULGE]));
+        assert!((more - 2.0 - grown).abs() < 1e-3, "{more} copies more for the original");
+        a_preview_holds_what_it_took(vec![("two of an effect that was not read", with(&["A", "B"], &[("ec.stylize.roughenedges", &[])]), 15.7)]);
+        // While it stands still, the GPU is given all of its effects, for which the layer is uploaded, up to the one it declines.
+        // Nothing waits for that, so the uploads of one layer after the other are there at once.
+        let still = |names: &[&str], effects: &[Effect]| solids(names, &|layer| after("Main", layer, 0, effects));
+        a_preview_holds_what_it_took(vec![
+            ("two still layers", still(&["A", "B"], &[BULGE]), 14.5),
+            ("three", still(&["A", "B", "C"], &[BULGE]), 18.5),
+            ("four", still(&["A", "B", "C", "D"], &[BULGE]), 22.5),
+            ("two after a blur", still(&["A", "B"], &[BLUR, BULGE]), 22.4),
+            ("three", still(&["A", "B", "C"], &[BLUR, BULGE]), 30.4),
+            ("the original over a blur", still(&["A"], &[BLUR, ORIGINAL]), 20.1),
+        ]);
+        let counted = |effects: &[Effect]| copies(&project_of(still(&["A"], effects)), 0)[1];
+        assert_eq!(counted(&[FRACTAL]), GPU_COPIES as f64, "one the GPU is never given is uploaded once, as a plain layer");
+        assert!(counted(&[TURBULENT]) >= GPU_COPIES as f64 + 2.0, "one it declines is uploaded for the try as well");
+    }
+
+    /// Another layer that an effect reads is drawn for it, with its own effects, and handed to it.
+    #[test]
+    fn a_layer_that_an_effect_reads_is_counted_as_one_that_is_held() {
+        const MATTE: Effect = ("ec.channel.setmatte", &[]);
+        const CHANNELS: Effect = ("ec.channel.setchannels", &[]);
+        let hidden = |layer: &str| ("layer.setSwitch", json!({"comp": "Main", "layers": [layer], "switch": "video", "value": false}));
+        // Each layer with its effects, and which of these reads which layer through what parameter. All but `A` are hidden.
+        let shown = |names: &[&str], effects: &dyn Fn(&str) -> Vec<Step>, reading: &[(&str, usize, &str, &str)]| {
+            let hide = names.iter().filter(|name| **name != "A").map(|name| hidden(name));
+            let steps = [solids(names, effects), hide.collect()].concat();
+            let (project, item) = project_of(steps.clone());
+            let layers = &project.comp(item.comp).expect("the composition").layers;
+            let id = |name: &str| layers.iter().find(|layer| layer.name == name).expect("the layer").id.0;
+            let read = |&(layer, n, parameter, other): &(&str, usize, &str, &str)| {
+                ("prop.set", json!({"comp": "Main", "layer": layer, "path": format!("effects/#{n}/{parameter}"), "value": id(other)}))
+            };
+            [steps, reading.iter().map(read).collect()].concat()
+        };
+        let one = |effects: &[Effect], reading: &[(&str, usize, &str, &str)]| {
+            shown(&["M", "A"], &|layer| if layer == "A" { faded(layer, effects) } else { fading(layer) }, reading)
+        };
+        let sources = ["sourceLayer1", "sourceLayer2", "sourceLayer3", "sourceLayer4"].map(|source| ("A", 2, source, "M"));
+        let still = |layer: &str| if layer == "A" { faded(layer, &[CHANNELS]) } else { Vec::new() };
+        let blurred = |layer: &str| faded(layer, &[if layer == "A" { CHANNELS } else { BLUR }]);
+        let mapped = |layer: &str| if layer == "N" { fading(layer) } else { faded(layer, &[MATTE]) };
+        const FROM: &str = "takeMatteFromLayer";
+        a_preview_holds_what_it_took(vec![
+            ("one that changes", one(&[CHANNELS], &sources[..1]), 15.6),
+            ("twice", one(&[CHANNELS], &sources[..2]), 18.0),
+            ("four times", one(&[CHANNELS], &sources), 24.1),
+            ("one that stands still", shown(&["M", "A"], &still, &sources[..1]), 15.5),
+            ("one that is blurred", shown(&["M", "A"], &blurred, &sources[..1]), 21.6),
+            ("read after a blur", one(&[BLUR, MATTE], &[("A", 3, FROM, "M")]), 20.4),
+            ("read before the CPU has the layer", one(&[SMALL, MATTE, BULGE], &[("A", 3, FROM, "M")]), 24.0),
+        ]);
+        // Of what the GPU had before it was first waited for nothing was back by the time the layer was drawn, though it stood still.
+        let blurred = |layer: &str| after("Main", layer, 0, &[if layer == "A" { CHANNELS } else { BLUR }]);
+        let first = sources.map(|(layer, _, source, other)| (layer, 1, source, other));
+        for (reading, took) in [(&first[..2], 20.3), (&first, 27.3)] {
+            let counted = previewed(shown(&["M", "A"], &blurred, reading));
+            assert!((took..took + 1.0).contains(&counted), "one that stands still took {took} on a Mac and is counted at {counted}");
+        }
+        // What it reads itself is drawn as well, and one that changes is drawn once for all of its readers.
+        let chain = [("M", 2, FROM, "N"), ("A", 2, FROM, "M")];
+        let [none, both] = [&chain[1..], &chain].map(|reading| previewed(shown(&["N", "M", "A"], &mapped, reading)));
+        assert!(both > none, "{none} without what it reads, and {both}");
+        let (project, item) = project_of(one(&[CHANNELS], &sources));
+        let in_the_caches = with_job(&project, &item, |job| most_past(job, true, 0)).layers;
+        assert_eq!(in_the_caches, 2 * pixels(FOUR_K), "its own and the one it reads four times");
+        // Two that read each other are drawn as deep as EffectCraft draws them.
+        let (project, item) = project_of(shown(&["M", "A"], &mapped, &[("M", 2, FROM, "A"), ("A", 2, FROM, "M")]));
+        assert_eq!(with_job(&project, &item, |job| most_past(job, true, 0)).layers, (READ_DEEPEST as u64 + 2) * pixels(FOUR_K));
+        // One that reads itself is given what it was before its effects, and a layer that is read for its sound is not drawn.
+        let of = |effect: Effect, parameter, other| previewed(one(&[effect], &[("A", 2, parameter, other)]));
+        assert!(of(MATTE, FROM, "A") < of(MATTE, FROM, "M"));
+        const SPECTRUM: Effect = ("ec.generate.audiospectrum", &[]);
+        assert_eq!(of(SPECTRUM, "audioLayer", "M"), previewed(one(&[SPECTRUM], &[])));
     }
 
     /// The system takes back what a frame let go of a while after it, so one of many layers copies them to the GPU beside the
@@ -2938,7 +3644,7 @@ pub(crate) mod tests {
         assert_eq!(copies(&eight, 0)[0], copies(&one, 0)[0], "one layer after the other, in memory that is there again");
         let (keeps, (project, item)) = (if cfg!(target_os = "macos") { A_MAC } else { 0 }, &eight);
         assert_eq!(
-            with_job(project, item, |job| past_a_plain_frame(job, false, &mut || Ok(()))),
+            with_job(project, item, |job| past_a_plain_frame(job, false, None, &mut || Ok(()))),
             Ok(with_job(project, item, |job| most_past(job, false, keeps)))
         );
         let kept = copies(&eight, A_MAC);
@@ -2976,7 +3682,7 @@ pub(crate) mod tests {
         let at = |_: f64, _: &EvalCtx| (Mat3::IDENTITY, ctx.time);
         let shutter = Shutter::new(ctx.comp, false, None, &at);
         let buffer = reader.visit(&renderer, &ctx, layer, None).drawn_at(false, &shutter).expect("a buffer");
-        let counted = reader.steps(&ctx, layer, buffer)[0].0;
+        let counted = reader.steps(&ctx, layer, buffer)[0].after;
         let drawn = renderer.layer_buf(&ctx, layer).expect("the shape");
         // The grid may take up to all of the room there is for it.
         let near = |counted: u32, drawn: u32| (drawn..drawn + effects::GRID_ALIGN + 8).contains(&counted);
@@ -3028,7 +3734,7 @@ pub(crate) mod tests {
             let then = |later: f64, _: &EvalCtx| (Mat3::IDENTITY, time + Tick::from_seconds_f64(later));
             let mut reader = reader_of(&project);
             let buffer = reader.visit(&renderer, &ctx, layer, None).drawn_at(false, &Shutter::new(ctx.comp, blurs, None, &then)).expect("a buffer");
-            let counted = reader.steps(&ctx, layer, buffer).last().expect("its effects").0;
+            let counted = reader.steps(&ctx, layer, buffer).last().expect("its effects").after;
             let drawn = size_of(&renderer.layer_buf(&ctx, layer).expect("the shape"));
             // One that is drawn smaller has its size rounded.
             let near = |counted: u32, drawn: u32| (drawn..=drawn + drawn / 500 + 8).contains(&counted);
@@ -3085,7 +3791,56 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_kernel_that_was_read_leaves_a_layer_on_the_gpu_but_for_the_values_it_declines() {
+        // With a mask, or as an adjustment layer.
+        let ways_of = |also: Vec<Step>, effects: &[Effect]| {
+            let project = project_of([solids(&["A"], &|layer| after("Main", layer, 0, effects)), also].concat()).0;
+            let renderer = Renderer::new(&project, &effectcraft_render::NoFootage, RenderOpts::default());
+            let (comp, item) = project.comps().map(|(item, comp)| (comp, item)).next().expect("the composition");
+            let ctx = renderer.eval_ctx(*item, Tick::ZERO).expect("its first frame");
+            let steps = reader_of(&project).steps(&ctx, &comp.layers[0], drawn_into(FOUR_K, [0.0; 2], 1.0));
+            steps.iter().map(|step| step.way).collect::<Vec<_>>()
+        };
+        let ways = |effects: &[Effect]| ways_of(Vec::new(), effects);
+        const TRIED: Way = Way::Crosses { tried: true };
+        for id in STAY.iter().flat_map(|ids| ids.split(' ')) {
+            assert_eq!(ways(&[(id, &[])]), [Way::Stays], "{id} with the values it is added with");
+        }
+        const SHADOW: Effect = ("ec.perspective.dropshadow", &[("softness", 1000.0)]);
+        let declined: [Effect; 8] = [
+            BULGE,
+            ("ec.distort.turbulentdisplace", SMOOTH),
+            ("ec.distort.wavewarp", SMOOTH),
+            ("ec.blur.fastbox", &[("radius", 40.5)]),
+            ("ec.blur.cccross", &[("repeatEdge", 1.0)]),
+            ("ec.obsolete.gaussianlegacy", &[("blurriness", 5.9)]),
+            SHADOW,
+            ("ec.distort.turbulentdisplace", &[("pinning", 8.0)]),
+        ];
+        for effect in declined {
+            assert_eq!(ways(&[effect]), [TRIED], "{effect:?}");
+        }
+        assert_eq!(ways(&[("ec.stylize.roughenedges", &[])]), [Way::Unread]);
+        // Those before one that is declined go with it, back to one that the GPU is never given.
+        const FRACTAL: Effect = ("ec.generate.fractal", &[]);
+        assert_eq!(ways(&[SMALL, FRACTAL, SMALL, BULGE, SMALL]), [Way::Stays, Way::Crosses { tried: false }, TRIED, TRIED, Way::Stays]);
+        // What an effect does to a sound is nothing to the picture.
+        assert_eq!(ways(&[("ec.audio.tone", &[]), SMALL]), [Way::Stays]);
+        // Only a mask there is keeps one off the GPU, and a shadow that is cut to the budget only where it grows the layer.
+        let mask = || vec![("mask.new", json!({"comp": "Main", "layer": "A", "vertices": [[0, 0], [60, 0], [60, 60]], "closed": true}))];
+        for by in ["allMasks", "fillMask"] {
+            let fill: &[Effect] = &[("ec.generate.fill", &[(by, 1.0)])];
+            assert_eq!((ways(fill), ways_of(mask(), fill)), (vec![Way::Stays], vec![TRIED]), "{by}");
+        }
+        let adjusts = ("layer.setSwitch", json!({"comp": "Main", "layers": ["A"], "switch": "adjustment", "value": true}));
+        assert_eq!((ways(&[SHADOW]), ways_of(vec![adjusts], &[SHADOW])), (vec![TRIED], vec![Way::Stays]));
+    }
+
+    #[test]
     fn every_effect_with_a_count_of_its_own_is_one_effectcraft_has_and_is_named_once() {
+        for id in STAY.iter().flat_map(|ids| ids.split(' ')).chain(HEARD) {
+            assert!(effects::find(id).is_some_and(|spec| spec.gpu || HEARD.contains(&id)), "{id}");
+        }
         let mut named: Vec<&str> = SEVERAL.iter().flat_map(|(.., ids)| ids.split(' ')).collect();
         for id in &named {
             assert!(effects::find(id).is_some(), "{id}");

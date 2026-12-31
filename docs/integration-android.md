@@ -149,7 +149,11 @@ Two engines in one app share one budget, the budget of the one called last. The 
 
 While an export runs, the kept layers take no more memory than there is past all that the export may take, whatever the budget, so that they do not take what its frames count on. An export renders no more frames at once than the memory there is for it and them holds past a third of it, or past their whole budget where that is less, but one at the least: the layers of a picture that stands still then find a place, and are rendered once and not again on each frame.
 
-Two engines' exports may run at the same time where there is memory for all that both may take on their threads. Where there is not, the one started later waits for the other to end, as a second 4K export does on most phones. An export that waits can be stopped as at any other time.
+Two engines' exports may run at the same time where there is memory for all that both may take on their threads. Where there is not, the one started later waits for the other to end, as a second 4K export does on most phones.
+
+An export also runs beside the preview of another engine, and the memory decides how each is made. A preview is never refused for an export. Each of its frames is counted before the GPU draws it, and where the memory does not hold what it takes there, as with three blurred 4K layers beside a 4K export on a phone with little memory, the CPU makes the layers that stand still and the GPU puts them together, or the CPU draws the whole frame. Such a preview shows fewer frames a second until the export has ended. An export begun while the preview plays needs the memory its frames leave. Where that does not hold a frame of the export, as with three blurred 4K layers there begun before it, or one whose blur changes with every frame, it waits up to four seconds for the preview to end, with progress 0 of 0, and is then refused before anything is written, in words that name the preview. So an app stops a heavy preview as it asks for an export in another engine. While another engine has the GPU an export also leaves it room for a frame, and may take a little longer for that.
+
+An export that waits can be stopped as at any other time.
 
 ### When a preview call waits
 

@@ -589,7 +589,7 @@ impl Exporter for HardwareExporter {
         // with the frames, since nothing is weighed again after this: an export the device declines keeps that part
         // until it ends, unused.
         let plan = self.choice.chosen().then(|| Plan::of(job).ok()).flatten();
-        let frame = frame_of(job, progress)?;
+        let frame = frame_of(job, None, progress)?;
         let sound = plan.as_ref().map_or(0, |plan| plan.sound_beside(frame.as_ref().map_or(0, frame_need)));
         let admitted = Self::over(self.pooled.admit(frame.as_ref(), sound, progress)?, self.choice.clone());
         if let Some(plan) = plan.filter(|_| admitted.pooled.may_hold(sound))
@@ -623,6 +623,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::exporter::job_alone;
     use crate::exporter::tests::{
         Cache, HANGS_AFTER, ITEM, WITHIN, claimed, counted, ending, phone, project_of, project_with_comp, recording, with_job, with_job_at,
     };
@@ -741,24 +742,7 @@ mod tests {
         }
         let (project, item) = project_with_comp(64, 64);
         let footage = effectcraft_media::MediaPool::new();
-        let job = ExportJob {
-            strict_footage: false,
-            stop: None,
-            project: &project,
-            footage: &footage,
-            expr: None,
-            staged_timeline: false,
-            item: &item,
-            accel: None,
-            path: "out.mp4",
-            storage: Some(&Quota),
-            label: String::new(),
-            nested_switches: false,
-            caches: None,
-            renderer: None,
-            gpu_frames: None,
-            cache_budget: None,
-        };
+        let job = ExportJob { storage: Some(&Quota), ..job_alone(&project, &footage, &item, "out.mp4") };
         assert_eq!(Plan::of(&job).unwrap_err(), "skipping existing files, storage overflow and a render log stay with EffectCraft's exporter");
     }
 
