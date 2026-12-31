@@ -357,10 +357,11 @@ impl CraftApp for EffectCraftApp {
         if adapter.get_info().device_type == wgpu::DeviceType::Cpu {
             return None;
         }
-        report_failures(&device, &gpu.device_failure_notifier(), |_| {});
+        let notice = gpu.device_failure_notifier();
+        report_failures(&device, &notice);
         let (hand_over, built) = mpsc::sync_channel(1);
         self.built = Some(built);
-        self.gpu_failure = Some(gpu.device_failure_notifier());
+        self.gpu_failure = Some(notice);
         Some(Box::new(move || {
             let compositor = effectcraft_gpu::Gpu::new(&adapter, device, queue).map_err(CraftError::gpu)?;
             // Nobody takes it once the GPU was given up.
@@ -376,11 +377,14 @@ impl CraftApp for EffectCraftApp {
     /// `info.gpu` names the adapter (§19 step 5). A `CpuOnly` answer is not a failure: its reason
     /// becomes the session's note, and every render runs on the CPU (L7).
     ///
-    /// The device's failures then go to the core's notice for this device ([`report_failures`]) and to the
-    /// compositor's shared-device notifier, which a borrowed device's owner must forward to so pending
+    /// The device's failures then go to the core's notice for this device ([`report_failures`]), and the notice
+    /// tells the compositor's shared-device notifier, which a borrowed device's owner must forward to so pending
     /// readbacks settle the moment the device is gone (`crates/gpu/src/context.rs`, `GpuContext::new` and
-    /// `GpuContext::device_failure_notifier`). The first report is the one the notice keeps, and the engine
-    /// drops the GPU before the next call (§17).
+    /// `GpuContext::device_failure_notifier`). An engine told to use its GPU no more reports there too
+    /// ([`craftbridge_core::Engine::retire_gpu`]), so an export under way draws the picture it was waiting for, and
+    /// each one after it, on the CPU, as EffectCraft's renderer does when its device is gone
+    /// (`crates/render/src/pipeline.rs`, `Renderer::comp_frame_with`). The first report is the one the notice keeps, and
+    /// the engine drops the GPU before the next call (§17).
     fn attach_gpu(&mut self, gpu: &GpuDevice) -> Result<()> {
         let Some((adapter, device, queue)) = gpu.parts() else {
             let Some(session) = self.server.backend().session() else {
@@ -395,15 +399,16 @@ impl CraftApp for EffectCraftApp {
             Some(built) => built,
             None => effectcraft_gpu::Gpu::new(adapter, device.clone(), queue.clone()).map_err(CraftError::gpu)?,
         };
-        let note = gpu.device_failure_notifier();
-        report_failures(device, &note, accel.context().device_failure_notifier());
+        let notice = gpu.device_failure_notifier();
+        report_failures(device, &notice);
+        notice.tell(accel.context().device_failure_notifier());
         let Some(session) = self.server.backend().session() else {
             return Err(CraftError::gpu("this app's session sits behind a bridge, which holds no GPU to attach"));
         };
         self.display = Some(accel.clone());
         session.accel = Some(Arc::new(accel));
         session.accel_note = None;
-        self.gpu_failure = Some(note);
+        self.gpu_failure = Some(notice);
         Ok(())
     }
 
@@ -455,18 +460,16 @@ impl CraftApp for EffectCraftApp {
 
 /// Install both of wgpu's failure callbacks on `device` — the device-lost callback wgpu calls when the driver
 /// retires it, and the uncaptured-error callback wgpu calls for an error no call claimed — in place of those
-/// there. Both call one failure path, as the compositor's own installer does (`crates/gpu/src/readback.rs`,
-/// `install`), in the words it and EffectCraft's desktop app give each: it reports to `notice` and tells
-/// `retire`, whatever holds the device's work.
-fn report_failures(device: &wgpu::Device, notice: &GpuFailure, retire: impl Fn(String) + Send + Sync + 'static) {
-    let notice = notice.clone();
-    let fail = Arc::new(move |why: String| {
-        retire(why.clone());
-        notice.report(why);
+/// there. Both report to `notice`, as the compositor's own installer calls one failure path from both
+/// (`crates/gpu/src/readback.rs`, `install`), in the words it and EffectCraft's desktop app give each.
+fn report_failures(device: &wgpu::Device, notice: &GpuFailure) {
+    let (lost, failed) = (notice.clone(), notice.clone());
+    device.set_device_lost_callback(move |reason, message| {
+        lost.report(format!("GPU device lost ({reason:?}): {message}"));
     });
-    let lost = Arc::clone(&fail);
-    device.set_device_lost_callback(move |reason, message| lost(format!("GPU device lost ({reason:?}): {message}")));
-    device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| fail(format!("uncaptured GPU error: {error}"))));
+    device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+        failed.report(format!("uncaptured GPU error: {error}"));
+    }));
 }
 
 /// The refusal of a name one entry point does not answer: true of any name in any build, since it says

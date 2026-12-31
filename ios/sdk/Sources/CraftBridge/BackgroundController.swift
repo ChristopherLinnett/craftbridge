@@ -19,11 +19,17 @@ import os
 /// ``BackgroundPolicy/keepGpu`` it does neither. A GPU still starting when the app leaves is given up the same way,
 /// with no wait for more than the program being compiled, a second at the most, and submits nothing afterwards.
 ///
+/// The engine takes the suspension at its next call, which an export under way holds up until it has ended, and an
+/// iPhone refuses the GPU's work a fraction of a second after the app has entered the background. So in that same
+/// callback, before it returns to the system, the engine is told to use its GPU no more (``Engine/retireGpu()``): the
+/// picture an export waits for, and each one after it, is drawn on the CPU, whose pictures are the GPU's to within
+/// EffectCraft's own tolerance.
+///
 /// **A running export**, whichever policy, whatever folders the engine was started in. An export holds the
 /// pending-export journal's file lock, and iOS terminates an app that is suspended while it holds a lock
 /// in a container shared with an extension, as an App Group's is; it also holds the GPU device it took at
-/// its start until it ends, whatever ``Engine/suspendGpu()`` drops, and no GPU work may be submitted once
-/// the app is suspended. The core cannot see suspension, so every export handed to ``protect(_:)`` runs
+/// its start until it ends, though it draws on it no more unless the policy keeps the GPU, and no GPU work may be
+/// submitted once the app is suspended. The core cannot see suspension, so every export handed to ``protect(_:)`` runs
 /// under a background task from the moment it starts to the moment it ends, which keeps the app out of
 /// suspension for as long as the system allows. When the system is about to stop the app the export is
 /// cancelled, which the engine honours at its next progress report, and the task ends when the export
@@ -54,9 +60,9 @@ import os
 /// actor, where UIKit calls a task's expiry, so each task is ended once, by whichever comes first of
 /// the two that end it: a held export's expiry, or the job's end.
 ///
-/// ``Engine/suspendGpu()`` waits its turn behind a running export, so the GPU is given up once the
-/// export has ended, and the export keeps the device it renders on until then. An export that still waits for a
-/// GPU that is starting has no device to keep: the GPU is given up at once, and the export renders on the CPU.
+/// An export the app leaves behind goes on as slowly as the CPU draws, and stays on the CPU once the app is back: the
+/// GPU the return asks for is the next render's. An export that still waits for a GPU that is starting renders on the
+/// CPU from its first picture.
 @MainActor
 public final class BackgroundController {
     /// What the controller does with the GPU.
@@ -187,11 +193,14 @@ public final class BackgroundController {
     }
 
     /// The places of a GPU hand-over, taken at once, from any thread: in the controller's own line of hand-overs
-    /// and in the preview target's turn, as one step under ``last``. None where the policy hands nothing over.
+    /// and in the preview target's turn, as one step under ``last``. None where the policy hands nothing over. An app
+    /// heard to leave has its engine told in the same step to use its GPU no more, so the word is out before the
+    /// system's callback returns, and before any return that comes after it.
     fileprivate nonisolated func handOverPlace(leaving: Bool) -> HandOverPlace? {
         guard policy == .cpuWhenBackgrounded else { return nil }
         return last.withLock { last in
             last = (last.number + 1, leaving)
+            if leaving { preview.retireGpu() }
             let checkpoint = reservationCheckpoint.withLock { $0 }
             let controller = transitions.reserve()
             checkpoint(.betweenLines)

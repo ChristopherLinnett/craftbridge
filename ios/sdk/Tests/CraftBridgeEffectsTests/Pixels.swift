@@ -9,15 +9,18 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// A PNG holding `pixels`, straight RGBA of `width` by `height`, exactly as they are.
-func png(straight pixels: Data, width: Int, height: Int) throws -> Data {
-    let straight = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
+/// A PNG holding `pixels` of `width` by `height` exactly as they are: straight RGBA of eight bits, or `bits` to each
+/// of the `channels` that `layout` names.
+func png(
+    straight pixels: Data, width: Int, height: Int, channels: Int = 4, bits: Int = 8,
+    layout: CGBitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue)
+) throws -> Data {
     let output = NSMutableData()
     guard let provider = CGDataProvider(data: pixels as CFData),
         let image = CGImage(
-            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: straight, provider: provider, decode: nil,
-            shouldInterpolate: false, intent: .defaultIntent),
+            width: width, height: height, bitsPerComponent: bits, bitsPerPixel: bits * channels,
+            bytesPerRow: width * channels * bits / 8, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: layout,
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
         let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)
     else {
         throw CraftError.Internal(detail: "cannot encode the frame")
@@ -53,18 +56,13 @@ func straightRGBA(_ file: URL) throws -> (width: Int, height: Int, pixels: [UInt
             description: "cannot read \(name) as straight 8-bit RGBA: \(image.bitsPerPixel) bits a pixel, "
                 + "alpha \(alpha.rawValue), byte order \(order.rawValue)")
     }
-    var pixels: [UInt8] = []
-    pixels.reserveCapacity(image.width * image.height * 4)
-    for row in 0..<image.height {
-        let start = row * image.bytesPerRow
-        for column in 0..<image.width {
-            let at = start + column * channels
-            pixels += [
-                bytes[at], bytes[at + 1], bytes[at + 2], alpha == .noneSkipLast || channels == 3 ? 255 : bytes[at + 3],
-            ]
-        }
+    let pixels = rgba(
+        bytes, width: image.width, height: image.height, channels: channels, rowBytes: image.bytesPerRow,
+        opaque: channels == 3 || alpha == .noneSkipLast)
+    guard pixels.count == image.width * image.height * 4 else {
+        throw RunnerFailure(description: "cannot read \(name): Apple's conversion of its \(bytes.count) bytes failed")
     }
-    if alpha == .premultipliedLast, pixels.enumerated().contains(where: { $0.offset % 4 == 3 && $0.element != 255 }) {
+    if alpha == .premultipliedLast, !hasFullAlpha(pixels) {
         throw RunnerFailure(
             description: "cannot read \(name) as straight 8-bit RGBA: it holds translucent pixels, which ImageIO "
                 + "hands over premultiplied")
@@ -85,17 +83,9 @@ func pixels(_ actual: URL, against reference: URL, within tolerance: Tolerance) 
     guard (ours.width, ours.height) == (theirs.width, theirs.height) else {
         return ["size \(ours.width)x\(ours.height) is not the reference's \(theirs.width)x\(theirs.height)"]
     }
-    var (over, furthest, total) = (0, UInt8(0), 0)
-    for start in stride(from: 0, to: ours.pixels.count, by: 4) {
-        var worst = UInt8(0)
-        for channel in start..<start + 4 {
-            let (a, b) = (ours.pixels[channel], theirs.pixels[channel])
-            worst = max(worst, a > b ? a - b : b - a)
-        }
-        furthest = max(furthest, worst)
-        over += worst > tolerance.levels ? 1 : 0
-        total += 1
-    }
+    let apart = pixelsByDistance(ours.pixels, theirs.pixels)
+    let (over, total) = (apart.dropFirst(Int(tolerance.levels) + 1).reduce(0, +), apart.reduce(0, +))
+    let furthest = apart.lastIndex { $0 > 0 } ?? 0
     let fraction = total == 0 ? 0 : Double(over) / Double(total)
     var failures: [String] = []
     if fraction > tolerance.allowedFraction {
@@ -110,11 +100,13 @@ func pixels(_ actual: URL, against reference: URL, within tolerance: Tolerance) 
     return failures
 }
 
-/// How a test reads a movie's pictures: as stills, each made afresh from the key picture before it; as a user
-/// scrubbing in a player does, one player seeking from each picture to the next with the decoder it kept; or as a
-/// player shows each picture when it starts there, a new one for every picture.
+/// How a test reads a movie's pictures: as stills, each made afresh from the key picture before it, whole or shrunk to
+/// fit a size, which a movie of 4K takes far less time to compare in; as a user scrubbing in a player does, one player
+/// seeking from each picture to the next with the decoder it kept; or as a player shows each picture when it starts
+/// there, a new one for every picture.
 enum MovieReading {
     case stills
+    case stillsWithin(CGSize)
     case scrubbing
     case playerAfresh
 }
@@ -127,7 +119,10 @@ private typealias Picture = (data: Data, alphaAt: Int)
 private func reader(of file: URL, _ reading: MovieReading) async throws -> (Int) async throws -> Picture {
     switch reading {
     case .stills:
+        return try await reader(of: file, .stillsWithin(.zero))
+    case .stillsWithin(let size):
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
+        generator.maximumSize = size
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         return { frame in

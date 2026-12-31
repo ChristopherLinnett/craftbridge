@@ -1035,6 +1035,17 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func resumeGpu() async throws -> String?
 
     /**
+     * Use the GPU no more, from this moment: what an iOS app says inside the system's own callback that it has
+     * entered the background, where the GPU refuses its work and an export would write what was there before in
+     * place of its pictures. It takes no turn and waits for nothing, so it answers at once on any thread, during an
+     * export too, which draws the picture it is waiting for, and each one after it, on the CPU. The engine lets go
+     * of its device and of every preview surface at its next call, which the [`Engine::suspend_gpu`] that follows
+     * is. A [`Engine::resume_gpu`] made afterwards asks for a device again; one still waiting for its turn answers
+     * the CPU note. Said twice, to an engine on the CPU or to a closed one, it changes nothing.
+     */
+    func retireGpu()
+
+    /**
      * Stop the engine after the calls it has accepted. Stopping twice is not an error.
      *
      * The calls made after this one are refused from the moment it is made, as every call is handed
@@ -1053,7 +1064,8 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * Give the GPU up for the background: the engine drops its device and every slot's preview
      * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
      * every render answers on the CPU. It waits its turn as every call does, so one made during an export
-     * answers once the export has ended, which renders on its device until then. While the GPU is still
+     * answers once the export has ended, which renders on its device until then, unless
+     * [`Engine::retire_gpu`] took it from the export. While the GPU is still
      * starting it ends the start, and waits for no more of it than the program being compiled, a second at
      * the most; an export waiting for the GPU then renders on the CPU. Suspending twice is
      * not an error; a closed engine throws `Internal`.
@@ -1612,6 +1624,24 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
+     * Use the GPU no more, from this moment: what an iOS app says inside the system's own callback that it has
+     * entered the background, where the GPU refuses its work and an export would write what was there before in
+     * place of its pictures. It takes no turn and waits for nothing, so it answers at once on any thread, during an
+     * export too, which draws the picture it is waiting for, and each one after it, on the CPU. The engine lets go
+     * of its device and of every preview surface at its next call, which the [`Engine::suspend_gpu`] that follows
+     * is. A [`Engine::resume_gpu`] made afterwards asks for a device again; one still waiting for its turn answers
+     * the CPU note. Said twice, to an engine on the CPU or to a closed one, it changes nothing.
+     */
+    open func retireGpu() {
+        try! rustCall {
+            uniffiCallStatus in
+            uniffi_craftbridge_core_ffi_fn_method_engine_retire_gpu(
+                self.uniffiCloneHandle(), uniffiCallStatus
+            )
+        }
+    }
+
+    /**
      * Stop the engine after the calls it has accepted. Stopping twice is not an error.
      *
      * The calls made after this one are refused from the moment it is made, as every call is handed
@@ -1644,7 +1674,8 @@ open class Engine: EngineProtocol, @unchecked Sendable {
      * Give the GPU up for the background: the engine drops its device and every slot's preview
      * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
      * every render answers on the CPU. It waits its turn as every call does, so one made during an export
-     * answers once the export has ended, which renders on its device until then. While the GPU is still
+     * answers once the export has ended, which renders on its device until then, unless
+     * [`Engine::retire_gpu`] took it from the export. While the GPU is still
      * starting it ends the start, and waits for no more of it than the program being compiled, a second at
      * the most; an export waiting for the GPU then renders on the CPU. Suspending twice is
      * not an error; a closed engine throws `Internal`.
@@ -4147,10 +4178,13 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() != 64269 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_retire_gpu() != 33594 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_shut_down() != 47141 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() != 41726 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() != 14634 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window() != 58494 {

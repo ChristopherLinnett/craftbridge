@@ -248,6 +248,12 @@
     },
     {
       "kind": "method",
+      "name": "retire_gpu",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "shut_down",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"

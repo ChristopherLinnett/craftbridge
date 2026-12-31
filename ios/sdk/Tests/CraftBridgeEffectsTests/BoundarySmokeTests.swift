@@ -302,7 +302,9 @@ struct BoundarySmokeTests {
         }
 
         // The GPU: an engine started for the CPU suspends and resumes, and the resume answers the
-        // CPU's own reason, which is what the core says it answers when no device came.
+        // CPU's own reason, which is what the core says it answers when no device came. Told first to use its
+        // GPU no more, which takes no turn and has nothing to answer, it does both the same.
+        await calls.made("Engine.retire_gpu") { engine.retireGpu() }
         try await calls.made("Engine.suspend_gpu") { try await engine.suspendGpu() }
         let note = try await calls.made("Engine.resume_gpu") { try await engine.resumeGpu() }
         #expect(

@@ -82,6 +82,10 @@ final class FakeEngine: Engine, @unchecked Sendable {
     /// Whether the engine holds a GPU device to preview on: a suspension gives it up, and a resume that answers no
     /// note brings it back.
     private(set) var hasDevice = true
+    /// How often the engine was told to use its GPU no more. The word takes no turn among the engine's calls, so it is
+    /// counted here, at once, and not among those ``asked``.
+    var retired: Int { told.withLock { $0 } }
+    private let told = OSAllocatedUnfairLock(initialState: 0)
     /// What a GPU resume waits for once it has reached the engine and been recorded, as a resume waits behind a long
     /// job in the engine's queue: nothing unless the test says.
     var resuming: @Sendable () async -> Void = {}
@@ -182,6 +186,10 @@ final class FakeEngine: Engine, @unchecked Sendable {
     /// library.
     override func detachPreviewSlot(handle: PreviewHandle, turn: PreviewTurn) async throws {
         await asked.record("detachPreviewSlot", .number(Double(handle.slot)))
+    }
+
+    override func retireGpu() {
+        told.withLock { $0 += 1 }
     }
 
     override func suspendGpu() async throws {

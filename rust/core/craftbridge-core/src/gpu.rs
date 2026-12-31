@@ -12,12 +12,16 @@
 //! `effectcraft_gpu::Gpu::new`; no device answers why, in words `info.gpu` can report, and every
 //! render then runs on the CPU (L7). A failed adapter or device request is that answer, never a
 //! panic. A device also carries its failure notice ([`GpuFailure`], §17): the app crate's handlers
-//! for wgpu's device-lost and uncaptured-error callbacks report into it, and the GPU is dropped on
-//! its first report.
+//! for wgpu's device-lost and uncaptured-error callbacks report into it, as an engine told to use its GPU no
+//! more does, and the GPU is dropped on its first report.
 
-use std::sync::{Arc, OnceLock};
+use std::collections::HashSet;
+use std::fmt;
+use std::sync::{Arc, Mutex};
+use std::thread::{self, ThreadId};
 
 use crate::Result;
+use crate::engine::{guarded, lock};
 use crate::error::CraftError;
 
 /// What the app asked for when it started the engine (plan §14). `Preferred` takes a GPU when
@@ -73,32 +77,202 @@ impl Platform {
     }
 }
 
-/// A device's failure notice (plan §17): where wgpu's device-lost and uncaptured-error callbacks
-/// carry their reason, and what is read to drop the GPU on the first report. The first report's
-/// words are the ones kept — a failing device can report again, with every later uncaptured error
+/// A device's failure notice (plan §17): that the device is to be used no more, and why. Wgpu's device-lost
+/// and uncaptured-error callbacks carry their reason here, and so does the word that the engine is to use its
+/// GPU no more ([`crate::Engine::retire_gpu`]), so a device that failed and one given up go one way. The first
+/// report is the one kept — a failing device can report again, with every later uncaptured error
 /// and with the loss that follows one, and only the first failure names why the render went back
-/// to the CPU. Calling it is safe from any thread, since the callbacks that call it are wgpu's own,
-/// and harmless once the device is gone.
-#[derive(Clone, Debug, Default)]
-pub struct GpuFailure(Arc<OnceLock<String>>);
+/// to the CPU. Whoever renders on the device is told of it as it comes ([`GpuFailure::tell`]), and the engine
+/// reads it before its next call to drop the GPU. Calling it is safe from any thread, since the callbacks that
+/// call it are wgpu's own, and harmless once the device is gone.
+#[derive(Clone, Default)]
+pub struct GpuFailure(Arc<Mutex<Notice>>);
+
+/// What a [`GpuFailure`] holds: why the device is to be used no more, once it is, and who has yet to be told so.
+#[derive(Default)]
+struct Notice {
+    ended: Option<Ended>,
+    untold: Vec<Arc<Renderer>>,
+}
+
+/// Whoever renders on a device and asked to be told that it ended ([`GpuFailure::tell`]).
+struct Renderer {
+    hears: Box<dyn Fn(String) + Send + Sync>,
+    /// The threads that told it, or are telling it now.
+    tellers: Mutex<HashSet<ThreadId>>,
+}
+
+/// Why a device is to be used no more.
+#[derive(Clone, Debug)]
+enum Ended {
+    /// It failed, in the words `info.gpu` reports.
+    Failed(String),
+    /// Its engine gave it up, and nothing is wrong with it.
+    GivenUp,
+}
+
+/// What whoever renders on a device hears when the engine gave it up, and the CPU note of an engine that was told
+/// so before it had asked for its device.
+pub(crate) const GIVEN_UP: &str = "the GPU was given up for the background; renders run on the CPU until it is asked for again";
+
+impl Ended {
+    fn words(self) -> String {
+        match self {
+            Ended::Failed(reason) => reason,
+            Ended::GivenUp => GIVEN_UP.to_string(),
+        }
+    }
+}
 
 impl GpuFailure {
     /// Report a device failure in words, as `info.gpu` will report it. Whether this report was the
-    /// first: once a failure is in, the GPU is dropped and a later report changes nothing.
+    /// first: once a failure is in, or the device was given up, the GPU is dropped and a later report changes
+    /// nothing.
     pub fn report(&self, reason: String) -> bool {
-        self.0.set(reason).is_ok()
+        let first = self.end(Ended::Failed(reason));
+        // A later one owes nobody an answer, and may come of what a renderer does as it is told.
+        if first {
+            self.tell_all();
+        }
+        first
     }
 
-    /// Whether a failure was reported.
+    /// Report that the engine uses the device no more, though it has not failed. Whether this was the first
+    /// report, as [`GpuFailure::report`] answers it. First or not, whoever renders on the device has been told by the
+    /// time this answers.
+    pub(crate) fn give_up(&self) -> bool {
+        let first = self.end(Ended::GivenUp);
+        self.tell_all();
+        first
+    }
+
+    /// Tell `render` why the device is to be used no more: as the first report comes, on the thread that
+    /// makes it, or here where one is in already. `render` is whatever has work on the device, and refuses what
+    /// it still waits for from it, so that a render under way goes on without the device. Whoever is to draw on the
+    /// device asks before it draws.
+    ///
+    /// It may be told twice, on two threads at once and in the same words: whoever gives the device up while another
+    /// caller tells `render` tells it too, rather than answer before `render` has been told or wait for that caller. So
+    /// `render` refuses the device by the time any telling returns, as EffectCraft's own notifier does, which refuses
+    /// it before it settles what waits (`Readbacks::retire` in `crates/gpu/src/readback.rs`).
+    ///
+    /// A word `render` says itself as it hears tells the others and answers with `render` still inside its telling, and
+    /// inside any the same thread began before. `render` never waits for another thread to say one: that thread would
+    /// tell `render` again, which would wait for a third, without end.
+    pub fn tell(&self, render: impl Fn(String) + Send + Sync + 'static) {
+        lock(&self.0).untold.push(Arc::new(Renderer { hears: Box::new(render), tellers: Mutex::default() }));
+        self.tell_all();
+    }
+
+    /// Keep `ended` if it is the first report, and answer whether it is.
+    fn end(&self, ended: Ended) -> bool {
+        let mut notice = lock(&self.0);
+        let first = notice.ended.is_none();
+        notice.ended.get_or_insert(ended);
+        first
+    }
+
+    /// Tell everyone who has yet to be told that the device ended, once it has, and return when they all have been. One
+    /// that another thread is telling is told here too, since that thread may be held, or wait for this one. They are
+    /// the app's own code: they run outside the lock, since they may ask this notice again, and each behind the guard,
+    /// as it hears and as it goes, since a panic there is nothing whoever reports could answer.
+    fn tell_all(&self) {
+        let (ended, untold) = {
+            let notice = lock(&self.0);
+            (notice.ended.clone(), notice.untold.clone())
+        };
+        let Some(ended) = ended else { return };
+        let here = thread::current().id();
+        for renderer in untold {
+            // One that gives the device up as it hears comes back here, and would be told without end.
+            if lock(&renderer.tellers).insert(here) {
+                let _ = guarded(|| (renderer.hears)(ended.clone().words()));
+                lock(&self.0).untold.retain(|other| !Arc::ptr_eq(other, &renderer));
+            }
+            let _ = guarded(move || drop(renderer));
+        }
+    }
+
+    /// Whether the device is to be used no more: it failed, or its engine gave it up.
     #[must_use]
-    pub fn failed(&self) -> bool {
-        self.0.get().is_some()
+    pub fn ended(&self) -> bool {
+        lock(&self.0).ended.is_some()
     }
 
-    /// The first failure's words, if one was reported.
+    /// The first failure's words, if one was reported. A device its engine gave up has none, since it did not
+    /// fail.
     #[must_use]
     pub fn reason(&self) -> Option<String> {
-        self.0.get().cloned()
+        match &lock(&self.0).ended {
+            Some(Ended::Failed(reason)) => Some(reason.clone()),
+            Some(Ended::GivenUp) | None => None,
+        }
+    }
+}
+
+impl fmt::Debug for GpuFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("GpuFailure").field(&lock(&self.0).ended).finish()
+    }
+}
+
+/// The word that an engine is to use its GPU no more, as any thread says it and with no turn of the engine's:
+/// what [`crate::Engine::retire_gpu`] and the engine's thread share. It counts the words said, so a request for a
+/// device that was made before one of them brings none back.
+#[derive(Clone, Default)]
+pub(crate) struct Retirement(Arc<Mutex<Retired>>);
+
+#[derive(Default)]
+struct Retired {
+    /// The words said so far. It wraps only after 2^64 of them, which no app says.
+    said: u64,
+    /// The notice of the device the engine holds, or is handing to its app.
+    device: Option<GpuFailure>,
+}
+
+impl Retirement {
+    /// Say it: the device the engine holds is given up at once, and every request for one made before this brings
+    /// none.
+    pub(crate) fn say(&self) {
+        let device = {
+            let mut retired = lock(&self.0);
+            retired.said = retired.said.wrapping_add(1);
+            // Left there until the engine lets go of the device: a word said while another is being said finds it too,
+            // and answers only once whoever renders on it has been told.
+            retired.device.clone()
+        };
+        if let Some(device) = device {
+            device.give_up();
+        }
+    }
+
+    /// The words said so far, which a request for a device carries from the moment it is made.
+    pub(crate) fn said(&self) -> u64 {
+        lock(&self.0).said
+    }
+
+    /// The engine holds the device whose notice is `device`, which it was asked for when `asked` words had been
+    /// said. One said since is for this device too, so it is given up here. The engine says so before it hands the
+    /// device to its app, so nothing runs on a device that a word would not find.
+    pub(crate) fn holds(&self, device: GpuFailure, asked: u64) {
+        let said_since = {
+            let mut retired = lock(&self.0);
+            retired.device = Some(device.clone());
+            retired.said != asked
+        };
+        if said_since {
+            device.give_up();
+        }
+    }
+
+    /// The engine lets go of the device it holds. It is given up first and forgotten only then, since no later word
+    /// reaches it: one said meanwhile finds it, or comes once whoever renders on it has been told.
+    pub(crate) fn let_go(&self) {
+        let device = lock(&self.0).device.clone();
+        if let Some(device) = device {
+            device.give_up();
+        }
+        lock(&self.0).device = None;
     }
 }
 
@@ -299,6 +473,10 @@ fn open(instance: &wgpu::Instance, adapter: wgpu::Adapter, required: wgpu::Limit
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{Gate, eventually, recv};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::{self, RecvTimeoutError};
+    use std::time::Duration;
 
     /// The adapter a device test ran on, as one line on stderr, which a run with `--nocapture`
     /// shows: the adapter, its backend and type and its driver, so a run on a phone or an emulator
@@ -422,6 +600,147 @@ mod tests {
             "an adapter with fewer inter-stage variables than the default refuses it for that limit alone"
         );
         assert_eq!(limits_above(&required_limits(&adapter), &adapter), Vec::<String>::new(), "the clamped request is one the adapter takes");
+    }
+
+    /// Neither of two words said at once answers while the device can still be used, since whoever said it goes on
+    /// as if it could not.
+    #[test]
+    fn neither_of_two_words_said_at_once_answers_before_the_device_has_ended() {
+        let (retirement, notice) = (Retirement::default(), GpuFailure::default());
+        retirement.holds(notice.clone(), 0);
+        // The device cannot end while its notice is held here.
+        let kept = lock(&notice.0);
+        let (answers, answered) = mpsc::channel();
+        let words = [answers.clone(), answers].map(|answers| {
+            let retirement = retirement.clone();
+            thread::spawn(move || {
+                retirement.say();
+                let _ = answers.send(());
+            })
+        });
+        assert!(eventually(|| retirement.said() == 2), "both words are being said");
+        assert_eq!(answered.recv_timeout(Duration::from_millis(200)), Err(RecvTimeoutError::Timeout), "a word answered with the device in use");
+        drop(kept);
+        words.iter().for_each(|_| recv(&answered));
+        assert!(notice.ended());
+    }
+
+    /// Whoever renders on a device, as it asks the notice to be told.
+    type Renders = Box<dyn Fn(String) + Send + Sync>;
+
+    /// A way a renderer comes to hear that its device has ended, as the thread that tells it goes it.
+    type Telling = (&'static str, fn(&Retirement, &GpuFailure, Renders));
+
+    /// A word answers only once whoever renders on the device has been told, though another caller is telling them and is
+    /// held at it. Nor does it wait for that caller, who may be waiting for whoever says the word.
+    #[test]
+    fn a_word_answers_once_the_renderers_are_told_though_another_caller_is_telling_them() {
+        let ways: [Telling; 5] = [
+            ("a failure", |retirement, notice, renders| {
+                retirement.holds(notice.clone(), 0);
+                notice.tell(renders);
+                notice.report("device lost".to_string());
+            }),
+            ("another word", |retirement, notice, renders| {
+                retirement.holds(notice.clone(), 0);
+                notice.tell(renders);
+                retirement.say();
+            }),
+            ("the engine letting go of the device", |retirement, notice, renders| {
+                retirement.holds(notice.clone(), 0);
+                notice.tell(renders);
+                retirement.let_go();
+            }),
+            ("a word said before the engine held the device", |retirement, notice, renders| {
+                notice.tell(renders);
+                retirement.say();
+                retirement.holds(notice.clone(), 0);
+            }),
+            ("a renderer that asks once the device has ended", |retirement, notice, renders| {
+                retirement.holds(notice.clone(), 0);
+                notice.report("device lost".to_string());
+                notice.tell(renders);
+            }),
+        ];
+        for (way, tells) in ways {
+            let (retirement, notice, told) = (Retirement::default(), GpuFailure::default(), Arc::new(AtomicBool::new(false)));
+            let ([begun, go_on], (held, let_go)) = ([(); 2].map(|()| Arc::new(Gate::default())), mpsc::channel());
+            let renders = {
+                let (begun, go_on, told) = (begun.clone(), go_on.clone(), told.clone());
+                move |_| {
+                    if !begun.is_open() {
+                        begun.open();
+                        let _ = held.send(go_on.wait());
+                    }
+                    told.store(true, Ordering::SeqCst);
+                }
+            };
+            let theirs = (retirement.clone(), notice.clone());
+            thread::spawn(move || tells(&theirs.0, &theirs.1, Box::new(renders)));
+            assert!(begun.wait(), "{way}: the renderer never heard");
+            retirement.say();
+            assert!(told.load(Ordering::SeqCst), "{way}: the word answered before the renderer had been told");
+            go_on.open();
+            assert!(recv(&let_go), "{way}: the word waited for the other caller");
+        }
+    }
+
+    /// A renderer may say the word itself as it hears that its device has ended. By the answer every other one has been
+    /// told, and it is not told again.
+    #[test]
+    fn a_word_said_by_a_renderer_as_it_hears_tells_the_others_alone() {
+        let (retirement, notice) = (Retirement::default(), GpuFailure::default());
+        retirement.holds(notice.clone(), 0);
+        let heard: Arc<Mutex<Vec<&str>>> = Arc::default();
+        let (says, hears) = (retirement.clone(), heard.clone());
+        notice.tell(move |_| {
+            hears.lock().unwrap().push("one begins");
+            assert!(hears.lock().unwrap().len() < 9, "told again and again");
+            says.say();
+            hears.lock().unwrap().push("one ends");
+        });
+        let hears = heard.clone();
+        notice.tell(move |_| hears.lock().unwrap().push("the other"));
+        retirement.say();
+        assert_eq!(*heard.lock().unwrap(), ["one begins", "the other", "one ends"]);
+    }
+
+    /// A renderer that panics, as it hears or as the notice lets go of it, keeps nobody else from hearing, nor the
+    /// device from being given up.
+    #[test]
+    fn a_renderer_that_panics_keeps_nobody_else_from_hearing() {
+        struct PanicsAsItGoes;
+        impl Drop for PanicsAsItGoes {
+            fn drop(&mut self) {
+                assert!(thread::panicking(), "a renderer that panics as it goes");
+            }
+        }
+        let (notice, goes, (told, hears)) = (GpuFailure::default(), PanicsAsItGoes, mpsc::channel());
+        notice.tell(|_| panic!("a renderer that panics as it hears"));
+        notice.tell(move |_| {
+            let _ = &goes;
+        });
+        notice.tell(move |why| {
+            let _ = told.send(why);
+        });
+        assert!(notice.give_up());
+        assert_eq!(hears.try_recv(), Ok(GIVEN_UP.to_string()));
+    }
+
+    /// A device the engine lets go of has ended before it is forgotten, or a word said in between would find nothing to
+    /// end and answer with the device still to be used.
+    #[test]
+    fn a_device_let_go_of_is_forgotten_only_once_it_has_ended() {
+        let (retirement, notice) = (Retirement::default(), GpuFailure::default());
+        retirement.holds(notice.clone(), 0);
+        let (looks, (told, hears)) = (retirement.clone(), mpsc::channel());
+        notice.tell(move |why| {
+            let still_found = looks.0.try_lock().is_ok_and(|retired| retired.device.is_some());
+            let _ = told.send((why, still_found));
+        });
+        retirement.let_go();
+        assert_eq!(hears.try_recv(), Ok((GIVEN_UP.to_string(), true)));
+        assert!(lock(&retirement.0).device.is_none(), "a device the engine no longer holds is kept");
     }
 
     /// `CpuOnly` never asks and answers the reason `info.gpu` can show.
@@ -606,12 +925,12 @@ mod tests {
             panic!("a desktop with no adapter: {}", gpu.summary());
         };
         let note = gpu.device_failure_notifier();
-        assert!(!note.failed());
+        assert!(!note.ended());
         assert!(note.report("device lost: the first".to_string()), "the first report takes");
         assert!(!note.report("device lost: a later one".to_string()), "a later report changes nothing");
-        assert!(note.failed());
+        assert!(note.ended());
         assert_eq!(note.reason().as_deref(), Some("device lost: the first"));
-        assert!(gpu.device_failure_notifier().failed(), "every holder shares the one notice");
+        assert!(gpu.device_failure_notifier().ended(), "every holder shares the one notice");
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<GpuFailure>();
     }
@@ -622,7 +941,39 @@ mod tests {
     fn cpu_only_has_no_failure_to_report() {
         let gpu = GpuDevice::CpuOnly { reason: "the app asked for CPU-only rendering".to_string() };
         let note = gpu.device_failure_notifier();
-        assert!(!note.failed());
+        assert!(!note.ended());
         assert!(note.reason().is_none());
+    }
+
+    /// Whoever renders on a device hears that it is to be used no more, whichever way it ended and whether
+    /// they asked before or after, in words that say which. The notice then keeps nobody, so a later report tells
+    /// nobody. A device given up names no failure, whatever it reports as it goes.
+    #[test]
+    fn whoever_renders_on_a_device_is_told_once_that_it_ended() {
+        let ends: [(&str, fn(&GpuFailure) -> bool, &str, Option<&str>); 2] = [
+            ("a failure", |note| note.report("device lost".to_string()), "device lost", Some("device lost")),
+            ("a device given up", GpuFailure::give_up, GIVEN_UP, None),
+        ];
+        for (name, end, words, reason) in ends {
+            let note = GpuFailure::default();
+            let heard: Arc<Mutex<Vec<String>>> = Arc::default();
+            let hears = || {
+                let (heard, asked) = (heard.clone(), note.clone());
+                move |why| {
+                    assert!(asked.ended(), "the notice answers whoever it tells");
+                    heard.lock().unwrap().push(why);
+                }
+            };
+            note.tell(hears());
+            assert!(heard.lock().unwrap().is_empty(), "{name}: nobody hears of a device that works");
+            assert!(end(&note), "{name}: the first report takes");
+            assert_eq!(*heard.lock().unwrap(), [words], "{name}");
+            note.tell(hears());
+            assert_eq!(*heard.lock().unwrap(), [words, words], "{name}: whoever asks late hears at once");
+            assert!(!note.report("the loss that follows".to_string()) && !note.give_up(), "{name}");
+            assert_eq!(heard.lock().unwrap().len(), 2, "{name}: a later report tells nobody");
+            assert_eq!(Arc::strong_count(&heard), 1, "{name}: the notice keeps somebody it has told");
+            assert_eq!(note.reason().as_deref(), reason, "{name}");
+        }
     }
 }

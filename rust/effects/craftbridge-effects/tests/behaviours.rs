@@ -6,6 +6,7 @@
 //! so the GPU is dropped on its first failure.
 
 mod common;
+mod retired_gpu;
 mod scratch;
 mod window;
 mod withheld;
@@ -13,6 +14,9 @@ mod withheld;
 use common::{EVERY_FORMAT, Scratch};
 use craftbridge_core::{CancelToken, CraftApp, CraftError, Engine, GPU_STARTING, GpuBuild, GpuChoice, GpuDevice, GpuFailure, PixelFormat, Surface};
 use craftbridge_effects::EffectCraftApp;
+use effectcraft_engine::keyframe::Value as Evaluated;
+use effectcraft_engine::project::{Layer, Property};
+use effectcraft_engine::render::{EvalCtx, ExprHost};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -1037,14 +1041,17 @@ fn the_states_of_the_gpu_read_through_info() {
 #[derive(Default)]
 struct Seen {
     events: Mutex<Vec<String>>,
+    /// What a render does as it evaluates an expression, on the thread that draws the picture it is evaluated for:
+    /// nothing, unless a test says.
+    evaluating: Mutex<Option<Box<dyn FnMut() + Send>>>,
     devices: Mutex<Vec<wgpu::Device>>,
     queues: Mutex<Vec<wgpu::Queue>>,
     notices: Mutex<Vec<GpuFailure>>,
 }
 
-/// The list behind `list`, read through a poisoned lock too: a panic in the engine thread must not
+/// What is behind `list`, read through a poisoned lock too: a panic in the engine thread must not
 /// hide what the app had seen.
-fn held<T>(list: &Mutex<Vec<T>>) -> std::sync::MutexGuard<'_, Vec<T>> {
+fn held<T>(list: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     list.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
@@ -1112,6 +1119,21 @@ impl CraftApp for Spy {
     }
 }
 
+/// EffectCraft's expression engine as a session has it, with what the test does as a render asks it.
+struct Heard {
+    inner: Arc<dyn ExprHost>,
+    seen: Arc<Seen>,
+}
+
+impl ExprHost for Heard {
+    fn eval(&self, ctx: &EvalCtx, layer: &Layer, property: &Property, value: &Evaluated) -> Result<Evaluated, String> {
+        if let Some(evaluating) = held(&self.seen.evaluating).as_mut() {
+            evaluating();
+        }
+        self.inner.eval(ctx, layer, property, value)
+    }
+}
+
 /// An engine on a scratch session that has one 8 by 6 comp with a blurred solid, which the
 /// compositor draws on the GPU, started as `choice` asks through the start an app's constructor
 /// makes, with what its app sees. A GPU it asks for has started by the time it is answered.
@@ -1125,7 +1147,10 @@ fn engine_on(choice: GpuChoice) -> Result<(Scratch, Engine, Arc<Seen>), String> 
 fn engine_starting(choice: GpuChoice, word: Option<mpsc::Receiver<()>>) -> Result<(Scratch, Engine, Arc<Seen>), String> {
     let scratch = Scratch::new().map_err(|e| e.to_string())?;
     let seen = Arc::new(Seen::default());
-    let spy = |folders: &_| Ok(Spy { inner: EffectCraftApp::new(folders)?, seen: seen.clone(), word });
+    let spy = |folders: &_| {
+        let heard = |inner| Arc::new(Heard { inner, seen: seen.clone() }) as Arc<dyn ExprHost>;
+        Ok(Spy { inner: EffectCraftApp::wrapping(folders, |exporter| exporter, heard)?, seen: seen.clone(), word })
+    };
     let engine = Engine::start_in_with(&scratch.folders, spy, choice).map_err(|e| e.to_string())?;
     let steps = json!([
         {"command": "comp.new", "params": {"name": "C", "width": 8, "height": 6}},

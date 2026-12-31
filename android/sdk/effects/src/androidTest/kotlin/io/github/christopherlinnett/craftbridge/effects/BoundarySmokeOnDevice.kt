@@ -300,7 +300,9 @@ internal val boundarySmokeChecks: List<Case> =
                 }
 
                 // The GPU: an engine started for the CPU suspends and resumes, and the resume answers
-                // the CPU's own reason, which is what the core says it answers when no device came.
+                // the CPU's own reason, which is what the core says it answers when no device came. Told first
+                // to use its GPU no more, which takes no turn and has nothing to answer, it does both the same.
+                called.made("Engine.retire_gpu") { boundary.retireGpu() }
                 called.made("Engine.suspend_gpu") { boundary.suspendGpu() }
                 val note = called.made("Engine.resume_gpu") { boundary.resumeGpu() }
                 require(note == CPU_ONLY_NOTE) { "resuming a CPU-only engine answered $note, not the core's note" }

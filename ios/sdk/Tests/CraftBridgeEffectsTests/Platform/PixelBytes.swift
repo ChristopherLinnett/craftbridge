@@ -1,6 +1,7 @@
 // The tests' reads of memory a system call owns, a pixel buffer's rows or one of its pixels and a bitmap
-// context's, as plain bytes, and Apple's own conversion of straight pixels, which writes into the bytes it is
-// handed; and the pixel buffers the tests make, written through their own memory.
+// context's, as plain bytes; Apple's own conversion of straight pixels, which writes into the bytes it is
+// handed, and its vector functions, which compare two pictures' bytes; and the pixel buffers the tests make, written
+// through their own memory.
 
 import Accelerate
 import CoreGraphics
@@ -63,6 +64,81 @@ func drawn(_ image: CGImage) -> [UInt8] {
     context.setBlendMode(.copy)
     context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
     return [UInt8](UnsafeRawBufferPointer(start: base, count: image.width * image.height * 4))
+}
+
+/// The rows of a picture of `width` by `height` pixels as red, green, blue and alpha with nothing between them:
+/// `bytes` holds `rowBytes` to a row and `channels` to a pixel, three without an alpha or four, and an `opaque` picture
+/// is given full alpha whatever its fourth byte holds. Nothing when `bytes` are too few or Apple's call fails.
+func rgba(_ bytes: Data, width: Int, height: Int, channels: Int, rowBytes: Int, opaque: Bool) -> [UInt8] {
+    guard width > 0, height > 0, bytes.count >= (height - 1) * rowBytes + width * channels else { return [] }
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let failure = bytes.withUnsafeBytes { bytes in
+        pixels.withUnsafeMutableBytes { pixels in
+            let (rows, columns) = (vImagePixelCount(height), vImagePixelCount(width))
+            var from = vImage_Buffer(
+                data: UnsafeMutableRawPointer(mutating: bytes.baseAddress), height: rows, width: columns,
+                rowBytes: rowBytes)
+            var into = vImage_Buffer(data: pixels.baseAddress, height: rows, width: columns, rowBytes: width * 4)
+            let flags = vImage_Flags(kvImageNoFlags)
+            guard channels == 4 else {
+                return vImageConvert_RGB888toRGBA8888(&from, nil, 255, &into, false, flags)
+            }
+            // The mask names the channels to overwrite, the last of the four by its lowest bit.
+            return opaque
+                ? vImageOverwriteChannelsWithScalar_ARGB8888(255, &from, &into, 0b0001, flags)
+                : vImageCopyBuffer(&from, &into, 4, flags)
+        }
+    }
+    return failure == kvImageNoError ? pixels : []
+}
+
+/// `count` of `bytes` as numbers Apple's vector functions work on, the one at `first` and every `step`th after it. Not
+/// by vDSP's own call for it, which takes a test built for debugging many times as long.
+private func numbers(_ bytes: [UInt8], from first: Int, every step: Int, count: Int) -> [Float] {
+    var numbers = [Float](repeating: 0, count: count)
+    bytes.withUnsafeBufferPointer { bytes in
+        guard let base = bytes.baseAddress, count > 0, first + (count - 1) * step < bytes.count else { return }
+        vDSP_vfltu8(base + first, step, &numbers, 1, vDSP_Length(count))
+    }
+    return numbers
+}
+
+/// Whether every pixel of `pixels`, four bytes each with the alpha last, is opaque.
+func hasFullAlpha(_ pixels: [UInt8]) -> Bool {
+    vDSP.minimum(numbers(pixels, from: 3, every: 4, count: pixels.count / 4)) >= 255
+}
+
+/// How many of the pixels of `ours` are how far from those of `theirs`, two pictures of one size with four bytes a
+/// pixel: the count at each distance from 0 to 255, a pixel's being that of its furthest channel. Apple's vector
+/// functions do it, since a loop over the bytes takes a test built for debugging several seconds for a picture of 4K.
+func pixelsByDistance(_ ours: [UInt8], _ theirs: [UInt8]) -> [Int] {
+    var counts = [Int](repeating: 0, count: 256)
+    // A part at a time, since the distances of a whole picture would take many times the picture's own memory.
+    let part = 4 << 18
+    for start in stride(from: 0, to: min(ours.count, theirs.count), by: part) {
+        let count = min(part, ours.count - start, theirs.count - start)
+        let levels = [ours, theirs].map { numbers($0, from: start, every: 1, count: count) }
+        let apart = vDSP.absolute(vDSP.subtract(levels[0], levels[1]))
+        var furthest = [Float](repeating: 0, count: count / 4)
+        apart.withUnsafeBufferPointer { apart in
+            guard let base = apart.baseAddress else { return }
+            for channel in 0..<4 {
+                let others = furthest
+                vDSP_vmax(base + channel, 4, others, 1, &furthest, 1, vDSP_Length(others.count))
+            }
+        }
+        var distances = vDSP.floatingPointToInteger(
+            furthest, integerType: UInt8.self, rounding: .towardNearestInteger)
+        var found = [vImagePixelCount](repeating: 0, count: 256)
+        distances.withUnsafeMutableBytes { distances in
+            var plane = vImage_Buffer(
+                data: distances.baseAddress, height: 1, width: vImagePixelCount(distances.count),
+                rowBytes: distances.count)
+            vImageHistogramCalculation_Planar8(&plane, &found, vImage_Flags(kvImageNoFlags))
+        }
+        for (distance, pixels) in found.enumerated() { counts[distance] += Int(pixels) }
+    }
+    return counts
 }
 
 /// The four bytes of the pixel at (`x`, `y`) of `texture`, in the texture's own order.

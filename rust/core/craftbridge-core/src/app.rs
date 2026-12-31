@@ -162,7 +162,10 @@ pub trait CraftApp: Send {
     /// at its start (again with a `CpuOnly` note naming the refusal, when this answered an error for
     /// the device) and on every [`crate::Engine::resume_gpu`] that finds no device held, and the app
     /// installs its failure callbacks on the device so the device's notice
-    /// ([`crate::gpu::GpuDevice::device_failure_notifier`]) gets the first failure. A device the app was
+    /// ([`crate::gpu::GpuDevice::device_failure_notifier`]) gets the first failure. An app whose render waits for
+    /// the GPU has the notice tell that render too ([`crate::GpuFailure::tell`]), before anything can be drawn on the
+    /// device: the engine drops the GPU between two calls, and the notice says in the middle of one that the device
+    /// failed, or that the engine was told to use it no more ([`crate::Engine::retire_gpu`]). A device the app was
     /// prepared for ([`CraftApp::prepare_gpu`]) comes once the build has succeeded, or, where the system gave
     /// no thread to build on, at once with nothing built: the app builds it here then. An answer of
     /// [`CraftError::Gpu`] says the device could not be taken, and the app keeps rendering on the CPU.
@@ -176,7 +179,8 @@ pub trait CraftApp: Send {
     }
 
     /// Take the GPU away: every render runs on the CPU again and `info.gpu` says why (plan §17). The
-    /// engine calls it between two calls once the device's failure notice has its first report, on
+    /// engine calls it between two calls once the device's failure notice has its first report
+    /// ([`crate::Engine::retire_gpu`] makes one), on
     /// [`crate::Engine::suspend_gpu`], and as the engine ends, before the session is dropped, so the app
     /// never checks the notice itself. Each time, it runs once the engine has let go of every preview
     /// surface it holds. A swapchain whose configure the platform still holds past the engine's bound is
