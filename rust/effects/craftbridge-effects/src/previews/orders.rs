@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Mutex, MutexGuard};
 
 use super::*;
+use crate::clock::of_a_test::of_its_own;
 use crate::exporter::PooledExporter;
 use crate::exporter::tests::{Cache, ITEM, admit_while, claimed, left_beside, look_again, settle};
 
@@ -65,8 +66,9 @@ impl World {
     }
 }
 
-fn one_walk() -> MutexGuard<'static, ()> {
-    WALKS.lock().unwrap_or_else(PoisonError::into_inner)
+/// Its time goes on only as an export waits: a preview rests where a step says so, and not where its thread is held up.
+fn one_walk() -> impl Sized {
+    (WALKS.lock().unwrap_or_else(PoisonError::into_inner), of_its_own())
 }
 
 fn world() -> MutexGuard<'static, World> {
