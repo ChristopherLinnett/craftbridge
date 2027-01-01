@@ -58,6 +58,11 @@ wgpu.workspace = true
 # expressions get the layout and nothing the desktop's do not have.
 [target.'cfg(target_os = "android")'.dependencies]
 boa_engine = { workspace = true, features = ["jsvalue-enum"] }
+# EffectCraft's memory accountant reads the process's memory as an engine starts and up to four times a second while one
+# works. By default the reader takes the account Linux keeps of every mapping, thousands in an app, which costs a phone's
+# core tens of milliseconds each time; with this feature it takes the one line that states their sum (AD29). It is asked
+# for as boa's layout is, so no other target's build carries it.
+memory-stats = { workspace = true, features = ["always_use_statm"] }
 
 [dev-dependencies]
 # The font listing's test of every app-facing entry writes the face list, which is one per process, so
