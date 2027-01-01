@@ -1634,6 +1634,7 @@ dependencies = [
  "effectcraft-script",
  "effectcraft-text",
  "image",
+ "memory-stats",
  "pollster",
  "rayon",
  "rustix",

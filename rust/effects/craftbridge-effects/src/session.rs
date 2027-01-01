@@ -780,6 +780,23 @@ pub(crate) mod tests {
         assert!(budget.installed.is_some_and(|stated| matches!(total, TotalMemory::AppLimit(_)) || stated == total.bytes()), "{budget:?}");
     }
 
+    /// EffectCraft reads the process's memory up to four times a second while an engine works, and again as one starts.
+    /// What the thread has read of the system meanwhile says which of its two ways that was: the one line, or the
+    /// account of every mapping, megabytes of text in an app (AD29).
+    #[cfg(target_os = "android")]
+    #[test]
+    fn the_processs_memory_is_read_from_one_line() {
+        let read = || -> u64 {
+            let counts = std::fs::read_to_string("/proc/thread-self/io").expect("the system counts what a thread reads");
+            counts.lines().find_map(|line| line.strip_prefix("rchar: ")).expect("the count of bytes read").parse().expect("a number")
+        };
+        let before = read();
+        let memory = effectcraft_engine::sysinfo::process_memory().expect("Android states the process's memory");
+        let taken = read() - before;
+        assert!(memory > 1 << 20, "{memory} bytes are no process's");
+        assert!(taken < 4096, "the reading took {taken} bytes of the system's text");
+    }
+
     /// An engine's settings are taken to stand only where no other engine's can have come after them. Each case is calls
     /// that begin and end, and the last of them whether its engine's have to be put there.
     #[test]
