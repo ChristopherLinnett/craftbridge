@@ -75,29 +75,38 @@ internal suspend fun EffectsEngine.solidScene(
  * Makes [lut] a pipe and, as another writer, changes the picture at [picture] once an export reads that pipe: an
  * export that reads a pipe waits there for its writer, so the picture changes after the export began and before it
  * ends, however quickly it renders. The writer waits at its open for that read until it comes; an export that never
- * reads the pipe leaves the picture as it is.
+ * reads the pipe leaves the picture as it is. What this answers ends the writer, whether an export came to it or not,
+ * and returns once it has ended.
  */
 private fun changePictureOnceRead(
     picture: File,
     lut: File,
-) {
+): () -> Unit {
     Os.mkfifo(lut.path, 384)
-    Thread {
-        runCatching {
-            // The open waits here for the export to read the pipe; nothing is written into it, so the read finds an
-            // empty file, which the engine reads as no LUT and renders on through.
-            val readerWaited = Os.open(lut.path, OsConstants.O_WRONLY, 0)
-            try {
-                picture.writeText(OTHERS_PICTURE)
-            } finally {
-                // The reader goes on whether the picture could be written or not. The pipe goes before that, so a second
-                // look at it finds no file, rather than a pipe nobody writes to, which would hold the export for ever.
-                lut.delete()
-                Os.close(readerWaited)
+    val writer =
+        Thread {
+            runCatching {
+                // The open waits here for the export to read the pipe; nothing is written into it, so the read finds an
+                // empty file, which the engine reads as no LUT and renders on through.
+                val readerWaited = Os.open(lut.path, OsConstants.O_WRONLY, 0)
+                try {
+                    picture.writeText(OTHERS_PICTURE)
+                } finally {
+                    // The reader goes on whether the picture could be written or not. The pipe goes before that, so a second
+                    // look at it finds no file, rather than a pipe nobody writes to, which would hold the export for ever.
+                    lut.delete()
+                    Os.close(readerWaited)
+                }
             }
+            // A writer that could not write leaves the picture unchanged, which the check after the export refuses.
         }
-        // A writer that could not write leaves the picture unchanged, which the check after the export refuses.
-    }.start()
+    writer.start()
+    return {
+        // A writer that still waits goes on once anybody reads. One that went on has taken the pipe away, or is about to.
+        val reader = runCatching { Os.open(lut.path, OsConstants.O_RDONLY or OsConstants.O_NONBLOCK, 0) }.getOrNull()
+        writer.join()
+        reader?.let(Os::close)
+    }
 }
 
 /**
@@ -125,6 +134,7 @@ private suspend fun failingScene(
     if (blocking) {
         blocked.writeText("an earlier picture")
     }
+    var endTheWriter = {}
     val engine = startOn(context)
     try {
         val comp = engine.solidScene(name, seconds)
@@ -134,12 +144,14 @@ private suspend fun failingScene(
             engine.exec("layer.timing", mapOf("layers" to look, "in" to 10.0.jsonValue, "out" to 10.1.jsonValue))
             engine.exec("effect.apply", mapOf("layers" to look, "effect" to "Apply Color LUT".jsonValue))
             engine.exec("prop.set", mapOf("layer" to "Look".jsonValue, "path" to "effects/#1/lut".jsonValue, "value" to lut.path.jsonValue))
-            changePictureOnceRead(blocked, lut)
+            endTheWriter = changePictureOnceRead(blocked, lut)
         }
         check(engine, into, comp)
         require(!blocking || blocked.readText() == OTHERS_PICTURE) { "the other writer's file changed" }
     } finally {
         engine.shutDown()
+        // Before its folder goes, since it writes there.
+        endTheWriter()
         into.deleteRecursively()
         lut.delete()
     }

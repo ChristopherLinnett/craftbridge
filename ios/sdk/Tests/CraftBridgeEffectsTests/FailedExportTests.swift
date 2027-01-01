@@ -16,19 +16,35 @@ private let blockedPicture = "frame_00150.png"
 /// What the other writer puts at ``blockedPicture``, which a failed export must leave as it was.
 private let othersPicture = Data("another writer's picture".utf8)
 
-/// Changes `picture`, as another writer, once an export reads the file at `lut`, a pipe this makes. An export that
+/// Another writer, which changes `picture` once an export reads the file at `lut`, a pipe this makes. An export that
 /// reads a pipe waits there for its writer, so the picture changes after the export began and before it ends,
 /// however quickly it renders. An export that never reads it leaves the picture as it is.
-private func changePicture(at picture: URL, onceAnExportReads lut: URL) throws {
-    let pipe = lut.path(percentEncoded: false)
-    try #require(mkfifo(pipe, 0o600) == 0, "no pipe could be made at \(pipe): \(String(cString: strerror(errno)))")
-    Thread.detachNewThread {
-        let writer = open(pipe, O_WRONLY)
-        try? othersPicture.write(to: picture)
-        // The pipe goes before its reader goes on, so a second look at it finds no file, rather than a pipe nobody
-        // writes to, which would hold the export for ever.
-        unlink(pipe)
-        close(writer)
+private struct OtherWriter {
+    private let pipe: String
+    private let writes = DispatchGroup()
+
+    init(changing picture: URL, onceAnExportReads lut: URL) throws {
+        let pipe = lut.path(percentEncoded: false)
+        try #require(mkfifo(pipe, 0o600) == 0, "no pipe could be made at \(pipe): \(String(cString: strerror(errno)))")
+        self.pipe = pipe
+        writes.enter()
+        Thread.detachNewThread { [writes] in
+            let writer = open(pipe, O_WRONLY)
+            try? othersPicture.write(to: picture)
+            // The pipe goes before its reader goes on, so a second look at it finds no file, rather than a pipe nobody
+            // writes to, which would hold the export for ever.
+            unlink(pipe)
+            close(writer)
+            writes.leave()
+        }
+    }
+
+    /// Ends it, whether an export came to it or not, and returns once it has ended.
+    func end() {
+        // A writer that still waits goes on once anybody reads. One that went on has taken the pipe away, or is about to.
+        let reader = open(pipe, O_RDONLY | O_NONBLOCK)
+        writes.wait()
+        if reader >= 0 { close(reader) }
     }
 }
 
@@ -37,6 +53,7 @@ private func changePicture(at picture: URL, onceAnExportReads lut: URL) throws {
 private struct Failing {
     let into: URL
     let blocked: URL
+    private let writer: OtherWriter?
 
     /// The scene on `engine`. A scene that is not `blocking` has a sequence of `seconds` seconds, which
     /// never fails, so a stop has time to reach it. A `blocking` one shows, in the picture at ten seconds alone, a
@@ -69,8 +86,15 @@ private struct Failing {
                     ]
                 ),
             ])
-            try changePicture(at: blocked, onceAnExportReads: lut)
+            writer = try OtherWriter(changing: blocked, onceAnExportReads: lut)
+        } else {
+            writer = nil
         }
+    }
+
+    /// Ends the other writer, before the folder goes that it writes in.
+    func end() {
+        writer?.end()
     }
 
     /// The names in the folder now.
@@ -143,6 +167,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
         let (engine, container, shutDown) = try await startedEngine()
         defer { removeRunFolder(container) }
         let failing = try await Failing(on: engine, in: container)
+        defer { failing.end() }
         let export = try await engine.export(to: failing.into.appending(path: "frame.png"), format: .png)
         let ending = try await Ending(export)
 
@@ -166,6 +191,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
         let (engine, container, shutDown) = try await startedEngine()
         defer { removeRunFolder(container) }
         let failing = try await Failing(on: engine, in: container)
+        defer { failing.end() }
         let movie = try await failing.queueMovieThenSequence(on: engine)
 
         let export = try await engine.job("export", ["queue": true])
