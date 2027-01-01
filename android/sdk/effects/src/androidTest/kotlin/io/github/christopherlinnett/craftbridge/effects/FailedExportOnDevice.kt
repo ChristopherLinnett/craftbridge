@@ -87,11 +87,14 @@ private fun changePictureOnceRead(
             // The open waits here for the export to read the pipe; nothing is written into it, so the read finds an
             // empty file, which the engine reads as no LUT and renders on through.
             val readerWaited = Os.open(lut.path, OsConstants.O_WRONLY, 0)
-            picture.writeText(OTHERS_PICTURE)
-            // The pipe goes before the reader goes on, so a second look at it finds no file, rather than a pipe
-            // nobody writes to, which would hold the export for ever.
-            lut.delete()
-            Os.close(readerWaited)
+            try {
+                picture.writeText(OTHERS_PICTURE)
+            } finally {
+                // The reader goes on whether the picture could be written or not. The pipe goes before that, so a second
+                // look at it finds no file, rather than a pipe nobody writes to, which would hold the export for ever.
+                lut.delete()
+                Os.close(readerWaited)
+            }
         }
         // A writer that could not write leaves the picture unchanged, which the check after the export refuses.
     }.start()

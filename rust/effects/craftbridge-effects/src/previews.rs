@@ -69,8 +69,8 @@ const GOES_ON: Duration = Duration::from_secs(1);
 
 /// How long an export that lacks memory waits for a preview to end: long enough for one the app stopped as it asked for the
 /// export, whose last frame may take a second and after which it is taken to go on, and no longer, since one that plays may
-/// never end. It waits as long again for the end of a frame that is drawn by then, since until that nobody knows how much of
-/// what it takes the figure lacks already.
+/// never end. Where it cannot tell by then what their frames take, it waits as long again for the end of one that is drawn, since until
+/// that nobody knows how much of it the figure lacks already.
 pub(crate) const ENDS_WITHIN: Duration = Duration::from_secs(4);
 
 /// How often the memory is looked at as a frame is drawn, which holds the most of its own for some milliseconds.
@@ -365,7 +365,8 @@ pub(crate) fn go_on_as_one_is_weighed(caches: &Accountant) -> Option<u64> {
 }
 
 /// How many frames the previews beside `caches` have drawn, or `None` while one of them draws. What is reported while that stays
-/// one number has no frame in it. At any other time nobody can tell how much of one it has.
+/// one number has no frame in it, but for what the GPU has not given back of the last. At any other time nobody can tell how much of
+/// one it has.
 pub(crate) fn between_frames(caches: &Accountant) -> Option<u64> {
     beside(caches).iter().try_fold(0, |all: u64, drawn| {
         let turn = drawn.turn();
@@ -393,8 +394,6 @@ pub(crate) struct Watched {
     each: Vec<Watch>,
     /// The least that was reported meanwhile.
     least: u64,
-    /// What was reported last between their frames.
-    between: Option<u64>,
 }
 
 /// One of them.
@@ -417,9 +416,10 @@ impl Watch {
         self.drawn.upgrade().and_then(|drawn| drawn.turn().under_way())
     }
 
-    /// Notes the frame that was looked into where it has ended, and says whether there was one or none is to come.
-    fn has_seen(&mut self) -> bool {
-        let Some(drawn) = self.drawn.upgrade() else { return true };
+    /// Notes the frame that was looked into where it has ended. Answers whether there was one or none is to come, and the one under
+    /// way, both of one moment: one that ends between the two would be given up on, or lost to the next, as one that nobody saw.
+    fn has_seen(&mut self) -> (bool, Option<(u64, u64, u64)>) {
+        let Some(drawn) = self.drawn.upgrade() else { return (true, None) };
         let turn = drawn.turn();
         self.kept = self.kept.min(turn.kept);
         if let Some((_, takes, looks)) = self.into.filter(|(frame, ..)| (self.first..turn.frames).contains(frame))
@@ -427,25 +427,39 @@ impl Watch {
         {
             (self.whole, self.showed) = (Some(takes), looks >= SHOWS_AFTER);
         }
-        self.whole.is_some() || !turn.goes_on()
+        (self.whole.is_some() || !turn.goes_on(), turn.under_way())
     }
 
-    /// What the largest of its frames takes past what the compositor keeps.
+    /// What the largest of its frames takes past what the compositor keeps. Where that has let go of it since, what is reported has
+    /// it as available already.
     fn takes(&self) -> u64 {
-        self.whole.unwrap_or_default().saturating_sub(self.kept)
+        let kept = self.drawn.upgrade().map_or(self.kept, |drawn| drawn.turn().kept.min(self.kept));
+        self.whole.unwrap_or_default().saturating_sub(kept)
     }
 }
 
 impl Watched {
-    /// What the frames of all of them leave as they are drawn at once.
-    pub(crate) fn leave(&self) -> u64 {
-        let all = self.each.iter().map(Watch::takes).fold(0, u64::saturating_add);
-        // The least that was reported has the largest of those it showed in it, and another only where it was drawn just then.
+    /// What the frames of all of them take as they are drawn at once.
+    fn take(&self) -> u64 {
+        self.each.iter().map(Watch::takes).fold(0, u64::saturating_add)
+    }
+
+    /// What the least that was reported may lack of that: it has the largest of those it showed in it, and another only where it was
+    /// drawn just then.
+    pub(crate) fn may_lack(&self) -> u64 {
         let showed = self.each.iter().filter(|watch| watch.showed).map(Watch::takes).max().unwrap_or_default();
-        let unseen = all.saturating_sub(showed);
-        // It may have one that it did not show for certain in it all the same. What was reported between two has none.
-        let between = self.between.unwrap_or_default().saturating_sub(all);
-        self.least.saturating_sub(unseen).max(between.min(self.least))
+        self.take().saturating_sub(showed)
+    }
+
+    /// What those frames leave, with so much reported now where none of them is drawn.
+    pub(crate) fn leave(&self, now: Option<u64>) -> u64 {
+        match (self.may_lack(), now) {
+            (0, _) => self.least,
+            // It may have one that it did not show for certain in it all the same, which would be taken off twice. What is reported
+            // now has none, and lacks what something else took since.
+            (_, Some(now)) => now.saturating_sub(self.take()).min(self.least),
+            (lacks, None) => self.least.saturating_sub(lacks),
+        }
     }
 
     /// Holds the previews beside `caches` to the frames that were seen, since an export is let in on what those left: a larger one
@@ -479,22 +493,16 @@ pub(crate) fn as_they_draw(
         let first = turn.frames.saturating_add(u64::from(turn.work.under_way));
         turn.goes_on().then(|| Watch { drawn: Arc::downgrade(drawn), first, into: None, whole: None, showed: false, kept: turn.kept })
     };
-    let mut watched = Watched { each: beside(caches).iter().filter_map(watch).collect(), least: u64::MAX, between: None };
+    let mut watched = Watched { each: beside(caches).iter().filter_map(watch).collect(), least: u64::MAX };
     loop {
-        // Before they are asked, so that none that ends just then is given up on, or lost to the next, as one that nobody saw.
-        let (before, drawn): (Vec<_>, _) = (watched.each.iter().map(Watch::under_way).collect(), between_frames(caches));
-        // Each is asked, whatever the one before it answers.
-        if watched.each.iter_mut().map(Watch::has_seen).filter(|seen| !seen).count() == 0 {
+        let (seen, before): (Vec<_>, Vec<_>) = watched.each.iter_mut().map(Watch::has_seen).unzip();
+        if seen.into_iter().all(|seen| seen) {
             return Ok(Some(watched));
         }
-        if begun.elapsed() >= if drawn.is_some() { ENDS_WITHIN } else { at_most } {
+        if begun.elapsed() >= if before.iter().all(Option::is_none) { ENDS_WITHIN } else { at_most } {
             return Ok(None);
         }
-        let reported = look()?;
-        watched.least = watched.least.min(reported);
-        if drawn.is_some() && drawn == between_frames(caches) {
-            watched.between = Some(reported);
-        }
+        watched.least = watched.least.min(look()?);
         for (watch, before) in watched.each.iter_mut().zip(before) {
             // What began or ended meanwhile may not have been in the figure.
             if let Some((frame, takes, most)) = before.filter(|_| watch.under_way() == before) {
@@ -1138,7 +1146,7 @@ pub(crate) mod tests {
     }
 
     /// The phone has 40 items, 10 of which the caches hold, and a frame of the preview 12 as it is drawn. A busy one may take longer
-    /// to read its figure than that.
+    /// to read its figure than that, and the export begins at any moment of one or between two.
     #[test]
     fn an_export_beside_a_preview_that_plays_goes_by_what_its_frames_leave_and_the_caches_keep_what_it_shows() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
@@ -1153,14 +1161,16 @@ pub(crate) mod tests {
             figure
         };
         let previews = on(&CACHES, figure);
-        for milliseconds in [0, 2, 4, 8, 12, 20, 30] {
+        for (milliseconds, begins) in [0, 2, 4, 8, 12, 20, 30].into_iter().flat_map(|read| (0..50).step_by(7).map(move |begins| (read, begins))) {
             MILLISECONDS.store(milliseconds, Ordering::SeqCst);
             let cache = Cache::of(10, &CACHES);
             as_they_play(&previews, &HOLDS, 12, usize::MAX, || {
+                sleep(Duration::from_millis(begins));
+                let when = format!("read in {milliseconds} ms from {begins}");
                 let let_in = |items: usize| admit(&CACHES, figure, None, &bare(Compositor::Gpu, (items * ITEM) as u64, 2 * ITEM as u64));
                 let refused = let_in(15).map(drop).expect_err("18 are left as a frame is drawn, less twice the two its layers take");
-                assert!(refused.contains(&format!("reports {} bytes available", 14 * ITEM)), "read in {milliseconds} ms: {refused}");
-                let export = let_in(14).unwrap_or_else(|refused| panic!("a frame leaves it as many, read in {milliseconds} ms: {refused}"));
+                assert!(refused.contains(&format!("reports {} bytes available", 14 * ITEM)), "{when}: {refused}");
+                let export = let_in(14).unwrap_or_else(|refused| panic!("a frame leaves it as many, {when}: {refused}"));
                 assert_eq!((claimed(&export), cache.most(&CACHES)), (14 * ITEM, 12), "the caches have its layers beside those that are shown");
             });
         }
@@ -1240,6 +1250,133 @@ pub(crate) mod tests {
         assert_eq!(begun.elapsed().as_secs(), ENDS_WITHIN.as_secs(), "the end of that one would say no more");
     }
 
+    /// The phone has 40 items. A frame of the preview takes twelve, of which the figure never shows more than the four that the
+    /// compositor keeps. Something else takes eight as an export looks into one, or once it has.
+    #[test]
+    fn an_export_beside_a_preview_goes_by_what_there_is_as_it_is_let_in_and_not_by_what_there_was_as_it_looked() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(0);
+        static OF_ANOTHER: AtomicUsize = AtomicUsize::new(0);
+        static LOOKED: AtomicBool = AtomicBool::new(false);
+        static LATER: AtomicBool = AtomicBool::new(false);
+        let _time = clock::of_its_own();
+        let figure = || {
+            let holds = HOLDS.load(Ordering::SeqCst);
+            let drawn = holds == 12;
+            let looked = LOOKED.fetch_or(drawn, Ordering::SeqCst);
+            let takes = if drawn { !LATER.load(Ordering::SeqCst) } else { looked };
+            if takes {
+                OF_ANOTHER.store(8, Ordering::SeqCst);
+            }
+            let figure = phone(40 - holds.min(4) - OF_ANOTHER.load(Ordering::SeqCst), &CACHES);
+            // The last look into a frame, which that ends in, still shows what there was as it began.
+            sleep(Duration::from_millis(4));
+            figure
+        };
+        let previews = on(&CACHES, figure);
+        as_they_play(&previews, &HOLDS, 12, usize::MAX, || {
+            for later in [false, true] {
+                // So that the first it looks into is a whole one.
+                let before = frames(&previews);
+                until("a frame has ended", || frames(&previews) > before);
+                LATER.store(later, Ordering::SeqCst);
+                OF_ANOTHER.store(0, Ordering::SeqCst);
+                LOOKED.store(false, Ordering::SeqCst);
+                let refused = let_in(&CACHES, figure, 21, &mut |_, _| true).map(drop).expect_err("the next frame leaves 20");
+                assert!(refused.contains(&format!("reports {} bytes available", 20 * ITEM)), "{later}: {refused}");
+                assert_eq!(let_in(&CACHES, figure, 20, &mut |_, _| true).as_ref().map(claimed), Ok(20 * ITEM), "{later}");
+            }
+        });
+    }
+
+    /// Has the compositor of `previews` give back what it `holds` as it is to let go of that. Then it waits for the GPU, for longer than
+    /// an export is weighed.
+    fn gives_back(previews: &Previews, holds: &'static AtomicUsize) {
+        previews.begin(|| {
+            holds.store(0, Ordering::SeqCst);
+            sleep(Duration::from_millis(100));
+        });
+    }
+
+    /// The phone has 40 items. A frame of the preview takes twelve, of which the figure never shows more than the four that the
+    /// compositor keeps. As an export is weighed by one it saw, the compositor lets go of those for the next, which the CPU draws.
+    #[test]
+    fn an_export_leaves_the_next_frame_what_the_compositor_lets_go_of_as_it_is_weighed_by_one_it_saw() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(0);
+        static LOOKED: AtomicBool = AtomicBool::new(false);
+        static BY_THE_CPU: AtomicBool = AtomicBool::new(false);
+        let _time = clock::of_its_own();
+        let figure = || {
+            let holds = HOLDS.load(Ordering::SeqCst);
+            let figure = phone(40 - holds.min(4), &CACHES);
+            let weighs = LOOKED.fetch_or(holds == 12, Ordering::SeqCst) && holds < 12;
+            if !weighs {
+                // Few looks go into a frame.
+                sleep(Duration::from_millis(4));
+            } else if !BY_THE_CPU.swap(true, Ordering::SeqCst) {
+                // The next begins meanwhile.
+                sleep(Duration::from_millis(60));
+            }
+            figure
+        };
+        let previews = on(&CACHES, || Ok(u64::MAX));
+        gives_back(&previews, &HOLDS);
+        let drawn = |bytes| {
+            if !BY_THE_CPU.load(Ordering::SeqCst) {
+                return previews.takes(bytes, 0);
+            }
+            previews.has_the_compositor_let_go();
+            Some(previews.takes_on_the_cpu(bytes, 0))
+        };
+        let kept = |items: usize| if BY_THE_CPU.load(Ordering::SeqCst) { 0 } else { items.div_ceil(3) };
+        as_they_are_drawn(&previews, &drawn, kept, &HOLDS, 12, usize::MAX, || {
+            let refused = let_in(&CACHES, figure, 29, &mut |_, _| true).map(drop).expect_err("the next frame leaves 28");
+            assert!(refused.contains(&format!("reports {} bytes available", 28 * ITEM)), "{refused}");
+        });
+    }
+
+    /// The same where it saw none: one that was drawn before ends as it is weighed, after all the time it waits for that.
+    #[test]
+    fn an_export_that_saw_no_frame_leaves_the_next_what_the_compositor_lets_go_of_as_it_is_weighed() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(12);
+        static WAITED: AtomicBool = AtomicBool::new(false);
+        static BY_THE_CPU: AtomicBool = AtomicBool::new(false);
+        let _time = clock::of_its_own();
+        let figure = || {
+            let figure = phone(40 - HOLDS.load(Ordering::SeqCst).min(4), &CACHES);
+            if WAITED.load(Ordering::SeqCst) && !BY_THE_CPU.swap(true, Ordering::SeqCst) {
+                // That one ends and the next begins meanwhile.
+                sleep(Duration::from_millis(60));
+            }
+            figure
+        };
+        let previews = on(&CACHES, || Ok(u64::MAX));
+        gives_back(&previews, &HOLDS);
+        // From the first on the compositor keeps four.
+        drop(previews.takes(12 * ITEM as u64, 0));
+        let drawing = previews.takes(12 * ITEM as u64, 0);
+        std::thread::scope(|scope| {
+            let draws = scope.spawn(clock::beside(|| {
+                // After the last look but one.
+                sleep(2 * ENDS_WITHIN - LOOKS_EVERY / 2);
+                WAITED.store(true, Ordering::SeqCst);
+                until("it is weighed", || BY_THE_CPU.load(Ordering::SeqCst));
+                HOLDS.store(4, Ordering::SeqCst);
+                drop(drawing);
+                previews.has_the_compositor_let_go();
+                let _drawing = previews.takes_on_the_cpu(12 * ITEM as u64, 0);
+                HOLDS.store(12, Ordering::SeqCst);
+                sleep(ENDS_WITHIN);
+            }));
+            let answer = let_in(&CACHES, figure, 29, &mut |_, _| true).map(drop);
+            clock::end_of(draws).expect("it has drawn");
+            let refused = answer.expect_err("the next frame leaves 28");
+            assert!(refused.contains(&format!("reports {} bytes available", 28 * ITEM)), "{refused}");
+        });
+    }
+
     /// The phone has 40 items, 12 of which a frame that is drawn already holds, and each after it, with no time between two. An
     /// export whose memory is there goes on without the end of one, if on fewer threads.
     #[test]
@@ -1304,6 +1441,114 @@ pub(crate) mod tests {
         }
     }
 
+    /// The phone has 40 items, of which a frame takes twelve. As an export waits for another to end, the caches take on what they
+    /// may. Then comes a long frame that takes its memory late, and the other ends as it is drawn.
+    #[test]
+    fn an_export_that_waited_for_another_does_not_go_by_a_frame_it_saw_before_that_ended() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(0);
+        let _time = clock::of_its_own();
+        let figure = || phone(40 - HOLDS.load(Ordering::SeqCst), &CACHES);
+        let (cache, previews) = (Cache::of(0, &CACHES), on(&CACHES, figure));
+        let other = admit_while(&CACHES, figure, None, 10, &mut |_, _| true).expect("there is memory for it");
+        let (begun, holds_its_claim) = (Instant::now(), AtomicBool::new(false));
+        std::thread::scope(|scope| {
+            let draws = scope.spawn(clock::beside(|| {
+                while begun.elapsed() < 2 * ENDS_WITHIN {
+                    let drawing = previews.takes(12 * ITEM as u64, 0);
+                    HOLDS.store(12, Ordering::SeqCst);
+                    sleep(Duration::from_millis(10));
+                    HOLDS.store(4, Ordering::SeqCst);
+                    drop(drawing);
+                    sleep(Duration::from_millis(40));
+                }
+                while cache.takes_on_another(&CACHES) {}
+                let _drawing = previews.takes(12 * ITEM as u64, 0);
+                drop(other);
+                sleep(3 * ENDS_WITHIN);
+                let export = if holds_its_claim.load(Ordering::SeqCst) { 28 } else { 0 };
+                assert!(12 + cache.items() + export <= 40, "the caches hold {}, the export {export}", cache.items());
+            }));
+            let export = admit_while(&CACHES, figure, None, 28, &mut |_, _| true);
+            holds_its_claim.store(export.is_ok(), Ordering::SeqCst);
+            clock::end_of(draws).expect("the memory holds them all");
+        });
+    }
+
+    /// The phone has 40 items. A frame takes six, half of what it is counted at, so an export of 33 fits only by what one was seen to
+    /// leave. It waits for two others, the second of which holds ten and ends at any moment of its look once the first has ended.
+    #[test]
+    fn an_export_looks_at_a_preview_anew_where_another_ends_as_it_looks() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(0);
+        static OF_ANOTHER: AtomicUsize = AtomicUsize::new(0);
+        let _time = clock::of_its_own();
+        let figure = || phone(40 - HOLDS.load(Ordering::SeqCst) - OF_ANOTHER.load(Ordering::SeqCst), &CACHES);
+        let previews = on(&CACHES, figure);
+        let admit = |items| admit_while(&CACHES, figure, None, items, &mut |_, _| true);
+        let is_let_in = |after| {
+            let [first, second] = [(); 2].map(|()| admit(10).expect("there is memory for both"));
+            OF_ANOTHER.store(10, Ordering::SeqCst);
+            std::thread::scope(|scope| {
+                let export = scope.spawn(clock::beside(|| admit(33).map(drop)));
+                // By then it has looked for as long as it may, and waits for them alone.
+                sleep(2 * ENDS_WITHIN);
+                drop(first);
+                sleep(Duration::from_millis(after));
+                OF_ANOTHER.store(0, Ordering::SeqCst);
+                drop(second);
+                assert_eq!(clock::end_of(export).expect("it was answered"), Ok(()), "{after} ms after the first");
+            });
+        };
+        let takes_half = |bytes| previews.takes(2 * bytes, 0);
+        as_they_are_drawn(&previews, &takes_half, |_| 0, &HOLDS, 6, usize::MAX, || (0..160).step_by(10).for_each(is_let_in));
+    }
+
+    /// The phone has 40 items, of which a frame takes twelve. Something else has twelve as an export looks into one, and gives them back
+    /// as that is weighed by it. The platform takes longer to answer what there was before than an export waits for a preview.
+    #[test]
+    fn an_export_beside_a_preview_is_not_refused_for_the_time_the_figure_took_to_come() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(0);
+        static OF_ANOTHER: AtomicUsize = AtomicUsize::new(12);
+        static LOOKED: AtomicBool = AtomicBool::new(false);
+        let _time = clock::of_its_own();
+        let figure = || {
+            let holds = HOLDS.load(Ordering::SeqCst);
+            let figure = phone(40 - holds - OF_ANOTHER.load(Ordering::SeqCst), &CACHES);
+            if LOOKED.fetch_or(holds == 12, Ordering::SeqCst) && holds < 12 && OF_ANOTHER.swap(0, Ordering::SeqCst) > 0 {
+                sleep(2 * ENDS_WITHIN);
+            }
+            figure
+        };
+        let previews = on(&CACHES, || Ok(u64::MAX));
+        as_they_play(&previews, &HOLDS, 12, usize::MAX, || {
+            // No look comes at the moment a frame begins or ends.
+            sleep(Duration::from_micros(500));
+            LOOKED.store(false, Ordering::SeqCst);
+            assert_eq!(let_in(&CACHES, figure, 28, &mut |_, _| true).as_ref().map(claimed), Ok(28 * ITEM));
+        });
+    }
+
+    /// The platform takes as long to answer as it is from one frame to the next, so each figure has one in it.
+    #[test]
+    fn an_export_beside_a_preview_waits_no_longer_where_every_figure_takes_its_time() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HOLDS: AtomicUsize = AtomicUsize::new(0);
+        let _time = clock::of_its_own();
+        let figure = || {
+            let figure = phone(40 - HOLDS.load(Ordering::SeqCst), &CACHES);
+            sleep(Duration::from_millis(50));
+            figure
+        };
+        let previews = on(&CACHES, || Ok(u64::MAX));
+        as_they_play(&previews, &HOLDS, 12, usize::MAX, || {
+            let begun = Instant::now();
+            let_in(&CACHES, figure, 39, &mut |_, _| true).map(drop).expect_err("a frame leaves 28");
+            assert_eq!(begun.elapsed().as_secs(), 2 * ENDS_WITHIN.as_secs(), "{:?}", begun.elapsed());
+        });
+    }
+
     #[test]
     fn an_export_looks_into_a_whole_frame_of_a_preview_and_not_into_the_rest_of_one() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
@@ -1356,9 +1601,20 @@ pub(crate) mod tests {
         let _time = clock::of_its_own();
         let previews = on(&CACHES, || Ok(u64::MAX));
         let draws = || previews.takes(12 * ITEM as u64, 0);
-        // What is reported before it is drawn and then, of which something else may have taken a part. A frame that is drawn within
-        // one look is reported as any.
-        let left = [(1, 36, 36), (1, 36, 28), (SHOWS_AFTER - 1, 36, 28), (1, 36, 20), (SHOWS_AFTER, 36, 30)].map(|(looks, between, within)| {
+        // What is reported as it is drawn and after it, of 36 before, or that the next is drawn by then. Something else may have
+        // taken a part of it. A frame that is drawn within one look is reported as any.
+        let reported = [
+            (1, 36, Some(36)),
+            (1, 28, Some(36)),
+            (SHOWS_AFTER - 1, 28, Some(36)),
+            (1, 20, Some(36)),
+            (1, 28, Some(28)),
+            (1, 36, Some(28)),
+            (1, 36, None),
+            (SHOWS_AFTER, 30, Some(36)),
+            (SHOWS_AFTER, 30, None),
+        ];
+        let left = reported.map(|(looks, within, after)| {
             drop(draws());
             let (mut looked, mut drawing) = (0, None);
             let watched = as_they_draw(&CACHES, Instant::now(), ENDS_WITHIN, || {
@@ -1371,11 +1627,11 @@ pub(crate) mod tests {
                     _ => {}
                 }
                 looked += 1;
-                Ok(if looked == 1 { between } else { within } * ITEM as u64)
+                Ok(if looked == 1 { 36 } else { within } * ITEM as u64)
             });
-            watched.expect("the memory is read").expect("a frame has ended").leave() / ITEM as u64
+            watched.expect("the memory is read").expect("a frame has ended").leave(after.map(|items| items * ITEM as u64)) / ITEM as u64
         });
-        assert_eq!(left, [28, 28, 28, 20, 30], "one that was shown is taken at what it was shown to take");
+        assert_eq!(left, [28, 28, 28, 20, 20, 20, 28, 30, 30], "one that was shown is taken at what it was shown to take");
     }
 
     /// The CPU makes its layers in so many items and the GPU puts them together in so many, with so many looks into each. The
@@ -1402,7 +1658,7 @@ pub(crate) mod tests {
                 looked += 1;
                 Ok(40 * ITEM as u64)
             });
-            let left = watched.expect("the memory is read").expect("a frame has ended").leave();
+            let left = watched.expect("the memory is read").expect("a frame has ended").leave(Some(40 * ITEM as u64));
             let the_next = go_on_as_one_is_weighed(&CACHES).expect("it goes on");
             (frames(&previews) - before, 40 - left / ITEM as u64, the_next / ITEM as u64)
         });

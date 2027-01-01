@@ -846,6 +846,10 @@ struct Reading {
     second: u64,
     /// What the compositors of previews kept both before and after that, which the figures lack.
     kept: u64,
+    /// What they let go of meanwhile, which the figures may have as available.
+    let_go: u64,
+    /// The second figure where no preview drew a frame as it was read, so that it has none in it.
+    between: Option<u64>,
 }
 
 impl Reading {
@@ -876,13 +880,6 @@ impl Reading {
     fn no_more_than(&self, figure: u64) -> Self {
         Self { first: self.first.min(figure), second: self.second.min(figure), ..*self }
     }
-}
-
-/// What an export that is weighed saw of the previews that go on: the least the platform reported as each drew a whole frame,
-/// all of them at once, and those it saw.
-struct Seen {
-    least: u64,
-    previews: previews::Watched,
 }
 
 /// What an export was let in with, for every job made of it. Its drop is the export's end.
@@ -977,35 +974,53 @@ impl PooledExporter {
     /// waits is weighed afresh at every look, by this one rule whether the caches have made it a room or not.
     fn weigh(&self, frame: &Frame, lasting: u64, cores: usize, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<(usize, u64, Place), String> {
         let need = frame_need(frame);
-        let begun = Instant::now();
+        let mut begun = Instant::now();
         let mut lasting = lasting;
         // Its place once the caches were asked for its memory, whether they have made the whole of its room or a part, and
         // whether they were asked again.
         let mut asked: Option<(Place, bool)> = None;
-        // What was left as the previews that go on last drew a frame, and whether that was looked at since the last weighing.
-        let (mut seen, mut afresh): (Option<Seen>, bool) = (None, false);
+        // The previews that go on as they last drew a frame, and whether that was looked at since the last weighing.
+        let (mut seen, mut afresh): (Option<previews::Watched>, bool) = (None, false);
         // Since when nothing was on its way that a look at them would have missed, and what the other exports claimed then.
         let (mut looks_from, mut claimed_then) = (begun, 0);
+        // The longest that the figure took to come.
+        let mut slowest = Duration::ZERO;
         loop {
             let mut rooms = rooms();
             // Before the figure is read, since a preview that rests gives up its place for this one.
             let playing = previews::go_on_as_one_is_weighed(self.caches);
-            let (previewed, drawn) = (playing.is_some(), previews::between_frames(self.caches));
+            let previewed = playing.is_some();
             // All but its own claim, which its place stands for.
             let claimed = room_beside(&rooms, self.caches).map_or(0, |room| room.sums().claimed);
             let others = claimed.saturating_sub(asked.as_ref().map_or(0, |(place, _)| place.claim.bytes));
-            // What was seen as another export held its memory is less than there is now by that.
-            if others < claimed_then || self.known_before().is_some() {
+            // What was seen as another export held its memory is less than there is now by that, and more by what the caches took on
+            // meanwhile, which may have been minutes.
+            if others < claimed_then {
+                (seen, afresh) = (None, false);
+            }
+            let may_show = self.known_before().is_some();
+            if others < claimed_then || may_show {
                 looks_from = Instant::now();
             }
             claimed_then = others;
             // The platform counts as the app's the freed memory its allocator keeps. It is asked for that after the count,
             // so that no memory is in neither, and once: it has nothing more to give for the second figure.
+            let asks = Instant::now();
             let reading = self.read(give_back_freed_memory).map_err(|why| unread(frame, &why))?;
+            // What the slowest figure took to come is no time that was waited, since it does not have what there is only since then. That
+            // of them all would have no bound, where each has a frame in it.
+            let took = asks.elapsed();
+            let later = took.saturating_sub(slowest);
+            slowest = slowest.max(took);
+            begun += later;
+            looks_from += later;
             let all = reading.all();
             // Between two frames of a preview the platform reports what the next one takes as available.
             let reading = match playing {
-                Some(takes) => reading.no_more_than(seen.as_ref().map_or_else(|| reading.reported().saturating_sub(takes), |seen| seen.least)),
+                Some(takes) => reading.no_more_than(match &seen {
+                    Some(seen) => seen.leave(reading.between),
+                    None => reading.between.unwrap_or_else(|| reading.reported()).saturating_sub(takes.saturating_add(reading.let_go)),
+                }),
                 None => reading,
             };
             let (reported, least, most) = (reading.reported(), reading.least(), reading.most());
@@ -1023,10 +1038,10 @@ impl PooledExporter {
             let for_all = for_frames(least.saturating_sub(taken).saturating_sub(for_a_preview), self.caches.budget());
             let threads = pool_size(available.min(for_all), frame, asked.as_ref().map_or(cores, |_| 1));
             let fits = refusal(available, frame, threads).is_none();
-            // Where none was seen, one that was drawn as the figure was read may have been taken off twice. Its end tells.
-            let at_most = if fits || seen.is_some() { previews::ENDS_WITHIN } else { 2 * previews::ENDS_WITHIN };
-            let between = drawn.is_some() && drawn == previews::between_frames(self.caches);
-            let ends_within = if between { previews::ENDS_WITHIN } else { at_most };
+            // Where it cannot tell yet what they take, one that was drawn as the figure was read may have been taken off twice. Its end tells.
+            let showed = seen.as_ref().is_some_and(|seen| seen.may_lack() == 0);
+            let at_most = if fits || showed { previews::ENDS_WITHIN } else { 2 * previews::ENDS_WITHIN };
+            let ends_within = if reading.between.is_some() { previews::ENDS_WITHIN } else { at_most };
             // Where not every thread has its room beside the most a frame of theirs may take, what one does take decides.
             if previewed && !std::mem::take(&mut afresh) && !(fits && threads == cores) && looks_from.elapsed() < ends_within {
                 drop(rooms);
@@ -1036,7 +1051,7 @@ impl PooledExporter {
             if fits {
                 // Let in on what smaller frames left, it leaves none for a larger one: such a preview is weighed by its place, or
                 // looked at once more.
-                if previewed && seen.take_if(|seen| !seen.previews.hold(self.caches)).is_some() {
+                if previewed && seen.take_if(|seen| !seen.hold(self.caches)).is_some() {
                     continue;
                 }
                 let shown = if previewed { reading.held.min(reading.holds) } else { 0 };
@@ -1045,7 +1060,7 @@ impl PooledExporter {
             // The least the export may take: one frame, and what lasts beside it.
             let least_claim = need.saturating_add(lasting);
             // A preview leaves its memory as it ends, which one that plays may never do.
-            let on_its_way = self.known_before().is_some() || previewed && begun.elapsed() < ends_within;
+            let on_its_way = may_show || self.known_before().is_some() || previewed && begun.elapsed() < ends_within;
             // The figure may rise by less than the caches let go of, as something else takes some of it, and a render may
             // hold a part of the room. So they are asked once more where nothing is on its way that might do, and for all
             // they hold: each asking may take the whole time a figure has to show it, so there is no third.
@@ -1095,21 +1110,20 @@ impl PooledExporter {
         }
     }
 
-    /// What the platform reports as each preview that goes on draws a whole frame, or `None` where one has not by the time an
-    /// export waits for it that looks at them since `begun`, or within `at_most` where a frame is drawn by then.
+    /// The previews that go on as each draws a whole frame, or `None` where one has not by the time an export waits for it that
+    /// looks at them since `begun`, or within `at_most` where a frame is drawn by then.
     fn seen_as_previews_draw(
         &self,
         frame: &Frame,
         begun: Instant,
         at_most: Duration,
         progress: &mut dyn FnMut(u64, u64) -> bool,
-    ) -> Result<Option<Seen>, String> {
+    ) -> Result<Option<previews::Watched>, String> {
         let mut wants = now_and_then(progress);
-        let previews = previews::as_they_draw(self.caches, begun, at_most, || {
+        previews::as_they_draw(self.caches, begun, at_most, || {
             let reported = (self.memory)().map_err(|why| unread(frame, &why))?;
             wants().map(|()| reported)
-        })?;
-        Ok(previews.map(|previews| Seen { least: previews.leave(), previews }))
+        })
     }
 
     /// What there was known to be before the memory that was let go of last, for as long as the platform may still count that
@@ -1124,8 +1138,11 @@ impl PooledExporter {
         let (held, before) = (held_by(self.caches), previews::kept(self.caches));
         counted();
         let first = (self.memory)()?;
-        let (holds, second) = (held_by(self.caches), (self.memory)()?);
-        Ok(Reading { held, first, holds, second, kept: before.min(previews::kept(self.caches)) })
+        let (holds, drawn) = (held_by(self.caches), previews::between_frames(self.caches));
+        let second = (self.memory)()?;
+        let between = drawn.filter(|_| drawn == previews::between_frames(self.caches)).map(|_| second);
+        let kept = before.min(previews::kept(self.caches));
+        Ok(Reading { held, first, holds, second, kept, let_go: before - kept, between })
     }
 
     /// Leaves the caches what has shown of the memory that was missing as the last export beside `room` was let in, or that
@@ -3258,6 +3275,36 @@ pub(crate) mod tests {
             },
         )
         .expect("the frame is not refused for what another thread is doing");
+    }
+
+    /// The phone has 40 items, 30 of which another export had, more than the twelve it claimed. It ended before this one is weighed, or
+    /// ends as the platform answers what there was before. That takes longer than an export waits for them to show.
+    #[test]
+    fn an_export_is_not_refused_by_a_figure_from_before_the_memory_of_another_showed() {
+        static CACHES: Accountant = Accountant::new(40 * ITEM);
+        static HELD: AtomicUsize = AtomicUsize::new(0);
+        static ASKED: AtomicUsize = AtomicUsize::new(0);
+        static OTHER: Mutex<Option<PooledExporter>> = Mutex::new(None);
+        let _time = clock::of_its_own();
+        let figure = || {
+            let figure = phone(40 - HELD.load(Ordering::SeqCst), &CACHES);
+            // The second of the two that it is weighed by.
+            if ASKED.fetch_add(1, Ordering::SeqCst) == 1 {
+                sleep(2 * SOON);
+                drop(OTHER.lock().unwrap().take());
+                HELD.store(0, Ordering::SeqCst);
+            }
+            figure
+        };
+        let let_in = |items| admit_while(&CACHES, figure, Some(SOON), items, &mut |_, _| true);
+        // None had ended before the first.
+        for ended in [false, true] {
+            *OTHER.lock().unwrap() = Some(let_in(12).expect("there is memory for it"));
+            drop(ended.then(|| OTHER.lock().unwrap().take()));
+            HELD.store(30, Ordering::SeqCst);
+            ASKED.store(0, Ordering::SeqCst);
+            assert_eq!(let_in(40).as_ref().map(claimed), Ok(40 * ITEM), "it had ended: {ended}");
+        }
     }
 
     /// The allocator keeps what the caches let go of for a while, and the platform counts it as the app's: a frame that

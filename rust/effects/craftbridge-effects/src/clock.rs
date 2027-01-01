@@ -145,6 +145,12 @@ pub(crate) mod of_a_test {
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     pub(crate) struct Instant(time::Instant);
 
+    impl std::ops::AddAssign<Duration> for Instant {
+        fn add_assign(&mut self, time: Duration) {
+            self.0 += time;
+        }
+    }
+
     impl Instant {
         pub(crate) fn now() -> Self {
             Self(Time::here().0.map_or_else(time::Instant::now, |clock| clock.begun + clock.times().now))
