@@ -56,14 +56,30 @@ pub(crate) mod tests {
     use super::HOLDER;
     use crate::lock_run::tests::Monitored;
     use crate::scratch::{Scratch, xtask_binary};
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
+
+    /// The address of the repository on GitHub, as a release names it.
+    pub(crate) const PUBLISHED: &str = "https://github.com/ChristopherLinnett/craftbridge";
+
+    /// The repository that stands for the one on GitHub in a run of [`staging`], with no release but what a test
+    /// pushes there.
+    pub(crate) fn github(scratch: &Scratch) -> PathBuf {
+        let github = scratch.0.join("github.git");
+        if !github.exists() {
+            crate::git::output(&scratch.0, &["init", "-q", "--bare", "github.git"]).unwrap();
+        }
+        github
+    }
 
     /// `tools/release.sh --stage` of `repository`, told that it runs under the repository's release lock, whose
     /// holder is the process that starts it: this test's. It starts as a hook of some other repository would
-    /// start it, one that is not there, so a git of the run's that looked for its repository there would fail.
+    /// start it, one that is not there, so a git of the run's that looked for its repository there would fail. Its
+    /// git finds [`github`] at the address the repository has on GitHub, by the user's configuration, the one the
+    /// run leaves as it is handed in, and reads none of this machine's.
     pub(crate) fn staging(scratch: &Scratch, repository: &Path) -> Command {
         scratch.mkdir("tmp");
+        scratch.write("gitconfig", format!("[url \"{}\"]\n\tinsteadOf = {PUBLISHED}.git\n", github(scratch).display()));
         // The script names the lock by the hash of the repository's git folder.
         let git_folder = std::fs::canonicalize(repository.join(".git")).unwrap();
         scratch.write("git-folder", git_folder.to_string_lossy().as_bytes());
@@ -74,6 +90,7 @@ pub(crate) mod tests {
             .arg(repository)
             .env("TMPDIR", scratch.0.join("tmp"))
             .env("GIT_DIR", scratch.0.join("the-callers/.git"))
+            .envs([("GIT_CONFIG_NOSYSTEM", "1".into()), ("GIT_CONFIG_GLOBAL", scratch.0.join("gitconfig"))])
             .env("CRAFTBRIDGE_SIMULATOR_LOCKS", scratch.0.join("locks"))
             .env(HOLDER, format!("{}:{}", String::from_utf8(lock).unwrap().trim(), std::process::id()));
         run

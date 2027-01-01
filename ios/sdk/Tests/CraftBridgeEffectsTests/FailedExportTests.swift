@@ -16,15 +16,32 @@ private let blockedPicture = "frame_00150.png"
 /// What the other writer puts at ``blockedPicture``, which a failed export must leave as it was.
 private let othersPicture = Data("another writer's picture".utf8)
 
-/// The scene a failing export renders: ten pictures a second for twenty seconds, big enough that the render
-/// is still writing when the export reports, and the folder `into` holding the earlier file at
-/// ``blockedPicture``.
+/// Changes `picture`, as another writer, once an export reads the file at `lut`, a pipe this makes. An export that
+/// reads a pipe waits there for its writer, so the picture changes after the export began and before it ends,
+/// however quickly it renders. An export that never reads it leaves the picture as it is.
+private func changePicture(at picture: URL, onceAnExportReads lut: URL) throws {
+    let pipe = lut.path(percentEncoded: false)
+    try #require(mkfifo(pipe, 0o600) == 0, "no pipe could be made at \(pipe): \(String(cString: strerror(errno)))")
+    Thread.detachNewThread {
+        let writer = open(pipe, O_WRONLY)
+        try? othersPicture.write(to: picture)
+        // The pipe goes before its reader goes on, so a second look at it finds no file, rather than a pipe nobody
+        // writes to, which would hold the export for ever.
+        unlink(pipe)
+        close(writer)
+    }
+}
+
+/// The scene a failing export renders: ten pictures a second for twenty seconds, and the folder `into` holding the
+/// earlier file at ``blockedPicture``, which another writer changes half way through the sequence.
 private struct Failing {
     let into: URL
     let blocked: URL
 
-    /// The scene on `engine`. A scene that is `blocking` no picture has a sequence of `seconds` seconds, which
-    /// never fails, so a stop has time to reach it.
+    /// The scene on `engine`. A scene that is not `blocking` has a sequence of `seconds` seconds, which
+    /// never fails, so a stop has time to reach it. A `blocking` one shows, in the picture at ten seconds alone, a
+    /// layer whose effect reads a file, which is how the other writer knows that the sequence is being rendered: a
+    /// movie of the first second never reads it. The picture is the same without that file.
     init(on engine: EffectsEngine, in container: URL, seconds: Int = 20, blocking: Bool = true) async throws {
         _ = try await engine.run([
             (
@@ -40,6 +57,19 @@ private struct Failing {
         try FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)
         if blocking {
             try Data("an earlier picture".utf8).write(to: blocked)
+            let lut = container.appending(path: "look.cube")
+            _ = try await engine.run([
+                (command: "layer.newSolid", params: ["name": "Look", "color": "#808080"]),
+                (command: "layer.timing", params: ["layers": ["Look"], "in": 10, "out": 10.1]),
+                (command: "effect.apply", params: ["layers": ["Look"], "effect": "Apply Color LUT"]),
+                (
+                    command: "prop.set",
+                    params: [
+                        "layer": "Look", "path": "effects/#1/lut", "value": .string(lut.path(percentEncoded: false)),
+                    ]
+                ),
+            ])
+            try changePicture(at: blocked, onceAnExportReads: lut)
         }
     }
 
@@ -51,13 +81,6 @@ private struct Failing {
     /// Whether a picture of the sequence is being rendered.
     var isRendering: Bool {
         rendering(in: into).contains { $0.lastPathComponent.hasPrefix("frame_") }
-    }
-
-    /// Changes the blocked picture, as another writer, once the export renders the sequence.
-    func change() {
-        if isRendering {
-            try? othersPicture.write(to: blocked)
-        }
     }
 
     /// Queues a movie of one second, then the sequence the render cannot finish.
@@ -120,8 +143,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
         let (engine, container, shutDown) = try await startedEngine()
         defer { removeRunFolder(container) }
         let failing = try await Failing(on: engine, in: container)
-        let export = try await engine.export(
-            to: failing.into.appending(path: "frame.png"), format: .png, progress: { _, _, _ in failing.change() })
+        let export = try await engine.export(to: failing.into.appending(path: "frame.png"), format: .png)
         let ending = try await Ending(export)
 
         guard case .CommandFailed? = ending.failure else {
@@ -146,7 +168,7 @@ private func underFileSizeLimit<T>(of bytes: rlim_t, _ body: () async throws -> 
         let failing = try await Failing(on: engine, in: container)
         let movie = try await failing.queueMovieThenSequence(on: engine)
 
-        let export = try await engine.job("export", ["queue": true], progress: { _, _, _ in failing.change() })
+        let export = try await engine.job("export", ["queue": true])
         let ending = try await Ending(export)
 
         guard case .CommandFailed? = ending.failure else {

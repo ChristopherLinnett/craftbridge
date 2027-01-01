@@ -62,10 +62,12 @@
 # version from `version`, which one step reads once and no
 # step can change, so a release runs this one script start to finish and no step moves for their coming.
 #
-# A release's sizes are recorded in its tag, as the tag's message, which the next release reads back:
-# nothing is published yet, so no release stands anywhere but in the repository's tags, and the tag is
-# what the owner pushes to publish the release, so the sizes travel with it and are kept nowhere else by
-# hand. A release more than 10 % larger in any artifact than the newest release before it flags that
+# Which releases stand, GitHub says: the run asks it for the tags it holds, and is refused, naming the fetch
+# that mends it, in a repository that lacks one of them. The run fetches nothing itself.
+#
+# A release's sizes are recorded in its tag, as the tag's message, which the next release reads back: the
+# tag is what the owner pushes to publish the release, so the sizes travel with it and are kept nowhere else
+# by hand. A release more than 10 % larger in any artifact than the newest release before it flags that
 # artifact in the release's notes with both sizes (plan §9), the first release says it has no previous
 # one, and a previous release whose tag records no readable sizes fails the run before anything is built,
 # so before the tag.
@@ -368,10 +370,24 @@ split_version() {
 
 # The release the repository's tags hold as the newest, or none. Tags are exactly X.Y.Z (AGENTS.md §11);
 # any other tag names no release, and the script has no history but these.
+#
+# The repository's tags are all of them only once GitHub's are among them. A release's tag names a commit no
+# branch holds, so no plain fetch brings it, and a repository nobody asked for it in would read a published
+# version as one that never was. GitHub is asked at its address, since the repository's `origin` may be another's,
+# and by nobody in particular, since anybody may read it: a question for a sign-in would only hold the run.
 has_release=0
 newest_major="" newest_minor="" newest_patch=""
 reading_the_releases() {
-  local tag
+  local published id tag unfetched=()
+  published="$(GIT_TERMINAL_PROMPT=0 git -C "$src" ls-remote --tags --refs "$repository_url.git")" ||
+    fail "git could not read which releases stand at $repository_url, and a version is the next one after them: run this again where git reaches it"
+  while read -r id tag; do
+    tag="${tag#refs/tags/}"
+    split_version "$tag" || continue
+    [ "$(git -C "$src" rev-parse -q --verify "refs/tags/$tag")" = "$id" ] || unfetched+=("+refs/tags/$tag:refs/tags/$tag")
+  done <<<"$published"
+  [ "${#unfetched[@]}" = 0 ] ||
+    fail "$src does not hold every release tag as it stands at $repository_url: run \`$(printf 'git -C %q fetch --no-tags %s' "$src" "$repository_url.git")$(printf ' %s' "${unfetched[@]}")\`, then this again"
   while IFS= read -r tag; do
     split_version "$tag" || continue
     if [ "$has_release" = 0 ] || [ "$X1" -gt "$newest_major" ] ||
@@ -559,12 +575,12 @@ checking_the_version_against_the_releases() {
 }
 
 # The release before this one, read before anything is built: what each of its artifacts weighed, as its
-# tag's message records it (recording_a_size). A release's tag is the only place a release stands until
-# it is published, and the owner publishes it by pushing that tag, so the sizes ride along with it and no
-# second list of them is kept. A previous release whose tag cannot answer sizes — a tag with no message,
-# which `git tag --list` would answer with the commit's own, a message that is not a record of sizes, a
-# line the record's rule refuses (adding_a_size) — fails the run here, since a release that quietly
-# compared against nothing would flag nothing, which is what a release with no growth looks like.
+# tag's message records it (recording_a_size). The owner publishes a release by pushing its tag, so the
+# sizes ride along with it and no second list of them is kept. A previous release whose tag cannot answer
+# sizes — a tag with no message, which `git tag --list` would answer with the commit's own, a message that is
+# not a record of sizes, a line the record's rule refuses (adding_a_size) — fails the run here, since a
+# release that quietly compared against nothing would flag nothing, which is what a release with no growth
+# looks like.
 previous_version="" previous_sizes=""
 reading_the_previous_sizes() {
   local message first rest key bytes

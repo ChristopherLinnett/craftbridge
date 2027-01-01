@@ -11,6 +11,7 @@ use crate::frames::{FrameBytes, PixelFormat};
 use crate::gpu::{GpuChoice, Retirement};
 use crate::gpu_lifecycle::{GpuLifecycle, Slot};
 use crate::journal::{Journal, Recovery};
+use crate::platform::autorelease::pooled;
 use crate::platform::cpu;
 use crate::platform::memory::{give_back_freed_memory, give_back_freed_memory_when_it_runs_short};
 use crate::preview::{Attaching, SurfaceMaker};
@@ -1280,11 +1281,14 @@ fn next_message(pending: &mut VecDeque<Message>, incoming: &Receiver<Message>, r
 /// own guard does. Only an unwinding panic can be caught: one raised while another unwinds, by a
 /// destructor in the app's own cleanup, is an abort Rust itself makes, before any guard runs.
 ///
+/// What Apple's frameworks put aside to be let go of later goes as `work` ends, panicking or not, and so before
+/// its caller is answered: an app that heard its detach answered finds its layer let go of.
+///
 /// # Errors
 ///
 /// `Internal` when `work` panics.
 pub fn guarded<T>(work: impl FnOnce() -> T) -> Result<T> {
-    panic::catch_unwind(AssertUnwindSafe(work)).map_err(|caught| {
+    pooled(|| panic::catch_unwind(AssertUnwindSafe(work))).map_err(|caught| {
         // Reading the payload drops it, and its drop is app code as well, run after the guard above
         // has returned: one that panics again is caught here, and what it panicked with is leaked
         // rather than dropped a third time.
@@ -2071,6 +2075,29 @@ mod tests {
         assert_eq!(call(&engine, "value_get").unwrap(), Value::from(7));
         assert_eq!(call(&engine, "echo").unwrap(), Value::Null);
         engine.close().unwrap();
+    }
+
+    /// What an Apple framework puts aside on the engine's thread is let go of as the call ends, whether it answers
+    /// or panics, and not as the thread does: a preview's layer, which a drawable puts aside as it goes, is free
+    /// once its detach is answered, with the engine still running.
+    #[cfg(target_vendor = "apple")]
+    #[test]
+    fn what_a_call_puts_aside_is_let_go_of_as_the_call_ends() {
+        use objc2::rc::{Retained, Weak};
+        use objc2::runtime::NSObject;
+
+        for panics in [false, true] {
+            let mut aside = Weak::default();
+            let ended = guarded(|| {
+                let object = NSObject::new();
+                aside = Weak::from_retained(&object);
+                let _ = Retained::autorelease_ptr(object);
+                assert!(aside.load().is_some(), "the object was let go of at once, so nothing was put aside");
+                assert!(!panics, "the call's own panic");
+            });
+            assert_eq!(ended.is_err(), panics, "{ended:?}");
+            assert!(aside.load().is_none(), "the object is held past the call that put it aside");
+        }
     }
 
     /// A panic that lands in the middle of a mutation leaves the session as the panic left it — the
