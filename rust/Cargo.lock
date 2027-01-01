@@ -1578,6 +1578,7 @@ dependencies = [
  "craftbridge-process",
  "libc",
  "mach2",
+ "objc2",
  "objc2-core-foundation",
  "objc2-core-text",
  "oneshot",

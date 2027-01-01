@@ -8,7 +8,7 @@
 //! and the Swift package is this tree's, so a manifest the script cannot carry to a repository's root fails
 //! here, in the change that writes it, and not at a release.
 
-use crate::release_lock::tests::staging;
+use crate::release_lock::tests::{PUBLISHED as REPOSITORY, github, staging};
 use crate::scratch::{Scratch, Withheld, copy_tree, xtask_binary};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
@@ -19,7 +19,6 @@ use std::sync::mpsc;
 
 const VERSION: &str = "0.1.0";
 const GROUP: &str = "io.github.christopherlinnett.craftbridge";
-const REPOSITORY: &str = "https://github.com/ChristopherLinnett/craftbridge";
 /// The one row of the release's changelog.
 const ROW: &str = "- The first of everything.";
 
@@ -310,8 +309,7 @@ fn a_staged_release_is_what_its_places_its_tag_and_its_commands_say() {
     let signed_in = signed_in.try_recv().unwrap_or_else(|_| panic!("the push signed in with nothing: {}", String::from_utf8_lossy(&refused.stderr)));
     // `x-access-token:the token of ChristopherLinnett`, as HTTP's basic scheme writes it.
     assert_eq!(signed_in, "Basic eC1hY2Nlc3MtdG9rZW46dGhlIHRva2VuIG9mIENocmlzdG9waGVyTGlubmV0dA==", "the push signed in as another account");
-    release.git(&["init", "-q", "--bare", "../origin"]);
-    let origin = release.scratch.0.join("origin");
+    let origin = github(&release.scratch);
     let ran = release.published(commands, &origin.display().to_string());
     assert!(ran.status.success(), "{commands:?}: {}", String::from_utf8_lossy(&ran.stderr));
     let pushed = crate::git::output(&origin, &["for-each-ref", "--format=%(refname) %(*objectname)"]).unwrap();
@@ -327,6 +325,37 @@ fn a_staged_release_is_what_its_places_its_tag_and_its_commands_say() {
     uploaded.sort();
     assert_eq!(uploaded, names(&assets), "the second command uploads every asset once");
     assert!(std::fs::read_to_string(notes).unwrap().ends_with(&format!("\n### Added\n\n{ROW}\n")), "the notes quote the rows");
+}
+
+/// A release GitHub holds and the repository does not, or holds under another tag, is never read as one that is
+/// not there: the run is refused with the command that brings the tag as it is published, and reads it once that
+/// has run. A run that cannot ask GitHub is refused too, and not taken for the first release.
+#[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "the release asks for swift before it starts, which only macOS has")]
+fn a_published_release_the_repository_lacks_is_refused_naming_its_fetch() {
+    let release = Release::planted("release-unfetched", &[]);
+    let origin = github(&release.scratch);
+    release.git(&["-c", "user.name=another", "-c", "user.email=another@invalid", "tag", "-a", "-m", "The first release", VERSION]);
+    release.git(&["push", "-q", &origin.display().to_string(), &format!("refs/tags/{VERSION}"), "HEAD:refs/tags/no-release"]);
+    release.git(&["tag", "-d", VERSION]);
+    let fetched = || {
+        let run = release.stage();
+        let said = run.said.trim_end();
+        assert!(!run.passed && said.contains(&format!("does not hold every release tag as it stands at {REPOSITORY}: run `git -C ")), "{said}{}", run.errors);
+        let command = said.split('`').nth(1).unwrap();
+        let ran = release.published(&[command], &origin.display().to_string());
+        assert!(ran.status.success(), "{command}: {}", String::from_utf8_lossy(&ran.stderr));
+        let now = release.stage().said;
+        assert!(now.contains(&format!("{VERSION} is tagged already: a version releases once")), "after `{command}`: {now}");
+        assert_eq!(release.git(&["tag", "--list"]), VERSION, "the command brought a tag that names no release");
+    };
+    fetched();
+    release.git(&["tag", "--force", VERSION, "HEAD"]);
+    fetched();
+
+    release.git(&["tag", "-d", VERSION]);
+    std::fs::remove_dir_all(origin.join("refs")).unwrap();
+    release.is_refused(&format!("git could not read which releases stand at {REPOSITORY}"));
 }
 
 /// Notes that would be longer than GitHub takes, which would refuse the release after its tag was pushed, name

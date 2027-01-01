@@ -6,6 +6,8 @@
 package io.github.christopherlinnett.craftbridge.effects
 
 import android.content.Context
+import android.system.Os
+import android.system.OsConstants
 import io.github.christopherlinnett.craftbridge.core.CancelledException
 import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.CraftColor
@@ -69,16 +71,52 @@ internal suspend fun EffectsEngine.solidScene(
     return comp
 }
 
-/** Changes the picture at [BLOCKED_PICTURE], as another writer, once an export renders the sequence in [into]. */
-private fun changeOnceRendering(into: File) {
-    if (isRendering(into)) File(into, BLOCKED_PICTURE).writeText(OTHERS_PICTURE)
+/**
+ * Makes [lut] a pipe and, as another writer, changes the picture at [picture] once an export reads that pipe: an
+ * export that reads a pipe waits there for its writer, so the picture changes after the export began and before it
+ * ends, however quickly it renders. The writer waits at its open for that read until it comes; an export that never
+ * reads the pipe leaves the picture as it is. What this answers ends the writer, whether an export came to it or not,
+ * and returns once it has ended.
+ */
+private fun changePictureOnceRead(
+    picture: File,
+    lut: File,
+): () -> Unit {
+    Os.mkfifo(lut.path, 384)
+    val writer =
+        Thread {
+            runCatching {
+                // The open waits here for the export to read the pipe; nothing is written into it, so the read finds an
+                // empty file, which the engine reads as no LUT and renders on through.
+                val readerWaited = Os.open(lut.path, OsConstants.O_WRONLY, 0)
+                try {
+                    picture.writeText(OTHERS_PICTURE)
+                } finally {
+                    // The reader goes on whether the picture could be written or not. The pipe goes before that, so a second
+                    // look at it finds no file, rather than a pipe nobody writes to, which would hold the export for ever.
+                    lut.delete()
+                    Os.close(readerWaited)
+                }
+            }
+            // A writer that could not write leaves the picture unchanged, which the check after the export refuses.
+        }
+    writer.start()
+    return {
+        // A writer that still waits goes on once anybody reads. One that went on has taken the pipe away, or is about to.
+        val reader = runCatching { Os.open(lut.path, OsConstants.O_RDONLY or OsConstants.O_NONBLOCK, 0) }.getOrNull()
+        writer.join()
+        reader?.let(Os::close)
+    }
 }
 
 /**
  * Runs [check] on an engine holding a composition of ten pictures a second for twenty seconds, big enough that a
  * render is still writing when the export reports, and on the folder `into` holding an earlier file at
- * [BLOCKED_PICTURE]. A scene that is not [blocking] has no such file and lasts [seconds] seconds, so a sequence of
- * it renders on for as long as a stop needs to reach it. The folder is removed when it ends.
+ * [BLOCKED_PICTURE], which another writer changes half way through the sequence. A `blocking` scene shows, in the
+ * picture at ten seconds alone, a layer whose effect reads a file, which is how the other writer knows that the
+ * sequence is being rendered: a movie of the first second never reads it. A scene that is not [blocking] has no
+ * such file and lasts [seconds] seconds, so a sequence of it renders on for as long as a stop needs to reach it.
+ * The folder is removed when it ends.
  */
 private suspend fun failingScene(
     context: Context,
@@ -87,20 +125,35 @@ private suspend fun failingScene(
     blocking: Boolean = true,
     check: suspend (engine: EffectsEngine, into: File, comp: JSONValue) -> Unit,
 ) {
-    val into = File(Folders.appDefault(context).cache, name)
+    val cache = Folders.appDefault(context).cache
+    val into = File(cache, name)
     into.deleteRecursively()
     into.mkdirs()
     val blocked = File(into, BLOCKED_PICTURE)
+    val lut = File(cache, "$name-look.cube")
     if (blocking) {
         blocked.writeText("an earlier picture")
     }
+    var endTheWriter = {}
     val engine = startOn(context)
     try {
-        check(engine, into, engine.solidScene(name, seconds))
+        val comp = engine.solidScene(name, seconds)
+        if (blocking) {
+            val look = listOf("Look".jsonValue).jsonValue
+            engine.exec("layer.newSolid", mapOf("name" to "Look".jsonValue, "color" to "#808080".jsonValue))
+            engine.exec("layer.timing", mapOf("layers" to look, "in" to 10.0.jsonValue, "out" to 10.1.jsonValue))
+            engine.exec("effect.apply", mapOf("layers" to look, "effect" to "Apply Color LUT".jsonValue))
+            engine.exec("prop.set", mapOf("layer" to "Look".jsonValue, "path" to "effects/#1/lut".jsonValue, "value" to lut.path.jsonValue))
+            endTheWriter = changePictureOnceRead(blocked, lut)
+        }
+        check(engine, into, comp)
         require(!blocking || blocked.readText() == OTHERS_PICTURE) { "the other writer's file changed" }
     } finally {
         engine.shutDown()
+        // Before its folder goes, since it writes there.
+        endTheWriter()
         into.deleteRecursively()
+        lut.delete()
     }
 }
 
@@ -128,10 +181,10 @@ private suspend fun EffectsEngine.queueMovieThenSequence(
     exec("renderQueue.add", sequenceRequest(comp, into) + mapOf("resolution" to "half".jsonValue))
 }
 
-/** The failure the export of the project's whole queue into [into] throws, or null when it finishes. */
-private suspend fun EffectsEngine.failureOfQueue(into: File): CraftException? =
+/** The failure the export of the project's whole queue throws, or null when it finishes. */
+private suspend fun EffectsEngine.failureOfQueue(): CraftException? =
     try {
-        export(request = mapOf("queue" to true.jsonValue), onProgress = { _, _, _ -> changeOnceRendering(into) })
+        export(request = mapOf("queue" to true.jsonValue), onProgress = { _, _, _ -> })
         null
     } catch (failed: CommandFailedException) {
         failed
@@ -144,10 +197,7 @@ internal val failedExportChecks: List<Case> =
             failingScene(context, "fx-failed") { engine, into, comp ->
                 val failure =
                     try {
-                        engine.export(
-                            request = sequenceRequest(comp, into),
-                            onProgress = { _, _, _ -> changeOnceRendering(into) },
-                        )
+                        engine.export(request = sequenceRequest(comp, into), onProgress = { _, _, _ -> })
                         error("the export finished although another writer had changed a picture it was to replace")
                     } catch (failed: CommandFailedException) {
                         failed
@@ -160,7 +210,7 @@ internal val failedExportChecks: List<Case> =
         Case("a queue that fails keeps the movie of the item that finished") { context ->
             failingScene(context, "fx-queue-failed") { engine, into, comp ->
                 engine.queueMovieThenSequence(comp, into)
-                val failure = engine.failureOfQueue(into)
+                val failure = engine.failureOfQueue()
                 require(failure != null) { "the queue finished although another writer had changed a picture it was to replace" }
                 say("the queue failed: ${failure.message}")
                 val left = into.list().orEmpty().toSortedSet()

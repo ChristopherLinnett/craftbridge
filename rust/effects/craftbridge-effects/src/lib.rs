@@ -45,6 +45,7 @@ mod app;
 #[cfg(test)]
 #[path = "../tests/before_export/mod.rs"]
 mod before_export;
+mod clock;
 #[cfg(test)]
 #[path = "../tests/corpus/mod.rs"]
 mod corpus;

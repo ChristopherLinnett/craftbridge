@@ -43,6 +43,8 @@ rustix = { workspace = true, features = ["fs"] }
 # (src/platform/memory.rs). Every Apple target takes it, since a Mac's tests make the same call.
 [target.'cfg(target_vendor = "apple")'.dependencies]
 mach2.workspace = true
+# The pool the engine's thread runs each call in (src/platform/autorelease.rs).
+objc2.workspace = true
 
 # The faces CoreText offers an iOS app, which only an iPhone or its simulator has; the features are the
 # framework headers the platform module reads (src/platform/coretext.rs).
