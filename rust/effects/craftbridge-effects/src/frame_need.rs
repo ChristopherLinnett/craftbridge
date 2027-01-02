@@ -35,7 +35,7 @@
 
 use std::borrow::Cow;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::hash::Hash;
 use std::rc::Rc;
 
@@ -57,7 +57,7 @@ use effectcraft_render::{
     essential_overrides, frame_position, is_vector_footage, masks, styles,
 };
 
-use crate::exporter::{BYTES_PER_PIXEL, CPU_COPIES, GPU_COPIES};
+use crate::exporter::{BYTES_PER_PIXEL, CPU_COPIES, GPU_COPIES, cache_budget, largest_layer};
 
 /// The bytes of the largest buffer the app's allocator keeps when it is given it back, for the next of the same size: a
 /// buffer of another size has none of it, so the sizes a frame works in add up. A Mac's keeps one longer than a frame takes
@@ -553,7 +553,7 @@ struct Shown {
 enum Drawing {
     /// It adjusts what is below it, a canvas of this size, by these effects.
     Adjusts((u32, u32), Stack),
-    Placed(Placed),
+    Placed(Box<Placed>),
 }
 
 /// A layer that is placed onto the canvas.
@@ -596,6 +596,27 @@ struct Buffer {
     /// Whether the GPU does so in vain first: of a layer that is drawn apart, one of whose effects declines it, nothing is kept
     /// there. What is done to it instead was measured to take no more than of one that is not drawn apart.
     tried: bool,
+    names: Names,
+    /// The pixels of a text or a shape that stands still and has no effects, which is counted at the size of its composition.
+    painted: Option<u64>,
+}
+
+/// What the caches know the buffers of a layer by, where they keep them.
+#[derive(Clone, Copy, Default)]
+struct Names {
+    /// The picture of some footage that it is made from, and the pixels of that.
+    read: Option<(Name, u64)>,
+    /// What its effects leave, with its styles.
+    left: Option<Name>,
+}
+
+/// What the caches know a buffer by: however many frames show one of that name, they have it once.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Name {
+    /// A layer that is finished, by the key EffectCraft has for it.
+    Layer(u64),
+    /// The picture of some footage at a time in it, which every layer that shows it has from the footage's own cache.
+    Picture(ItemId, Tick),
 }
 
 /// What is seen of a layer where it is drawn from a buffer.
@@ -1045,6 +1066,30 @@ impl Visit<'_, '_> {
         drawn_into((side(left, right), side(top, bottom)), [start(left), start(top)], scale)
     }
 
+    /// The picture of its footage that the layer is made from, if it is, with the pixels it takes.
+    fn read(&self) -> Option<(Name, u64)> {
+        let Self { renderer, ctx, layer, .. } = *self;
+        let LayerSource::Footage { item } = layer.source else { return None };
+        let item = ctx.media_item(layer, item);
+        let ItemKind::Footage(footage) = &renderer.project.item(item)?.kind else { return None };
+        if continuously_rasterised(layer, footage) {
+            return None;
+        }
+        let read = renderer.proxy_for(item).unwrap_or(footage);
+        let at = if read.kind == FootageKind::Still { Tick::ZERO } else { ctx.source_time(layer) };
+        // EffectCraft keeps some frames of a movie in a byte a channel, but not of one whose file has ten bits, as a phone's camera records
+        // them. The project does not say how many a file has.
+        Some((Name::Picture(item, at), pixels(self.source()?.0)))
+    }
+
+    /// What the caches know the layer by after its effects, with its styles where it is `styled`.
+    fn left(&self, shutter: &Shutter, styled: bool) -> Option<Name> {
+        let Self { renderer, ctx, layer, .. } = *self;
+        let scale = if self.content.is_some() { self.scale() } else { renderer.raster_scale(ctx, layer) };
+        let key = cache::layer_key(ctx, layer, scale, renderer.opts.draft, shutter.on && layer.switches.motion_blur)?;
+        Some(Name::Layer(if styled { cache::styles_key(ctx, layer, key) } else { key }))
+    }
+
     /// Whether the layer stands elsewhere a frame later.
     fn moves(&self) -> bool {
         let later = self.ctx.at(self.ctx.time + self.ctx.comp.frame_rate.frame_duration());
@@ -1149,7 +1194,7 @@ impl<'a, 'g> Reader<'a, 'g> {
             let visit = self.visit(renderer, ctx, matte, shutter.collapsed);
             self.buffer(&visit, matte, Seen::Whole, shutter, onto)
         });
-        Some(Drawing::Placed(Placed { drawings, sizes, picture, apart, source, matte }))
+        Some(Drawing::Placed(Box::new(Placed { drawings, sizes, picture, apart, source, matte })))
     }
 
     /// The layers of the composition that `layer` shows `collapsed`, drawn onto what the layer itself is.
@@ -1193,7 +1238,9 @@ impl<'a, 'g> Reader<'a, 'g> {
             _ => None,
         };
         let stack = if seen == (Seen::Read { effects: false }) { Stack::default() } else { self.stack(renderer, ctx, layer, drawn, shutter, onto) };
-        Some(Buffer { pictures, picture, styled, nested, size, stack, changes: false, tried: false })
+        let names = Names { read: visit.read(), left: visit.left(shutter, styled > 0) };
+        let painted = visit.still().filter(|_| styled == 0 && stack.steps.is_empty()).map(|_| pixels(size_of(visit.painted())));
+        Some(Buffer { pictures, picture, styled, nested, size, stack, changes: false, tried: false, names, painted })
     }
 
     /// The effects of a layer that is `drawn` into such a buffer, with the other layers they read. One that reads its own layer
@@ -1514,6 +1561,27 @@ struct Walk {
     clear: BTreeSet<Area>,
     /// The pixels its layers take in the caches, which take in each as it is drawn.
     layers: u64,
+    /// The layers of those that the caches keep.
+    shown: Shows,
+}
+
+/// What the caches have of a frame, each by its name.
+type Shows = BTreeMap<Name, Kept>;
+
+/// What the caches have by one name.
+#[derive(Clone, Copy, PartialEq)]
+struct Kept {
+    /// So many buffers, and the pixels of one.
+    buffers: u64,
+    pixels: u64,
+    /// The picture of some footage that a layer is made from.
+    from: Option<Name>,
+}
+
+impl Kept {
+    fn taken(&self) -> u64 {
+        self.buffers.saturating_mul(self.pixels)
+    }
 }
 
 impl Walk {
@@ -1553,6 +1621,12 @@ impl Walk {
         self.canvases.add(&walked.canvases);
         self.clear.extend(&walked.clear);
         self.layers = self.layers.saturating_add(walked.layers);
+        self.shown.extend(&walked.shown);
+    }
+
+    /// The caches have these buffers, where they know them by a `name`.
+    fn shows(&mut self, name: Option<Name>, kept: Kept) {
+        self.shown.extend(name.map(|name| (name, kept)));
     }
 
     /// The walk as the next frame begins: with nothing held but the buffers the GPU's compositor keeps from the frames
@@ -1799,8 +1873,11 @@ impl Walk {
 
     /// What a layer is drawn from, with its effects and its styles, so many times, of so many sizes.
     fn buffer(&mut self, buffer: &Buffer, drawings: u64, sizes: u64) -> Drawn {
-        let &Buffer { pictures, picture, styled, ref nested, size, ref stack, changes, tried } = buffer;
+        let &Buffer { pictures, picture, styled, ref nested, size, ref stack, changes, tried, names, painted } = buffer;
         let steps = &stack.steps;
+        if let Some((picture, pixels)) = names.read {
+            self.shows(Some(picture), Kept { buffers: 1, pixels, from: None });
+        }
         let drawn_from = std::mem::take(&mut self.drawn_from);
         self.memory.hold(drawn_from);
         if pictures > 0 {
@@ -1860,7 +1937,9 @@ impl Walk {
         // The caches take in what its effects leave and, of a styled layer, its body and what falls outside that, which is a
         // buffer for each group of its styles at the most.
         let kept = styled.checked_sub(STYLED).map_or(1, |styles| 2 + styles);
-        self.layers = self.layers.saturating_add(done.saturating_mul(kept.saturating_mul(drawings)));
+        let kept = kept.saturating_mul(drawings);
+        self.layers = self.layers.saturating_add(done.saturating_mul(kept));
+        self.shows(names.left, Kept { buffers: kept, pixels: painted.unwrap_or(done), from: names.read.map(|(picture, _)| picture) });
         self.take(done, styled.saturating_sub(1));
         self.give(done, styled.saturating_sub(1));
         // The body of a styled layer is one, and what of its styles falls outside it another.
@@ -2130,6 +2209,94 @@ pub(crate) struct Past {
     pub(crate) on_the_cpu: u64,
     /// What the layers of a frame take in the caches at the most.
     pub(crate) layers: u64,
+    /// What the caches have of its frames as the CPU draws them, as it does some of a job on the GPU.
+    pub(crate) cached: Cached,
+}
+
+/// So many frames in flight the layers are counted for, as many as a phone has cores. Each past them counts as if it showed no layer
+/// of another.
+const IN_TURN: usize = 8;
+
+/// What one frame, two in turn and so on have in the caches between them at the most.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct InTurn([u64; IN_TURN]);
+
+impl InTurn {
+    /// What so many `frames` in flight have there at the most.
+    pub(crate) fn in_flight(&self, frames: usize) -> u64 {
+        let [one, .., most] = self.0;
+        let past = u64::try_from(frames.saturating_sub(IN_TURN)).unwrap_or(u64::MAX);
+        frames.checked_sub(1).map_or(0, |before| self.0.get(before).copied().unwrap_or_else(|| most.saturating_add(one.saturating_mul(past))))
+    }
+}
+
+/// What the caches have of a job's frames. What looks the same on all frames is there once, and a layer that is larger than its cache takes
+/// in never.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Cached {
+    /// Their layers, finished, which are in the export's own caches.
+    pub(crate) layers: InTurn,
+    /// The pictures of footage that those are made from, which are in the footage's.
+    pub(crate) pictures: InTurn,
+    /// What the layers of a frame take that the frame before it showed too, with the pictures they are made from. The caches let go of what
+    /// is used no more before they let go of these.
+    pub(crate) still: u64,
+}
+
+impl Cached {
+    /// The same of pixels that take so many `bytes` each.
+    pub(crate) fn of_pixels(self, bytes: u64) -> Self {
+        let [layers, pictures] = [self.layers, self.pictures].map(|in_turn| InTurn(in_turn.0.map(|pixels| pixels.saturating_mul(bytes))));
+        Self { layers, pictures, still: self.still.saturating_mul(bytes) }
+    }
+
+    /// Finished layers of so many bytes that stand `still`, and others of so many that `change` with every frame.
+    #[cfg(test)]
+    pub(crate) fn of(still: u64, change: u64) -> Self {
+        let layers = InTurn(std::array::from_fn(|before| still.saturating_add(change.saturating_mul(before as u64 + 1))));
+        Self { layers, pictures: InTurn::default(), still }
+    }
+}
+
+/// The last frames of a job, the latest first, and what the caches have of all there were. They take in no layer of more pixels than
+/// `takes`.
+struct Turn {
+    takes: u64,
+    frames: VecDeque<Rc<Shows>>,
+    cached: Cached,
+}
+
+impl Turn {
+    /// The next frame shows these.
+    fn goes_on(&mut self, mut shows: Shows) {
+        // The footage's own cache has pictures of any size.
+        shows.retain(|name, kept| kept.pixels <= self.takes || matches!(name, Name::Picture(..)));
+        let before = self.frames.front().map(Rc::clone);
+        let stands_still = |name: &Name| matches!(name, Name::Layer(_)) && before.as_ref().is_some_and(|before| before.contains_key(name));
+        let still: Vec<_> = shows.iter().filter(|(name, _)| stands_still(name)).map(|(_, kept)| kept).collect();
+        let pictures: BTreeSet<_> = still.iter().filter_map(|kept| kept.from).collect();
+        let still = still.into_iter().chain(pictures.iter().filter_map(|name| shows.get(name)));
+        self.cached.still = self.cached.still.max(still.map(Kept::taken).fold(0, u64::saturating_add));
+        // One that shows the same as the one before it takes no more than that did, whatever came earlier.
+        let same = before.filter(|before| **before == shows);
+        let is_the_same = same.is_some();
+        self.frames.push_front(same.unwrap_or_else(|| Rc::new(shows)));
+        self.frames.truncate(IN_TURN);
+        if is_the_same {
+            return;
+        }
+        let (mut counted, mut layers, mut pictures) = (BTreeSet::new(), 0_u64, 0_u64);
+        for (before, most) in self.cached.layers.0.iter_mut().zip(&mut self.cached.pictures.0).enumerate() {
+            // A job of fewer frames has no more in flight.
+            let shown = self.frames.get(before).into_iter().flat_map(|shows| shows.iter());
+            for (name, kept) in shown.filter(|(name, _)| counted.insert(**name)) {
+                let all = if matches!(name, Name::Layer(_)) { &mut layers } else { &mut pictures };
+                *all = all.saturating_add(kept.taken());
+            }
+            *most.0 = (*most.0).max(layers);
+            *most.1 = (*most.1).max(pictures);
+        }
+    }
 }
 
 /// What a frame of `job` holds past a plain frame of its size at the most, on the CPU or on the GPU's compositor. Every
@@ -2169,7 +2336,8 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, at: Option<&[Tick]>, go
     let terms = Terms { frame: canvas, keeps, on_the_gpu, resident: on_the_gpu, stays: false };
     let asked = Asked::new(goes_on);
     let (mut reader, mut cpu, mut gpu) = (Reader::new(&project, &asked, terms), Walk::new(terms.on_the_cpu()), terms.on_the_gpu());
-    let mut past = Past::default();
+    let takes = largest_layer(cache_budget(job)) / BYTES_PER_PIXEL;
+    let (mut past, mut turn) = (Past::default(), Turn { takes, frames: VecDeque::new(), cached: Cached::default() });
     let written = (0..settings.frame_count(comp)).map(|frame| match settings.sample(comp, frame) {
         FrameSample::Progressive(at) => (at, None),
         FrameSample::Fields { first, second, .. } => (first, Some(second)),
@@ -2179,6 +2347,7 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, at: Option<&[Tick]>, go
         None => Box::new(written),
     };
     for (first, second) in frames {
+        let mut shown = Shows::new();
         for ctx in std::iter::once(first).chain(second).filter_map(|at| renderer.eval_ctx(job.item.comp, at)) {
             let layers = reader.frame(&renderer, &ctx);
             let on_the_gpu = gpu.iter_mut().flatten().map(|gpu| gpu.past_a_plain_frame(&layers)).max().unwrap_or(0);
@@ -2186,10 +2355,12 @@ fn walked(job: &ExportJob, on_the_gpu: bool, keeps: u64, at: Option<&[Tick]>, go
             past.held = past.held.max(on_the_gpu).max(on_the_cpu.saturating_sub(more));
             past.on_the_cpu = past.on_the_cpu.max(on_the_cpu);
             past.layers = gpu.iter().flatten().chain([&cpu]).map(|walk| walk.layers).fold(past.layers, u64::max);
+            shown.append(&mut cpu.shown);
         }
+        turn.goes_on(shown);
         asked.next()?;
     }
-    Ok(past)
+    Ok(Past { cached: turn.cached, ..past })
 }
 
 #[cfg(test)]
@@ -2262,6 +2433,11 @@ pub(crate) mod tests {
 
     fn key_of(layer: &str, path: &str, time: f64, value: Value) -> Step {
         ("prop.addKey", json!({"comp": "Main", "layer": layer, "path": path, "time": time, "value": value}))
+    }
+
+    /// `layer` with its `edge`, which is `in` or `out`, so many seconds on.
+    fn cut(layer: &str, edge: &str, seconds: f64) -> Step {
+        ("layer.timing", json!({"comp": "Main", "layers": [layer], edge: seconds}))
     }
 
     /// `layer` keyed to stand at `place` at `time`.
@@ -3632,6 +3808,63 @@ pub(crate) mod tests {
                 assert_eq!(layers, takes, "{name}, {on_the_gpu}");
             }
         }
+    }
+
+    /// However many frames are in flight, the caches have a layer once that looks the same on all of them, and one that changes once for
+    /// each. They have the picture of some footage beside what was made of it.
+    #[test]
+    fn the_caches_have_what_stands_still_once_for_all_frames_in_flight() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let photo = scratch.path().join("photo.bmp");
+        std::fs::write(&photo, bitmap(FULL_HD)).expect("a photo");
+        let still = |layer: &str| effect("Main", layer, "ec.blur.gaussian", &[("blurriness", if layer == "A" { 20.0 } else { 40.0 })]);
+        let blurs = || project_of(solids(&["A", "B"], &still));
+        let one_after_the_other = [solids(&["A", "B"], &still), vec![cut("A", "out", 1.0), cut("B", "in", 1.0)]].concat();
+        let shown = |kind: FootageKind, title: Option<(u32, u32)>| {
+            let import = ("file.import", json!({"paths": [photo.display().to_string()]}));
+            let steps = vec![comp("Main", FULL_HD), import, ("layer.addItem", json!({"comp": "Main", "item": "photo.bmp"}))];
+            let title = title.into_iter().flat_map(|size| [vec![solid("Main", "T", size)], effect("Main", "T", INVERT[0], &[])].concat());
+            let (mut project, item) = project_of(steps.into_iter().chain(title));
+            for shown in Arc::make_mut(&mut project).items.values_mut() {
+                if let ItemKind::Footage(footage) = &mut shown.kind {
+                    footage.kind = kind;
+                }
+            }
+            (project, item)
+        };
+        let (frame, read, title) = (pixels(FOUR_K), pixels(FULL_HD), pixels((100, 100)));
+        let (a, b) = (pixels((3840 + 60, 2160 + 60)), pixels((3840 + 120, 2160 + 120)));
+        // A blur is just within a quarter of this budget, which is the largest layer that EffectCraft's cache takes in.
+        let quarter = usize::try_from(a * 4 * BYTES_PER_PIXEL).expect("a budget");
+        let (ample, small) = (1 << 30, 1 << 20);
+        // What one frame shows, what three in turn do, what stands still on two in turn with the pictures it is made from, and the pictures
+        // alone that one shows.
+        for (name, (project, item), budget, expected) in [
+            ("two blurs that stand still", blurs(), ample, [a + b, a + b, a + b, 0]),
+            ("the same, one just small enough for the cache", blurs(), quarter, [a, a, a, 0]),
+            ("the same, and that a byte too large", blurs(), quarter - 4, [0; 4]),
+            ("a solid that changes", project_of(solids(&["A"], &fading)), ample, [frame, 3 * frame, 0, 0]),
+            ("one that stands still, and another after it", project_of(one_after_the_other), ample, [b, a + b, b, 0]),
+            ("a photo", shown(FootageKind::Still, None), ample, [2 * read, 2 * read, 2 * read, read]),
+            ("one too large for the layers' cache", shown(FootageKind::Still, None), small, [read, read, 0, read]),
+            ("the same below a layer that is not", shown(FootageKind::Still, Some((100, 100))), small, [read + title, read + title, title, read]),
+            // The picture is all they have of it.
+            ("a movie", shown(FootageKind::Video, None), ample, [read, 3 * read, 0, read]),
+        ] {
+            for on_the_gpu in [false, true] {
+                let Cached { layers, pictures, still } =
+                    with_job(&project, &item, |job| most_past(&ExportJob { cache_budget: Some(budget), label: job.label.clone(), ..*job }, on_the_gpu, 0))
+                        .cached;
+                let all = |frames| layers.in_flight(frames) + pictures.in_flight(frames);
+                assert_eq!([all(1), all(3), still, pictures.in_flight(1)], expected, "{name}, on the GPU: {on_the_gpu}");
+            }
+        }
+        let words = vec![comp("Main", FOUR_K), ("layer.newText", json!({"comp": "Main", "name": "A", "text": "Words", "size": 100}))];
+        let (project, item) = project_of(words);
+        let cached = with_job(&project, &item, |job| most_past(job, true, 0)).cached;
+        assert!((1..frame / 10).contains(&cached.layers.in_flight(1)), "a few words take {:?} pixels", cached.layers);
+        let (none, many) = (InTurn::default(), Cached::of(0, 7).layers);
+        assert_eq!([none.in_flight(0), none.in_flight(3), many.in_flight(0), many.in_flight(8), many.in_flight(11)], [0, 0, 0, 56, 77]);
     }
 
     /// Eight blurs of a radius of their own at 1080p were measured to take 33.7 copies on the CPU and 53.4 on the GPU, on
