@@ -6,8 +6,8 @@
 //! branch for iOS or Android, so on a phone it has no figure and takes the frames in flight from the
 //! pool's thread count alone: a long export at a large size then outgrows the app's memory and the
 //! system ends the app. The exporter here gives each job a pool of the size the figure the core reads
-//! ([`available_memory`]) can hold beside the caches' part ([`CACHES_PART`]), and EffectCraft's own rule
-//! does the rest, since it follows the pool's size.
+//! ([`available_memory`]) can hold beside the caches' part ([`CACHES_PART`]), or beside what they keep
+//! ([`Frame::drawn_within`]), and EffectCraft's own rule does the rest, since it follows the pool's size.
 //!
 //! A frame the memory cannot hold at all is different from a frame it merely holds fewer of at once:
 //! the floor of one thread renders a frame larger than the phone's whole memory, and the system ends
@@ -30,9 +30,10 @@
 //! system would end the app. That is never less than they held as it was let in, and more once the figure shows
 //! what an export before it or beside it has left, up to what there was known to be ([`Sums::known`]). Beside an
 //! export on the GPU it is half of that, since the GPU holds a copy of each layer they do ([`Sums::left`]). An export
-//! takes a second thread, and each after it, only of what leaves the caches their part ([`CACHES_PART`]). Its own caches
-//! have all layers of a frame until the next one has drawn its first, whoever asks them for room. Where those are more
-//! than is left to the caches, they have that for their budget while it runs ([`OwnCaches`]).
+//! takes a second thread, and each after it, only of what leaves the caches their part ([`CACHES_PART`]), or every layer of
+//! its frames with room for one frame more ([`Frame::drawn_within`]). Its own caches have all layers of a frame until the
+//! next one has drawn its first, whoever asks them for room. Where those are more than is left to the caches, or are let
+//! go of there for the pictures they are made from, they have that for their budget while it runs ([`OwnCaches`]).
 //!
 //! Of two engines' exports the platform's figure shows what each holds as it is read, and not what its next
 //! frame takes. So every export that renders is listed with all it may take ([`Place`]), and another runs
@@ -69,11 +70,11 @@ use effectcraft_engine::project::Project;
 use effectcraft_engine::project::render_queue::{OutputFormat, RenderQueueItem, RenderSettings};
 use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture, RunCaches};
 use effectcraft_engine::time::Tick;
-use effectcraft_render::memory::{Accountant, Candidate, MemoryHolder};
+use effectcraft_render::memory::{Accountant, Candidate, MemoryHolder, TRIM_TO};
 use effectcraft_render::{FootageSource, LayerCache};
 
 use crate::clock::{Instant, sleep};
-use crate::frame_need::{KEPT_BY_THE_GPU, past_a_plain_frame};
+use crate::frame_need::{Cached, KEPT_BY_THE_GPU, past_a_plain_frame};
 use crate::hardware::derived;
 use crate::previews;
 
@@ -109,12 +110,42 @@ const GPU_AT_ONCE: usize = if cfg!(target_vendor = "apple") { 1 } else { effectc
 /// (`crates/export/src/pipeline.rs`, `GPU_INFLIGHT_ENV`).
 const GPU_AT_ONCE_SET_BY: &str = "EFFECTCRAFT_GPU_INFLIGHT";
 
-/// How many frames EffectCraft draws at once on the GPU at the most for a job that `said` so many, where the environment
-/// has `set` so many. EffectCraft keeps its own rule to itself (`crates/export/src/pipeline.rs`, `resolve_gpu_frames`): the
-/// environment, then the job, each only where it names one frame or more, and then what the device's memory holds.
-fn gpu_at_once(set: Option<&str>, said: Option<usize>) -> usize {
+/// The threads from which on EffectCraft draws the first frames of a job on the GPU on both compositors, to go on with the faster one
+/// (`crates/export/src/pipeline.rs`, `Cx::probe`).
+const COMPARES: usize = 3;
+
+/// How many frames EffectCraft draws at once on the GPU.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AtOnce {
+    /// So many, as it is told.
+    Told(usize),
+    /// As many as it finds that the GPU's memory holds once it has drawn the first, and so many at the most. It does not say
+    /// how many it found, so the most are counted.
+    UpTo(usize),
+}
+
+impl AtOnce {
+    fn most(self) -> usize {
+        match self {
+            Self::Told(frames) | Self::UpTo(frames) => frames,
+        }
+    }
+
+    /// What a job has to say for it.
+    fn told(self) -> Option<usize> {
+        match self {
+            Self::Told(frames) => Some(frames),
+            Self::UpTo(_) => None,
+        }
+    }
+}
+
+/// How many frames EffectCraft draws at once on the GPU for a job that `said` so many, where the environment has `set` so
+/// many. EffectCraft keeps its own rule to itself (`crates/export/src/pipeline.rs`, `resolve_gpu_frames`): the environment,
+/// then the job, each only where it names one frame or more, and then what the device's memory holds.
+fn gpu_at_once(set: Option<&str>, said: Option<usize>) -> AtOnce {
     let set = set.and_then(|frames| frames.trim().parse().ok());
-    [set, said].into_iter().flatten().find(|frames| *frames > 0).unwrap_or(GPU_AT_ONCE)
+    [set, said].into_iter().flatten().find(|frames| *frames > 0).map_or(AtOnce::UpTo(GPU_AT_ONCE), AtOnce::Told)
 }
 
 impl Compositor {
@@ -261,15 +292,17 @@ pub(crate) struct Frame {
     past: u64,
     on_the_gpu: Option<OnTheGpu>,
     layers: u64,
+    /// What the caches have of them.
+    cached: Cached,
 }
 
 /// The frames of a job that renders on the GPU.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct OnTheGpu {
     /// The bytes one holds there past what a plain frame does.
     past: u64,
-    /// How many are rendered at once at the most.
-    at_once: usize,
+    /// How many are rendered at once.
+    at_once: AtOnce,
 }
 
 impl Frame {
@@ -287,11 +320,70 @@ impl Frame {
     pub(crate) fn layers(&self) -> u64 {
         self.layers
     }
+
+    /// What the caches have a second time of its frames on so many `threads`: the layers, where EffectCraft draws the first frames on both
+    /// compositors, each of which has a cache of its own. Those of the slower one are read no more, but the accountant frees layers in use
+    /// before them where they are said to have cost more, and every frame draws its own again then.
+    fn layers_again(&self, threads: usize) -> u64 {
+        if self.on_the_gpu.is_some() && threads >= COMPARES { self.cached.layers.in_flight(threads) } else { 0 }
+    }
+
+    /// The frame as an export draws it that has `available` bytes for its frames, `beside` the others and the caches, and may run on so
+    /// many `cores`; and its threads.
+    ///
+    /// It has as many threads as leave the caches their part ([`for_frames`]). It has more only where the caches then still keep every
+    /// layer of its frames in flight, with the pictures those are made from, and there is room for one frame more: for the preview of an
+    /// engine that starts later, and for what no count has, as the pictures a movie's decoder holds. It has fewer only where that alone
+    /// keeps the finished layers that stand still, which every frame would draw again. The pictures of footage are no reason for fewer where
+    /// what is made of them is not kept, since a thread more saves more than it costs to decode them again. The layers that both compositors
+    /// draw count twice ([`Frame::layers_again`]).
+    ///
+    /// Where EffectCraft finds itself how many frames it draws at once on the GPU, the most it may find are counted, each as the heaviest
+    /// frame of the job. One at a time is weighed beside that in the same way, and it is told to draw so where that gives the export at
+    /// least half as many threads again, or keeps those layers on as many. The threads it gains may neither cost one of them its place nor
+    /// have the export's own caches held ([`OwnCaches`]), which then take in no large layer. A thread more on many saves less than the frames
+    /// at once it is paid for with, and on fewer than three EffectCraft does not look whether the CPU is the faster of the two: a phone with
+    /// a Snapdragon 8 Elite Gen 5 took 74 ms a frame of its demo project on two threads with up to three at once, and 24 on eight with one.
+    fn drawn_within(&self, available: u64, beside: &Beside, cores: usize) -> (Self, usize) {
+        let one_at_a_time = self.on_the_gpu.filter(|gpu| matches!(gpu.at_once, AtOnce::UpTo(_))).map(|gpu| OnTheGpu { at_once: AtOnce::Told(1), ..gpu });
+        let one_at_a_time = one_at_a_time.map(|gpu| Self { on_the_gpu: Some(gpu), ..*self });
+        let most = |frame: &Self, may: &dyn Fn(usize) -> bool| (1..=pool_size(available, frame, cores)).rev().find(|threads| may(*threads));
+        let still = self.cached.still;
+        let keeps_still = |frame: &Self, threads| still == 0 || beside.keeps(frame, threads, still.saturating_add(frame.layers_again(threads)), 0);
+        let part = for_frames(beside.sums.all, beside.budget);
+        let has_room = |frame: &Self, threads| {
+            let Claim { layers, pictures, .. } = Claim::of(frame, threads, 0);
+            let all = layers.saturating_add(pictures).saturating_add(frame.layers_again(threads));
+            frames_need(frame, threads) <= part || beside.keeps(frame, threads, all, frame_need(frame))
+        };
+        let threads = most(self, &|threads| has_room(self, threads)).unwrap_or(1);
+        let held = beside.crowded(self, threads);
+        let may = |one: &Self, more| 2 * more >= 3 * threads && has_room(one, more) && keeps_still(one, more) && (held || !beside.crowded(one, more));
+        let gains = one_at_a_time.and_then(|one| Some((one, most(&one, &|more| may(&one, more))?)));
+        let (frame, threads) = gains.unwrap_or((*self, threads));
+        if keeps_still(&frame, threads) {
+            return (frame, threads);
+        }
+        let keeping = [Some(frame), one_at_a_time].into_iter().flatten();
+        let keeping = keeping.filter_map(|frame| Some((frame, most(&frame, &|fewer| fewer <= threads && keeps_still(&frame, fewer))?)));
+        // Of two with as many threads the one that leaves the number to EffectCraft.
+        keeping.reduce(|one, other| if other.1 > one.1 { other } else { one }).unwrap_or((frame, threads))
+    }
+}
+
+/// So many bytes as the sums count them.
+fn to_u64(bytes: usize) -> u64 {
+    u64::try_from(bytes).unwrap_or(u64::MAX)
+}
+
+/// What the accountant of caches of that `budget` has them let go of past what they have to, so that it does not trim them as often.
+fn freed_with_a_trim(budget: usize) -> u64 {
+    to_u64(budget.saturating_sub((budget as f64 * TRIM_TO) as usize))
 }
 
 /// So many `times` a number of bytes.
 fn times(bytes: u64, times: usize) -> u64 {
-    bytes.saturating_mul(u64::try_from(times).unwrap_or(u64::MAX))
+    bytes.saturating_mul(to_u64(times))
 }
 
 /// What the frames of an export hold between them on so many `threads`. The pool's size is the most of them whose
@@ -314,10 +406,11 @@ fn times(bytes: u64, times: usize) -> u64 {
 ///
 /// Such a job may be drawn on the CPU all the same, on every thread at once: EffectCraft draws some of its first frames on
 /// both compositors and goes on with the faster one, and has the CPU draw the rest once the GPU is lost. What the GPU's
-/// compositor keeps for its next frame is still there then ([`KEPT_BY_THE_GPU`]). On one thread it compares nothing.
+/// compositor keeps for its next frame is still there then ([`KEPT_BY_THE_GPU`]). On fewer than [`COMPARES`] threads it compares nothing.
 pub(crate) fn frames_need(frame: &Frame, threads: usize) -> u64 {
     let on_the_cpu = times(frame.need(Compositor::Cpu, frame.past), threads);
     let Some(OnTheGpu { past, at_once }) = frame.on_the_gpu else { return on_the_cpu };
+    let at_once = at_once.most();
     let drawn = times(frame.need(Compositor::Gpu, past), threads.min(at_once));
     let finished = times(frame.bytes.saturating_mul(FINISHED_COPIES), threads.saturating_sub(at_once));
     let kept = if threads > 1 { drawn.min(KEPT_BY_THE_GPU) } else { 0 };
@@ -357,16 +450,16 @@ pub(crate) fn pool_size(available: u64, frame: &Frame, cores: usize) -> usize {
     (1..=cores).rev().find(|threads| frames_need(frame, *threads) <= available).unwrap_or(1)
 }
 
-/// What the caches have beside an export on more than one thread: one part in so many of what there is for both. Where
-/// the layers of a picture that stands still find no place there, each frame renders every one of them again, which costs
-/// far more time than the threads this takes from the export would save. Their budget is more than half of what there is
-/// on some phones, and less than this part on others, where they have it whole ([`for_frames`]).
+/// What the caches have beside an export on more than one thread, unless they keep every layer without it: one part in so many
+/// of what there is for both. Where the layers of a picture that stands still find no place there, each frame renders every one
+/// of them again, which costs far more time than the threads this takes from the export would save. Their budget is more than
+/// half of what there is on some phones, and less than this part on others, where they have it whole ([`for_frames`]).
 const CACHES_PART: u64 = 3;
 
 /// What frames in flight may take of the `all` bytes there are for them and for caches of that `budget`, where there is
 /// more than one: past their budget the caches have no use for any.
 fn for_frames(all: u64, budget: usize) -> u64 {
-    all.saturating_sub((all / CACHES_PART).min(u64::try_from(budget).unwrap_or(u64::MAX)))
+    all.saturating_sub((all / CACHES_PART).min(to_u64(budget)))
 }
 
 /// The refusal of a job whose frames do not fit: `None` when what an export of `frame` holds on so many
@@ -418,7 +511,7 @@ fn frame_on(job: &ExportJob, on: Compositor, at: Option<&[Tick]>, progress: &mut
     let [held, on_the_cpu, layers] = [past.held, past.on_the_cpu, past.layers].map(|pixels| pixels.saturating_mul(BYTES_PER_PIXEL));
     let at_once = gpu_at_once(std::env::var(GPU_AT_ONCE_SET_BY).ok().as_deref(), job.gpu_frames);
     let on_the_gpu = (on == Compositor::Gpu).then_some(OnTheGpu { past: held, at_once });
-    Ok(Some(Frame { width, height, bytes, past: on_the_cpu, on_the_gpu, layers }))
+    Ok(Some(Frame { width, height, bytes, past: on_the_cpu, on_the_gpu, layers, cached: past.cached.of_pixels(BYTES_PER_PIXEL) }))
 }
 
 /// A job that renders `item` of `project` and has nothing else of a session or of a render queue.
@@ -441,6 +534,16 @@ pub(crate) fn job_alone<'a>(project: &'a Project, footage: &'a dyn FootageSource
         gpu_frames: None,
         cache_budget: None,
     }
+}
+
+/// What each of the two layer caches of `job` may hold.
+pub(crate) fn cache_budget(job: &ExportJob) -> usize {
+    job.caches.map(|caches| caches.cpu.budget()).or(job.cache_budget).unwrap_or_else(|| LayerCache::default().budget())
+}
+
+/// The bytes of the largest layer that one of such a `budget` takes in.
+pub(crate) fn largest_layer(budget: usize) -> u64 {
+    to_u64(budget / LAYER_PART)
 }
 
 /// The pool an export runs on: `threads` threads, named so a debugger or a crash report shows whose they are.
@@ -469,7 +572,7 @@ pub(crate) struct Room {
 }
 
 /// The sums of a [`Room`].
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Sums {
     /// How many exports are under way. With none, `all` is what there is for the previews and the caches, and no more is noted.
     under_way: u64,
@@ -479,6 +582,10 @@ struct Sums {
     claimed: u64,
     /// What the layers of their frames in flight take in the caches.
     layers: u64,
+    /// What the pictures of footage that those are made from take in the footage's.
+    pictures: u64,
+    /// What those layers take where no frame has any of another.
+    apart: u64,
     /// Whether one of them renders, or has rendered, on the GPU. That has a texture of each layer it draws from the caches,
     /// as large as the layer and for as long as they hold it (`crates/gpu/src/context.rs`, `GpuContext::upload_buf`), of which
     /// neither they nor their accountant know.
@@ -520,6 +627,59 @@ impl Sums {
         let rest = self.unclaimed(places);
         let shown = if self.on_the_gpu { self.shown.min(rest) } else { rest };
         shown.saturating_add(rest.saturating_sub(shown) / 2)
+    }
+
+    /// One more export has its `claim`.
+    fn take(&mut self, claim: &Claim) {
+        self.claimed = self.claimed.saturating_add(claim.bytes);
+        self.layers = self.layers.saturating_add(claim.layers);
+        self.pictures = self.pictures.saturating_add(claim.pictures);
+        self.apart = self.apart.saturating_add(claim.apart);
+        self.on_the_gpu |= claim.on == Compositor::Gpu;
+    }
+
+    /// Whether so many bytes `more` have their room beside what the exports take, and the caches, of such a `budget`, still keep the layers
+    /// of every frame in flight and of a preview. Where they do not, a layer that stands still is drawn again for every frame.
+    fn layers_kept(&self, places: (u64, u64), budget: usize, more: u64) -> bool {
+        let left = Self { claimed: self.claimed.saturating_add(more), ..self.clone() }.left(places);
+        more <= self.unclaimed(places) && self.layers.saturating_add(self.pictures).saturating_add(self.shown) <= left.min(to_u64(budget))
+    }
+
+    /// Whether the layers of the frames in flight have no place to stay in what is `left` to the caches of that `budget`: they take more
+    /// than that or, where they do so with their pictures, more than the accountant leaves there as it makes room for those. They are the
+    /// layers of the heaviest moment, and a film that is light but for that would draw a large one anew on every frame. So where each frame
+    /// in flight has its room with all of its layers, they have it.
+    fn crowded(&self, left: u64, budget: usize) -> bool {
+        let trimmed = self.layers.saturating_add(self.pictures) > left && self.apart > left;
+        self.layers.saturating_add(if trimmed { freed_with_a_trim(budget) } else { 0 }) > left
+    }
+}
+
+/// What an export that is weighed finds beside its frames.
+struct Beside {
+    /// The sums of its room without it, `all` being what there is for its frames and the caches.
+    sums: Sums,
+    /// The budget of the caches.
+    budget: usize,
+}
+
+impl Beside {
+    /// [`Sums::layers_kept`] beside an export of `frame` on so many `threads`, which shows `layers` of so many bytes.
+    fn keeps(&self, frame: &Frame, threads: usize, layers: u64, more: u64) -> bool {
+        self.with(&Claim { layers, pictures: 0, ..Claim::of(frame, threads, 0) }).layers_kept((0, 0), self.budget, more)
+    }
+
+    /// [`Sums::crowded`] beside an export of `frame` on so many `threads`.
+    fn crowded(&self, frame: &Frame, threads: usize) -> bool {
+        let sums = self.with(&Claim::of(frame, threads, 0));
+        sums.crowded(sums.left((0, 0)), self.budget)
+    }
+
+    /// The sums with the `claim` of the export that is weighed.
+    fn with(&self, claim: &Claim) -> Sums {
+        let mut sums = self.sums.clone();
+        sums.take(claim);
+        sums
     }
 }
 
@@ -566,15 +726,28 @@ struct Claim {
     /// frames it holds a part of that and the platform reports the rest as available, so no other export may count on any of
     /// it.
     bytes: u64,
-    /// What the layers of its frames in flight take in the caches.
+    /// What the layers of its frames in flight take in its own caches.
     layers: u64,
+    /// What the pictures of footage that those are made from take in the footage's.
+    pictures: u64,
+    /// What those layers take where no frame has any of another.
+    apart: u64,
     on: Compositor,
+    /// How many frames EffectCraft has to be told to draw at once on the GPU for the export to take no more than that.
+    gpu_frames: Option<usize>,
 }
 
 impl Claim {
     /// That of an export on so many `threads` that holds `lasting` bytes beside its frames.
     fn of(frame: &Frame, threads: usize, lasting: u64) -> Self {
-        Self { bytes: frames_need(frame, threads).saturating_add(lasting), layers: times(frame.layers, threads), on: frame.on() }
+        Self {
+            bytes: frames_need(frame, threads).saturating_add(lasting),
+            layers: frame.cached.layers.in_flight(threads),
+            pictures: frame.cached.pictures.in_flight(threads),
+            apart: times(frame.layers, threads),
+            on: frame.on(),
+            gpu_frames: frame.on_the_gpu.and_then(|gpu| gpu.at_once.told()),
+        }
     }
 }
 
@@ -603,11 +776,17 @@ impl Drop for Place {
         }
         sums.claimed = sums.claimed.saturating_sub(self.claim.bytes);
         sums.layers = sums.layers.saturating_sub(self.claim.layers);
+        sums.pictures = sums.pictures.saturating_sub(self.claim.pictures);
+        sums.apart = sums.apart.saturating_sub(self.claim.apart);
         sums.all = sums.all.saturating_sub(self.claim.bytes);
         sums.beside = sums.beside.saturating_sub(self.claim.bytes);
         sums.ended += 1;
     }
 }
+
+/// EffectCraft's layer cache takes in no layer larger than one part in so many of its budget (`crates/render/src/cache.rs`,
+/// `LayerCache::insert_mem`).
+const LAYER_PART: usize = 4;
 
 /// The layer caches of a job under way, each with its own budget, which it has again as the job ends: the jobs after it in
 /// the same run have the same caches.
@@ -615,36 +794,33 @@ impl Drop for Place {
 /// They take in every layer as it is drawn, and the accountant has them let go of others only then, of those no frame uses.
 /// So while a frame draws its first layer they still hold all of the frame before it, however little is left to them. Where
 /// they have no room for that they keep to what is left themselves, which has them take in no layer that needs more than a
-/// quarter of it. Where they have it, that would only cost the layers that stand still.
+/// quarter of it. Where they have it, that would only cost the layers that stand still. Where the pictures those are made from
+/// have the accountant let go of some, they have it only if the layers outlast that ([`Sums::crowded`]).
 struct OwnCaches<'a> {
     caches: [(&'a LayerCache, usize); 2],
-    room: &'a Room,
     /// Whether they were found to have no room for the layers of a frame.
     held: Cell<bool>,
 }
 
 impl<'a> OwnCaches<'a> {
-    fn new(caches: &'a RunCaches, room: &'a Room) -> Self {
-        let own = Self { caches: [&caches.gpu, &caches.cpu].map(|cache| (&**cache, cache.budget())), room, held: Cell::default() };
-        let layers = room.sums().layers;
-        own.hold(usize::try_from(layers).unwrap_or(usize::MAX));
+    fn new(caches: &'a RunCaches, room: &Room) -> Self {
+        let own = Self { caches: [&caches.gpu, &caches.cpu].map(|cache| (&**cache, cache.budget())), held: Cell::default() };
+        let left = room.left();
+        let crowded = room.sums().crowded(left, room.caches.budget());
+        own.hold(crowded, left);
         own
     }
 
     /// What they hold. Between two frames that is all of the last one's layers.
-    fn bytes(&self) -> usize {
-        self.caches.iter().fold(0, |bytes, (cache, _)| bytes.saturating_add(cache.stats().bytes))
+    fn bytes(&self) -> u64 {
+        self.caches.iter().fold(0, |bytes, (cache, _)| bytes.saturating_add(to_u64(cache.stats().bytes)))
     }
 
-    /// Holds them to what there is for them now, where a frame's `layers` take more, or did before.
-    fn hold(&self, layers: usize) {
-        let left = self.room.left();
-        let left = usize::try_from(left).unwrap_or(usize::MAX);
-        if layers > left {
-            self.held.set(true);
-        }
+    /// Holds them to what is `left` for them now, where the layers of a frame are found `crowded` there, or were before.
+    fn hold(&self, crowded: bool, left: u64) {
+        self.held.set(self.held.get() || crowded);
         for (cache, budget) in self.caches {
-            cache.set_budget(if self.held.get() { budget.min(left) } else { budget });
+            cache.set_budget(if self.held.get() { usize::try_from(left).map_or(budget, |left| budget.min(left)) } else { budget });
         }
     }
 }
@@ -991,7 +1167,8 @@ impl PooledExporter {
             let playing = previews::go_on_as_one_is_weighed(self.caches);
             let previewed = playing.is_some();
             // All but its own claim, which its place stands for.
-            let claimed = room_beside(&rooms, self.caches).map_or(0, |room| room.sums().claimed);
+            let sums = room_beside(&rooms, self.caches).map(|room| room.sums().clone()).unwrap_or_default();
+            let claimed = sums.claimed;
             let others = claimed.saturating_sub(asked.as_ref().map_or(0, |(place, _)| place.claim.bytes));
             // What was seen as another export held its memory is less than there is now by that, and more by what the caches took on
             // meanwhile, which may have been minutes.
@@ -1034,9 +1211,18 @@ impl PooledExporter {
             // An export takes a thread more to end sooner. Where another engine may preview it leaves the GPU room for a frame
             // as large as its own, since one that has none is several times as slow. That makes no export wait or fail: its
             // first thread is weighed without it.
-            let for_a_preview = if previews::may_play(self.caches) { plain_preview(frame) } else { 0 };
-            let for_all = for_frames(least.saturating_sub(taken).saturating_sub(for_a_preview), self.caches.budget());
-            let threads = pool_size(available.min(for_all), frame, asked.as_ref().map_or(cores, |_| 1));
+            let may_play = previews::may_play(self.caches);
+            let for_all = least.saturating_sub(taken).saturating_sub(if may_play { plain_preview(frame) } else { 0 });
+            let shown = if previewed { reading.held.min(reading.holds) } else { 0 };
+            let budget = self.caches.budget();
+            // The layers of such a preview, or of one that goes on without a GPU, have their place in the caches' part, whatever the
+            // export needs of it.
+            let within = available.min(if may_play || previewed { for_frames(for_all, budget) } else { for_all });
+            // What the others claim is not in it.
+            let beside = Beside { sums: Sums { all: for_all, beside: 0, claimed: 0, shown, ..sums }, budget };
+            // One the caches were asked for runs on one thread, so what of their layers is its own is not told apart here.
+            let (frame, threads) = frame.drawn_within(within, &beside, asked.as_ref().map_or(cores, |_| 1));
+            let frame = &frame;
             let fits = refusal(available, frame, threads).is_none();
             // Where it cannot tell yet what they take, one that was drawn as the figure was read may have been taken off twice. Its end tells.
             let showed = seen.as_ref().is_some_and(|seen| seen.may_lack() == 0);
@@ -1054,7 +1240,6 @@ impl PooledExporter {
                 if previewed && seen.take_if(|seen| !seen.hold(self.caches)).is_some() {
                     continue;
                 }
-                let shown = if previewed { reading.held.min(reading.holds) } else { 0 };
                 return Ok((threads, lasting, self.place(&mut rooms, asked, Claim::of(frame, threads, lasting), There { all, beside: least }, claimed, shown)));
             }
             // The least the export may take: one frame, and what lasts beside it.
@@ -1182,9 +1367,7 @@ impl PooledExporter {
             There { all: sums.all, beside: sums.beside } = there.less(claimed.saturating_sub(sums.claimed));
             if asked.is_none() {
                 sums.under_way += 1;
-                sums.claimed = sums.claimed.saturating_add(claim.bytes);
-                sums.layers = sums.layers.saturating_add(claim.layers);
-                sums.on_the_gpu |= claim.on == Compositor::Gpu;
+                sums.take(&claim);
             }
             previews::one_is_let_in(self.caches);
             sums.known = sums.known.max(there.all);
@@ -1234,15 +1417,17 @@ impl PooledExporter {
         let caches = match job.caches {
             Some(caches) => caches,
             None => {
-                own = RunCaches::new(job.cache_budget.unwrap_or_else(|| LayerCache::default().budget()));
+                own = RunCaches::new(cache_budget(job));
                 &own
             }
         };
         let own_caches = OwnCaches::new(caches, &admitted.place.room);
-        let job = &ExportJob { caches: Some(caches), ..derived(job, job.item, job.path) };
+        let gpu_frames = admitted.place.claim.gpu_frames.or(job.gpu_frames);
+        let job = &ExportJob { caches: Some(caches), gpu_frames, ..derived(job, job.item, job.path) };
         let progress = &mut |done, total| {
             self.look_again(&admitted.place.room);
-            own_caches.hold(own_caches.bytes());
+            let left = admitted.place.room.left();
+            own_caches.hold(own_caches.bytes() > left, left);
             progress(done, total)
         };
         let Some(pool) = &admitted.pool else { return inner.export(job, progress) };
@@ -1327,8 +1512,8 @@ pub(crate) mod tests {
 
     /// A frame of no size that needs so many bytes on `on`, and as many on the CPU where that is the GPU's.
     pub(crate) fn bare(on: Compositor, past: u64, layers: u64) -> Frame {
-        let on_the_gpu = (on == Compositor::Gpu).then_some(OnTheGpu { past, at_once: 1 });
-        Frame { width: 16, height: 16, bytes: 0, past, on_the_gpu, layers }
+        let on_the_gpu = (on == Compositor::Gpu).then_some(OnTheGpu { past, at_once: AtOnce::Told(1) });
+        Frame { width: 16, height: 16, bytes: 0, past, on_the_gpu, layers, cached: Cached::of(0, layers) }
     }
 
     /// A frame of the CPU's that needs so many bytes.
@@ -1338,7 +1523,7 @@ pub(crate) mod tests {
 
     /// A plain 1080p frame.
     fn full_hd(on_the_gpu: Option<OnTheGpu>) -> Frame {
-        Frame { width: 1920, height: 1080, bytes: FULL_HD, past: 0, on_the_gpu, layers: 0 }
+        Frame { width: 1920, height: 1080, bytes: FULL_HD, past: 0, on_the_gpu, layers: 0, cached: Cached::default() }
     }
 
     #[test]
@@ -1524,12 +1709,8 @@ pub(crate) mod tests {
     #[test]
     fn a_frame_in_flight_needs_its_bytes_as_often_as_its_compositor_holds_them() {
         assert_eq!(frame_need(&full_hd(None)), 4 * FULL_HD);
-        assert_eq!(frame_need(&full_hd(Some(OnTheGpu { past: 0, at_once: 1 }))), 10 * FULL_HD);
-        assert_eq!(
-            frame_need(&Frame { width: u32::MAX, height: u32::MAX, bytes: u64::MAX, past: 0, on_the_gpu: None, layers: 0 }),
-            u64::MAX,
-            "a need too large to count"
-        );
+        assert_eq!(frame_need(&full_hd(Some(OnTheGpu { past: 0, at_once: AtOnce::Told(1) }))), 10 * FULL_HD);
+        assert_eq!(frame_need(&Frame { width: u32::MAX, height: u32::MAX, bytes: u64::MAX, ..full_hd(None) }), u64::MAX, "a need too large to count");
     }
 
     /// EffectCraft draws one frame at a time on the GPU of an iPhone, and has the CPU draw one on every thread where that is
@@ -1538,7 +1719,8 @@ pub(crate) mod tests {
     fn on_the_gpu_a_thread_more_holds_a_finished_frame_and_not_another_one_drawn() {
         const HALF: u64 = FULL_HD / 2;
         let need = |on_the_cpu, past, at_once, threads| {
-            frames_need(&Frame { past: on_the_cpu * HALF, ..full_hd(Some(OnTheGpu { past: past * HALF, at_once })) }, threads) as f64 / FULL_HD as f64
+            frames_need(&Frame { past: on_the_cpu * HALF, ..full_hd(Some(OnTheGpu { past: past * HALF, at_once: AtOnce::UpTo(at_once) })) }, threads) as f64
+                / FULL_HD as f64
         };
         // What the GPU's compositor keeps, in copies of the frame.
         let kept = KEPT_BY_THE_GPU as f64 / FULL_HD as f64;
@@ -1552,23 +1734,78 @@ pub(crate) mod tests {
         }
     }
 
-    /// Its frames are heavy where the GPU draws them, one at a time, and light on the CPU: six threads take less than the two
-    /// thirds of a phone's 3 GiB that are there for them.
+    /// Its frames are heavy where the GPU draws them and light on the CPU: with one at a time on the GPU, six threads take less than the two
+    /// thirds of a phone's 3 GiB that are there for them. So they all run where EffectCraft may draw three at once as well, as on Android.
     #[test]
     fn effectcrafts_demo_has_all_threads_of_a_phone_that_has_the_room() {
         let (project, item) = project_of([("file.openDemoProject", serde_json::json!({}))]);
         let frame = with_job(&project, &item, |job| frame_on(job, Compositor::Gpu, None, &mut |_, _| true)).expect("nothing stops the count").expect("a frame");
         let one = frame_need(&frame);
         assert!(one > 20 * FULL_HD, "{one} bytes is no heavy frame");
-        assert_eq!(pool_size(for_frames(3 * GIB, usize::MAX), &frame, 6), 6, "{} bytes on six threads", frames_need(&frame, 6));
-        assert_eq!(pool_size(for_frames(3 * GIB / 2, usize::MAX), &frame, 6), 1, "half the room holds no more than one");
+        let gpu = frame.on_the_gpu.expect("one on the GPU");
+        for most in [1, 3] {
+            let frame = Frame { on_the_gpu: Some(OnTheGpu { at_once: AtOnce::UpTo(most), ..gpu }), ..frame };
+            let threads = |all| frame.drawn_within(all, &Beside { sums: Sums { all, ..Sums::default() }, budget: usize::MAX }, 6).1;
+            assert_eq!(threads(3 * GIB), 6, "up to {most} at once: {} bytes on six threads", frames_need(&frame, 6));
+            // Half the room holds one on a Mac alone, whose allocator keeps freed buffers that are counted there.
+            assert_eq!(threads(GIB), 1, "up to {most} at once: a third of the room holds no more than one");
+        }
+    }
+
+    /// A frame of 30 copies on the GPU, three of which EffectCraft may draw at once for a job that does not say, as on Android,
+    /// whichever machine this runs on.
+    #[test]
+    fn an_export_has_one_frame_at_a_time_drawn_on_the_gpu_where_three_would_cost_it_a_third_of_its_threads() {
+        let (project, item) = project_with_comp(1920, 1080);
+        // On six threads the frames take 46 copies with one at a time, and 99 with three. A third of this is the caches'.
+        let (short, plenty): (fn() -> _, fn() -> _) = (|| Ok(72 * FULL_HD), || Ok(150 * FULL_HD));
+        // With three at once this holds four threads and this five, and one frame more beside them.
+        let (for_four, for_five): (fn() -> _, fn() -> _) = (|| Ok(124 * FULL_HD), || Ok(127 * FULL_HD));
+        for (name, at_once, memory, still, expected) in [
+            ("three leave no room for the threads", AtOnce::UpTo(3), short, 0, (6, 46, Some(1))),
+            ("one gives half as many threads again", AtOnce::UpTo(3), for_four, 0, (6, 46, Some(1))),
+            ("one gives no more than a fifth again", AtOnce::UpTo(3), for_five, 0, (5, 96, None)),
+            ("three have their room, if so many are drawn", AtOnce::UpTo(3), plenty, 0, (6, 99, None)),
+            ("three leave none for the layers that stand still", AtOnce::UpTo(3), plenty, 20, (6, 46, Some(1))),
+            ("one leaves them none there twice", AtOnce::UpTo(3), plenty, 30, (2, 60, None)),
+            ("one on all threads would leave none for them either", AtOnce::UpTo(3), short, 20, (1, 30, None)),
+            ("the app says three", AtOnce::Told(3), short, 0, (1, 30, Some(3))),
+            ("EffectCraft draws no more than one", AtOnce::UpTo(1), short, 0, (6, 46, None)),
+        ] {
+            let frame = Frame { cached: Cached::of(still * FULL_HD, 0), ..full_hd(Some(OnTheGpu { past: 20 * FULL_HD, at_once })) };
+            let inner = recording(1);
+            let claimed = build_pool(6).expect("the threads").install(|| {
+                let exporter = PooledExporter::over(inner.clone(), memory).admit(Some(&frame), 0, &mut |_, _| true).expect("it has its room");
+                with_job(&project, &item, |job| exporter.export(job, &mut |_, _| true)).expect("the export");
+                exporter.admitted.expect("one was let in").place.claim.bytes / FULL_HD
+            });
+            assert_eq!((inner.last().0, claimed, inner.told()), expected, "{name}: the threads, the copies claimed and what the job says");
+        }
+    }
+
+    /// Of 72 copies of a frame one on the GPU takes 30 and leaves the caches 21, and each thread more with one at a time takes 3.2, half of
+    /// which the caches lack then. Every frame in flight shows other layers.
+    #[test]
+    fn one_frame_at_a_time_gives_an_export_no_threads_that_have_its_own_caches_held() {
+        for (name, layers, expected) in [
+            ("those of six frames have their room", 2, (6, Some(1))),
+            ("those of four do", 3, (4, Some(1))),
+            ("those of one do, and of two do not", 11, (1, None)),
+            ("those of one have none either", 22, (6, Some(1))),
+        ] {
+            let frame = Frame { cached: Cached::of(0, layers * FULL_HD), ..full_hd(Some(OnTheGpu { past: 20 * FULL_HD, at_once: AtOnce::UpTo(3) })) };
+            let all = 72 * FULL_HD;
+            let (drawn, threads) = frame.drawn_within(all, &Beside { sums: Sums { all, ..Sums::default() }, budget: 2 << 30 }, 6);
+            assert_eq!((threads, drawn.on_the_gpu.and_then(|gpu| gpu.at_once.told())), expected, "{name}");
+        }
     }
 
     #[test]
     fn the_environment_says_before_the_job_how_many_frames_the_gpu_draws_at_once() {
         // EffectCraft takes none, and what is no number, as a word for as many as it finds best.
-        let kinds = [(None, None, GPU_AT_ONCE), (None, Some(2), 2), (None, Some(0), GPU_AT_ONCE), (Some("3"), Some(2), 3), (Some(" 4 "), None, 4)];
-        let unread = [Some("0"), Some("-1"), Some("two"), Some("")].map(|set| (set, Some(2), 2));
+        let (unsaid, told) = (AtOnce::UpTo(GPU_AT_ONCE), AtOnce::Told);
+        let kinds = [(None, None, unsaid), (None, Some(2), told(2)), (None, Some(0), unsaid), (Some("3"), Some(2), told(3)), (Some(" 4 "), None, told(4))];
+        let unread = [Some("0"), Some("-1"), Some("two"), Some("")].map(|set| (set, Some(2), told(2)));
         for (set, said, at_once) in kinds.into_iter().chain(unread) {
             assert_eq!(gpu_at_once(set, said), at_once, "{set:?} in the environment, and {said:?} by the job");
         }
@@ -1632,7 +1869,7 @@ pub(crate) mod tests {
             let counted = with_job_at(&project, &item, Some(&accelerator), &path, |job| {
                 let job = ExportJob { gpu_frames: said, ..derived(job, &item, &path) };
                 let frame = frame_on(&job, Compositor::Gpu, None, &mut |_, _| true).expect("nothing stops the count").expect("a frame");
-                let counted = frame.on_the_gpu.expect("one on the GPU").at_once;
+                let counted = frame.on_the_gpu.expect("one on the GPU").at_once.most();
                 accelerator.looked_for.store(if named { counted } else { 1 }, Ordering::SeqCst);
                 build_pool(6).expect("the threads").install(|| effectcraft_host::FileExporter::default().export(&job, &mut |_, _| true)).expect("the export");
                 counted
@@ -1665,7 +1902,7 @@ pub(crate) mod tests {
         let exporter = PooledExporter::over(recording(1), || Ok(SMALLEST_NEED - 1));
         let refused = with_job(&project, &item, |job| exporter.export(job, &mut |_, _| true)).expect_err("one byte short of the frame's need");
         assert_eq!(refused, "a frame of 16x16 needs 16384 bytes to render on the CPU and write, and the device reports 16383 bytes available");
-        let on_the_gpu = Frame { width: 16, height: 16, bytes: 4096, past: 0, on_the_gpu: Some(OnTheGpu { past: 0, at_once: 1 }), layers: 0 };
+        let on_the_gpu = Frame { bytes: 4096, ..bare(Compositor::Gpu, 0, 0) };
         assert_eq!(
             refusal(40_959, &on_the_gpu, 1).as_deref(),
             Some("a frame of 16x16 needs 40960 bytes to render on the GPU and write, and the device reports 40959 bytes available")
@@ -1990,7 +2227,7 @@ pub(crate) mod tests {
     /// take more than there is. Where they have it, they keep as large a layer as ever.
     #[test]
     fn an_exports_own_caches_keep_to_what_it_leaves_them_where_a_frames_layers_have_no_room_there() {
-        static CACHES: Accountant = Accountant::new(usize::MAX);
+        static CACHES: Accountant = Accountant::new(1000 << 10);
         const KIB: u64 = 1 << 10;
         let frame = |on, layers: u64| bare(on, 600 * KIB, layers * KIB);
         let (project, item) = project_with_comp(16, 16);
@@ -2010,9 +2247,14 @@ pub(crate) mod tests {
             budgets.iter().map(|budgets| budgets.map(|budget| budget >> 10)).collect::<Vec<_>>()
         };
         const WHOLE: [usize; 2] = [4096; 2];
+        let pictures = Cached::of(0, 300 * KIB).layers;
+        let with_pictures = |layers, apart| Frame { layers: apart * KIB, cached: Cached { pictures, ..Cached::of(0, layers) }, ..frame(Compositor::Cpu, 0) };
         for (name, frame, layer, budgets) in [
             ("layers with a room", frame(Compositor::Cpu, 300), 300, [WHOLE; 3]),
-            ("layers a byte too large", Frame { layers: 300 * KIB + 1, ..frame(Compositor::Cpu, 0) }, 0, [[300; 2], [300; 2], [380; 2]]),
+            ("layers that are still there once their pictures have a tenth of the budget freed", with_pictures(200 * KIB, 301), 0, [WHOLE; 3]),
+            ("layers a byte too large for that", with_pictures(200 * KIB + 1, 301), 0, [[300; 2], [300; 2], [380; 2]]),
+            ("the same of frames that have their room with all of them", with_pictures(200 * KIB + 1, 300), 0, [WHOLE; 3]),
+            ("layers a byte too large", Frame { cached: Cached::of(0, 300 * KIB + 1), ..frame(Compositor::Cpu, 0) }, 0, [[300; 2], [300; 2], [380; 2]]),
             ("layers too large for half of it", frame(Compositor::Gpu, 151), 0, [[150; 2], [150; 2], [190; 2]]),
             ("layers found to be larger than was counted", frame(Compositor::Cpu, 0), 301, [WHOLE, [300; 2], [380; 2]]),
         ] {
@@ -2062,24 +2304,115 @@ pub(crate) mod tests {
         }
     }
 
+    /// The caches keep what stands still where the layers of every frame in flight have their room in what the exports leave, which on the
+    /// GPU is half of it, and in the caches' budget.
+    #[test]
+    fn the_caches_keep_the_layers_that_have_their_room() {
+        let of = |on_the_gpu| Sums { all: 1000, claimed: 200, layers: 300, on_the_gpu, ..Sums::default() };
+        let (cpu, gpu) = (of(false), of(true));
+        for (name, sums, budget, most) in [
+            ("on the CPU", cpu.clone(), 1000, Some(500)),
+            ("on the GPU, which has a copy of each", gpu.clone(), 1000, Some(200)),
+            ("beside the layers of a preview", Sums { shown: 100, ..gpu.clone() }, 1000, Some(100)),
+            ("beside the pictures of another export", Sums { pictures: 50, ..of(false) }, 1000, Some(450)),
+            ("in a budget that holds just them", cpu, 300, Some(500)),
+            ("in one a byte less", gpu, 299, None),
+        ] {
+            assert_eq!((0..=1000).rev().find(|more| sums.layers_kept((0, 0), budget, *more)), most, "{name}");
+        }
+    }
+
+    /// Of 900 bytes each thread takes 100, and on the GPU 100 more are kept there. Past the third that is the caches' part six have their
+    /// room, or five on the GPU. From three threads on the caches have the layers of a job on the GPU twice.
+    #[test]
+    fn an_export_has_other_threads_than_leave_the_caches_their_part_only_where_they_keep_its_layers() {
+        let (cpu, gpu, ample) = (Compositor::Cpu, Compositor::Gpu, 2000);
+        let pictures = |bytes| Cached { pictures: Cached::of(bytes, 0).layers, ..Cached::default() };
+        for (name, on, cached, budget, others, expected) in [
+            ("no layers, which leaves one frame more its room", cpu, Cached::of(0, 0), ample, 0, 8),
+            ("as many as leave one frame more its room", cpu, Cached::of(100, 0), ample, 0, 7),
+            ("a byte more", cpu, Cached::of(101, 0), ample, 0, 6),
+            ("the same beside those of another export", cpu, Cached::of(100, 0), ample, 1, 6),
+            ("on the GPU, which has a copy of each, and the CPU's cache too", gpu, Cached::of(25, 0), ample, 0, 6),
+            ("a byte more there", gpu, Cached::of(26, 0), ample, 0, 5),
+            ("the whole part", cpu, Cached::of(300, 0), ample, 0, 6),
+            ("a byte more than that", cpu, Cached::of(301, 0), ample, 0, 5),
+            ("a byte more than the part on the GPU", gpu, Cached::of(76, 0), ample, 0, 4),
+            ("a byte more than three threads leave there, where two draw none on the CPU", gpu, Cached::of(126, 0), ample, 0, 2),
+            ("all that one thread leaves", cpu, Cached::of(800, 0), ample, 0, 1),
+            ("a byte more than one leaves", cpu, Cached::of(801, 0), ample, 0, 6),
+            ("finished ones that lose no place to others that change", cpu, Cached::of(300, 60), ample, 0, 6),
+            ("a byte more", cpu, Cached::of(301, 60), ample, 0, 5),
+            ("none but those that change", cpu, Cached::of(0, 100), ample, 0, 6),
+            ("none but decoded pictures", cpu, pictures(301), ample, 0, 6),
+            ("as many as leave one frame more its room", cpu, pictures(100), ample, 0, 7),
+            ("a byte more", cpu, pictures(101), ample, 0, 6),
+            ("on the GPU, where both compositors draw from the same ones", gpu, pictures(50), ample, 0, 6),
+            ("a byte more there", gpu, pictures(51), ample, 0, 5),
+            ("more than the caches' budget, which is less than their part", cpu, Cached::of(201, 0), 200, 0, 7),
+        ] {
+            let (frame, sums) = (Frame { cached, ..bare(on, 100, 0) }, Sums { all: 900, layers: others, ..Sums::default() });
+            assert_eq!(frame.drawn_within(900, &Beside { sums, budget }, 8).1, expected, "{name}");
+        }
+    }
+
+    /// What is weighed is what the export is let in with, and the layers of every export have to have their room.
+    #[test]
+    fn an_export_is_let_in_on_the_threads_that_keep_its_layers() {
+        static CACHES: Accountant = Accountant::new(usize::MAX);
+        let let_in = |cores, memory: fn() -> Result<u64, String>, frame: &Frame| {
+            build_pool(cores).expect("the threads").install(|| admit(&CACHES, memory, WITHIN, frame)).expect("it fits")
+        };
+        let still = |need, still| Frame { cached: Cached::of(still * MIB, 0), ..needing(need * MIB) };
+        let first = let_in(12, || Ok(1000 * MIB), &still(100, 450));
+        assert_eq!(threads_of(&first), 5, "a sixth would leave them no more than 400 MiB");
+        let second = let_in(12, || Ok(1000 * MIB), &still(50, 10));
+        assert_eq!(threads_of(&second), 6, "of the 500 MiB that the first leaves it has two thirds, and the layers of both find no place in the rest");
+        drop((first, second));
+        let first = let_in(4, || Ok(1000 * MIB), &still(100, 0));
+        assert_eq!(claimed(&first) as u64, 400 * MIB);
+        let second = let_in(12, || Ok(1000 * MIB), &still(50, 0));
+        assert_eq!(threads_of(&second), 11, "the first takes its 400 MiB once, and one frame more has its room");
+        drop((first, second));
+        // Of 72 copies of a frame one on the GPU leaves the caches 21, and each thread more with one at a time a copy and a half less. Two
+        // threads' layers fit there beside the pictures of the first export, and for those of a third the accountant makes room.
+        let first = let_in(
+            1,
+            || Ok(82 * FULL_HD),
+            &Frame { layers: 21 * FULL_HD, cached: Cached { pictures: Cached::of(0, 15 * FULL_HD).layers, ..Cached::default() }, ..needing(10 * FULL_HD) },
+        );
+        let second = let_in(
+            6,
+            || Ok(82 * FULL_HD),
+            &Frame { cached: Cached::of(0, 2 * FULL_HD), ..full_hd(Some(OnTheGpu { past: 20 * FULL_HD, at_once: AtOnce::UpTo(3) })) },
+        );
+        assert_eq!(threads_of(&second), 2, "what the first one's layers take where no frame has any of another is among what has the caches held");
+        drop(first);
+    }
+
     /// Every frame in flight has its layers in the caches, of whichever export.
     #[test]
     fn the_layers_of_all_frames_in_flight_have_to_have_room_in_the_caches() {
         static CACHES: Accountant = Accountant::new(usize::MAX);
-        let frame = Frame { width: 1920, height: 1080, bytes: 100 * MIB, past: 200 * MIB, on_the_gpu: None, layers: 7 };
-        assert_eq!(Claim::of(&frame, 3, 0).layers, 21);
-        let layers = |export: &PooledExporter| export.admitted.as_ref().unwrap().place.room.sums().layers / 7;
+        let cached = Cached { pictures: Cached::of(0, 5).layers, ..Cached::of(0, 7) };
+        let frame = Frame { bytes: 100 * MIB, past: 200 * MIB, layers: 9, cached, ..full_hd(None) };
+        let Claim { layers, pictures, apart, .. } = Claim::of(&frame, 3, 0);
+        assert_eq!((layers, pictures, apart), (21, 15, 27));
+        let in_flight = |export: &PooledExporter| {
+            let sums = export.admitted.as_ref().unwrap().place.room.sums();
+            (sums.layers, sums.pictures, sums.apart)
+        };
         let first = admit(&CACHES, || Ok(1000 * MIB), WITHIN, &frame).expect("one frame fits");
-        assert_eq!(layers(&first), 1);
+        assert_eq!(in_flight(&first), (7, 5, 9));
         let second = admit(&CACHES, || Ok(1300 * MIB), WITHIN, &frame).expect("one fits beside it");
-        assert_eq!(layers(&first), 2);
+        assert_eq!(in_flight(&first), (14, 10, 18));
         drop(first);
-        assert_eq!(layers(&second), 1);
+        assert_eq!(in_flight(&second), (7, 5, 9));
     }
 
     /// The claim of an export on the CPU of a composition with no layer.
     fn plain(bytes: u64) -> Claim {
-        Claim { bytes, layers: 0, on: Compositor::Cpu }
+        Claim { bytes, layers: 0, pictures: 0, apart: 0, on: Compositor::Cpu, gpu_frames: None }
     }
 
     /// What an export holds for a whole look as it is weighed, whose drop is the end of that.
@@ -2371,13 +2704,15 @@ pub(crate) mod tests {
         }
     }
 
-    /// Where the memory holds more frames in flight than one, they leave the caches their part of it.
+    /// Where the memory holds more frames in flight than one, those whose layers find no room in the caches leave them their part of it.
     #[test]
     fn an_export_takes_no_second_thread_out_of_the_caches_part() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
         static PHONE: AtomicUsize = AtomicUsize::new(0);
         let figure = || phone(PHONE.load(Ordering::SeqCst), &CACHES);
         let cores = rayon::current_num_threads();
+        let shows = |items: usize| bare(Compositor::Cpu, (items * ITEM) as u64, 40 * ITEM as u64);
+        let runs = |items| admit(&CACHES, figure, Some(SOON), &shows(items)).expect("there is memory for it");
         let cache = Cache::of(0, &CACHES);
         // Beside caches that are full already, what is available may be less than the rest of it.
         // A third of 164 items is more than the caches' whole budget.
@@ -2386,15 +2721,14 @@ pub(crate) mod tests {
         {
             PHONE.store(items, Ordering::SeqCst);
             cache.items.store(held, Ordering::SeqCst);
-            let export = let_in(&CACHES, figure, need, &mut |_, _| panic!("there is memory for it")).expect("there is memory for it");
+            let export = runs(need);
             let threads = threads.min(cores);
             let what = format!("frames of {need} items on a phone of {items}, where the caches held {held}");
             assert_eq!(threads_of(&export), threads, "{what}");
-            assert_eq!(cache.most(&CACHES), (items - need as usize * threads).min(40), "{what}");
+            assert_eq!(cache.most(&CACHES), (items - need * threads).min(40), "{what}");
         }
         PHONE.store(90, Ordering::SeqCst);
         cache.items.store(0, Ordering::SeqCst);
-        let runs = |items| let_in(&CACHES, figure, items, &mut |_, _| panic!("there is memory for both")).expect("there is memory for both");
         let (_first, second) = (runs(31), runs(10));
         assert_eq!(threads_of(&second), 3.min(cores), "their part is of the 59 items the first export leaves, and not of all 90");
     }
@@ -2411,7 +2745,7 @@ pub(crate) mod tests {
         };
         let all = [90, 60, 30, 10].map(runs);
         let cores = rayon::current_num_threads();
-        assert_eq!(all, [6, 4, 2, 1].map(|threads: usize| threads.min(cores)), "with no other engine");
+        assert_eq!(all, [8, 5, 2, 1].map(|threads: usize| threads.min(cores)), "with no other engine");
 
         let previews = previews::tests::on(&CACHES, || phone(PHONE.load(Ordering::SeqCst), &CACHES));
         assert_eq!([90, 60, 30, 10].map(runs), all, "the other engine has no GPU");
@@ -3548,7 +3882,7 @@ pub(crate) mod tests {
         let figure = || Ok(12 * ITEM as u64);
         let export = let_in_with(&CACHES, figure, 4, 20 * ITEM, &mut |_, _| true).expect("the frame fits");
         assert!(cache.items() < 20, "the caches were asked first");
-        assert_eq!((claimed(&export), export.may_hold(1)), (4 * 2.min(rayon::current_num_threads()) * ITEM, false));
+        assert_eq!((claimed(&export), export.may_hold(1)), (4 * 3.min(rayon::current_num_threads()) * ITEM, false));
     }
 
     /// What lasts beside the frames is given up only where the export would be refused for it: one that finds another under
@@ -3719,7 +4053,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_frame_too_large_to_count_fits_no_figure_and_each_thread_holds_a_frame() {
-        let uncountable = Frame { width: u32::MAX, height: u32::MAX, bytes: u64::MAX, past: 0, on_the_gpu: None, layers: 0 };
+        let uncountable = Frame { width: u32::MAX, height: u32::MAX, bytes: u64::MAX, ..full_hd(None) };
         for available in [0, 1024, u64::MAX - 1] {
             assert_eq!(
                 refusal(available, &uncountable, 1).as_deref(),
@@ -3735,15 +4069,15 @@ pub(crate) mod tests {
                 "a need past the largest figure fits no memory, even the largest"
             );
         }
-        let small = Frame { width: 4, height: 4, bytes: 256, past: 0, on_the_gpu: None, layers: 0 };
+        let small = Frame { width: 4, height: 4, bytes: 256, ..full_hd(None) };
         assert_eq!(refusal(1024, &small, 1), None, "memory exactly one need holds one frame in flight");
         assert!(refusal(1024, &small, 2).is_some(), "two frames in flight need two needs");
     }
 
-    /// An exporter that records, for each export, the size of the pool it ran on and the thread it ran
-    /// on, and reports `frames` frames of progress.
+    /// An exporter that records, for each export, the size of the pool it ran on, the thread it ran on and how many frames
+    /// its job says are drawn at once on the GPU, and reports `frames` frames of progress.
     pub(crate) struct Recording {
-        runs: Mutex<Vec<(usize, ThreadId)>>,
+        runs: Mutex<Vec<(usize, ThreadId, Option<usize>)>>,
         frames: u64,
     }
 
@@ -3755,6 +4089,16 @@ pub(crate) mod tests {
 
         /// The pool size and thread of the last export.
         fn last(&self) -> (usize, ThreadId) {
+            let (threads, thread, _) = self.last_run();
+            (threads, thread)
+        }
+
+        /// How many frames the last export's job says are drawn at once on the GPU.
+        fn told(&self) -> Option<usize> {
+            self.last_run().2
+        }
+
+        fn last_run(&self) -> (usize, ThreadId, Option<usize>) {
             *self.runs.lock().unwrap().last().expect("an export ran")
         }
     }
@@ -3767,7 +4111,7 @@ pub(crate) mod tests {
             true
         }
         fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
-            self.runs.lock().unwrap().push((rayon::current_num_threads(), std::thread::current().id()));
+            self.runs.lock().unwrap().push((rayon::current_num_threads(), std::thread::current().id(), job.gpu_frames));
             for done in 0..self.frames {
                 if !progress(done, self.frames) {
                     return Err(CANCELLED.into());
@@ -3803,8 +4147,9 @@ pub(crate) mod tests {
         // One part in three is the caches'.
         assert_eq!(threads_for(|| Ok(3 * FULL_HD_NEED - CACHES_PART)), 1, "a second frame in flight would take of the caches' part");
         assert_eq!(threads_for(|| Ok(3 * FULL_HD_NEED)), 2.min(cores));
-        // A pool between one thread and the cores is its own size: a ceiling below the cores would show.
-        assert_eq!(threads_for(|| Ok(15 * FULL_HD_NEED)), 10.min(cores));
+        // A pool between one thread and the cores is its own size: a ceiling below the cores would show. The caches have no layer to
+        // keep, so what is past the room of one frame more is the export's.
+        assert_eq!(threads_for(|| Ok(11 * FULL_HD_NEED)), 10.min(cores));
         assert_eq!(threads_for(|| Ok(PLENTY)), cores);
     }
 
@@ -3846,7 +4191,7 @@ pub(crate) mod tests {
         let inner = recording(1);
         let exporter = PooledExporter::over(inner.clone(), available_memory);
         for (width, height) in [(1920, 1080), (3840, 2160), (5120, 2880), (7680, 4320)] {
-            let frame = Frame { width, height, bytes: u64::from(width) * u64::from(height) * BYTES_PER_PIXEL, past: 0, on_the_gpu: None, layers: 0 };
+            let frame = Frame { width, height, bytes: u64::from(width) * u64::from(height) * BYTES_PER_PIXEL, ..full_hd(None) };
             let need = frame_need(&frame);
             let (project, item) = project_with_comp(width, height);
             let before = available_memory();
@@ -3873,7 +4218,8 @@ pub(crate) mod tests {
             };
             let (threads, _) = inner.last();
             eprintln!("available_memory() = {before} then {after}, cores = {cores}, a {width}x{height} export's pool = {threads}");
-            let of = |available| pool_size(for_frames(available, exporter.caches.budget()), &frame, cores);
+            let beside = |all| Beside { sums: Sums { all, ..Sums::default() }, budget: exporter.caches.budget() };
+            let of = |available| frame.drawn_within(available, &beside(available), cores).1;
             let (one, other) = (of(before), of(after));
             assert!((one.min(other)..=one.max(other)).contains(&threads), "{threads} threads, against {one} and {other}");
         }

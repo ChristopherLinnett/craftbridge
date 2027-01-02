@@ -1145,6 +1145,31 @@ pub(crate) mod tests {
         assert_eq!((claimed(&export), cache.items()), (16 * ITEM, 20), "and the tenth of their budget the accountant frees with it");
     }
 
+    /// The phone has 40 items, of which a frame of the export takes 10 on each of its threads and one of the preview 6.
+    #[test]
+    fn an_export_and_a_preview_fit_together_whichever_of_them_came_first() {
+        static FIRST: Accountant = Accountant::new(40 * ITEM);
+        static AFTER: Accountant = Accountant::new(40 * ITEM);
+        for (name, caches, starts_first, expected) in [("starts before the export", &FIRST, true, 26), ("starts after it was let in", &AFTER, false, 36)] {
+            let figure: fn() -> Result<u64, String> = || Ok((40 * ITEM) as u64);
+            let previews = on(caches, figure);
+            if starts_first {
+                previews.begin(|| ());
+            }
+            let frame = bare(Compositor::Cpu, (10 * ITEM) as u64, 0);
+            let export =
+                rayon::ThreadPoolBuilder::new().num_threads(4).build().expect("the threads").install(|| admit(caches, figure, None, &frame)).expect("it fits");
+            if !starts_first {
+                previews.begin(|| ());
+            }
+            let on_the_gpu = previews.takes((6 * ITEM) as u64, 0);
+            let on_the_cpu = on_the_gpu.is_none().then(|| previews.takes_on_the_cpu((6 * ITEM) as u64, 0));
+            let both = claimed(&export) + usize::try_from(places(caches, None).0).expect("a few items");
+            assert_eq!(both / ITEM, expected, "an engine {name}: what the two may take of 40");
+            drop((on_the_gpu, on_the_cpu));
+        }
+    }
+
     /// The phone has 40 items, 10 of which the caches hold, and a frame of the preview 12 as it is drawn. A busy one may take longer
     /// to read its figure than that, and the export begins at any moment of one or between two.
     #[test]
@@ -1450,7 +1475,7 @@ pub(crate) mod tests {
         let _time = clock::of_its_own();
         let figure = || phone(40 - HOLDS.load(Ordering::SeqCst), &CACHES);
         let (cache, previews) = (Cache::of(0, &CACHES), on(&CACHES, figure));
-        let other = admit_while(&CACHES, figure, None, 10, &mut |_, _| true).expect("there is memory for it");
+        let other = admit_while(&CACHES, figure, None, 20, &mut |_, _| true).expect("there is memory for it");
         let (begun, holds_its_claim) = (Instant::now(), AtomicBool::new(false));
         std::thread::scope(|scope| {
             let draws = scope.spawn(clock::beside(|| {
@@ -1885,14 +1910,14 @@ pub(crate) mod tests {
     #[test]
     fn neither_the_caches_nor_an_export_wait_for_a_compositor_that_lets_go() {
         static CACHES: Accountant = Accountant::new(40 * ITEM);
-        let export = || let_in(&CACHES, || phone(40, &CACHES), 8, &mut |_, _| true).expect("there is memory for it");
-        let _export = export();
+        let export = |items| let_in(&CACHES, || phone(40, &CACHES), items, &mut |_, _| true).expect("there is memory for it");
+        let _export = export(24);
         let previews = on(&CACHES, || phone(40, &CACHES));
         previews.begin(move || {
             let (went_on, others) = mpsc::channel();
             std::thread::spawn(move || {
                 CACHES.balance();
-                drop(export());
+                drop(export(8));
                 went_on.send(())
             });
             assert_eq!(others.recv_timeout(HANGS_AFTER), Ok(()), "they wait for it");

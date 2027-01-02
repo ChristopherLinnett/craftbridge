@@ -952,10 +952,13 @@ mod tests {
         assert!(beside(AudioOutput::On, 96_000) > 2 * MAKING, "a second at twice the rate takes twice as much to make");
     }
 
+    /// How often a frame asks the clock as it is counted: as its effects are read, and for the key its layer has in the caches.
+    const ASKS: usize = 3;
+
     /// `body` with each way a job comes to have its frames counted: EffectCraft's exporter alone, and the hardware path as it
     /// takes the job, leaves it to that exporter, or was never chosen. The job is of twenty frames, each of which asks
-    /// `clock` once as it is counted, and it has sound, which the device has no room for where the path leaves it. What the
-    /// body is given last is how many exports EffectCraft's exporter was handed.
+    /// `clock` as often as it does when it is counted once ([`ASKS`]), and it has sound, which the device has no room for
+    /// where the path leaves it. What the body is given last is how many exports EffectCraft's exporter was handed.
     fn counted_by_each_path(clock: &Clock, mut body: impl FnMut(&str, &dyn Exporter, &ExportJob, &dyn Fn() -> usize)) {
         let expression = json!({"comp": "Main", "layer": "A", "path": "effects/#1/blurriness", "expression": "time * 10"});
         let (project, mut item) = project_of([layers((64, 64), &[("ec.blur.gaussian", &[])]), vec![("prop.setExpression", expression)]].concat());
@@ -989,7 +992,7 @@ mod tests {
                 reports.len() < 3
             });
             assert_eq!(ended.expect_err("the third answer stops it"), CANCELLED, "{path}");
-            assert_eq!((clock.asked() - before, reports), (3, vec![(0, 0); 3]), "{path}: the frames counted, and what was reported");
+            assert_eq!((clock.asked() - before, reports), (3 * ASKS, vec![(0, 0); 3]), "{path}: the frames counted, and what was reported");
             assert_eq!((exports(), Path::new(job.path).exists()), (0, false), "{path}: nothing was started");
         });
     }
@@ -1004,7 +1007,7 @@ mod tests {
             }
             let before = clock.asked();
             exporter.export(job, &mut |_, _| true).expect("the export runs");
-            assert_eq!((clock.asked() - before, exports()), (20, 1), "{path}: the frames counted, and the exports of EffectCraft's exporter");
+            assert_eq!((clock.asked() - before, exports()), (20 * ASKS, 1), "{path}: the frames counted, and the exports of EffectCraft's exporter");
         });
     }
 

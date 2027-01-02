@@ -4,7 +4,6 @@ package io.github.christopherlinnett.craftbridge.effects
 
 import android.content.Context
 import android.util.Log
-import io.github.christopherlinnett.craftbridge.core.CraftColor
 import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.jsonValue
@@ -71,7 +70,9 @@ private fun forFrames(available: Long): Long = available - available / CACHES_PA
 /**
  * The size of the export pool for [available] bytes beside the empty caches of a fresh engine: as many threads as
  * what the caches leave of them ([forFrames]) holds frames in flight of `width` by `height` pixels at [perPixel]
- * bytes a pixel — the need the exporter divides the memory by — at least one and at most [cores]. Written here from the plan's rule in the plan's words, not from the
+ * bytes a pixel — the need the exporter divides the memory by — at least one and at most [cores]. Or, where that is
+ * more, one thread fewer than all of them hold frames, since an empty comp has no layers for the caches to keep and
+ * leaves one frame more its room. Written here from the plan's rule in the plan's words, not from the
  * exporter's code, so a device compares the exporter with the rule; only the bytes a pixel come from the
  * engine, read from its own refusal ([bytesAPixelInFlight]).
  */
@@ -81,7 +82,10 @@ internal fun expectedPool(
     height: Int,
     cores: Int,
     perPixel: Long,
-): Int = minOf(cores.toLong(), maxOf(1L, forFrames(available) / (width.toLong() * height * perPixel))).toInt()
+): Int {
+    val need = width.toLong() * height * perPixel
+    return minOf(cores.toLong(), maxOf(1L, forFrames(available) / need, available / need - 1)).toInt()
+}
 
 /** How many threads of this process carry the pool's name. */
 private fun poolThreads(): Int =
@@ -106,7 +110,7 @@ private fun awaitNoPoolThreads() {
 }
 
 /**
- * An export of one frame of a [width] by [height] comp through a fresh engine, and how many threads the pool it ran
+ * An export of one frame of an empty [width] by [height] comp through a fresh engine, and how many threads the pool it ran
  * on has: the exporter's own threads where the memory held the job back, and the caller's, which are as many as the
  * cores, where it did not (so none carry the pool's name). The memory the app reads before the export starts and
  * after it has ended come with it.
@@ -135,7 +139,6 @@ private suspend fun poolOfOneExport(
                 ),
                 "comp",
             )
-        engine.layer.newSolid(color = CraftColor.Hex("#336699"))
         engine.exec("prefs.set", mapOf("values" to JSONValue.Object(amplyBudgeted)))
         val before = memAvailable()
         engine.export(
@@ -164,7 +167,7 @@ private fun deviceHolds(
 ): Boolean = width.toLong() * height * perPixel <= memAvailable()
 
 /**
- * A square size whose frame puts the rule at half the [cores] for [available] bytes at [perPixel] bytes a
+ * A square size whose frame puts the rule at half the [cores] or at most three quarters of them for [available] bytes at [perPixel] bytes a
  * pixel, and which the device always holds: what a device with the memory to run every named size on its
  * cores is also held to, since only a pool below the cores shows the exporter sizing it by the memory.
  */
@@ -220,7 +223,8 @@ internal val exportPoolChecks: List<Case> =
         },
         Case(
             "beside caches with the budget for a third of MemAvailable, the export's pool at 1080p, 4K, 5K and 8K is " +
-                "min(cores, max(1, the rest / (width x height x the bytes a pixel in flight the exporter's refusal counts)))",
+                "min(cores, max(1, the rest / a frame, all of it / a frame - 1)), a frame being width x height x the bytes a " +
+                "pixel in flight the exporter's refusal counts",
         ) { context ->
             val cores = allowedProcessors()
             val probe = startOn(context)
